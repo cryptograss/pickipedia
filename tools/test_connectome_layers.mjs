@@ -45,6 +45,14 @@ test( 'the copied-link note stays over the FAQ', () => {
 	assert.ok( layer( '#shared' ) > layer( '#faq' ), 'the link just copied is readable over anything' );
 } );
 
+test( 'the box for a missing connection comes out over the Oracle\'s front page and the FAQ, and under the copied-link note', () => {
+	// Justin, #connectome, 29 Nov 2026: "? I know of a missing connection", at all times in a challenge, the Oracle's
+	// challenge page among them, where its box would have opened under the front page as the FAQ once did.
+	const box = layer( '#tellbox' );
+	assert.ok( box > layer( '#oracle' ) && box > layer( '#faq' ), `#tellbox (${ box }) must sit over #oracle and #faq` );
+	assert.ok( layer( '#shared' ) > box, 'the link just copied is readable over it' );
+} );
+
 test( 'the layers it reads are the ones the page sets', () => {
 	assert.equal( layer( '#oracle' ), 12 );
 	assert.equal( layer( '#shared' ), 30 );

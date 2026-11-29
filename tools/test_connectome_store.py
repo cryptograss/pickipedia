@@ -532,3 +532,26 @@ def test_a_verified_bands_members_and_its_names_are_given_to_the_tape_reader(tmp
     read = lambda releases: sorted({r["person"] for r in S.build(str(tmp_path), None, ["Kyle Tuttle"], releases)})
     assert read([]) == ["Kyle Tuttle"]
     assert read([dict(b, kind="", offshoot_of="") for b in bands]) == ["Arkansauce", "Bob Member", "Kyle Tuttle"]
+
+
+def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_store_was_built(tmp_path):
+    import os
+    raw = tmp_path / "raw"
+    for rel, t in (("discogs/34168519.json", 1763000000), ("lma/items/22-true-life-blues.json", 1762000000)):
+        (raw / rel).parent.mkdir(parents=True, exist_ok=True)
+        (raw / rel).write_text("{}")
+        os.utime(raw / rel, (t, t))
+    tape = {"person": "X", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "LMA", "read_by": "",
+            "target": {"kind": "show", "id": "lma:22-true-life-blues", "title": "", "date": ""}}
+    ours = {"person": "Y", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "arthel", "read_by": "",
+            "target": {"kind": "show", "id": "arthel:show:0-21940657", "title": "", "date": ""}}
+    odd = {"person": "Z", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "", "read_by": "",
+           "target": {"kind": "show", "id": "lma:../../etc/passwd", "title": "", "date": ""}}
+    rows = S.stamp_fetched(S.from_discogs(JULIA) + [tape, ours, odd], str(raw), 1764400000)
+    when = {r["target"]["id"]: r["target"]["fetched"] for r in rows}
+    assert when == {"discogs:34168519": "2025-11-13T02:13:20Z",          # its file's time: fetched once and kept
+                    "lma:22-true-life-blues": "2025-11-01T12:26:40Z",    # a tape's file, under its collection
+                    "arthel:show:0-21940657": "2025-11-29T07:06:40Z",    # read again at each build: the build's time
+                    "lma:../../etc/passwd": "2025-11-29T07:06:40Z"}      # no path out of the cache is looked at
+    db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT fetched FROM targets WHERE id = 'discogs:34168519'").fetchone() == ("2025-11-13T02:13:20Z",)

@@ -755,12 +755,40 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     return rows
 
 
+def fetched_at(raw, target_id):
+    """When a target's source was fetched: the time of the file fetch() wrote it into, once, and has kept since
+    (raw/<kind>/<id>.json; a tape's under raw/lma/<collection>/). None for a target with no file of its own."""
+    kind, _, ident = target_id.partition(":")
+    if not ident or "/" in ident or ident.startswith("."):
+        return None
+    for path in [os.path.join(raw, kind, ident + ".json")] + sorted(glob.glob(os.path.join(raw, kind, "*", glob.escape(ident) + ".json"))):
+        if os.path.isfile(path):
+            return os.path.getmtime(path)
+    return None
+
+
+def stamp_fetched(rows, raw, read_at):
+    """Each row's target says when its source was read (Justin, #connectome, 29 Nov 2026, 19:25Z: a card's bottom line
+    is to "clarify what source was used and when it was fetched"): its file's time, where fetch() wrote one (Discogs,
+    MusicBrainz, archive.org: fetched once and kept), else read_at, when the store was built: arthel's notes and the
+    wiki's pages are read again for each build of it. ISO 8601, UTC, to the second."""
+    when = {}
+    for r in rows:
+        t = r["target"]
+        if t["id"] not in when:
+            at = fetched_at(raw, t["id"])
+            when[t["id"]] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at if at is not None else read_at))
+        t["fetched"] = when[t["id"]]
+    return rows
+
+
 SCHEMA = """
 CREATE TABLE targets (id TEXT PRIMARY KEY, kind TEXT, title TEXT, date TEXT, artist TEXT, grp TEXT,
                       formats TEXT,   -- what the source says a record came out on, "; " between
                       venue TEXT, city TEXT,   -- where a show was, as its source says; '' for a record
                       poster TEXT,             -- a show's poster: a wiki file, or a small picture's address
-                      bands TEXT);             -- a show page's bands, as JSON: [{title, members}], in its order
+                      bands TEXT,              -- a show page's bands, as JSON: [{title, members}], in its order
+                      fetched TEXT);           -- when its source was read (stamp_fetched): ISO 8601, UTC
 CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT, target TEXT REFERENCES targets(id),
                       scope TEXT, source TEXT, source_kind TEXT, read_by TEXT, excerpt TEXT);
 CREATE TABLE credit_tracks (credit INTEGER REFERENCES credits(n), position TEXT, title TEXT);
@@ -802,10 +830,10 @@ def to_sqlite(rows, path, bands=()):
     bands_into(db, bands)
     for i, r in enumerate(rows):
         t = r["target"]
-        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                    (t["id"], t["kind"], t["title"], t["date"], t.get("artist", ""), t.get("group", t["id"]),
                     "; ".join(t.get("formats") or []), t.get("venue", ""), t.get("city", ""), t.get("poster", ""),
-                    json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else ""))
+                    json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", "")))
         db.execute("INSERT INTO credits VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (i, r["person"], r.get("mbid"), "; ".join(r["roles"]), t["id"], r["scope"], r["source"],
                     r["source_kind"], r["read_by"], r.get("excerpt")))
@@ -911,7 +939,7 @@ def main(argv):
             names += [n for n in read_names(path) if n not in names]
         text = open(args.releases).read() if args.releases and os.path.exists(args.releases) else ""
         releases = json.loads(text) if text.strip() else []
-        rows = build(args.raw, args.arthel, names, releases)
+        rows = stamp_fetched(build(args.raw, args.arthel, names, releases), args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
                 out.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
