@@ -1752,23 +1752,89 @@ test( 'a show carries its set stones, and the other tapes of its night theirs; a
 	const G = K.build( g );
 	assert.deepEqual( K.stonesOf( G, 0 ).map( ( st ) => st.token ), [ 4, 9 ] );
 	assert.deepEqual( K.stonesOf( G, 2 ), [] );
-	assert.equal( K.stoneSays( K.stonesOf( G, 0 )[ 0 ] ), 'set 1 · favourite: From Bill to Brewster · “Loved dancing with Z to this diddy.” · 0.1 ETH' );
+	// Read before the build looked for bearers and mints: the holder's address, short, says who holds it.
+	assert.equal( K.stoneSays( K.stonesOf( G, 0 )[ 0 ] ), 'held by 0xa · set 1 · favourite: From Bill to Brewster · “Loved dancing with Z to this diddy.” · 0.1 ETH' );
 	// A show's card says both its stones before it counts the pickers (a card cuts its last lines off first), and
 	// the year before the block.
-	const says = K.showSays( G, G.pieces[ 0 ], false );
-	assert.deepEqual( says.slice( -4 ), [ '2015 · block 1', '◆ ' + K.stoneSays( K.stonesOf( G, 0 )[ 0 ] ), '◆ set 2 · 0.1 ETH', '2 pickers on stage, of those the sources name' ] );
-	assert.deepEqual( K.showSays( G, G.pieces[ 0 ], true ), says );  // two stones: the closer look says no more
+	const says = K.showSays( G, G.pieces[ 0 ], false ).map( K.saidText );
+	assert.deepEqual( says.slice( -4 ), [ '2015 · block 1', '◆ ' + K.stoneSays( K.stonesOf( G, 0 )[ 0 ] ), '◆ held by 0xb · set 2 · 0.1 ETH', '2 pickers on stage, of those the sources name' ] );
+	assert.deepEqual( K.showSays( G, G.pieces[ 0 ], false ).filter( ( l ) => typeof l !== 'string' ).map( ( l ) => l.stone.token ), [ 4, 9 ] );  // a stone, to be drawn with its links
+	assert.deepEqual( K.showSays( G, G.pieces[ 0 ], true ).map( K.saidText ), says );  // two stones: the closer look says no more
 	// More than two: one stone and how many more on the card, two lines as before; every one in the closer look.
 	const many = K.build( Object.assign( {}, g, { stones: { 0: [ g.stones[ 0 ][ 0 ], [ 5, 1, [ 1, 2, 3 ], '', '', '0.2', '0xc' ], [ 6, 0, [ 1, 2, 3 ], '', '', '0.3', '0xd' ] ], 1: g.stones[ 1 ] } } ) );
-	const few = K.showSays( many, many.pieces[ 0 ], false ), every = K.showSays( many, many.pieces[ 0 ], true );
+	const few = K.showSays( many, many.pieces[ 0 ], false ).map( K.saidText ), every = K.showSays( many, many.pieces[ 0 ], true ).map( K.saidText );
 	assert.deepEqual( few.filter( ( l ) => l[ 0 ] === '◆' ), [ '◆ ' + K.stoneSays( K.stonesOf( many, 0 )[ 0 ] ), '◆ and 3 more' ] );
 	assert.equal( every.filter( ( l ) => l[ 0 ] === '◆' ).length, 4 );
 	assert.equal( few[ few.length - 1 ], every[ every.length - 1 ] );
 	// No stones: whose, where and when, and the count.
-	assert.ok( K.showSays( K.build( Object.assign( {}, g, { stones: undefined } ) ), G.pieces[ 0 ], false ).every( ( l ) => l[ 0 ] !== '◆' ) );
+	assert.ok( K.showSays( K.build( Object.assign( {}, g, { stones: undefined } ) ), G.pieces[ 0 ], false ).every( ( l ) => typeof l === 'string' && l[ 0 ] !== '◆' ) );
 	assert.equal( K.nes( 23 ), '#00B800' );
 	assert.equal( G.stonesRead.block, 526324550 );
 	assert.deepEqual( K.stonesOf( K.build( Object.assign( {}, g, { stones: undefined } ) ), 0 ), [] );
+} );
+
+test( 'a stone says who bears it first, and when it was minted second', () => {
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'Skyler Golden', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night' ] ], cast: [ [ [ 0, 'guitar' ], [ 1, 'bass' ] ] ], ties: [ [ 0, 1, [ [ 0, 2, 1, [] ] ] ] ],
+		stones: { 0: [
+			[ 1, 0, [ 1, 2, 3 ], '', "The Goy's Teeth", '0.1', '0x5da9e9c29365959f1de138ba62c19274f7eccf4f', 'Skyler Golden',
+				[ 265929956, 21009790, 1729463526, '0x532e' ] ],
+			[ 3, 0, [ 1, 2, 3 ], 'Ensemble: Bass', 'Red Haired Boy', '0.1', '0x6c9897f062cf821d759767c72d94e18e08320128', '', [] ] ] }
+	};
+	const [ named, bare ] = K.stonesOf( K.build( g ), 0 );
+	assert.deepEqual( named.minted, { arb: 265929956, eth: 21009790, at: 1729463526, tx: '0x532e' } );
+	assert.equal( K.stoneSays( named ), "held by Skyler Golden · minted 20 Oct 2024, block\u00a021,009,790 · set 1 · favourite: The Goy's Teeth · 0.1 ETH" );
+	// nobody named, no mint found: the address, short, and the rest
+	assert.equal( bare.minted, null );
+	assert.equal( K.stoneSays( bare ), 'held by 0x6c98…0128 · set 1 · favourite: Red Haired Boy · “Ensemble: Bass” · 0.1 ETH' );
+	assert.equal( K.shortAddress( 'not an address' ), 'not an address' );
+} );
+
+test( 'a piece says where its sources are, by name, their site where it isn’t this wiki, and when each was fetched', () => {
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night', 2, 'https://github.com/cryptograss/arthel/blob/main/src/data/shows/0-1.yaml' ],
+			[ 'lma:tape', 'show', 'Band', 'block 1', 'Tape', 2, 'https://archive.org/details/tape' ],
+			[ 'lma:other', 'show', 'Band', '2026-07-16', 'Other', 1, 'https://archive.org/details/other' ],
+			[ 'discogs:7', 'record', 'Band', '2012', 'Life Goes On', 1, 'https://www.discogs.com/release/7' ],
+			[ 'wiki:Show: X-1', 'show', 'Band', '2026-11-27', 'X', 1, 'https://pickipedia.xyz/wiki/Show:_X-1' ] ],
+		cast: [ [ [ 0, '' ] ], [ [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 2, 2, 1, [] ], [ 3, 1, 1, [] ], [ 4, 2, 1, [] ] ] ] ],
+		fetched: [ '2026-11-29T07:00:00Z', '2026-11-13T02:13:20Z', '', '2026-11-02T10:00:00Z', '2026-11-29T07:00:00Z' ]
+	};
+	const G = K.build( g );
+	const of = ( m ) => K.sourcesOf( G, Object.values( G.pieces ).find( ( pc ) => pc.m === m && pc.kind !== 'track' ).id );
+	assert.deepEqual( of( 3 ), [ { m: 3, name: 'Discogs', url: 'https://www.discogs.com/release/7', host: 'discogs.com', fetched: '2 Nov 2026' } ] );
+	// a tape outside etree is archive.org's, said once; one the graph doesn't say when of, no day
+	assert.deepEqual( of( 2 ).map( ( s ) => [ s.name, s.host, s.fetched ] ), [ [ 'archive.org', '', '' ] ] );
+	// this wiki's own page: no site beside it
+	assert.deepEqual( of( 4 ).map( ( s ) => [ s.name, s.host, s.fetched ] ), [ [ 'its page on PickiPedia', '', '29 Nov 2026' ] ] );
+	assert.equal( K.hostOf( '/wiki/Show:_X-1' ), '' );
+	assert.equal( K.hostOf( 'https://www.discogs.com/release/7' ), 'discogs.com' );
+	assert.equal( K.hostOf( 'https://connectome0.hunter.cryptograss.live/x', 'https://connectome0.hunter.cryptograss.live' ), '' );
+	// a night's tapes: the one in the middle first, then each other tape of it
+	const night = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 );
+	assert.deepEqual( K.sourcesOf( G, night.id ).map( ( s ) => [ s.name, s.host, s.fetched ] ).slice( 0, 1 ),
+		[ [ "cryptograss's own notes", 'github.com', '29 Nov 2026' ] ] );
+	assert.equal( K.build( Object.assign( {}, g, { fetched: undefined } ) ).music[ 3 ].fetched, '' );
+} );
+
+test( 'a name keeps its spaces from breaking; a long one may break before its "and", and in runs', () => {
+	const index = K.nameIndex( [ 'Justin Myles Holmes', 'Justin Myles', 'Allen Cooke', 'Justin Holmes and the Immutable String Band', 'Bronwyn',
+		'Michael Cleveland & Flamekeeper' ] );
+	const nb = ( t ) => t.replace( /\u00a0/g, '~' );
+	assert.equal( nb( K.keepNames( 'a track on 4masks by Justin Myles Holmes', index ) ), 'a track on 4masks by Justin~Myles~Holmes' );
+	// its punctuation after it, an opening bracket before it; the longest name that fits; a one-word name is no matter
+	assert.equal( nb( K.keepNames( 'Find Allen Cooke, (Justin Myles Holmes) and Bronwyn here.', index ) ), 'Find Allen~Cooke, (Justin~Myles~Holmes) and Bronwyn here.' );
+	assert.equal( nb( K.keepNames( 'Justin Myles Holmesian', index ) ), 'Justin~Myles Holmesian' );
+	// a name over two spaces, or over a line's end, isn't the name
+	assert.equal( K.keepNames( 'Allen  Cooke', index ), 'Allen  Cooke' );
+	// a long band: before its "and" or "&", and nowhere else
+	assert.equal( nb( K.keepNames( 'Justin Holmes and the Immutable String Band at MOOS', index ) ), 'Justin~Holmes and~the~Immutable~String~Band at MOOS' );
+	assert.equal( nb( K.keepNames( 'Michael Cleveland & Flamekeeper', index ) ), 'Michael~Cleveland &~Flamekeeper' );
+	assert.equal( K.keepNames( 'nobody here', index ), 'nobody here' );
+	assert.deepEqual( K.nameBreaks( 'The Centerville Alternative Strings'.split( ' ' ) ), [ false, false, true ] );
 } );
 
 test( 'a kept graph keeps its shows’ set stones, renumbered; one with none is kept as before', () => {

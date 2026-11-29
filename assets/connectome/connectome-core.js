@@ -53,6 +53,7 @@ export function build( g ) {
 	const music = g.music.map( ( [ key, kind, artist, date, title, tier, source, page, art, place ], id ) =>
 		( { id, key, kind, artist, date, title, tier, source, page: page || '', art: art || '', cast: ( g.cast && g.cast[ id ] ) || [],
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
+			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );
 	const adj = people.map( () => new Map() );
 	for ( const [ a, b, evs ] of g.ties ) {
@@ -64,8 +65,88 @@ export function build( g ) {
 	return Object.assign( { people, music, adj, byName, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
-		acts: actsFrom( g ), wikipages: g.wikipages || {} },
+		acts: actsFrom( g ), wikipages: g.wikipages || {},
+		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ) },   // each band's page, and what else it's billed as
 	makers( g, music, byName ), pieces( g, people, music ) );   // pages: a page's own graph's pickers, and no tie
+}
+
+/**
+ * A name in one piece (Justin, #connectome, 29 Nov 2026, 19:25Z: "Let's make the spaces in the names of pickers and bands
+ * non-breaking; there are several places where they awkwardly break across a line, including right on /bacon/"): in
+ * `text`, each name `names` holds (as lists of their words, by their first word; nameIndex) has no-break spaces in it.
+ * A name longer than NAME_RUN letters may still break, before its "and" or "&" and between runs of up to NAME_RUN
+ * letters, so that a band's long name doesn't push out of a narrow card ("Justin Holmes" / "and the Immutable String
+ * Band"). A name's last word may carry the punctuation after it; its first, an opening quote or bracket.
+ */
+export const NAME_RUN = 30;
+export function nameIndex( names ) {
+	const byFirst = new Map();
+	for ( const name of new Set( names ) ) {
+		const words = String( name || '' ).trim().split( / +/ );
+		if ( words.length > 1 ) {
+			if ( !byFirst.has( words[ 0 ] ) ) {
+				byFirst.set( words[ 0 ], [] );
+			}
+			byFirst.get( words[ 0 ] ).push( words );
+		}
+	}
+	for ( const list of byFirst.values() ) {
+		list.sort( ( a, b ) => b.length - a.length );                 // the longest that fits first: "Justin Myles Holmes" over "Justin Myles"
+	}
+	return byFirst;
+}
+
+/** Where a name of these words may break: after word j, for each space in it. */
+export function nameBreaks( words ) {
+	const may = words.slice( 1 ).map( () => false );
+	if ( words.join( ' ' ).length <= NAME_RUN ) {
+		return may;
+	}
+	let run = words[ 0 ].length;
+	for ( let j = 1; j < words.length; j++ ) {
+		if ( /^(?:&|and)$/i.test( words[ j ] ) || run + 1 + words[ j ].length > NAME_RUN ) {
+			may[ j - 1 ] = true;
+			run = words[ j ].length;
+		} else {
+			run += 1 + words[ j ].length;
+		}
+	}
+	return may;
+}
+
+export function keepNames( text, index ) {
+	if ( !text || text.indexOf( ' ' ) < 0 || !index || !index.size ) {
+		return text;
+	}
+	const toks = [ ...text.matchAll( /\S+/g ) ].map( ( m ) => [ m.index, m.index + m[ 0 ].length, m[ 0 ] ] );
+	let out = null;
+	for ( let i = 0; i < toks.length; i++ ) {
+		const first = toks[ i ][ 2 ].replace( /^[(\[“"‘']+/, '' ), list = index.get( first ) || index.get( first.replace( /[)\]”"’'.,;:!?…]+$/, '' ) );
+		if ( !list ) {
+			continue;
+		}
+		for ( const words of list ) {
+			const k = words.length;
+			let ok = i + k <= toks.length;
+			for ( let j = 0; ok && j < k; j++ ) {
+				const t = j === 0 ? first : toks[ i + j ][ 2 ];
+				ok = j < k - 1 ? t === words[ j ] && toks[ i + j + 1 ][ 0 ] - toks[ i + j ][ 1 ] === 1 && text[ toks[ i + j ][ 1 ] ] === ' ' :
+					t === words[ j ] || ( t.startsWith( words[ j ] ) && /^[)\]”"’'.,;:!?…]+$/.test( t.slice( words[ j ].length ) ) );
+			}
+			if ( !ok ) {
+				continue;
+			}
+			out = out || text.split( '' );
+			nameBreaks( words ).forEach( ( may, j ) => {
+				if ( !may ) {
+					out[ toks[ i + j ][ 1 ] ] = '\u00a0';
+				}
+			} );
+			i += k - 1;
+			break;
+		}
+	}
+	return out ? out.join( '' ) : text;
 }
 
 /**
@@ -97,14 +178,19 @@ export function actRest( title, leader ) {
 
 /**
  * The set stones beside each show (tools/set_stones.py): music id -> [{ token, set, color, message, favorite,
- * paid, holder }]. A stone ties nobody to anybody; it is shown wherever its show is (Justin, #connectome, 21 Nov
- * 2026, 19:41Z: "display them anywhere a show is displayed, including connecting lines").
+ * paid, holder, bearer, minted }]. A stone ties nobody to anybody; it is shown wherever its show is (Justin,
+ * #connectome, 21 Nov 2026, 19:41Z: "display them anywhere a show is displayed, including connecting lines").
+ * bearer: the holder by name, where the build found one; minted: { arb, eth, at, tx }, the Arbitrum block, the
+ * Ethereum block under it, the unix time and the transaction, or null where the build didn't find it (a graph read
+ * before it looked has neither).
  */
 function stonesFrom( g ) {
 	const out = {};
 	for ( const [ m, list ] of Object.entries( g.stones || {} ) ) {
-		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder ] ) =>
-			( { token, set, color: color || [], message: message || '', favorite: favorite || '', paid: paid || '', holder: holder || '' } ) );
+		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder, bearer, minted ] ) =>
+			( { token, set, color: color || [], message: message || '', favorite: favorite || '', paid: paid || '', holder: holder || '',
+				bearer: bearer || '', minted: Array.isArray( minted ) && minted.length >= 3 ?
+					{ arb: minted[ 0 ], eth: minted[ 1 ] || 0, at: minted[ 2 ], tx: minted[ 3 ] || '' } : null } ) );
 	}
 	return out;
 }
@@ -131,10 +217,42 @@ export function stonesOf( G, piece ) {
 	return [ pc.m, ...( pc.also || [] ) ].flatMap( ( m ) => G.stones[ m ] || [] );
 }
 
-/** What one stone says, in a line: its set, its favourite, its message, what was paid. */
+/** An address, short, as a wallet writes it: its first six and its last four. Anything else as it is. */
+export function shortAddress( a ) {
+	const s = String( a || '' );
+	return /^0x[0-9a-f]{40}$/i.test( s ) ? s.slice( 0, 6 ) + '…' + s.slice( -4 ) : s;
+}
+
+/** Who bears a stone: their name, where the build found one (set_stones.py bearers); else their address, short. */
+export function bearerOf( st ) {
+	return st.bearer || shortAddress( st.holder );
+}
+
+/** A unix time's day, as `when` says a date: "20 Oct 2024". */
+export function dayOf( t ) {
+	const d = new Date( Number( t ) * 1000 );
+	return isNaN( d ) ? '' : when( d.toISOString().slice( 0, 10 ) );
+}
+
+/** When a stone was minted: the day, and the Ethereum block it was minted under (the project keeps time in those). */
+export function mintSays( st ) {
+	return st.minted ? 'minted ' + dayOf( st.minted.at ) + ( st.minted.eth ? ', block\u00a0' + Number( st.minted.eth ).toLocaleString( 'en-US' ) : '' ) : '';
+}
+
+/**
+ * What one stone says, in a line: who bears it, first, and when it was minted, second (Justin, #connectome, 29 Nov
+ * 2026, 19:25Z: "When showing set-stones, the most important thing to show is the bearer, and second-most are the
+ * details of when it was minted, etc"); then its set, its favourite, its message, what was paid.
+ */
 export function stoneSays( st ) {
-	return [ 'set ' + ( st.set + 1 ), st.favorite ? 'favourite: ' + st.favorite : '', st.message ? '“' + st.message + '”' : '',
-		st.paid ? st.paid + ' ETH' : '' ].filter( Boolean ).join( ' · ' );
+	const p = stoneParts( st );
+	return [ 'held by ' + p.by, p.minted, ...p.rest ].filter( Boolean ).join( ' · ' );
+}
+
+/** stoneSays in its parts, for a card that makes the bearer and the mint ways to them: by, minted, and the rest in order. */
+export function stoneParts( st ) {
+	return { by: bearerOf( st ), minted: mintSays( st ), rest: [ 'set ' + ( st.set + 1 ), st.favorite ? 'favourite: ' + st.favorite : '',
+		st.message ? '“' + st.message + '”' : '', st.paid ? st.paid + ' ETH' : '' ].filter( Boolean ) };
 }
 
 /**
@@ -1344,9 +1462,81 @@ export function showSays( G, piece, all ) {
 	const m = G.music[ piece.m ], n = naming( G, { m: piece.m, how: STAGE, songs: [] } );
 	const stones = stonesOf( G, piece.id ), said = all || stones.length <= 2 ? stones : stones.slice( 0, 1 );
 	return [ n.band && n.band !== n.who ? n.band : '', n.place, night( m.date, true ),
-		...said.map( ( st ) => '◆ ' + stoneSays( st ) ),
+		...said.map( ( st ) => ( { stone: st } ) ),
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
 		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name' ].filter( Boolean );
+}
+
+/**
+ * What a record's or a track's card says, line by line, as a show's says showSays: what it is and whose, when and how
+ * free, and how many of the pickers here are on it. (Justin, #connectome, 29 Nov 2026, 19:25Z, of a record: "one can
+ * hover to get some metadata, but clicking doesn't give a card".)
+ */
+export function pieceSays( G, piece ) {
+	const m = G.music[ piece.m ], whose = /^various( artists)?$/i.test( String( m.artist || '' ).trim() ) ? ' of various artists' : byArtist( m );
+	return [ ( piece.kind === 'track' ? 'a track on ' + ( m.title || m.key ) : 'a record' ) + whose,
+		[ when( m.date ), m.tier ? TIER_NAME[ m.tier ] : '' ].filter( Boolean ).join( ' · ' ),
+		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
+}
+
+/** A line of showSays as words: a stone ({ stone }) is its own line (stoneSays), behind a ◆; the card draws it with its links. */
+export function saidText( line ) {
+	return typeof line === 'string' ? line : '◆ ' + stoneSays( line.stone );
+}
+
+/**
+ * Where a piece's sources are (Justin, #connectome, 29 Nov 2026, 19:25Z: "We need to make it _much_ easier to drill
+ * down to the source of any given connection"): each record or tape that says it, the one in the middle's first, as
+ * { m, name, url, host, fetched }. name is the source by its own name; host, its site, where that isn't this wiki
+ * (home); fetched, the day the build read it ('' where the graph doesn't say).
+ */
+export function sourcesOf( G, piece, home ) {
+	const pc = G.pieces && G.pieces[ piece ];
+	if ( !pc ) {
+		return [];
+	}
+	return [ pc.m, ...( pc.also || [] ) ].filter( ( m ) => G.music[ m ] && G.music[ m ].source ).map( ( m ) => sourceOf( G, m, home ) );
+}
+
+/** One record's or tape's source, as sourcesOf says each. */
+export function sourceOf( G, id, home ) {
+	const m = G.music[ id ], name = sourceName( m.source, m ), host = hostOf( m.source, home );
+	return { m: id, name, url: m.source, host: host && host !== name ? host : '',
+		fetched: /^\d{4}-\d{2}-\d{2}/.test( m.fetched || '' ) ? when( m.fetched.slice( 0, 10 ) ) : '' };
+}
+
+/** A source by its own name, from its address: what a reader knows it as. A tape outside etree is archive.org's, not the Live Music Archive's. */
+export function sourceName( url, m ) {
+	const u = String( url || '' );
+	if ( /archive\.org/.test( u ) ) {
+		return m && m.tier !== PERMANENT && /^lma:/.test( m.key || '' ) ? 'archive.org' : 'the Live Music Archive';
+	}
+	if ( /discogs\.com/.test( u ) ) {
+		return 'Discogs';
+	}
+	if ( /musicbrainz\.org/.test( u ) ) {
+		return 'MusicBrainz';
+	}
+	if ( /github\.com\/cryptograss\/arthel/.test( u ) ) {
+		return "cryptograss's own notes";
+	}
+	if ( /^https:\/\/pickipedia\.xyz\/|^\/wiki\//.test( u ) ) {
+		return 'its page on PickiPedia';
+	}
+	return 'the source';
+}
+
+/** A link's site, "archive.org" for https://archive.org/details/…, without its www.; '' for this wiki's own (home) and for no address. */
+export function hostOf( url, home ) {
+	let u;
+	try {
+		u = new URL( String( url || '' ), 'https://pickipedia.xyz' );
+	} catch ( e ) {
+		return '';
+	}
+	const own = [ 'pickipedia.xyz' ].concat( home ? [ new URL( home, 'https://pickipedia.xyz' ).hostname ] : [] );
+	const host = u.hostname.replace( /^www\./, '' );
+	return !/^https?:$/.test( u.protocol ) || own.includes( u.hostname ) || own.includes( host ) || !/^(?:https?:)?\/\//.test( String( url ) ) ? '' : host;
 }
 
 /**
