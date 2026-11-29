@@ -1221,7 +1221,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 		sc.sub.push( ' · ', h( 'b', null, K.plural( shown.length, 'way' ) + ' across' ), ' that share no picker' );
 	}
 	if ( round ) {
-		sc.sub.push( ' · round each hop, ', h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both its ends' );
+		sc.sub.push( ' · over its hops, ', h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both ends of one' );
 	}
 	return sc;
 }
