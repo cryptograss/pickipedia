@@ -1,5 +1,6 @@
 """Tests for connectome_card.py: the card on a musician's page, from the connectome store."""
 import hashlib
+import urllib.parse
 import os
 import sys
 from datetime import date
@@ -784,3 +785,60 @@ def test_the_graph_says_which_venues_and_acts_have_a_page():
     k = [i for i, m in enumerate(g['music']) if m[0] == 'wiki:Show:K'][0]
     assert g['acts'][str(k)] == [['Kyle Tuttle', [names.index('Kyle Tuttle'), names.index('Sam Leslie')], names.index('Kyle Tuttle')]]
     assert "Dee's Country Cocktail Lounge" in g['wikipages'] and 'Kyle Tuttle' in g['wikipages']
+
+
+# ---- a show page's own card (Justin, #connectome, 26 Nov 2026, 02:15Z: "The show page itself needs to have the bacon
+# graph SVG embedded and clickable") ----
+
+def show_build(bands, artist='Kyle Tuttle', venue="Dee's Country Cocktail Lounge", poster=''):
+    """A store with one show page (Show:K) and a tape two of its pickers are also on, with a third who wasn't at the show."""
+    stage = [n for b in bands for n in b['members']]
+    pairs = [pair(a, b, 'show', 'wiki:Show:K') for i, a in enumerate(stage) for b in stage[i + 1:]]
+    pairs += [pair('Kyle Tuttle', 'Dominick Leslie', 'show', 'lma:KT1'), pair('Kyle Tuttle', 'Billy Strings', 'show', 'lma:KT1'),
+              pair('Dominick Leslie', 'Billy Strings', 'show', 'lma:KT1')]
+    whole = {'wiki:Show:K': {'kind': 'show', 'title': 'Show:K', 'date': 'block 26482267', 'artist': artist, 'grp': 'wiki:Show:K',
+                             'formats': [], 'venue': venue, 'city': '', 'poster': poster, 'bands': bands},
+             'lma:KT1': {'kind': 'show', 'title': 'Kyle Tuttle Live at Aisle 5', 'date': '2024-02-18', 'artist': 'Kyle Tuttle',
+                         'grp': 'lma:KT1', 'formats': ['archive.org collection: etree'], 'venue': 'Aisle 5', 'city': '', 'poster': ''}}
+    credits = [(n, 'bass' if n == 'Sam Leslie' else '', 'wiki:Show:K', 'show', 'u') for n in stage] + \
+              [(n, '', 'lma:KT1', 'show', 'v') for n in ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings')]
+    targets = dict(TARGETS, **{t: (d['title'], d['date'], d['artist']) for t, d in whole.items()})
+    wiki = FakeWiki(pages={'Kyle Tuttle', 'Sam Leslie', 'Billy Strings', venue, 'Light the Wire'}, musicians=['Kyle Tuttle'])
+    return cc.build(pairs, targets, {**GROUPS, 'wiki:Show:K': 'wiki:Show:K', 'lma:KT1': 'lma:KT1'}, wiki, date(2026, 11, 26),
+                    None, whole, credits)
+
+
+def test_a_show_page_gets_its_shows_graph_its_stage_and_nobody_else():
+    res = show_build([{'title': '', 'members': ['Kyle Tuttle', 'Geoff Saunders', 'Dominick Leslie', 'Sam Leslie']}])
+    html = res['show_cards']['Show:K']
+    assert html.startswith('<div class="connectome-card"')                    # Connectome::OPENING, or the wiki drops it
+    assert cc.card_file('Show:K') == hashlib.md5(b'Show:K').hexdigest() + '.html'
+    for n in ('Kyle Tuttle', 'Geoff Saunders', 'Dominick Leslie', 'Sam Leslie'):
+        assert 'href="/bacon?p=' + urllib.parse.quote_plus(n) + '"' in html     # each of the stage is a way to them
+    assert 'Billy Strings' not in html                                         # two hops out: not here
+    assert 'href="/bacon?m=wiki%3AShow%3AK"' in html                          # the show, and the paper, to the show's view
+    assert "Dee&#x27;s Country Cocktail Lounge" in html and 'href="/wiki/Dee%27s_Country_Cocktail_Lounge"' in html
+    assert '>bass</text>' in html                                               # what they played, where the page says
+    assert 'and with Kyle Tuttle elsewhere: Kyle Tuttle, 2024' in html          # their spoke says what else they share (a note is cut to the card)
+    assert '>2026</text>' in html                                               # the night by its year, not its block
+    assert 'billed to Kyle Tuttle' in html
+
+
+def test_a_show_with_two_bands_marks_each_and_links_one_with_a_page():
+    res = show_build([{'title': 'BKH & JC', 'members': ['Kyle Tuttle', 'Dominick Leslie']},
+                      {'title': 'Light the Wire', 'members': ['Geoff Saunders', 'Sam Leslie']}], artist='BKH & JC',
+                     poster='Whole thing.jpg')
+    html = res['show_cards']['Show:K']
+    assert 'BKH &amp; JC' in html and 'Light the Wire' in html
+    assert 'href="/wiki/Light_the_Wire"' in html                              # a band with a page is a way to it
+    assert 'billed to BKH &amp; JC, then Light the Wire' in html
+    # no leader: BKH & JC names nobody on stage, so Kyle stands on the ring like the rest
+    assert html.count('href="/bacon?p=Kyle+Tuttle"') >= 1
+
+
+def test_seats_keep_their_order_and_room():
+    a = cc.seat_angles([180, 180, 180], 40, 110, 320)
+    assert a == sorted(a) and min(b - a_ for a_, b in zip(a, a[1:])) >= 40 - 1e-9 and all(110 <= x < 430 for x in a)
+    many = cc.seat_angles([180] * 8 + [0] * 8, 20, 110, 320)
+    assert all(110 + 10 - 1e-9 <= x <= 430 - 10 + 1e-9 for x in many)
+    assert cc.year_of('block 26482267') == '2026' and cc.year_of('block 18773279') == '2023' and cc.year_of('3 April, 2024') == '2024'

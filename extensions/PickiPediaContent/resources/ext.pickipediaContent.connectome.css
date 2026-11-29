@@ -247,3 +247,22 @@ svg.cc a {
 		stroke-width: 22;
 	}
 }
+
+/* ---- A show page's own graph (Template:Show puts {{#connectome:}} in .pp-show-graph; tools/connectome_card.py
+   show_card draws it): across the page's column under the show's poster, not a box floated beside an infobox
+   (Justin, #connectome, 26 Nov 2026: "The show page itself needs to have the bacon graph SVG embedded and
+   clickable"). ---- */
+.pp-show-graph .connectome-card {
+	float: none;
+	clear: both;
+	width: auto;
+	max-width: none;
+	margin: 0 0 24px;
+}
+
+/* drawn in the card's own measure, which the column would blow up to twice a card's type: no wider than this */
+.pp-show-graph svg.cc {
+	max-width: 600px;
+	margin: 4px auto;
+}
+

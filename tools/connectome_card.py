@@ -1494,7 +1494,7 @@ def show_card(title, mi, graph, store, has_page, icons=()):
     on_stage = len(cast)
     foot = f'{on_stage} on its stage' + (', billed to ' + ', then '.join(billed) if billed else '') + \
         (f' ({len(ring) - len(named_ring)} more not named)' if len(ring) > len(named_ring) else '') + '. A name opens their bacon graph.'
-    return (f'<div class="connectome-card cc-show-card" data-show="{attr(title)}">'
+    return (f'<div class="connectome-card" data-show="{attr(title)}">'      # Connectome::OPENING, to the quote
             f'<div class="cc-head">Connectome <a class="cc-explore" href="{here}">⤢ explore</a></div>'
             + ''.join(out) + legend + f'<div class="cc-foot">{escape(foot)}</div></div>')
 
