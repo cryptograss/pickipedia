@@ -1156,6 +1156,19 @@ function farScene( a, b, W, H, sc, r, en ) {
 		} );
 	}
 	others.forEach( ( o ) => strands.push( { half: 6.5, marks: [ beadMark( o.id, 5 ) ], at: [ o.level / L ] } ) );
+	// Each hop of the lit way has a rainbow of its own (Justin, #connectome, 29 Nov 2026, 20:57Z: "let's show a better
+	// rainbow between intermediate pickers. For example, the relationship between Charles Butler and Jerry Garcia goes
+	// through Vickie Vaughn - Darol Anger, but by default only shows their one-degree connection (Drift), but we
+	// actually have some greens and blues we can show between them. Can we display a version of their rainbow there?"):
+	// round what the hop's two share, those tied to both of them, each on an arc from the one to the other, its two
+	// halves the colour of what ties them to each. Whoever is in sight already stays where they are. The lit way takes
+	// the room for it over itself, and the other ways across stand further out there; under it, where its pickers are
+	// named, all is as it was.
+	const lensed = W >= 560 && hop >= 150, inSight = new Set( [ ...chains.flat(), ...others.map( ( o ) => o.id ) ] );
+	const between = chains[ 0 ].slice( 0, -1 ).map( ( u, k ) => ( lensed ? K.mutuals( G, u, chains[ 0 ][ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
+	if ( between.some( ( list ) => list.length ) ) {
+		strands[ 0 ].over = Math.max( 34, Math.min( 220, 0.55 * ( H / 2 - TOP ) ) );
+	}
 	const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 	addEnds( sc, a, b, lay, en, W );
 	const level = Array.from( { length: L + 1 }, () => [] );          // who is in sight at each hop
@@ -1200,13 +1213,68 @@ function farScene( a, b, W, H, sc, r, en ) {
 			}
 		}
 	} );
+	const round = lay.strands[ 0 ] ? hopLenses( sc, lay, chains[ 0 ], between, W, H, TOP, BOTTOM ) : 0;
 	sc.chain = shown[ 0 ];
 	sc.routes = r;
 	sc.sub = [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ];
 	if ( shown.length > 1 ) {
 		sc.sub.push( ' · ', h( 'b', null, K.plural( shown.length, 'way' ) + ' across' ), ' that share no picker' );
 	}
+	if ( round ) {
+		sc.sub.push( ' · round each hop, ', h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both its ends' );
+	}
 	return sc;
+}
+
+/**
+ * The rainbows of the lit way's hops (farScene): for each hop, the pickers of `between` tied to both its ends, the
+ * loudest nearest the hop's line (K.hopLens), as beads, each named small over itself, between its own arc and the
+ * next one out, where that is clear of everything set down. A
+ * hop near an end has less room than one in the middle: the other ways across come down to the ends there, and no
+ * arc of a hop reaches one. Someone tied to both ends of two hops is drawn once, at the hop that has a place for
+ * them first, each hop taking one in turn. Returns how many were set down.
+ */
+function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
+	const st0 = lay.strands[ 0 ], ts = [ 0, ...st0.marks.map( ( mk ) => mk.t ), 1 ];
+	const outer = lay.strands.slice( 1 ).filter( ( st ) => st && st.h > 0 ).map( ( st ) => st.h );          // the other ways that stand over the line
+	const hops = between.map( ( list, k ) => {
+		const tm = ( ts[ k ] + ts[ k + 1 ] ) / 2;
+		const room = Math.min( lay.A.y - top - 16, 250, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
+		const A = K.onArc( lay.A, lay.B, st0.h, ts[ k ] ), B = K.onArc( lay.A, lay.B, st0.h, ts[ k + 1 ] );
+		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list, most: K.hopLens( A, B, list.length, room ).length, picks: [] };
+	} );
+	const used = new Set();
+	for ( let more = true; more; ) {                               // each hop one in turn, its loudest left first
+		more = false;
+		for ( const hp of hops ) {
+			const m = hp.picks.length < hp.most ? hp.list.find( ( x ) => !used.has( x.id ) ) : undefined;
+			if ( m ) {
+				used.add( m.id );
+				hp.picks.push( m );
+				more = true;
+			}
+		}
+	}
+	const free = ( box ) => box.x1 >= 4 && box.x2 <= W - 4 && !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+	hops.forEach( ( hp, k ) => {
+		const spots = K.hopLens( hp.A, hp.B, hp.picks.length, hp.room );
+		spots.forEach( ( p ) => lay.taken.push( { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } ) );     // every bead first: no name is set down on one
+		hp.picks.slice( 0, spots.length ).forEach( ( m, i ) => {
+			const p = spots[ i ], r = 4, label = cut( first( m.id ), FONT.bead, 110 ), w = wide( label, FONT.bead );
+			const box = { x1: p.x - w / 2 - 2, y1: p.y - r - 13, x2: p.x + w / 2 + 2, y2: p.y - r - 2 };
+			const named = free( box );
+			if ( named ) {
+				lay.taken.push( box );
+			}
+			const delay = 420 + k * 40 + p.row * 25;
+			addNode( sc, m.id, p, 'dot', Object.assign( { tight: true, r, delay, o: 1, span: [ hp.u, hp.v ] },
+				named ? { label, at: { x: 0, y: -r - 4.5, anchor: 'middle' } } : null ) );
+			const leg = { o: 0.85, quiet: true, fine: true, role: 'leg', c: m.id, delay: delay + 30 };
+			addLine( sc, hp.u, m.id, m.ta, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, 0, p.t ) }, leg ) );
+			addLine( sc, m.id, hp.v, m.tb, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, p.t, 1 ) }, leg ) );
+		} );
+	} );
+	return used.size;
 }
 
 function ladderScene( a, b, W, H, sc ) {
@@ -5681,6 +5749,9 @@ function aPicker( d ) {
 	} else if ( id === view.a || id === view.b ) {
 		w.lines.push( K.plural( K.company( G, id ).length, 'picker' ) + ' played with' );
 		w.acts.push( goTo );
+	} else if ( d.span ) {                                           // round a hop of the way across: tied to both its ends
+		w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
+		w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
 	} else {
 		const on = sel.picker === id;
 		w.lines.push( ...tieLines( view.a, id ), ...tieLines( view.b, id ) );
