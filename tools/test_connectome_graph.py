@@ -228,3 +228,13 @@ def test_a_band_is_its_stints_and_where_a_source_names_it_and_makes_no_tie():
     assert len(g['ties']) == 1                                                  # a stint ties nobody to anybody
     assert 'bands' not in _export(pairs)                                        # and with no band, nothing is added
 
+
+
+def test_export_says_when_each_source_was_read_and_nothing_where_the_store_does_not_say():
+    pairs = [pair('Molly Tuttle', 'Vickie Vaughn', 'track', 'discogs:7', [('u', '9', "Girl, Have Money When You're Old")]),
+             pair('Molly Tuttle', 'Vickie Vaughn', 'record', 'discogs:8')]
+    g = cg.export(pairs, TARGETS, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-15')
+    assert 'fetched' not in g                                  # a store from before it kept them: the graph as it was
+    targets = dict(TARGETS, **{'discogs:7': dict(TARGETS['discogs:7'], fetched='2026-11-13T02:13:20Z')})
+    g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-15')
+    assert dict(zip([m[0] for m in g['music']], g['fetched'])) == {'discogs:7': '2026-11-13T02:13:20Z', 'discogs:8': ''}
