@@ -413,8 +413,10 @@ main {
 	stroke-dasharray: 2 3;
 }
 
-.pill.t2.sh rect { fill: var( --green-wash ); stroke: var( --green ); }
-.pill.t1:not( .sh ) rect { stroke: var( --blue ); stroke-width: 1.3; }
+/* not the room a finger has round a pill (rect.reach), which is never drawn: on a phone these two drew it as a box,
+   green or blue, round every such pill (seen on the running site, 29 Nov 2026) */
+.pill.t2.sh rect:not( .reach ) { fill: var( --green-wash ); stroke: var( --green ); }
+.pill.t1:not( .sh ) rect:not( .reach ) { stroke: var( --blue ); stroke-width: 1.3; }
 
 .pill text {
 	font: 600 calc( 12.5px * var( --t, 1 ) ) var( --ui );

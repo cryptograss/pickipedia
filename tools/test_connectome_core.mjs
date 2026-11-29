@@ -321,6 +321,31 @@ test( 'one picker and their company: nobody at noon or at six, everyone in the f
 	assert.ok( Math.max( ...xs ) - Math.min( ...xs ) > 300, 'a few dots are spread round, not bunched' );
 } );
 
+test( 'a hop has a rainbow of its own: those tied to both its ends, each on an arc over it (Justin, 29 Nov 2026)', () => {
+	const A = { x: 400, y: 300 }, B = { x: 660, y: 300 };
+	const three = K.hopLens( A, B, 3, 200 );
+	assert.deepEqual( three.map( ( p ) => [ p.row, p.h, p.t, p.x, p.y ] ), [ [ 0, 30, 0.5, 530, 270 ], [ 1, 60, 0.5, 530, 240 ], [ 2, 90, 0.5, 530, 210 ] ] );   // 30 apart with room to spare, all over the line
+	const many = K.hopLens( A, B, 40, 200 );
+	assert.equal( many.length, 7 );                                           // 26px a row at the least: (200 - 30) / 26, and the first
+	assert.ok( many.every( ( p, i ) => !i || Math.abs( many[ i - 1 ].y - p.y - ( 170 / 6 ) ) < 1e-9 ) );      // spread over the room there is
+	assert.ok( many.every( ( p ) => p.h <= 200 && p.y < A.y ) );
+	assert.equal( K.hopLens( A, B, 40, 400 ).length, 10 );                    // ten at most
+	assert.equal( K.hopLens( A, B, 40, 400, 4 ).length, 4 );
+	assert.equal( K.hopLens( A, B, 5, 40 ).length, 1 );                       // room for the first row only
+	assert.deepEqual( K.hopLens( A, B, 5, 29 ), [] );                         // no room clear of what the hop says
+	assert.deepEqual( K.hopLens( A, B, 0, 200 ), [] );
+} );
+
+test( 'the straight line may take more room over itself than under: the other strands stand clear of it on that side', () => {
+	const strand = () => ( { half: 16, marks: [ { r: 9, w: 60 } ] } );
+	const ask = ( first ) => K.rainbow( { W: 1100, H: 700, la: 80, lb: 80, fill: 1, strands: [ first, strand(), strand() ] } ).strands.map( ( st ) => st.h );
+	assert.deepEqual( ask( { half: 34, marks: [] } ), [ 0, 50, -50 ] );
+	assert.deepEqual( ask( { half: 34, over: 150, marks: [] } ), [ 0, -50, -82 ] );      // both go under, where there is less taken
+	const up = K.rainbow( { W: 1100, H: 700, la: 80, lb: 80, fill: 1, strands: [ { half: 34, over: 150, marks: [] }, ...Array.from( { length: 12 }, strand ) ] } ).strands.filter( Boolean ).map( ( st ) => st.h );
+	assert.ok( up.filter( ( h ) => h > 0 ).every( ( h ) => h >= 150 + 16 ) );          // none inside the room asked for over the line
+	assert.ok( up.some( ( h ) => h > 0 ) );
+} );
+
 test( 'chains of three hops: each chain a row, the first along the middle', () => {
 	const lay = K.ladder( { W: 1020, H: 660, hops: 3, chains: 3 } );
 	assert.equal( lay.at( 0, 1 ).y, lay.A.y );

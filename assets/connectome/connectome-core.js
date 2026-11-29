@@ -2366,6 +2366,33 @@ export function arcBow( A, B, h, t1, t2 ) {
 }
 
 /**
+ * A hop's own rainbow, on a way across by several hops (Justin, #connectome, 29 Nov 2026, 20:57Z: "let's show a
+ * better rainbow between intermediate pickers ... Can we display a version of their rainbow there?"): where each of
+ * `n` pickers tied to both ends of the hop sits. The hop runs from A to B, two neighbours on the way; each such
+ * picker is on an arc of their own through both, so no two cross, the first nearest the hop's own line. All of them
+ * stand over the line: the way's pickers are named under it, and an arc under it would run through their names.
+ * `room`: how far from the line the outermost may stand at the hop's middle; `most`: how many at most. Rows are
+ * 26px apart at the least, which is a bead with its small name over it, and 30 at the most; the first is 30 from the
+ * line, clear of what the hop says on it. Returns [{ h, t, row, x, y }], as many as there is room for: h, the arc's
+ * height at its middle; t, how far along it the picker sits: the middle, the arc's crown, where the room between
+ * one arc and the next is widest, so each name stands over its own picker, one over another up the rainbow.
+ */
+export function hopLens( A, B, n, room, most = 10 ) {
+	const FIRST = 30, LEAST = 26, MOST = 30;
+	if ( !( n > 0 ) || room < FIRST ) {
+		return [];
+	}
+	const rows = Math.max( 1, Math.min( most, n, Math.floor( ( room - FIRST ) / LEAST ) + 1 ) );
+	const step = rows > 1 ? Math.max( LEAST, Math.min( MOST, ( room - FIRST ) / ( rows - 1 ) ) ) : 0;
+	const out = [];
+	for ( let row = 0; row < rows; row++ ) {
+		const h = FIRST + row * step, t = 0.5;
+		out.push( Object.assign( { h, t, row }, onArc( A, B, h, t ) ) );
+	}
+	return out;
+}
+
+/**
  * A run of points from the arc that stands h1 over the straight line, at t1 along, to the arc that stands h2, at t2:
  * a branch leaving a trunk, or coming back to one. It changes arcs over the stretch [ from, to ] of its own length
  * and keeps to its arc for the rest, so it never leaves the room between the two arcs: no strand outside them is
@@ -2423,7 +2450,8 @@ export function fork( W, H, la, lb, wa, wb, ina = END, inb = END ) {
  *   { half, marks: [{ r, w, pill, small, under }], at }
  * half: the room the strand wants on either side of itself at its middle. A mark is a circle of radius r with a
  * name w wide beside it (w 0: no name; small: a bead's small name; under: the name goes under the circle, not
- * beside it), or a pill w wide (pill: true) centred on the strand. The first strand is the straight line itself.
+ * beside it), or a pill w wide (pill: true) centred on the strand. The first strand is the straight line itself; it
+ * may ask for more room over itself than under (`over`, in place of `half` on that side: the rainbows of its hops).
  * fill: with room to spare, how many times further apart the strands may stand to fill the frame.
  *
  * Returns { A, B, taken (every box set down), strands: [ null | { h, side, marks: [{ t, x, y, named, at: 'right' | 'left' | 'under' | null }] } ] }: null
@@ -2452,13 +2480,15 @@ export function rainbow( { W, H, la, lb, names = {}, strands: asked, top = 18, b
 	} );
 	asked.forEach( ( st, i ) => {
 		if ( i === 0 ) {
-			need[ 0 ] = need[ 1 ] = st.half;
+			need[ 0 ] = st.over || st.half;
+			need[ 1 ] = st.half;
 		} else {
 			need[ need[ 0 ] <= need[ 1 ] ? 0 : 1 ] += 2 * st.half;
 		}
 	} );
 	const wide = Math.max( 1, Math.min( fill, room[ 0 ] / Math.max( 1, need[ 0 ] ), room[ 1 ] / Math.max( 1, need[ 1 ] ) ) );
-	const strands = asked.map( ( st ) => Object.assign( {}, st, { half: st.half * ( st.group ? Math.min( wide, TOGETHER ) : wide ), by: st.group ? Math.min( wide, TOGETHER ) : wide } ) );
+	const strands = asked.map( ( st ) => Object.assign( {}, st, { half: st.half * ( st.group ? Math.min( wide, TOGETHER ) : wide ), by: st.group ? Math.min( wide, TOGETHER ) : wide },
+		st.over ? { over: st.over * wide } : null ) );
 	const edge = [ 0, 0 ];                                   // how far out each side is taken
 	const taken = [];
 	for ( const [ P, nm ] of [ [ A, names.a ], [ B, names.b ] ] ) {
@@ -2574,7 +2604,8 @@ export function rainbow( { W, H, la, lb, names = {}, strands: asked, top = 18, b
 		}
 		best.got.forEach( ( g, k ) => taken.push( ...boxOf( st.marks[ k ], g, g.at ) ) );
 		if ( first ) {
-			edge[ 0 ] = edge[ 1 ] = st.half;
+			edge[ 0 ] = st.over || st.half;
+			edge[ 1 ] = st.half;
 			first = false;
 		} else {
 			edge[ side ] = h + st.half;
