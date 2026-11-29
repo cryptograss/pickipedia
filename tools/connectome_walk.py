@@ -69,6 +69,15 @@ is, and so is one whose request shares its line with other words (the wiki's gat
 line); walked.json says which. With no login nothing moves, and a page is still walked once for each time it was put
 in the category, as before.
 
+The note on the talk page (Justin, #connectome.walk, 29 Nov 2026, 20:02Z: "Its talk page is edited to include notes
+of the walk (and in fact, let's start putting _all_ walk logs on the wiki?)"). With the login, each walk writes its log
+as a new section of the page's talk page: when it was asked for and walked, what each site answered, the question it
+asks, and the sources it added, each a link. Walks done before there was a login get theirs too, as many as a run's
+budget allows. A note sits between <!-- walk note --> and <!-- /walk note -->, and what it links is the walk's own
+say, not a person's: the walk reads a talk page's links without its notes, as it reads a page's without its Which
+picker box. Talk pages are outside the wiki's verification gate (LocalSettings: main and Instructions only), so a
+note is saved as written; without the bot flag, so it shows in Recent changes.
+
 The log (Justin, #connectome.walk, 28 Nov 2026: "Where are those logs kept? I'd like to read them more
 frequently"). `--log FILE` writes every walk there is as one page a person can read, the newest first, and walks
 nobody: what was asked and when, what each site answered, the question a walk is still asking and whether it
@@ -223,7 +232,18 @@ def wiki_editor(wiki, user, password, opener=None, sleep=time.sleep):
         if done.get("result") != "Success":
             raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
         return done.get("newrevid", rev["revid"])
+    def talk(title, heading, text, summary):
+        """A new section on the page's talk page, made if it has none: the new revision's id. No bot flag, so it
+        shows in Recent changes."""
+        login()
+        token = call({"action": "query", "meta": "tokens", "type": "csrf"})["query"]["tokens"]["csrftoken"]
+        done = call({"action": "edit", "title": "Talk:" + title, "section": "new", "sectiontitle": heading, "text": text,
+                     "summary": summary, "assert": "user", "token": token}, post=True).get("edit", {})
+        if done.get("result") != "Success":
+            raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
+        return done.get("newrevid")
     prepend.swap = swap
+    prepend.talk = talk
     return prepend
 
 
@@ -327,6 +347,15 @@ def swap_category(text):
     return new, None
 
 
+WALK_NOTE = re.compile(r"<!--\s*walk note\s*-->.*?<!--\s*/walk note\s*-->", re.S | re.I)
+
+
+def without_notes(text):
+    """A talk page's wikitext with the walk's own notes taken out; and whether there was one."""
+    rest, n = WALK_NOTE.subn("", text)
+    return rest, n > 0
+
+
 def without_boxes(text):
     """A page's wikitext with every {{Which picker}} call taken out, braces matched; and whether there was one."""
     out, at, found = [], 0, False
@@ -360,7 +389,14 @@ def page_facts(wiki_get, title):
     names, urls, boxed, cats, band = [title], [], False, set(), False
     for p in data.get("query", {}).get("pages", []):
         if p.get("title") != title:
-            urls += [e.get("url", "") for e in p.get("extlinks", [])]
+            talk = ((p.get("revisions") or [{}])[0].get("slots", {}).get("main", {}).get("content", ""))
+            rest, noted = without_notes(talk)
+            if noted:                                        # the walk's own links are not a person's answer
+                parsed = wiki_get({"action": "parse", "title": p["title"], "text": rest, "prop": "externallinks",
+                                   "contentmodel": "wikitext", "disablelimitreport": "1"}, post=True)
+                urls += parsed.get("parse", {}).get("externallinks", [])
+            else:
+                urls += [e.get("url", "") for e in p.get("extlinks", [])]
             continue
         cats = {c["title"].replace(" ", "_") for c in p.get("categories", [])}
         names += [r["title"] for r in p.get("redirects", [])]
@@ -654,6 +690,52 @@ def which_boxes(asks):
     return "".join(out)
 
 
+def talk_note(title, w):
+    """A walk's log as wikitext for its page's talk page: (heading, text). Every word a site or a page gave is made
+    inert (plain()); links are made only from ids the walk took apart itself, and the page's own title."""
+    utc = lambda t: t.replace("T", " ").replace("Z", " UTC")
+    lines = ["<!-- walk note -->",
+             f"Walked {utc(w['walked'])} by the [[PickiPedia:Artificial Dumb|Artificial Dumb]] (<code>tools/connectome_walk.py</code>)" +
+             (f", asked for in [[:Category:Walk Requested]] {utc(w['requested'])}." if w.get("by", "category") == "category"
+              else ", asked for by hand.")]
+    if len(w.get("names", [])) > 1:
+        lines.append("Looked up as: " + "; ".join(plain(n) for n in w["names"]) + ".")
+    lines += [f"* {plain(n)}" for n in w.get("notes", [])]
+    for ask in [a for a in w.get("asks", []) if a.get("candidates")]:
+        lines.append(f"'''Which {plain(ask['name'])} is this?''' {ask['site']} has {ask['found']}. A link to the right one "
+                     f"on [[:{title}]], or on this page outside these notes, answers it; then put the page back in Walk Requested.")
+        lines += [candidate_line(c) for c in ask["candidates"]]
+    sources = w.get("sources", [])
+    if sources:
+        lines.append(f"'''{len(sources)} source" + ("" if len(sources) == 1 else "s") + " added.''' The build fetches them and "
+                     "reads who played on each over its next runs, into the bacon graphs.")
+        lines.append('<div class="mw-collapsible mw-collapsed">')
+        lines += [f"* [{SOURCE_URL[line.split(' ', 1)[0]]}{line.split(' ', 1)[1]} {line}]" for line in sources]
+        lines.append("</div>")
+    else:
+        lines.append("No sources added.")
+    lines.append("<!-- /walk note -->")
+    return f"Walk of {w['walked'][:10]}", "\n".join(lines) + "\n"
+
+
+def settle_talk(title, w, talk, stamp):
+    """Write the walk's note on the page's talk page: w["talk"] says what came of it. With no login nothing is tried
+    and nothing is said; a save the wiki refuses is wanted still, and tried again after RETRY_AFTER."""
+    if talk is None:
+        return
+    heading, text = talk_note(title, w)
+    try:
+        rev = talk(title, heading, text, "Connectome walk (Artificial Dumb): what this walk found")
+        w["talk"] = {"state": "written", "at": stamp(), "rev": rev}
+    except Exception as e:
+        w["talk"] = {"state": "wanted", "note": str(e)[:120], "tried": stamp()}
+
+
+def talk_says(w):
+    t = w.get("talk")
+    return "" if not t else f"; talk page: {t['state']}" + (f" (revision {t['rev']})" if t.get("rev") else "") + (f" ({t['note']})" if t.get("note") else "")
+
+
 def settle_box(title, w, boxed, links, prepend, stamp):
     """What becomes of a walk's question: w["box"] is set to what was done. Nothing is written where the page has a
     box already, where the page or its talk page now links an artist on each site that was asked about, or where
@@ -719,7 +801,7 @@ def write_files(cache, walked):
 
 
 def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.monotonic, stamp=now_iso, by="category",
-        prepend=None, swap=None):
+        prepend=None, swap=None, talk=None):
     """Walk the requests due, the oldest first, starting no new walk once budget seconds have gone; a walk started
     is finished. asked: [(page, when it was asked for)], from the category (by="category") or by hand ("hand", asked
     now). A page the wiki doesn't answer for waits for the next run. Writes the cache's files. Returns (walks,
@@ -728,7 +810,9 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     facts(title) -> (names, links), or with whether the page has a {{Which picker}} box, or with that and the set
     of the walk's categories the page is in. prepend: the wiki's editor (wiki_editor), or None with no login: then
     a walk's question waits in walked.json, and a later run that has a login writes it, while there is budget
-    left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves."""
+    left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves.
+    talk: the editor's .talk, writing each walk's note on its page's talk page; None, and nothing is written, and the
+    walks wait for a run that has it."""
     path = os.path.join(cache, "walked.json")
     walked = json.load(open(path)) if os.path.exists(path) else {}
     todo = due(asked, walked)
@@ -753,11 +837,14 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
             walked[title]["asks"] = asks
             settle_box(title, walked[title], boxed, links, prepend, stamp)
         write_files(cache, walked)                           # the walk is kept before the page is moved: a move that fails loses nothing
+        settle_talk(title, walked[title], talk, stamp)       # its note before the move, so the history reads as it happened
+        write_files(cache, walked)
         if by == "category":                                 # the box first, then out of the queue: the page reads top to bottom as it happened
             settle_category(title, walked[title], swap, stamp)
             write_files(cache, walked)
         done += 1
-        report.append(f"{title}: {len(sources)} sources ({'; '.join(notes)})" + box_says(walked[title]) + category_says(walked[title]))
+        report.append(f"{title}: {len(sources)} sources ({'; '.join(notes)})" + box_says(walked[title]) + talk_says(walked[title])
+                      + category_says(walked[title]))
     # Questions an earlier run could not put on their pages (no login then, or the wiki said no): now, one by one.
     # A page someone has taken out of both categories since is not asked which (re's review; the walk itself moves
     # a page from one to the other, and that drops nothing).
@@ -780,6 +867,18 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
             settle_box(title, walked[title], boxed, links, prepend, stamp)
         write_files(cache, walked)
         report.append(f"{title}: the question from its walk of {walked[title]['walked']}" + box_says(walked[title]))
+    # Walks whose note is not on the talk page yet (done before there was a login, or the wiki said no): now, the
+    # oldest first. Only the newest walk of a page is kept, so that is the one written.
+    for title in sorted((t for t, w in walked.items() if (w.get("talk") or {}).get("state") != "written"),
+                        key=lambda t: (walked[t]["walked"], t)):
+        if by != "category" or talk is None or (budget is not None and clock() - start >= budget):
+            break
+        tried = (walked[title].get("talk") or {}).get("tried")
+        if tried and since(tried, stamp()) < RETRY_AFTER:
+            continue
+        settle_talk(title, walked[title], talk, stamp)
+        write_files(cache, walked)
+        report.append(f"{title}: the note of its walk of {walked[title]['walked']}" + talk_says(walked[title]))
     # Pages still in Walk Requested whose walk is done: walked before there was a login, or before the walk moved
     # pages at all, or the wiki refused the move. Out of the queue now, one by one.
     for title, requested in sorted(asked):
@@ -929,6 +1028,10 @@ def log_page(walked, raw=None, db=None, wiki="https://pickipedia.xyz/", written=
         if box:
             out.append(f'<p>The question, as a box on the page: {e(box["state"])}' +
                        (f' ({e(box["note"])})' if box.get("note") else "") + ".</p>")
+        if w.get("talk"):
+            t = w["talk"]
+            out.append(f'<p>The note on {link(page_url("Talk:" + title), "the talk page")}: {e(t["state"])}' +
+                       (f' ({e(t["note"])})' if t.get("note") else "") + ".</p>")
         if cat:
             out.append(f'<p>The page\'s category: {e(cat["state"])}' + (f' ({e(cat["note"])})' if cat.get("note") else "") + ".</p>")
         elif w.get("by", "category") == "category":
@@ -986,7 +1089,7 @@ def main(argv):
     asked = [(t, now_iso()) for t in args.request] if args.request else requests(wiki_get)
     done, waiting, report = run(args.cache, asked, lambda t: page_facts(wiki_get, t), args.sources, args.budget,
                                 by="hand" if args.request else "category", prepend=prepend,
-                                swap=prepend.swap if prepend else None)
+                                swap=prepend.swap if prepend else None, talk=prepend.talk if prepend else None)
     print(f"Connectome walk: {done} walked" + (f"; {waiting} waiting for the next run" if waiting else "")
           + "".join("\n  " + r for r in report))
     return 0

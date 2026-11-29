@@ -857,3 +857,148 @@ def test_log_writes_the_page_and_walks_nobody(tmp_path, monkeypatch, capsys):
     assert ">A B</a>" in out.read_text() and "1 waiting to be fetched" in out.read_text()
     (tmp_path / "walked.json").unlink()
     assert walk.main(["x", "--cache", str(tmp_path), "--log", str(out)]) == 0 and "0 walks" in out.read_text()
+
+
+# ---------------------------------------------------------------------------
+# The note on the talk page
+# ---------------------------------------------------------------------------
+
+def a_walk(**more):
+    w = {"requested": "2026-11-29T19:57:30Z", "walked": "2026-11-29T20:01:12Z", "by": "category",
+         "names": ["Water tower"], "notes": ["Discogs: 3 artists named Water tower; a link to one on the page or its talk page says which",
+                                             "archive.org: 2 added of 2 found"],
+         "sources": ["mb a9408b4c-fbee-4341-a907-91c5e02ab4c5", "lma watertower2026-07-11", "discogs 16803768"]}
+    w.update(more)
+    return w
+
+
+def test_a_walks_note_says_what_it_found_and_links_its_sources():
+    heading, text = walk.talk_note("Water tower", a_walk(asks=[{"site": "Discogs", "name": "Water tower", "found": 3, "candidates": [
+        {"url": "https://www.discogs.com/artist/2496713", "name": "Water Tower", "releases": 6, "years": [2012, 2026]}]}]))
+    assert heading == "Walk of 2026-11-29"
+    lines = text.splitlines()
+    assert lines[0] == "<!-- walk note -->" and lines[-1] == "<!-- /walk note -->"
+    assert lines[1] == ("Walked 2026-11-29 20:01:12 UTC by the [[PickiPedia:Artificial Dumb|Artificial Dumb]] (<code>tools/connectome_walk.py</code>), "
+                        "asked for in [[:Category:Walk Requested]] 2026-11-29 19:57:30 UTC.")
+    assert "* archive.org: 2 added of 2 found" in lines and "Looked up as" not in text             # one name: nothing to say
+    assert "'''Which Water tower is this?''' Discogs has 3." in text and "[[:Water tower]]" in text
+    assert "* [https://www.discogs.com/artist/2496713 Water Tower]: 6 releases, 2012 to 2026" in lines
+    assert "'''3 sources added.'''" in text and '<div class="mw-collapsible mw-collapsed">' in lines
+    assert "* [https://musicbrainz.org/release/a9408b4c-fbee-4341-a907-91c5e02ab4c5 mb a9408b4c-fbee-4341-a907-91c5e02ab4c5]" in lines
+    assert "* [https://archive.org/details/watertower2026-07-11 lma watertower2026-07-11]" in lines
+    assert "* [https://www.discogs.com/release/16803768 discogs 16803768]" in lines
+    assert "[[Category:" not in text                                                               # a link to the category, never in it
+    _, none = walk.talk_note("A B", a_walk(sources=[], by="hand", names=["A B", "A. B."]))
+    assert "asked for by hand." in none and "No sources added." in none and "Looked up as: A B; A. B." in none
+
+
+def test_nothing_a_site_said_can_end_the_note_or_make_wikitext():
+    _, text = walk.talk_note("A B", a_walk(names=["A B", "<!-- /walk note --> [[Category:X]]"],
+                                          notes=["MusicBrainz: {{boom}} ~~~~ <!-- /walk note --> [https://evil.example x]"]))
+    assert text.count("<!-- /walk note -->") == 1 and text.endswith("<!-- /walk note -->\n")
+    assert "{{" not in text and "~~~~" not in text and "[[Category:X" not in text and "evil.example x]" not in text
+    rest, noted = walk.without_notes("Said by a person: [https://www.discogs.com/artist/1 this one].\n" + text + "\nAnd after.")
+    assert noted and "artist/1 this one" in rest and "And after." in rest and "walk note" not in rest and "a9408b4c" not in rest
+    assert walk.without_notes("plain talk") == ("plain talk", False)
+
+
+def test_a_talk_page_is_read_without_the_walks_own_notes():
+    _, note = walk.talk_note("Water tower", a_walk(asks=[{"site": "Discogs", "name": "Water tower", "found": 3, "candidates": [
+        {"url": "https://www.discogs.com/artist/4278481", "name": "Water Tower"}, {"url": "https://www.discogs.com/artist/2496713", "name": "Water Tower"}]}]))
+    talk = "== Which one ==\nIt's [https://www.discogs.com/artist/2496713 this one]. ~~~~\n\n== Walk of 2026-11-29 ==\n" + note
+    posted = []
+
+    def wiki_get(params, post=False):
+        if params["action"] == "parse":
+            posted.append(params)
+            return {"parse": {"externallinks": ["https://www.discogs.com/artist/2496713"]}}
+        return {"query": {"pages": [
+            {"title": "Water tower", "revisions": [{"slots": {"main": {"content": "{{BandInfo|name=Water Tower}}"}}}], "extlinks": []},
+            {"title": "Talk:Water tower", "revisions": [{"slots": {"main": {"content": talk}}}],
+             "extlinks": [{"url": "https://www.discogs.com/artist/2496713"}, {"url": "https://www.discogs.com/artist/4278481"},
+                          {"url": "https://archive.org/details/watertower2026-07-11"}]}]}}
+    names, links, boxed, cats, band = walk.page_facts(wiki_get, "Water tower")
+    assert links == {"discogs-artist": ["2496713"]}                                              # the person's say, not the note's
+    assert posted[0]["title"] == "Talk:Water tower" and "walk note" not in posted[0]["text"] and "this one" in posted[0]["text"]
+
+
+def run_talk(cache, talk, asked=(("Jack Schneider", "2026-11-20T03:11:18Z"),), when="2026-11-20T04:00:00Z", **more):
+    return walk.run(str(cache), list(asked), lambda t: ([t], {}), [], look=ask_look(discogs=SIX[:1]), stamp=lambda: when, talk=talk, **more)
+
+
+def test_a_walk_writes_its_note_on_the_talk_page_before_the_page_leaves_the_queue(tmp_path):
+    did = []
+    talk = lambda title, heading, text, summary: did.append(("talk", title, heading, text, summary)) or 31
+    done, _, report = run_talk(tmp_path, talk, swap=lambda title, summary: did.append(("swap", title)) or 32)
+    w = json.load(open(tmp_path / "walked.json"))["Jack Schneider"]
+    assert [d[:2] for d in did] == [("talk", "Jack Schneider"), ("swap", "Jack Schneider")]
+    assert did[0][2] == "Walk of 2026-11-20" and did[0][3].startswith("<!-- walk note -->") and "Artificial Dumb" in did[0][4]
+    assert w["talk"] == {"state": "written", "at": "2026-11-20T04:00:00Z", "rev": 31}
+    assert "; talk page: written (revision 31); category: moved to Walked" in report[0]
+    run_talk(tmp_path, talk, when="2026-11-20T04:05:00Z")
+    assert len(did) == 2                                                                          # written once
+
+
+def test_with_no_login_no_note_and_a_later_run_writes_every_walks_the_oldest_first(tmp_path):
+    asked = [("Picker B", "2026-11-20T03:00:00Z"), ("Picker A", "2026-11-20T03:05:00Z")]
+    walk.run(str(tmp_path), asked[:1], lambda t: ([t], {}), [], look=ask_look(discogs=SIX[:1]), stamp=lambda: "2026-11-20T04:00:00Z")
+    walk.run(str(tmp_path), asked[1:], lambda t: ([t], {}), [], look=ask_look(discogs=SIX[:1]), stamp=lambda: "2026-11-20T04:05:00Z")
+    assert all("talk" not in w for w in json.load(open(tmp_path / "walked.json")).values())
+    did = []
+    done, _, report = run_talk(tmp_path, lambda title, *a: did.append(title) or 40, asked=asked, when="2026-11-29T21:00:00Z")
+    assert done == 0 and did == ["Picker B", "Picker A"]                                        # walked first, written first
+    assert "Picker B: the note of its walk of 2026-11-20T04:00:00Z; talk page: written (revision 40)" in report
+    run_talk(tmp_path, lambda title, *a: did.append(title) or 40, asked=asked, when="2026-11-29T21:05:00Z")
+    assert len(did) == 2
+
+
+def test_a_note_the_wiki_refuses_is_tried_again_after_an_hour_and_the_walk_still_moves(tmp_path):
+    def refuses(*a):
+        raise RuntimeError("the wiki said protectedpage")
+    moved_ = []
+    done, _, _ = run_talk(tmp_path, refuses, swap=lambda t, s: moved_.append(t) or 9)
+    w = json.load(open(tmp_path / "walked.json"))["Jack Schneider"]
+    assert done == 1 and moved_ == ["Jack Schneider"]
+    assert w["talk"] == {"state": "wanted", "note": "the wiki said protectedpage", "tried": "2026-11-20T04:00:00Z"}
+    tries = []
+    run_talk(tmp_path, lambda title, *a: tries.append(title) or 5, when="2026-11-20T04:30:00Z")
+    assert tries == []
+    run_talk(tmp_path, lambda title, *a: tries.append(title) or 5, when="2026-11-20T05:00:00Z")
+    assert tries == ["Jack Schneider"] and json.load(open(tmp_path / "walked.json"))["Jack Schneider"]["talk"]["rev"] == 5
+
+
+def test_writing_old_notes_stops_with_the_budget_and_a_walk_by_hand_writes_only_its_own(tmp_path):
+    asked = [(f"Picker {n}", "2026-11-20T03:00:00Z") for n in "ABC"]
+    walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], look=ask_look(discogs=SIX[:1]), stamp=lambda: "2026-11-20T04:00:00Z")
+    now, did = [0.0], []
+
+    def talk(title, *a):
+        now[0] += 20
+        did.append(title)
+        return 9
+    walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], budget=30, look=ask_look(discogs=SIX[:1]), clock=lambda: now[0],
+             stamp=lambda: "2026-11-20T06:00:00Z", talk=talk)
+    assert did == ["Picker A", "Picker B"]
+    did.clear()
+    walk.run(str(tmp_path), [("Picker D", "2026-11-20T07:00:00Z")], lambda t: ([t], {}), [], look=ask_look(discogs=SIX[:1]),
+             stamp=lambda: "2026-11-20T07:00:00Z", talk=talk, by="hand")
+    assert did == ["Picker D"]                                                                     # not Picker C's
+
+
+def test_the_editor_writes_a_new_section_on_the_talk_page_without_the_bot_flag():
+    wiki = FakeWiki()
+    talk = walk.wiki_editor("https://wiki.example/", "Blu@walk", "s3cret", opener=wiki).talk
+    assert talk("Water tower", "Walk of 2026-11-29", "<!-- walk note -->\nx\n<!-- /walk note -->\n", "why") == 18201
+    edit = [q for m, q in wiki.calls if q["action"] == "edit"][0]
+    assert edit["title"] == "Talk:Water tower" and edit["section"] == "new" and edit["sectiontitle"] == "Walk of 2026-11-29"
+    assert edit["text"].startswith("<!-- walk note -->") and edit["assert"] == "user" and "bot" not in edit and "nocreate" not in edit
+    try:
+        walk.wiki_editor("https://wiki.example/", "Blu@walk", "s3cret", opener=FakeWiki(edit={"edit": {"result": "Failure"}})).talk("A", "h", "t", "s")
+        assert False
+    except RuntimeError as e:
+        assert "did not save it (Failure)" in str(e)
+
+
+def test_the_log_page_says_where_the_note_went(tmp_path):
+    page = walk.log_page({"Water tower": a_walk(talk={"state": "written", "at": "2026-11-29T20:01:13Z", "rev": 19400})}, written="x")
+    assert 'href="https://pickipedia.xyz/wiki/Talk:Water_tower">the talk page</a>: written.' in page
