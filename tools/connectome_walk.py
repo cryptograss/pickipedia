@@ -32,9 +32,19 @@ trigger Artificial Dumb only." So a walk is plain lookups, the same for whoever 
                relationship to or are credited on (rambler.mb_records_of), one per title, newest first.
   archive.org  items whose metadata names them (the name, quoted): Live Music Archive tapes (etree), and audio in the
                Tapers Section, where these pickers' tapes mostly are (18 Nov 2026: Tristan Scroggins 7 there, 0 in
-               etree; Maddie Dalton 2 and 0).
+               etree; Maddie Dalton 2 and 0). And audio anywhere on archive.org whose creator is the name: the item
+               saying who made it, as a band's own uploads do (Justin and re, #walk, 21 Nov 2026: Rail Yard Ghosts,
+               12 items of their own, none in etree or the Tapers Section). A name only
+               mentioned outside those two collections, in a radio show's playlist or a podcast, isn't enough.
 
-Two or more artists of one name on a site, and none linked: nothing from that site, and the walk says so. At most CAP
+Two or more artists of one name on Discogs, and none linked: MusicBrainz is asked. Where it has the one artist of
+that name (or the page links one), and that artist's own MusicBrainz page links one of those Discogs artists, that
+is the one walked: MusicBrainz saying which, as a link on the page does (Justin, #connectome.walk, 28 Nov 2026:
+"I requested one for Water Tower and it didn't seem to do anything"; Discogs has three Water Towers, and
+MusicBrainz's Water Tower links Discogs artist 2496713). A Discogs artist it links who is not one of those of the
+name is not taken.
+
+Otherwise, two or more artists of one name on a site, and none linked: nothing from that site, and the walk says so. At most CAP
 of each kind, and nothing the store's sources already have. Who played on what is for the readers to say
 (connectome_store.py), as for any other source.
 
@@ -59,6 +69,21 @@ is, and so is one whose request shares its line with other words (the wiki's gat
 line); walked.json says which. With no login nothing moves, and a page is still walked once for each time it was put
 in the category, as before.
 
+The note on the talk page (Justin, #connectome.walk, 29 Nov 2026, 20:02Z: "Its talk page is edited to include notes
+of the walk (and in fact, let's start putting _all_ walk logs on the wiki?)"). With the login, each walk writes its log
+as a new section of the page's talk page: when it was asked for and walked, what each site answered, the question it
+asks, and the sources it added, each a link. Walks done before there was a login get theirs too, as many as a run's
+budget allows. A note sits between <!-- walk note --> and <!-- /walk note -->, and what it links is the walk's own
+say, not a person's: the walk reads a talk page's links without its notes, as it reads a page's without its Which
+picker box. Talk pages are outside the wiki's verification gate (LocalSettings: main and Instructions only), so a
+note is saved as written; without the bot flag, so it shows in Recent changes.
+
+The log (Justin, #connectome.walk, 28 Nov 2026: "Where are those logs kept? I'd like to read them more
+frequently"). `--log FILE` writes every walk there is as one page a person can read, the newest first, and walks
+nobody: what was asked and when, what each site answered, the question a walk is still asking and whether it
+reached the page, and for each source whether it has been fetched and how many names the store read off it. The
+build writes it after the store, beside walked.json: https://pickipedia.xyz/assets/connectome/walked.html
+
 What a walk finds goes into the cache, never into git, each line saying which request added it:
   walked.json          page -> {"requested", "by", "walked", "names", "sources", "notes", "asks", "box", "category"},
                        and "band": true for a band's page
@@ -67,13 +92,16 @@ What a walk finds goes into the cache, never into git, each line saying which re
 """
 import argparse
 import datetime
+import glob
+import html
 import http.cookiejar
 import json
 import os
 import re
+import sqlite3
 import sys
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
 import connectome_store
@@ -100,7 +128,8 @@ BOT_USER, BOT_PASSWORD = "CONNECTOME_WALK_BOT_USER", "CONNECTOME_WALK_BOT_PASSWO
 RETRY_AFTER = 3600                # seconds before a save the wiki refused is tried again: the build runs every five minutes
 SETTLED = 2                       # seconds old a revision must be before the walk saves a page's text against it (wiki_editor)
 DISCOGS_ROLES = {"Main", "Appearance", "TrackAppearance"}
-IA_QUERY = '"{name}" AND (mediatype:etree OR (mediatype:audio AND collection:taperssection))'
+IA_QUERY = ('("{name}" AND (mediatype:etree OR (mediatype:audio AND collection:taperssection)))'
+            ' OR (creator:"{name}" AND mediatype:audio)')
 IA_SEARCH = "https://archive.org/advancedsearch.php"
 USER_AGENT = "pickipedia-connectome-walk/0.1 (https://pickipedia.xyz; Artificial Dumb)"
 IA_INTERVAL = 1.0
@@ -203,7 +232,18 @@ def wiki_editor(wiki, user, password, opener=None, sleep=time.sleep):
         if done.get("result") != "Success":
             raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
         return done.get("newrevid", rev["revid"])
+    def talk(title, heading, text, summary):
+        """A new section on the page's talk page, made if it has none: the new revision's id. No bot flag, so it
+        shows in Recent changes."""
+        login()
+        token = call({"action": "query", "meta": "tokens", "type": "csrf"})["query"]["tokens"]["csrftoken"]
+        done = call({"action": "edit", "title": "Talk:" + title, "section": "new", "sectiontitle": heading, "text": text,
+                     "summary": summary, "assert": "user", "token": token}, post=True).get("edit", {})
+        if done.get("result") != "Success":
+            raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
+        return done.get("newrevid")
     prepend.swap = swap
+    prepend.talk = talk
     return prepend
 
 
@@ -307,6 +347,15 @@ def swap_category(text):
     return new, None
 
 
+WALK_NOTE = re.compile(r"<!--\s*walk note\s*-->.*?<!--\s*/walk note\s*-->", re.S | re.I)
+
+
+def without_notes(text):
+    """A talk page's wikitext with the walk's own notes taken out; and whether there was one."""
+    rest, n = WALK_NOTE.subn("", text)
+    return rest, n > 0
+
+
 def without_boxes(text):
     """A page's wikitext with every {{Which picker}} call taken out, braces matched; and whether there was one."""
     out, at, found = [], 0, False
@@ -340,7 +389,14 @@ def page_facts(wiki_get, title):
     names, urls, boxed, cats, band = [title], [], False, set(), False
     for p in data.get("query", {}).get("pages", []):
         if p.get("title") != title:
-            urls += [e.get("url", "") for e in p.get("extlinks", [])]
+            talk = ((p.get("revisions") or [{}])[0].get("slots", {}).get("main", {}).get("content", ""))
+            rest, noted = without_notes(talk)
+            if noted:                                        # the walk's own links are not a person's answer
+                parsed = wiki_get({"action": "parse", "title": p["title"], "text": rest, "prop": "externallinks",
+                                   "contentmodel": "wikitext", "disablelimitreport": "1"}, post=True)
+                urls += parsed.get("parse", {}).get("externallinks", [])
+            else:
+                urls += [e.get("url", "") for e in p.get("extlinks", [])]
             continue
         cats = {c["title"].replace(" ", "_") for c in p.get("categories", [])}
         names += [r["title"] for r in p.get("redirects", [])]
@@ -415,6 +471,16 @@ def mb_about(mbid, get):
             "titles": list(dict.fromkeys(r.get("title", "") for r in rel if r.get("title")))[:TITLES_SHOWN]}
 
 
+def mb_discogs_artists(mbid, get):
+    """The Discogs artists a MusicBrainz artist's own page links (its URL relationships), each once."""
+    out = []
+    for rel in get(f"artist/{mbid}", inc="url-rels").get("relations", []):
+        m = LINKS[1][0].search((rel.get("url") or {}).get("resource", ""))
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
 def candidates(site, name, found, about):
     """The question a site's several artists of one name make: {"site", "name", "found", "candidates"}, each
     candidate {"url", "name"} with what `about` says of them (walk_one's: once an artist, within the walk's
@@ -433,9 +499,11 @@ def candidates(site, name, found, about):
     return {"site": site, "name": name, "found": len(found), "candidates": out}
 
 
-def lookup_artists(site, names, linked_ids, named, notes, asks=None, about=None):
+def lookup_artists(site, names, linked_ids, named, notes, asks=None, about=None, said=None):
     """The artists to walk on one site: the linked ones, or else, for each name, the one artist of that name. Where
-    a name has several and nothing is linked, the question goes into asks (candidates())."""
+    a name has several and nothing is linked, the question goes into asks (candidates()), unless said() names
+    exactly one of them: said is asked only then, and returns the ids of this site's artists that another site's
+    artist of the name links, and that site's name (walk_one: MusicBrainz, for Discogs)."""
     if linked_ids:
         return list(linked_ids)
     out = []
@@ -448,6 +516,13 @@ def lookup_artists(site, names, linked_ids, named, notes, asks=None, about=None)
         if len(found) == 1:
             out.append(found[0][0])
         elif found:
+            ids, by = said() if said else ([], "")
+            told = [i for i, _ in found if str(i) in ids]
+            if len(told) == 1:
+                out.append(told[0])
+                notes.append(f"{site}: {len(found)} artists named {name}; walked {SITES[site][1]}{told[0]}, "
+                             f"the one {by}'s artist of that name links")
+                continue
             notes.append(f"{site}: {len(found)} artists named {name}; a link to one on the page or its talk page says which")
             if asks is not None and site in SITES:
                 asks.append(candidates(site, name, found, about))
@@ -503,10 +578,37 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
 
     add([f"discogs {i}" for i in links.get("discogs", [])] + [f"mb {i}" for i in links.get("mb", [])] +
         [f"lma {i}" for i in links.get("lma", [])], LINKS_CAP)
-    for site, key, named, releases in (("Discogs", "discogs", look["discogs_named"], look["discogs_releases"]),
-                                       ("MusicBrainz", "mb", look["mb_named"], look["mb_releases"])):
+    # MusicBrainz is asked who first, so that it can say which of several Discogs artists is meant (said). Its
+    # notes and questions are kept aside, and its candidates asked about after Discogs', so what a walk reports,
+    # adds and spends its ABOUT_BUDGET on stays in the order Discogs, MusicBrainz.
+    mb_notes, mb_asks, linked_from_mb = [], None if asks is None else [], []
+    mb_artists = lookup_artists("MusicBrainz", names, links.get("mb-artist", []), look["mb_named"], mb_notes, mb_asks)
+
+    def said():
+        if look.get("mb_discogs") and not linked_from_mb:
+            ids = []
+            for artist in mb_artists:
+                try:
+                    ids += look["mb_discogs"](artist)
+                except Exception as e:                       # MusicBrainz down for this: the question is asked
+                    mb_notes.append(f"MusicBrainz: artist {artist}: {e}")
+            linked_from_mb.append(ids)
+        return (linked_from_mb[0] if linked_from_mb else []), "MusicBrainz"
+
+    discogs_artists = lookup_artists("Discogs", names, links.get("discogs-artist", []), look["discogs_named"], notes,
+                                     asks, once("discogs"), said)
+    for site, key, artists, releases in (("Discogs", "discogs", discogs_artists, look["discogs_releases"]),
+                                         ("MusicBrainz", "mb", mb_artists, look["mb_releases"])):
         lines = []
-        for artist in lookup_artists(site, names, links.get(key + "-artist", []), named, notes, asks, once(key)):
+        if key == "mb":
+            notes += mb_notes
+            about = once("mb")
+            for ask in mb_asks or []:
+                for c in ask["candidates"] if about else []:
+                    c.update(about(c["url"].rsplit("/", 1)[1]))
+            if asks is not None:
+                asks += mb_asks
+        for artist in artists:
             try:
                 lines += releases(artist)
             except Exception as e:                           # a site down today: the next request walks it
@@ -533,6 +635,7 @@ LOOKUPS = {
     "ia_search": ia_search,
     "discogs_about": lambda a: discogs_about(a, sideman.discogs_get),
     "mb_about": lambda a: mb_about(a, sideman.mb_get),
+    "mb_discogs": lambda a: mb_discogs_artists(a, sideman.mb_get),
 }
 
 
@@ -585,6 +688,52 @@ def which_boxes(asks):
                 lines.append(f"* and {a['found'] - len(a['candidates'])} more named {plain(a['name'])} that this walk did not look at")
         out.append("{{Which picker\n|status=proposed\n|site=" + site + "\n|1=\n" + "\n".join(lines) + "\n}}\n")
     return "".join(out)
+
+
+def talk_note(title, w):
+    """A walk's log as wikitext for its page's talk page: (heading, text). Every word a site or a page gave is made
+    inert (plain()); links are made only from ids the walk took apart itself, and the page's own title."""
+    utc = lambda t: t.replace("T", " ").replace("Z", " UTC")
+    lines = ["<!-- walk note -->",
+             f"Walked {utc(w['walked'])} by the [[PickiPedia:Artificial Dumb|Artificial Dumb]] (<code>tools/connectome_walk.py</code>)" +
+             (f", asked for in [[:Category:Walk Requested]] {utc(w['requested'])}." if w.get("by", "category") == "category"
+              else ", asked for by hand.")]
+    if len(w.get("names", [])) > 1:
+        lines.append("Looked up as: " + "; ".join(plain(n) for n in w["names"]) + ".")
+    lines += [f"* {plain(n)}" for n in w.get("notes", [])]
+    for ask in [a for a in w.get("asks", []) if a.get("candidates")]:
+        lines.append(f"'''Which {plain(ask['name'])} is this?''' {ask['site']} has {ask['found']}. A link to the right one "
+                     f"on [[:{title}]], or on this page outside these notes, answers it; then put the page back in Walk Requested.")
+        lines += [candidate_line(c) for c in ask["candidates"]]
+    sources = w.get("sources", [])
+    if sources:
+        lines.append(f"'''{len(sources)} source" + ("" if len(sources) == 1 else "s") + " added.''' The build fetches them and "
+                     "reads who played on each over its next runs, into the bacon graphs.")
+        lines.append('<div class="mw-collapsible mw-collapsed">')
+        lines += [f"* [{SOURCE_URL[line.split(' ', 1)[0]]}{line.split(' ', 1)[1]} {line}]" for line in sources]
+        lines.append("</div>")
+    else:
+        lines.append("No sources added.")
+    lines.append("<!-- /walk note -->")
+    return f"Walk of {w['walked'][:10]}", "\n".join(lines) + "\n"
+
+
+def settle_talk(title, w, talk, stamp):
+    """Write the walk's note on the page's talk page: w["talk"] says what came of it. With no login nothing is tried
+    and nothing is said; a save the wiki refuses is wanted still, and tried again after RETRY_AFTER."""
+    if talk is None:
+        return
+    heading, text = talk_note(title, w)
+    try:
+        rev = talk(title, heading, text, "Connectome walk (Artificial Dumb): what this walk found")
+        w["talk"] = {"state": "written", "at": stamp(), "rev": rev}
+    except Exception as e:
+        w["talk"] = {"state": "wanted", "note": str(e)[:120], "tried": stamp()}
+
+
+def talk_says(w):
+    t = w.get("talk")
+    return "" if not t else f"; talk page: {t['state']}" + (f" (revision {t['rev']})" if t.get("rev") else "") + (f" ({t['note']})" if t.get("note") else "")
 
 
 def settle_box(title, w, boxed, links, prepend, stamp):
@@ -652,7 +801,7 @@ def write_files(cache, walked):
 
 
 def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.monotonic, stamp=now_iso, by="category",
-        prepend=None, swap=None):
+        prepend=None, swap=None, talk=None):
     """Walk the requests due, the oldest first, starting no new walk once budget seconds have gone; a walk started
     is finished. asked: [(page, when it was asked for)], from the category (by="category") or by hand ("hand", asked
     now). A page the wiki doesn't answer for waits for the next run. Writes the cache's files. Returns (walks,
@@ -661,7 +810,9 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     facts(title) -> (names, links), or with whether the page has a {{Which picker}} box, or with that and the set
     of the walk's categories the page is in. prepend: the wiki's editor (wiki_editor), or None with no login: then
     a walk's question waits in walked.json, and a later run that has a login writes it, while there is budget
-    left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves."""
+    left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves.
+    talk: the editor's .talk, writing each walk's note on its page's talk page; None, and nothing is written, and the
+    walks wait for a run that has it."""
     path = os.path.join(cache, "walked.json")
     walked = json.load(open(path)) if os.path.exists(path) else {}
     todo = due(asked, walked)
@@ -686,11 +837,14 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
             walked[title]["asks"] = asks
             settle_box(title, walked[title], boxed, links, prepend, stamp)
         write_files(cache, walked)                           # the walk is kept before the page is moved: a move that fails loses nothing
+        settle_talk(title, walked[title], talk, stamp)       # its note before the move, so the history reads as it happened
+        write_files(cache, walked)
         if by == "category":                                 # the box first, then out of the queue: the page reads top to bottom as it happened
             settle_category(title, walked[title], swap, stamp)
             write_files(cache, walked)
         done += 1
-        report.append(f"{title}: {len(sources)} sources ({'; '.join(notes)})" + box_says(walked[title]) + category_says(walked[title]))
+        report.append(f"{title}: {len(sources)} sources ({'; '.join(notes)})" + box_says(walked[title]) + talk_says(walked[title])
+                      + category_says(walked[title]))
     # Questions an earlier run could not put on their pages (no login then, or the wiki said no): now, one by one.
     # A page someone has taken out of both categories since is not asked which (re's review; the walk itself moves
     # a page from one to the other, and that drops nothing).
@@ -713,6 +867,18 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
             settle_box(title, walked[title], boxed, links, prepend, stamp)
         write_files(cache, walked)
         report.append(f"{title}: the question from its walk of {walked[title]['walked']}" + box_says(walked[title]))
+    # Walks whose note is not on the talk page yet (done before there was a login, or the wiki said no): now, the
+    # oldest first. Only the newest walk of a page is kept, so that is the one written.
+    for title in sorted((t for t, w in walked.items() if (w.get("talk") or {}).get("state") != "written"),
+                        key=lambda t: (walked[t]["walked"], t)):
+        if by != "category" or talk is None or (budget is not None and clock() - start >= budget):
+            break
+        tried = (walked[title].get("talk") or {}).get("tried")
+        if tried and since(tried, stamp()) < RETRY_AFTER:
+            continue
+        settle_talk(title, walked[title], talk, stamp)
+        write_files(cache, walked)
+        report.append(f"{title}: the note of its walk of {walked[title]['walked']}" + talk_says(walked[title]))
     # Pages still in Walk Requested whose walk is done: walked before there was a login, or before the walk moved
     # pages at all, or the wiki refused the move. Out of the queue now, one by one.
     for title, requested in sorted(asked):
@@ -771,6 +937,130 @@ def box_says(w):
     return f"; Which picker box: {box['state']}" + (f" (revision {box['rev']})" if box.get("rev") else "") + (f" ({box['note']})" if box.get("note") else "")
 
 
+# ---------------------------------------------------------------------------
+# The log, as a page
+# ---------------------------------------------------------------------------
+
+SOURCE_URL = {"discogs": "https://www.discogs.com/release/", "mb": "https://musicbrainz.org/release/",
+              "lma": "https://archive.org/details/"}
+LOG_NAMES_SHOWN = 12
+LOG_STYLE = """
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.5rem; margin-bottom: 0; } h2 { font-size: 1.15rem; margin: 2rem 0 .2rem; border-top: 1px solid #8886; padding-top: 1rem; }
+p, ul { margin: .3rem 0; } ul { padding-left: 1.3rem; } small, .when { opacity: .75; }
+.tag { font-size: .75rem; border: 1px solid; border-radius: 1rem; padding: 0 .5rem; vertical-align: middle; }
+.waits { border-left: 4px solid #c77700; padding-left: .6rem; }
+summary { cursor: pointer; } li.none { opacity: .7; }
+"""
+
+
+def source_states(sources, raw, db):
+    """[(source line, "waiting" | "fetched" | "read", the names the store read off it)] for a walk's sources: a
+    source is fetched when the cache has its file, and read when the store has a row for it. raw: the cache's raw
+    directory, or None; db: the store's connectome.sqlite, or None. Without them nothing is claimed ("")."""
+    names = {}
+    if db and os.path.exists(db):
+        con = sqlite3.connect(db)
+        try:
+            for line in sources:
+                kind, ident = line.split(" ", 1)
+                target = f"{kind}:{ident}"
+                if con.execute("SELECT 1 FROM targets WHERE id = ?", (target,)).fetchone():
+                    names[line] = [r[0] for r in con.execute(
+                        "SELECT DISTINCT person FROM credits WHERE target = ? ORDER BY person", (target,))]
+        finally:
+            con.close()
+    out = []
+    for line in sources:
+        kind, ident = line.split(" ", 1)
+        if line in names:
+            state = "read"
+        elif not raw:
+            state = ""
+        elif (glob.glob(os.path.join(raw, "lma", "*", glob.escape(ident) + ".json")) if kind == "lma" else
+              os.path.exists(os.path.join(raw, kind, ident + ".json"))):
+            state = "fetched"
+        else:
+            state = "waiting"
+        out.append((line, state, names.get(line, [])))
+    return out
+
+
+def log_page(walked, raw=None, db=None, wiki="https://pickipedia.xyz/", written=None):
+    """Every walk in walked.json as one HTML page, the newest first. Everything a site or a page said is escaped."""
+    e = html.escape
+    page_url = lambda t: wiki.rstrip("/") + "/wiki/" + quote(t.replace(" ", "_"), safe=":/()',")
+    link = lambda url, text: f'<a href="{e(url, quote=True)}">{e(text)}</a>'
+    some = lambda n, one, many=None: f"{n} {one if n == 1 else many or one + 's'}"
+    out = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+           '<meta name="viewport" content="width=device-width, initial-scale=1">',
+           "<title>The walk's log</title>", f"<style>{LOG_STYLE}</style></head><body>",
+           "<h1>The walk's log</h1>",
+           f'<p class="when">{some(len(walked), "walk")}, the newest first; written {e(written or now_iso())} by the wiki\'s build '
+           f'(every five minutes). A page is walked when it is put in {link(page_url("Category:Walk Requested"), "Category:Walk Requested")}. '
+           f'The same, for a machine: {link("walked.json", "walked.json")}.</p>']
+    for title in sorted(walked, key=lambda t: (walked[t].get("walked", ""), t), reverse=True):
+        w = walked[title]
+        out.append(f'<h2>{link(page_url(title), title)}' + (' <span class="tag">band</span>' if w.get("band") else "") + "</h2>")
+        if w.get("by", "category") == "category":
+            took = since(w["requested"], w["walked"])
+            out.append(f'<p class="when">Put in the category {e(w["requested"])}; walked {e(w["walked"])}, '
+                       f'{int(took // 60)} min {int(took % 60)} s later.</p>')
+        else:
+            out.append(f'<p class="when">Asked for by hand; walked {e(w["walked"])}.</p>')
+        if len(w.get("names", [])) > 1:
+            out.append("<p>Looked up as: " + e("; ".join(w["names"])) + ".</p>")
+        out.append("<ul>" + "".join(f"<li>{e(n)}</li>" for n in w.get("notes", [])) + "</ul>")
+        for ask in [a for a in w.get("asks", []) if a.get("candidates")]:
+            rows = []
+            for c in ask["candidates"]:
+                years = c.get("years") or []
+                about = [some(c["releases"], "release")] if "releases" in c else []
+                about += [str(years[0]) if years[0] == years[-1] else f"{years[0]} to {years[-1]}"] if years else []
+                about += [c["says"]] if c.get("says") else []
+                about += ["; ".join(c["titles"])] if c.get("titles") else []
+                rows.append(f'<li>{link(c["url"], c["url"])}' + (": " + e(", ".join(about)) if about else "") + "</li>")
+            out.append(f'<div class="waits"><p><b>Which {e(ask["name"])} is this?</b> {e(ask["site"])} has {ask["found"]}. '
+                       f"A link to the right one, on the page or its talk page, answers it; then put the page back in "
+                       f"Walk Requested.</p><ul>{''.join(rows)}</ul></div>")
+        box, cat = w.get("box"), w.get("category")
+        if box:
+            out.append(f'<p>The question, as a box on the page: {e(box["state"])}' +
+                       (f' ({e(box["note"])})' if box.get("note") else "") + ".</p>")
+        if w.get("talk"):
+            t = w["talk"]
+            out.append(f'<p>The note on {link(page_url("Talk:" + title), "the talk page")}: {e(t["state"])}' +
+                       (f' ({e(t["note"])})' if t.get("note") else "") + ".</p>")
+        if cat:
+            out.append(f'<p>The page\'s category: {e(cat["state"])}' + (f' ({e(cat["note"])})' if cat.get("note") else "") + ".</p>")
+        elif w.get("by", "category") == "category":
+            out.append("<p>The page was not moved to Category:Walked: that walk had no login for the wiki.</p>")
+        states = source_states(w.get("sources", []), raw, db)
+        if not states:
+            out.append("<p>No sources added.</p>")
+            continue
+        count = lambda s: sum(1 for _, state, _ in states if state == s)
+        people = sorted({n for _, _, names in states for n in names})
+        said = [f"{count('read')} read into the store"] if db else []
+        said += [f"{count('fetched')} fetched, nothing read into the store",
+                 f"{count('waiting')} waiting to be fetched"] if raw else []
+        out.append(f"<p><b>{some(len(states), 'source')} added</b>" + (": " + "; ".join(said) if said else "") + ".</p>")
+        if db:
+            out.append(f"<p>{some(len(people), 'name')} read off them" +
+                       (": " + e("; ".join(people[:LOG_NAMES_SHOWN])) +
+                        (f"; and {len(people) - LOG_NAMES_SHOWN} more" if len(people) > LOG_NAMES_SHOWN else "") if people else "") + ".</p>")
+        rows = []
+        for line, state, names in states:
+            kind, ident = line.split(" ", 1)
+            what = {"read": some(len(names), "name"), "fetched": "fetched, nothing read", "waiting": "waiting to be fetched", "": ""}[state]
+            rows.append(f'<li class="{"none" if state != "read" or not names else "has"}">{link(SOURCE_URL[kind] + ident, line)}'
+                        + (f" <small>{e(what)}</small>" if what else "") + "</li>")
+        out.append(f"<details><summary>The {some(len(states), 'source')}</summary><ul>{''.join(rows)}</ul></details>")
+    out.append("</body></html>")
+    return "\n".join(out) + "\n"
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="Walk whoever is in Category:Walk Requested (Artificial Dumb).")
     ap.add_argument("--cache", required=True, help="the connectome cache: walked.json and the walked_* files go here")
@@ -782,15 +1072,24 @@ def main(argv):
                     help="walk this page now, in the category or not (repeatable)")
     ap.add_argument("--no-edit", action="store_true",
                     help="write nothing to the wiki, login or not: no Which picker box, and no page moved to Walked")
+    ap.add_argument("--log", metavar="FILE", help="write every walk in the cache as a page a person can read, and walk nobody")
+    ap.add_argument("--raw", metavar="DIR", help="with --log: the cache's raw directory, to say which sources are fetched")
+    ap.add_argument("--db", metavar="FILE", help="with --log: the store's connectome.sqlite, to say what was read off each source")
     args = ap.parse_args(argv[1:])
     os.makedirs(args.cache, exist_ok=True)
+    if args.log:
+        path = os.path.join(args.cache, "walked.json")
+        walked = json.load(open(path)) if os.path.exists(path) else {}
+        _write(args.log, log_page(walked, args.raw, args.db, args.wiki))
+        print(f"Connectome walk: the log of {len(walked)} walks is written")
+        return 0
     wiki_get = wiki_getter(args.wiki)
     user, password = os.environ.get(BOT_USER, ""), os.environ.get(BOT_PASSWORD, "")
     prepend = wiki_editor(args.wiki, user, password) if user and password and not args.no_edit else None
     asked = [(t, now_iso()) for t in args.request] if args.request else requests(wiki_get)
     done, waiting, report = run(args.cache, asked, lambda t: page_facts(wiki_get, t), args.sources, args.budget,
                                 by="hand" if args.request else "category", prepend=prepend,
-                                swap=prepend.swap if prepend else None)
+                                swap=prepend.swap if prepend else None, talk=prepend.talk if prepend else None)
     print(f"Connectome walk: {done} walked" + (f"; {waiting} waiting for the next run" if waiting else "")
           + "".join("\n  " + r for r in report))
     return 0
