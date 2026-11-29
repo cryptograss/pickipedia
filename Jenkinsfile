@@ -431,9 +431,19 @@ REQS
                         # The cards and the big graph's graph.json, from the store and the wiki as it is now; swapped in whole.
                         rm -rf "${CACHE}/cards.part"
                         "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part" --arthel "${CACHE}/arthel/src/data"
+                        # Each show's card as a picture, for a shared link to the show (Justin, #interfaces, 29 Nov 2026:
+                        # the card "still doesn't show a pic of the show graph"): cards/<md5>.png beside its .html, and
+                        # pictures.json saying which. Drawn by rsvg-convert; where the agent hasn't got it, no pictures,
+                        # and such a link keeps the Oracle's.
+                        if command -v rsvg-convert >/dev/null 2>&1; then
+                            "${PY}" card_picture.py --out "${CACHE}/cards.part" --cache "${CACHE}/pictures" --wiki https://pickipedia.xyz/
+                        else
+                            echo "rsvg-convert not installed; no pictures of the show cards"
+                            echo '{}' > "${CACHE}/cards.part/pictures.json"
+                        fi
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
                         if [ -f "${CACHE}/walked.json" ]; then cp "${CACHE}/walked.json" "${OUT}/walked.json"; fi
-                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${OUT}/"
+                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
 
                         # What a shared /bacon link's card is called (Justin, #interfaces, 28 Nov 2026: "the
                         # social card for a link to the show needs to use the show name as the title"). A
@@ -443,7 +453,7 @@ REQS
                         # no node, as the check above allows, the map says nothing and such a link gets the
                         # Oracle's card, as before.
                         if command -v node >/dev/null 2>&1; then
-                            node card_titles.mjs "${OUT}/graph.json" "${OUT}/card-titles.json"
+                            node card_titles.mjs "${OUT}/graph.json" "${OUT}/card-titles.json" "${OUT}/pictures.json"
                         else
                             echo "node not installed; /bacon cards keep the Oracle's title"
                             echo '{}' > "${OUT}/card-titles.json"

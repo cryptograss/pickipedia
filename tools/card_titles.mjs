@@ -1,7 +1,7 @@
 /*
  * What a shared bacon link's card is called, for every piece of music the graph knows:
  *
- *     node tools/card_titles.mjs <graph.json> <card-titles.json>
+ *     node tools/card_titles.mjs <graph.json> <card-titles.json> [<pictures.json>]
  *
  * A link to one piece (/bacon?m=<its key>) is read by Telegram, Signal, Mastodon and the rest before any
  * script runs, so the web server writes that card's head (rabbithole: public/bacon.html, a Caddy template).
@@ -10,7 +10,11 @@
  * (assets/connectome/connectome.js, label()), so one piece of code decides what a show is called and the
  * card and the tab say the same words.
  *
- *     { "<music key>": [ "<show|record|track>", "<its name, as the page's tab says it>", "<its name alone>" ] }
+ *     { "<music key>": [ "<show|record|track>", "<its name, as the page's tab says it>", "<its name alone>",
+ *                        "<its picture, under assets/connectome/>"? ] }
+ *
+ * The picture is its card's, drawn by tools/card_picture.py (pictures.json, {page title: file}), for a show with
+ * a page of its own (a key wiki:<its page>) that has one; nothing there for the rest, whose links keep the Oracle's.
  *
  * Built at deploy from graph.json, beside it (Jenkinsfile, the Connectome stage). The repo's own copy is
  * empty: a build that doesn't get this far leaves a map that parses and says nothing, and such a link gets
@@ -21,9 +25,10 @@ import * as K from '../assets/connectome/connectome-core.js';
 
 /**
  * @param {Object} g graph.json, as read.
- * @return {Object} Every music key the graph holds, in its order: [ kind, name, the name alone ].
+ * @param {Object} pictures pictures.json, as read: {page title: file in cards/}.
+ * @return {Object} Every music key the graph holds, in its order: [ kind, name, the name alone, picture? ].
  */
-export function cardTitles( g ) {
+export function cardTitles( g, pictures = {} ) {
 	const G = K.build( g ), out = {};
 	for ( const m of G.music ) {
 		const id = K.findPiece( G, m.key, null );
@@ -34,17 +39,28 @@ export function cardTitles( g ) {
 		// As label() does for { m }: a show says whose it was and where, under its name, on one line. Its
 		// own name comes too, for a line of words to be written round ("Who played at <name>").
 		out[ m.key ] = [ piece.kind, c.name + ( c.glyph === 'show' && c.sub ? ' · ' + c.sub : '' ), c.name ];
+		const page = m.key.startsWith( 'wiki:' ) ? m.key.slice( 'wiki:'.length ) : null;
+		if ( page && Object.prototype.hasOwnProperty.call( pictures, page ) ) {
+			out[ m.key ].push( 'cards/' + pictures[ page ] );
+		}
 	}
 	return out;
 }
 
 if ( process.argv[ 1 ] && /(^|\/)card_titles\.mjs$/.test( process.argv[ 1 ] ) ) {
-	const [ , , from, to ] = process.argv;
+	const [ , , from, to, pics ] = process.argv;
 	if ( !from || !to ) {
-		console.error( 'usage: node tools/card_titles.mjs <graph.json> <card-titles.json>' );
+		console.error( 'usage: node tools/card_titles.mjs <graph.json> <card-titles.json> [<pictures.json>]' );
 		process.exit( 2 );
 	}
-	const titles = cardTitles( JSON.parse( readFileSync( from, 'utf8' ) ) );
+	let pictures = {};
+	try {
+		pictures = pics ? JSON.parse( readFileSync( pics, 'utf8' ) ) : {};
+	} catch ( e ) {
+		console.error( `Card titles: no pictures (${ e.message })` );   // the names still go
+	}
+	const titles = cardTitles( JSON.parse( readFileSync( from, 'utf8' ) ), pictures );
 	writeFileSync( to, JSON.stringify( titles ) + '\n' );
-	console.log( `Card titles: ${ Object.keys( titles ).length } pieces named, in ${ to }` );
+	const shown = Object.values( titles ).filter( ( t ) => t.length > 3 ).length;
+	console.log( `Card titles: ${ Object.keys( titles ).length } pieces named, ${ shown } with a picture, in ${ to }` );
 }
