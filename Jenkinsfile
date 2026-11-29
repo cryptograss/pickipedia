@@ -373,6 +373,9 @@ REQS
                         # machine, 13 Nov 2026), so 1,000 new sources in one go are 8 to 18 minutes of no deploys.
                         # One that fails is fetched next time. `timeout` is for a server that hangs: the fetch is
                         # stopped at 90 seconds and the build goes on. Any other failure fails the stage, as before.
+                        # A `folkways` source is a record of the Smithsonian's Folklife catalog (folkways.py; Justin,
+                        # #connectome, 29 Nov 2026): one of 256 files on the Smithsonian's own S3 bucket, about 1.5 MB,
+                        # fetched in the same 20 seconds as the rest and kept as the record alone.
                         cd "${WORKSPACE}/tools"
 
                         # Walk requests (Justin, #connectome, 18 Nov 2026: Category:Walk Requested triggers Artificial
@@ -415,7 +418,7 @@ REQS
                         touch "${CACHE}/releases.json"
 
                         # The store, built again only when something it's built from has changed.
-                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py connectome_sources.txt connectome_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
+                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
                                  git -C "${CACHE}/arthel" rev-parse HEAD
                                  find "${CACHE}/raw" -name '*.json' | sort; } | sha256sum | cut -c1-16 )
                         STORE="${CACHE}/store-${KEY}"
@@ -442,6 +445,15 @@ REQS
                             echo '{}' > "${CACHE}/cards.part/pictures.json"
                         fi
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
+                        # The sleeves of the records Folkways has a picture of (Justin, #connectome, 29 Nov 2026: "Can we
+                        # put the actual graphic of the record sleeve in the bacon graphs?"): small copies, fetched
+                        # with the records and kept beside them in the cache (folkways.py), served from here. Each
+                        # is drawn in its own shape: its size, and where Folkways' liner notes for the record are
+                        # (<id>.notes beside it), go to the page in graph.json's `sleeves`, not as files.
+                        mkdir -p "${OUT}/covers"
+                        if [ -d "${CACHE}/raw/folkways" ]; then
+                            find "${CACHE}/raw/folkways" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
+                        fi
                         if [ -f "${CACHE}/walked.json" ]; then cp "${CACHE}/walked.json" "${OUT}/walked.json"; fi
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.

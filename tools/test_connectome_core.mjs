@@ -52,6 +52,22 @@ test( 'a tie adds up what two pickers share, shows and records apart', () => {
 	assert.equal( K.times( t ), '1 show, 1 record' );
 } );
 
+test( 'a sleeve keeps its own shape, and says where Folkways\' notes are (Justin, 29 Nov 2026)', () => {
+	const ours = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_353148.jpg';
+	const g = { sleeves: { 3: [ 270, 238, 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' ], 4: [ 270, 270, '' ], 5: [ 0, 0, '' ], 6: [ 270, 270, 'javascript:alert(1)' ] } };
+	assert.deepEqual( K.sleeveOf( g, 3, ours ), { w: 270, h: 238, notes: 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' } );
+	assert.deepEqual( K.sleeveOf( g, 4, ours ), { w: 270, h: 270, notes: '' } );
+	assert.equal( K.sleeveOf( g, 5, ours ), null );                           // a picture that doesn't say its size
+	assert.equal( K.sleeveOf( g, 6, ours ).notes, '' );                       // only an https address is a link
+	assert.equal( K.sleeveOf( g, 3, '' ), null );                             // no art drawn: no sleeve
+	assert.equal( K.sleeveOf( g, 7, ours ), null );
+	assert.equal( K.sleeveOf( {}, 3, ours ), null );                          // a graph built before sleeves
+	// the whole of it in a square of 34: the longer side fills it, the other keeps the shape
+	assert.deepEqual( K.sleeveBox( { w: 270, h: 238 }, 34 ), { w: 34, h: 30 } );
+	assert.deepEqual( K.sleeveBox( { w: 200, h: 400 }, 64 ), { w: 32, h: 64 } );
+	assert.deepEqual( K.sleeveBox( { w: 400, h: 400 }, 38 ), { w: 38, h: 38 } );
+} );
+
 test( 'a challenge names its goal by the address, an underscore for a space', () => {
 	assert.equal( K.challengeOf( '/bacon/challenge/Vickie_Vaughn', '' ), 'Vickie Vaughn' );
 	assert.equal( K.challengeOf( '/bacon/challenge/Bronwyn%20Keith-Hynes/', '' ), 'Bronwyn Keith-Hynes' );

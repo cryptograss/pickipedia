@@ -139,7 +139,7 @@ def test_a_run_walks_the_due_oldest_first_and_starts_none_past_its_budget(tmp_pa
     assert text.index("discogs 1") > text.index("# A B: put in the category 2026-11-18T06:00:00Z, walked 2026-11-18T09:00:00Z")
     assert open(os.path.join(cache, "walked_names.txt")).read() == "A B\nC D\n"
     # the store reads what the walker writes
-    assert store.read_sources(os.path.join(cache, "walked_sources.txt")) == {"discogs": ["1"], "mb": [], "lma": ["tape0"]}
+    assert store.read_sources(os.path.join(cache, "walked_sources.txt")) == {"discogs": ["1"], "mb": [], "lma": ["tape0"], "folkways": []}
     # the next run: only E F is due
     done, waiting, _ = walk.run(cache, asked, facts, [str(sources_file)], look=fake_look(0, 0, 0),
                                 stamp=lambda: "2026-11-18T10:00:00Z")
@@ -180,7 +180,7 @@ def test_the_store_fetches_from_both_sources_files_and_reads_both_names_files(tm
     b.write_text("# walked\ndiscogs 1\ndiscogs 2\n")
     seen = {}
     orig = store.fetch
-    store.fetch = lambda raw, discogs=(), mb=(), lma=(), budget=None: (seen.update(d=list(discogs), l=list(lma)), (0, [], 0))[1]
+    store.fetch = lambda raw, discogs=(), mb=(), lma=(), budget=None, folkways=(): (seen.update(d=list(discogs), l=list(lma)), (0, [], 0))[1]
     try:
         store.main(["x", "fetch", "--raw", str(raw), "--sources", str(a), str(b)])
     finally:

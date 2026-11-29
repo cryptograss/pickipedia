@@ -24,7 +24,7 @@ The atom is a credit:
   tracks      [{"position", "title"}] the credit covers; [] when it covers the whole
               target or the source doesn't say
   source      the URL the credit was read from (a release page, a YAML file, an item)
-  source_kind Discogs | MusicBrainz | arthel | LMA
+  source_kind Discogs | MusicBrainz | arthel | LMA | Smithsonian (the Folklife catalog: folkways.py)
   excerpt     for LMA, the line as the taper wrote it
   read_by     which reader produced it
 
@@ -53,6 +53,7 @@ import urllib.request
 from urllib.parse import quote
 
 import recording_credits as sideman
+import folkways as folkways_dumb
 import homeplace
 import lma_lineup
 
@@ -661,12 +662,13 @@ def from_lma(item, names):
 # ---------------------------------------------------------------------------
 
 SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-                         r"|lma [A-Za-z0-9._-]+)$")
+                         r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+)$")
 
 
 def read_sources(path):
-    """A sources file (connectome_sources.txt): `discogs <id>`, `mb <mbid>`, `lma <identifier>`, one a line."""
-    out = {"discogs": [], "mb": [], "lma": []}
+    """A sources file (connectome_sources.txt): `discogs <id>`, `mb <mbid>`, `lma <identifier>`,
+    `folkways <record id>`, one a line."""
+    out = {"discogs": [], "mb": [], "lma": [], "folkways": []}
     for n, line in enumerate(open(path), 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -682,7 +684,27 @@ def read_names(path):
     return [l.strip() for l in open(path) if l.strip() and not l.lstrip().startswith("#")]
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic):
+def folkways_record(raw):
+    """How fetch gets a record of the Smithsonian's Folklife catalog: the record, and with it the picture of its
+    sleeve where Folkways' site has one, kept beside it as <id>.jpg, and the address of Folkways' liner notes for it
+    where it has those, as <id>.notes. They come together or not at all: a picture or an answer that can't be asked
+    for today leaves the record for the next run."""
+    def get(ident):
+        doc = folkways_dumb.fetch(ident)
+        picture = folkways_dumb.cover(doc)
+        notes = folkways_dumb.notes(doc) if picture else ""
+        stem = os.path.join(raw, "folkways", ident)
+        for ext, said in ((".jpg", picture), (".notes", notes.encode())):
+            if said:
+                os.makedirs(os.path.dirname(stem), exist_ok=True)
+                with open(stem + ext + ".part", "wb") as out:
+                    out.write(said)
+                os.replace(stem + ext + ".part", stem + ext)
+        return doc
+    return get
+
+
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=()):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
@@ -701,7 +723,8 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic):
     got, failed, waiting = 0, [], 0
     for kind, ids, get in (("discogs", discogs, lambda d: sideman.discogs_get(f"releases/{d}")),
                            ("mb", mb, lambda r: sideman.mb_get(f"release/{r}", inc=MB_INC)),
-                           (os.path.join("lma", "items"), lma, lma_lineup.fetch)):
+                           (os.path.join("lma", "items"), lma, lma_lineup.fetch),
+                           ("folkways", folkways, folkways_record(raw))):
         for ident in ids:
             path = os.path.join(raw, kind, f"{ident}.json")
             if kind.startswith("lma") and any(os.path.exists(p) for p in
@@ -731,6 +754,9 @@ def build(raw, arthel=None, lma_names=(), releases=()):
         rows += from_discogs(json.load(open(fn)))
     for fn in sorted(glob.glob(os.path.join(raw, "mb", "*.json"))):
         rows += from_mb(json.load(open(fn)))
+    # the Smithsonian's Folklife catalog, a record a file as it wrote it: who it names on which track (folkways.py)
+    for fn in sorted(glob.glob(os.path.join(raw, "folkways", "*.json"))):
+        rows += folkways_dumb.credits(json.load(open(fn)), sleeve=folkways_dumb.kept(fn))
     if arthel:
         rows += from_arthel(arthel)
     rows += from_releases(releases, arthel)
@@ -781,6 +807,7 @@ CREATE TABLE targets (id TEXT PRIMARY KEY, kind TEXT, title TEXT, date TEXT, art
                       formats TEXT,   -- what the source says a record came out on, "; " between
                       venue TEXT, city TEXT,   -- where a show was, as its source says; '' for a record
                       poster TEXT,             -- a show's poster: a wiki file, or a small picture's address
+                      sleeve TEXT,             -- a record's sleeve, as JSON: {w, h, notes} (folkways.py); '' for none
                       bands TEXT,              -- a show page's bands, as JSON: [{title, members}], in its order
                       fetched TEXT);           -- when its source was read (stamp_fetched): ISO 8601, UTC
 CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT, target TEXT REFERENCES targets(id),
@@ -824,9 +851,10 @@ def to_sqlite(rows, path, bands=()):
     bands_into(db, bands)
     for i, r in enumerate(rows):
         t = r["target"]
-        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (t["id"], t["kind"], t["title"], t["date"], t.get("artist", ""), t.get("group", t["id"]),
                     "; ".join(t.get("formats") or []), t.get("venue", ""), t.get("city", ""), t.get("poster", ""),
+                    json.dumps(t["sleeve"], sort_keys=True) if t.get("sleeve") else "",
                     json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", "")))
         db.execute("INSERT INTO credits VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (i, r["person"], r.get("mbid"), "; ".join(r["roles"]), t["id"], r["scope"], r["source"],
@@ -919,12 +947,12 @@ def main(argv):
     q.add_argument("--db", required=True)
     args = ap.parse_args(argv[1:])
     if args.cmd == "fetch":
-        src = {"discogs": [], "mb": [], "lma": []}
+        src = {"discogs": [], "mb": [], "lma": [], "folkways": []}
         for path in args.sources:
             for kind, ids in read_sources(path).items():
                 src[kind] += [i for i in ids if i not in src[kind]]
         got, failed, waiting = fetch(args.raw, args.discogs + src["discogs"], args.mb + src["mb"], src["lma"],
-                                     budget=args.budget)
+                                     budget=args.budget, folkways=src["folkways"])
         print(f"fetched {got}; {len(failed)} failed" + (f"; {waiting} waiting for the next run" if waiting else "")
               + "".join("\n  " + f for f in failed[:20]))
     elif args.cmd == "build":

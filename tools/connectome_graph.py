@@ -37,6 +37,10 @@ graph.json:
   fetched   beside each music: when its source was read, as the store says (connectome_store.py stamp_fetched):
             ISO 8601, UTC; '' where it doesn't. The key is absent while no music says (Justin, #connectome, 29 Nov
             2026, 19:25Z: a card's bottom line says "what source was used and when it was fetched")
+  sleeves   music (its place in the list, as a string) -> [width, height, notes]: a record whose art is the sleeve
+            Folkways shows for it (folkways.py), the picture's own size, so it is drawn in its own shape and never
+            cut to a circle, and where Folkways' liner notes for it are, '' for none (Justin, #connectome, 29 Nov
+            2026, 20:35Z). The key is absent while no record has one
   featured  this month's featured pickers (Cryptograss:Connectome/Featured), and month
   bands     [name, kind, leader, offshoot of, [billed as, ...], [[picker, plays, from, until], ...], [music, ...]]:
             each band the wiki has a page for, as far as a person has verified it (Cryptograss:Bacon graphs/Bands).
@@ -421,7 +425,18 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     fetched = [targets.get(t, {}).get('fetched', '') or '' for t in used]
     if any(fetched):
         out['fetched'] = fetched
+    sleeves = sleeves_of(targets, used)
+    if sleeves:
+        out['sleeves'] = sleeves
     return out
+
+
+def sleeves_of(targets, used):
+    """graph.json's `sleeves`: for each record drawn with the sleeve Folkways shows for it, [width, height, notes],
+    under its place in `used`. A record whose art is something else (its Record page's own) has none."""
+    return {str(i): [d['sleeve']['w'], d['sleeve']['h'], d['sleeve'].get('notes') or '']
+            for i, d in enumerate(targets.get(t, {}) for t in used)
+            if d.get('sleeve') and d.get('art') and d.get('art') == d.get('poster')}
 
 
 def arthel_pages(pairs, targets, song_title):

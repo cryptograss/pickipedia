@@ -921,3 +921,24 @@ def test_a_band_billed_as_its_leader_leaves_the_leader_a_picker():
     assert names == ['Billy Strings', 'Jarrod Walker']                      # the leader stays; "Billy Strings Band" is the band
     assert g['bands'][0][:3] == ['Billy Strings (band)', 'regular', 0]
     assert [(names[a], names[b]) for a, b, _ in g['ties']] == [('Billy Strings', 'Jarrod Walker')]
+
+
+def test_a_pieces_own_picture_is_an_address_or_for_a_show_a_file_the_wiki_has():
+    sleeve = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_324703.jpg'
+    assert cc.poster_art({'kind': 'record', 'poster': sleeve}) == sleeve                 # a Folkways sleeve, our copy
+    assert cc.poster_art({'kind': 'show', 'poster': 'https://iiif.archive.org/x.jpg'}) == 'https://iiif.archive.org/x.jpg'
+    assert cc.poster_art({'kind': 'show', 'poster': 'Whole thing.jpg'}, {'Whole thing.jpg'}) == 'Whole thing.jpg'
+    assert cc.poster_art({'kind': 'show', 'poster': 'Not there.jpg'}, {'Whole thing.jpg'}) == ''
+    assert cc.poster_art({'kind': 'record', 'poster': 'Whole thing.jpg'}, {'Whole thing.jpg'}) == ''     # a record's file is its page's to name
+    assert cc.poster_art({'kind': 'record'}) == ''
+
+
+def test_a_sleeve_goes_to_the_graph_with_its_shape_and_folkways_notes():
+    import connectome_graph as cg
+    ours = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_324703.jpg'
+    notes = 'https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf'
+    targets = {'a': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 400, 'h': 400, 'notes': notes}},
+               'b': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 270, 'h': 238, 'notes': ''}},
+               'c': {'kind': 'record', 'poster': ours, 'art': 'Its own cover.jpg', 'sleeve': {'w': 270, 'h': 238, 'notes': ''}},
+               'd': {'kind': 'show', 'poster': 'https://iiif.archive.org/x.jpg', 'art': 'https://iiif.archive.org/x.jpg', 'sleeve': None}}
+    assert cg.sleeves_of(targets, ['d', 'a', 'gone', 'b', 'c']) == {'1': [400, 400, notes], '3': [270, 238, '']}
