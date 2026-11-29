@@ -183,6 +183,63 @@ def test_it_says_who_with_whom_and_which_lines_to_add(tmp_path, capsys):
     assert capsys.readouterr().out == ""
 
 
+JPEG = b"\xff\xd8\xff\xe0 a sleeve"
+
+
+def numbered(number, **more):
+    return record(identifier=[{"label": "Local number", "content": "FW-ASCH-LP-0001"}, {"label": "Local number", "content": number}], **more)
+
+
+def test_a_sleeve_is_asked_for_by_the_number_folkways_gives_the_record():
+    for number, code in (("Folkways.2426", "FW02426"), ("Smithsonian Folkways.40115", "SFW40115"), ("Monitor.367", "MON00367"),
+                         ("Paredon 1010", "PAR01010"), ("Cook.5017", "COOK05017"), ("Rounder.0044", ""), ("Folkways.FOL4", ""),
+                         ("Folkways.97/6", "")):
+        assert F.album(numbered(number)) == code
+    assert F.album(record()) == ""                                        # a field tape has no sleeve
+    asked = []
+    get = lambda url: (asked.append(url), JPEG)[1]
+    assert F.cover(numbered("Folkways.2426"), get=get) == JPEG
+    assert asked == ["https://folkways-media.si.edu/images/album_covers/SF270/FW02426.jpg"]
+    assert F.cover(record(), get=get) is None and F.cover(numbered("Folkways.2426", access=None), get=get) is None
+    assert len(asked) == 1                                                # no number, or not free to read: not asked
+    assert F.cover(numbered("Folkways.2426"), get=lambda url: b"<html>Not here</html>") is None      # a page is no picture
+
+    def gone(url):
+        raise F.HTTPError(url, 404, "Not Found", None, None)
+
+    def down(url):
+        raise F.HTTPError(url, 503, "Busy", None, None)
+    assert F.cover(numbered("Folkways.2366"), get=gone) is None           # Folkways has no picture under that number
+    with pytest.raises(F.HTTPError):
+        F.cover(numbered("Folkways.2366"), get=down)                      # down today is not "none"
+
+
+def test_a_record_says_where_its_sleeve_is_only_when_we_keep_a_copy(tmp_path, monkeypatch):
+    assert "poster" not in F.credits(numbered("Folkways.2426"))[0]["target"]
+    assert F.credits(numbered("Folkways.2426"), cover=True)[0]["target"]["poster"] == \
+        "https://pickipedia.xyz/assets/connectome/covers/siris_arc_324623.jpg"
+    docs = {"siris_arc_1": numbered("Folkways.2426", ident="siris_arc_1"), "siris_arc_2": numbered("Folkways.2366", ident="siris_arc_2"),
+            "siris_arc_3": numbered("Folkways.1", ident="siris_arc_3")}
+    monkeypatch.setattr(S.folkways_dumb, "fetch", lambda ident: docs[ident])
+
+    def cover(doc):
+        if F.ident_of(doc) == "siris_arc_3":
+            raise OSError("the pictures are down today")
+        return JPEG if F.album(doc) == "FW02426" else None
+    monkeypatch.setattr(S.folkways_dumb, "cover", cover)
+    raw = tmp_path / "raw"
+    got, failed, waiting = S.fetch(str(raw), folkways=list(docs))
+    assert (got, waiting) == (2, 0) and failed == ["folkways siris_arc_3: the pictures are down today"]
+    assert sorted(p.name for p in (raw / "folkways").iterdir()) == ["siris_arc_1.jpg", "siris_arc_1.json", "siris_arc_2.json"]
+    assert (raw / "folkways" / "siris_arc_1.jpg").read_bytes() == JPEG          # the record waits for its picture's answer
+    posters = {r["target"]["id"]: r["target"].get("poster") for r in S.build(str(raw))}
+    assert posters == {"folkways:siris_arc_1": "https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",
+                       "folkways:siris_arc_2": None}
+    db = S.to_sqlite(S.build(str(raw)), str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT poster FROM targets ORDER BY id").fetchall() == [
+        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",), ("",)]
+
+
 def test_the_store_takes_a_folkways_line_as_any_other_source(tmp_path, monkeypatch):
     sources = tmp_path / "sources.txt"
     sources.write_text("# a tape\nfolkways siris_arc_324623\ndiscogs 1\n")

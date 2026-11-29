@@ -38,6 +38,14 @@ How it reads. No guessing, and nothing a person couldn't do with the record open
               on the record, with no tracks: the source doesn't say where.
   what        nothing. The catalog gives a track's instruments, not who held which, so `roles` stays empty.
 
+  the sleeve  where the catalog gives the record a number on one of the labels Folkways keeps (LABELS), Folkways' own
+              site has a small picture of its sleeve under that number, 270 px wide (COVERS). `cover` fetches it
+              and the store keeps the copy beside the record, to be served from our side: nobody's reader is
+              sent to the Smithsonian's server for a picture. The sleeves are Folkways' (c), not CC0 as the
+              catalog is: a small copy beside the record it identifies, as a discography shows one (Justin,
+              #connectome, 29 Nov 2026: "Can we put the actual graphic of the record sleeve in the bacon
+              graphs?", and to the fair-use reading of it, "Yep, go ahead"). A field tape has no sleeve.
+
 So two pickers are tied to one track only when the cataloguer wrote both names on that track's line. Two on one
 tape and never on one line (Bill Monroe and Red Smiley, an afternoon at Fincastle in 1966) share the record and
 nothing more, which is what connectome_store.pairs calls "record". A compilation ties nobody tighter than that.
@@ -56,10 +64,15 @@ import os
 import re
 import sys
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 DUMP = "https://smithsonian-open-access.s3-us-west-2.amazonaws.com/metadata/edan/cfchfolklife/"
 PAGE = "https://www.si.edu/object/"            # a record's own page: PAGE + "siris_arc_324623"
+COVERS = "https://folkways-media.si.edu/images/album_covers/SF270/"      # a sleeve as Folkways shows it: + "FW02366.jpg"
+OURS = "https://pickipedia.xyz/assets/connectome/covers/"                # our copy of one: + "siris_arc_328964.jpg"
+# The labels Folkways keeps, as the catalog writes them before a record's number, and as Folkways' site does.
+LABELS = {"Folkways": "FW", "Smithsonian Folkways": "SFW", "Monitor": "MON", "Cook": "COOK", "Paredon": "PAR"}
 USER_AGENT = "pickipedia-folkways/0.1 (https://pickipedia.xyz; Artificial Dumb)"
 FILES = [f"{n:02x}.txt" for n in range(256)]
 IDENT = re.compile(r"siris_arc_[0-9]+$")
@@ -71,6 +84,11 @@ TRACK = re.compile(r"^(\S*\d\S*?)\.?\s+(.*)$")
 def http_get(url, timeout=60):
     with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
+
+
+def http_bytes(url, timeout=60):
+    with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r:
+        return r.read()
 
 
 def where(ident):
@@ -180,6 +198,31 @@ def recorded(raw):
     return ""
 
 
+def album(raw):
+    """Folkways' own number for the record, as its site writes it: "Folkways.2366" is FW02366; '' where the catalog
+    gives none on a label Folkways keeps."""
+    for number in said(raw, "identifier"):
+        m = re.match(r"^(.+?)[. ](\d{1,5})$", number)
+        if m and m.group(1) in LABELS:
+            return LABELS[m.group(1)] + m.group(2).zfill(5)
+    return ""
+
+
+def cover(raw, get=http_bytes):
+    """The picture of the record's sleeve, as Folkways' site has it: a JPEG's bytes, or None where the record has no
+    Folkways number or the site has no picture under it. Any other trouble is the caller's to hear of."""
+    code = album(raw)
+    if not code or not reading(raw):
+        return None
+    try:
+        picture = get(COVERS + code + ".jpg")
+    except HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    return picture if picture[:3] == b"\xff\xd8\xff" else None
+
+
 def reading(raw):
     """One record as this tool reads it; None for one that isn't free, or isn't a sound recording. Everything in it
     is the catalog's."""
@@ -196,14 +239,17 @@ def reading(raw):
             "numbers": said(raw, "identifier"), "topics": said(raw, "topic")}
 
 
-def credits(raw):
-    """The record's credits, in connectome_store's shape: one a person."""
+def credits(raw, cover=False):
+    """The record's credits, in connectome_store's shape: one a person. cover: whether our copy of its sleeve is kept,
+    and so whether the record says where its picture is."""
     r = reading(raw)
     if not r:
         return []
     target = {"kind": "record", "id": "folkways:" + r["id"], "title": r["title"], "date": r["date"],
               "artist": "", "group": "folkways:" + r["id"], "formats": r["formats"],
               "groups": r["groups"], "collection": r["collection"], "numbers": r["numbers"]}
+    if cover:
+        target["poster"] = OURS + r["id"] + ".jpg"
     rows = []
     for name, filed in r["people"]:
         on = [{"position": pos, "title": title} for pos, title, who in r["tracks"] if name in who]

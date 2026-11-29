@@ -684,6 +684,23 @@ def read_names(path):
     return [l.strip() for l in open(path) if l.strip() and not l.lstrip().startswith("#")]
 
 
+def folkways_record(raw):
+    """How fetch gets a record of the Smithsonian's Folklife catalog: the record, and with it the picture of its
+    sleeve where Folkways' site has one, kept beside it as <id>.jpg. The two come together or not at all: a picture
+    that can't be asked for today leaves the record for the next run."""
+    def get(ident):
+        doc = folkways_dumb.fetch(ident)
+        picture = folkways_dumb.cover(doc)
+        if picture:
+            path = os.path.join(raw, "folkways", f"{ident}.jpg")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as out:
+                out.write(picture)
+            os.replace(path + ".part", path)
+        return doc
+    return get
+
+
 def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=()):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
@@ -704,7 +721,7 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
     for kind, ids, get in (("discogs", discogs, lambda d: sideman.discogs_get(f"releases/{d}")),
                            ("mb", mb, lambda r: sideman.mb_get(f"release/{r}", inc=MB_INC)),
                            (os.path.join("lma", "items"), lma, lma_lineup.fetch),
-                           ("folkways", folkways, folkways_dumb.fetch)):
+                           ("folkways", folkways, folkways_record(raw))):
         for ident in ids:
             path = os.path.join(raw, kind, f"{ident}.json")
             if kind.startswith("lma") and any(os.path.exists(p) for p in
@@ -736,7 +753,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
         rows += from_mb(json.load(open(fn)))
     # the Smithsonian's Folklife catalog, a record a file as it wrote it: who it names on which track (folkways.py)
     for fn in sorted(glob.glob(os.path.join(raw, "folkways", "*.json"))):
-        rows += folkways_dumb.credits(json.load(open(fn)))
+        rows += folkways_dumb.credits(json.load(open(fn)), cover=os.path.exists(fn[:-len(".json")] + ".jpg"))
     if arthel:
         rows += from_arthel(arthel)
     rows += from_releases(releases, arthel)

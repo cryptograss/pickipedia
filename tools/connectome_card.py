@@ -1679,9 +1679,8 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
                         and not d['poster'].startswith('https://')})
         there = {n[len('File:'):] for n, (_, ok) in (wiki.resolve(files) if files else {}).items() if ok}
         for d in whole.values():
-            p = d.get('poster') if d.get('kind') == 'show' else ''
-            if p and (p.startswith('https://') or p in there):
-                d['art'] = p
+            if poster_art(d, there):
+                d['art'] = poster_art(d, there)
         # Who made each record, by the wiki's own names: the recording artist stands first at the end of a
         # song's line (Justin, #connectome, 15 Nov 2026, 07:29Z), and a credit writes "Bronwyn Keith-Hynes"
         # where her page is Bronwyn.
@@ -1823,6 +1822,14 @@ def write(result, out_dir, built_from):
                    'cut_cards': {t: {k: card_file(t + '|' + k) for k in sorted(ks)}
                                  for t, ks in sorted(result.get('cut_cards', {}).items())},
                    'no_card': result['skipped'], 'built_from': built_from}, f, indent=1)
+
+
+def poster_art(d, there=()):
+    """The picture a piece's own source gives it, to draw in its circle: a small picture's address as it stands, for
+    a show's poster or a record's sleeve (folkways.py keeps a copy of Folkways' own); a wiki file only for a show,
+    and only where the wiki has it (`there`). '' for none."""
+    p = d.get('poster') or ''
+    return p if p.startswith('https://') or (p in there and d.get('kind') == 'show') else ''
 
 
 def main(argv):

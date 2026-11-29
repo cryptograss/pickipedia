@@ -1763,3 +1763,11 @@ folkways siris_arc_351384
 folkways siris_arc_353129
 folkways siris_arc_353148
 folkways siris_arc_353149
+# Five albums on Folkways' own labels, picked by hand the same day for who is on them (Doc Watson and his family,
+# Jean Ritchie, Bill Monroe, Mike Seeger and Hazel Dickens, Woody Guthrie and Leadbelly): Folkways FA 2366 and
+# FA 2426, Smithsonian Folkways 40064, 40103 and 40115. Four of the five have a sleeve on Folkways' site.
+folkways siris_arc_324703
+folkways siris_arc_328964
+folkways siris_arc_344302
+folkways siris_arc_350025
+folkways siris_arc_353186

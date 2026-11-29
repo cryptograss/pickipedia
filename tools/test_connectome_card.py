@@ -921,3 +921,13 @@ def test_a_band_billed_as_its_leader_leaves_the_leader_a_picker():
     assert names == ['Billy Strings', 'Jarrod Walker']                      # the leader stays; "Billy Strings Band" is the band
     assert g['bands'][0][:3] == ['Billy Strings (band)', 'regular', 0]
     assert [(names[a], names[b]) for a, b, _ in g['ties']] == [('Billy Strings', 'Jarrod Walker')]
+
+
+def test_a_pieces_own_picture_is_an_address_or_for_a_show_a_file_the_wiki_has():
+    sleeve = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_324703.jpg'
+    assert cc.poster_art({'kind': 'record', 'poster': sleeve}) == sleeve                 # a Folkways sleeve, our copy
+    assert cc.poster_art({'kind': 'show', 'poster': 'https://iiif.archive.org/x.jpg'}) == 'https://iiif.archive.org/x.jpg'
+    assert cc.poster_art({'kind': 'show', 'poster': 'Whole thing.jpg'}, {'Whole thing.jpg'}) == 'Whole thing.jpg'
+    assert cc.poster_art({'kind': 'show', 'poster': 'Not there.jpg'}, {'Whole thing.jpg'}) == ''
+    assert cc.poster_art({'kind': 'record', 'poster': 'Whole thing.jpg'}, {'Whole thing.jpg'}) == ''     # a record's file is its page's to name
+    assert cc.poster_art({'kind': 'record'}) == ''

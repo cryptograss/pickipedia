@@ -445,6 +445,13 @@ REQS
                             echo '{}' > "${CACHE}/cards.part/pictures.json"
                         fi
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
+                        # The sleeves of the records Folkways has a picture of (Justin, #connectome, 29 Nov 2026: "Can we
+                        # put the actual graphic of the record sleeve in the bacon graphs?"): small copies, fetched
+                        # with the records and kept beside them in the cache (folkways.py), served from here.
+                        mkdir -p "${OUT}/covers"
+                        if [ -d "${CACHE}/raw/folkways" ]; then
+                            find "${CACHE}/raw/folkways" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
+                        fi
                         if [ -f "${CACHE}/walked.json" ]; then cp "${CACHE}/walked.json" "${OUT}/walked.json"; fi
                         cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
 
