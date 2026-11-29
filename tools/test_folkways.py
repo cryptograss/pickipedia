@@ -183,7 +183,8 @@ def test_it_says_who_with_whom_and_which_lines_to_add(tmp_path, capsys):
     assert capsys.readouterr().out == ""
 
 
-JPEG = b"\xff\xd8\xff\xe0 a sleeve"
+JPEG = (b"\xff\xd8\xff\xe0\x00\x04JF" + b"\xff\xc0\x00\x11\x08" + (238).to_bytes(2, "big") + (270).to_bytes(2, "big")
+        + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01" + b"\xff\xd9")      # a sleeve 270 wide and 238 tall, as its frame header says
 
 
 def numbered(number, **more):
@@ -216,7 +217,7 @@ def test_a_sleeve_is_asked_for_by_the_number_folkways_gives_the_record():
 
 def test_a_record_says_where_its_sleeve_is_only_when_we_keep_a_copy(tmp_path, monkeypatch):
     assert "poster" not in F.credits(numbered("Folkways.2426"))[0]["target"]
-    assert F.credits(numbered("Folkways.2426"), cover=True)[0]["target"]["poster"] == \
+    assert F.credits(numbered("Folkways.2426"), sleeve={"w": 270, "h": 238, "notes": ""})[0]["target"]["poster"] == \
         "https://pickipedia.xyz/assets/connectome/covers/siris_arc_324623.jpg"
     docs = {"siris_arc_1": numbered("Folkways.2426", ident="siris_arc_1"), "siris_arc_2": numbered("Folkways.2366", ident="siris_arc_2"),
             "siris_arc_3": numbered("Folkways.1", ident="siris_arc_3")}
@@ -227,17 +228,46 @@ def test_a_record_says_where_its_sleeve_is_only_when_we_keep_a_copy(tmp_path, mo
             raise OSError("the pictures are down today")
         return JPEG if F.album(doc) == "FW02426" else None
     monkeypatch.setattr(S.folkways_dumb, "cover", cover)
+    asked = []
+    monkeypatch.setattr(S.folkways_dumb, "http_there", lambda url: (asked.append(url), True)[1])
     raw = tmp_path / "raw"
     got, failed, waiting = S.fetch(str(raw), folkways=list(docs))
     assert (got, waiting) == (2, 0) and failed == ["folkways siris_arc_3: the pictures are down today"]
-    assert sorted(p.name for p in (raw / "folkways").iterdir()) == ["siris_arc_1.jpg", "siris_arc_1.json", "siris_arc_2.json"]
+    assert sorted(p.name for p in (raw / "folkways").iterdir()) == ["siris_arc_1.jpg", "siris_arc_1.json", "siris_arc_1.notes",
+                                                                    "siris_arc_2.json"]
     assert (raw / "folkways" / "siris_arc_1.jpg").read_bytes() == JPEG          # the record waits for its picture's answer
+    notes = "https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf"
+    assert asked == [notes]                                                     # the notes are asked after only with a picture
+    assert (raw / "folkways" / "siris_arc_1.notes").read_text() == notes
+    sleeves = {r["target"]["id"]: r["target"].get("sleeve") for r in S.build(str(raw))}
+    assert sleeves == {"folkways:siris_arc_1": {"w": 270, "h": 238, "notes": notes}, "folkways:siris_arc_2": None}
     posters = {r["target"]["id"]: r["target"].get("poster") for r in S.build(str(raw))}
     assert posters == {"folkways:siris_arc_1": "https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",
                        "folkways:siris_arc_2": None}
     db = S.to_sqlite(S.build(str(raw)), str(tmp_path / "c.sqlite"))
-    assert db.execute("SELECT poster FROM targets ORDER BY id").fetchall() == [
-        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",), ("",)]
+    assert db.execute("SELECT poster, sleeve FROM targets ORDER BY id").fetchall() == [
+        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg", json.dumps({"w": 270, "h": 238, "notes": notes}, sort_keys=True)),
+        ("", "")]
+
+
+def test_a_sleeve_says_its_own_shape_and_where_folkways_notes_are(tmp_path):
+    assert F.shape(JPEG) == (270, 238)
+    assert F.shape(b"<html>Not here</html>") == (0, 0) and F.shape(b"") == (0, 0) and F.shape(b"\xff\xd8\xff\xd9") == (0, 0)
+    asked = []
+    there = lambda url: (asked.append(url), url.endswith("FW02426.pdf"))[1]
+    assert F.notes(numbered("Folkways.2426"), there=there) == "https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf"
+    assert F.notes(numbered("Folkways.2366"), there=there) == ""                  # Folkways has no notes under that number
+    assert F.notes(record(), there=there) == "" and len(asked) == 2               # no number: not asked
+    (tmp_path / "a.json").write_text("{}")
+    assert F.kept(str(tmp_path / "a.json")) is None                               # no picture kept
+    (tmp_path / "a.jpg").write_bytes(JPEG)
+    assert F.kept(str(tmp_path / "a.json")) == {"w": 270, "h": 238, "notes": ""}
+    (tmp_path / "a.notes").write_text("https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf\n")
+    assert F.kept(str(tmp_path / "a.json"))["notes"] == "https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf"
+    (tmp_path / "a.notes").write_text("https://elsewhere.example/x.pdf")
+    assert F.kept(str(tmp_path / "a.json"))["notes"] == ""                        # only Folkways' own address is a link
+    (tmp_path / "a.jpg").write_bytes(b"not a picture")
+    assert F.kept(str(tmp_path / "a.json")) is None                               # a picture that doesn't say its size is not drawn
 
 
 def test_the_store_takes_a_folkways_line_as_any_other_source(tmp_path, monkeypatch):

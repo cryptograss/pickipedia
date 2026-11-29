@@ -1554,11 +1554,13 @@ def load_whole(db_path):
     poster = 'poster' if 'poster' in cols else "''"                           # or their posters
     bands = 'bands' if 'bands' in cols else "''"                              # or a show page's bands
     fetched = 'fetched' if 'fetched' in cols else "''"                        # or when each source was read
+    sleeve = 'sleeve' if 'sleeve' in cols else "''"                           # or a record's sleeve
     whole = {r[0]: {'kind': r[1], 'title': r[2], 'date': r[3], 'artist': r[4], 'grp': r[5],
                     'formats': [f for f in (r[6] or '').split('; ') if f], 'venue': r[7] or '', 'city': r[8] or '',
-                    'poster': r[9] or '', 'bands': json.loads(r[10]) if r[10] else [], 'fetched': r[11] or ''}
+                    'poster': r[9] or '', 'bands': json.loads(r[10]) if r[10] else [], 'fetched': r[11] or '',
+                    'sleeve': json.loads(r[12]) if r[12] else None}
              for r in db.execute(f'SELECT id, kind, title, date, artist, grp, {formats}, {venue}, {city}, {poster}, {bands}, '
-                                 f'{fetched} FROM targets')}
+                                 f'{fetched}, {sleeve} FROM targets')}
     credits = db.execute('SELECT person, roles, target, scope, source FROM credits').fetchall()
     return whole, credits
 

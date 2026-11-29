@@ -45,6 +45,14 @@ How it reads. No guessing, and nothing a person couldn't do with the record open
               catalog is: a small copy beside the record it identifies, as a discography shows one (Justin,
               #connectome, 29 Nov 2026: "Can we put the actual graphic of the record sleeve in the bacon
               graphs?", and to the fair-use reading of it, "Yep, go ahead"). A field tape has no sleeve.
+              A sleeve is drawn in its own shape, never cut to a circle (Justin, 20:35Z: "I think it's a bad look
+              to represent them as anything other than their original shape"), so the record says how wide and
+              how tall its picture is (`shape`), read from the copy. And it says where Folkways' own liner notes
+              for it are (`notes`, NOTES: the booklet, with the sleeve at full size), for the same message's "a
+              link to the folkways page to show their info (and the full-size images)": only where Folkways
+              answers for that address the day the record is fetched. The album's page on folkways.si.edu is
+              named by its title, not its number, and that site turns away anything that isn't a person's
+              browser, so no reader here can find it: the notes are the link this tool can check.
 
 So two pickers are tied to one track only when the cataloguer wrote both names on that track's line. Two on one
 tape and never on one line (Bill Monroe and Red Smiley, an afternoon at Fincastle in 1966) share the record and
@@ -71,6 +79,7 @@ DUMP = "https://smithsonian-open-access.s3-us-west-2.amazonaws.com/metadata/edan
 PAGE = "https://www.si.edu/object/"            # a record's own page: PAGE + "siris_arc_324623"
 COVERS = "https://folkways-media.si.edu/images/album_covers/SF270/"      # a sleeve as Folkways shows it: + "FW02366.jpg"
 OURS = "https://pickipedia.xyz/assets/connectome/covers/"                # our copy of one: + "siris_arc_328964.jpg"
+NOTES = "https://folkways-media.si.edu/docs/folkways/artwork/"           # Folkways' liner notes for one: + "FW02366.pdf"
 # The labels Folkways keeps, as the catalog writes them before a record's number, and as Folkways' site does.
 LABELS = {"Folkways": "FW", "Smithsonian Folkways": "SFW", "Monitor": "MON", "Cook": "COOK", "Paredon": "PAR"}
 USER_AGENT = "pickipedia-folkways/0.1 (https://pickipedia.xyz; Artificial Dumb)"
@@ -89,6 +98,18 @@ def http_get(url, timeout=60):
 def http_bytes(url, timeout=60):
     with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as r:
         return r.read()
+
+
+def http_there(url, timeout=60):
+    """Is there something at this address: True, or False where the server says there is not (404). Any other
+    trouble is the caller's to hear of."""
+    try:
+        with urlopen(Request(url, method="HEAD", headers={"User-Agent": USER_AGENT}), timeout=timeout) as r:
+            return r.status == 200
+    except HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
 
 
 def where(ident):
@@ -223,6 +244,41 @@ def cover(raw, get=http_bytes):
     return picture if picture[:3] == b"\xff\xd8\xff" else None
 
 
+def notes(raw, there=None):
+    """Where Folkways' own liner notes for the record are, the sleeve at full size in them: '' where the record has
+    no Folkways number, or Folkways has no notes under it."""
+    code = album(raw)
+    return NOTES + code + ".pdf" if code and reading(raw) and (there or http_there)(NOTES + code + ".pdf") else ""
+
+
+def shape(picture):
+    """How wide and how tall a JPEG is, from its own frame header: (0, 0) for anything that doesn't say."""
+    at = 2
+    while picture[:2] == b"\xff\xd8" and at + 9 <= len(picture):
+        if picture[at] != 0xFF:
+            return (0, 0)
+        mark, size = picture[at + 1], int.from_bytes(picture[at + 2:at + 4], "big")
+        if 0xC0 <= mark <= 0xCF and mark not in (0xC4, 0xC8, 0xCC):       # a frame header: its height, then its width
+            return (int.from_bytes(picture[at + 7:at + 9], "big"), int.from_bytes(picture[at + 5:at + 7], "big"))
+        at += 2 + size
+    return (0, 0)
+
+
+def kept(path):
+    """What the store keeps of a record's sleeve beside the record at `path` (<id>.json): {"w", "h", "notes"} from
+    our copy of the picture (<id>.jpg) and the address of Folkways' notes (<id>.notes, where there are any); None
+    for a record with no picture kept, or one whose picture doesn't say its size."""
+    stem = path[:-len(".json")]
+    if not os.path.exists(stem + ".jpg"):
+        return None
+    with open(stem + ".jpg", "rb") as f:
+        w, h = shape(f.read(65536))
+    if not (w and h):
+        return None
+    said_notes = open(stem + ".notes").read().strip() if os.path.exists(stem + ".notes") else ""
+    return {"w": w, "h": h, "notes": said_notes if said_notes.startswith(NOTES) else ""}
+
+
 def reading(raw):
     """One record as this tool reads it; None for one that isn't free, or isn't a sound recording. Everything in it
     is the catalog's."""
@@ -239,17 +295,18 @@ def reading(raw):
             "numbers": said(raw, "identifier"), "topics": said(raw, "topic")}
 
 
-def credits(raw, cover=False):
-    """The record's credits, in connectome_store's shape: one a person. cover: whether our copy of its sleeve is kept,
-    and so whether the record says where its picture is."""
+def credits(raw, sleeve=None):
+    """The record's credits, in connectome_store's shape: one a person. sleeve: what is kept of its sleeve (`kept`),
+    where our copy of the picture is: the record then says where its picture is, its shape, and Folkways' notes."""
     r = reading(raw)
     if not r:
         return []
     target = {"kind": "record", "id": "folkways:" + r["id"], "title": r["title"], "date": r["date"],
               "artist": "", "group": "folkways:" + r["id"], "formats": r["formats"],
               "groups": r["groups"], "collection": r["collection"], "numbers": r["numbers"]}
-    if cover:
+    if sleeve:
         target["poster"] = OURS + r["id"] + ".jpg"
+        target["sleeve"] = {"w": sleeve["w"], "h": sleeve["h"], "notes": sleeve.get("notes") or ""}
     rows = []
     for name, filed in r["people"]:
         on = [{"position": pos, "title": title} for pos, title, who in r["tracks"] if name in who]

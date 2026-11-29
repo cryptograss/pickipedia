@@ -683,6 +683,18 @@ a.play:focus {
 /* A record's own art inside its ring: the rim over it is a line only, however free the piece. */
 .pk.mu .ring.rim, .pk.mu.t2 .ring.rim, .pk.song .ring.rim, .pk.song.t2 .ring.rim { fill: none; }
 
+/* A record's sleeve, whole and in its own shape (Justin, #connectome, 29 Nov 2026, 20:35Z): its frame is as free as the
+   piece, as a ring is, a line only. On a line it stands at the head of what the line says, taller than the pill. */
+.pk image.sleeve, .pill image.sleeve { pointer-events: none; }
+.pk.mu .ring.frame, .pk.mu.t2 .ring.frame, .pill .ring.frame { fill: none; }
+.pk.mu:not( .t2 ) .ring.frame { stroke-width: 1.5; }
+.pk.mu.hot:not( .t2 ) .ring.frame { stroke-width: 2.5; }
+.pill .ring.frame { stroke: var( --ink2 ); stroke-width: 1.5; }
+.pill.t2 .ring.frame { stroke: var( --gold ); stroke-width: 2.5; }
+.pill.t2.sh .ring.frame { stroke: var( --green ); }
+.pill.t1:not( .sh ) .ring.frame { stroke: var( --blue ); }
+.pill.t0 .ring.frame { stroke: var( --muted ); stroke-dasharray: 2 4; }
+
 .mu .bead {
 	fill: var( --ink2 );
 	stroke: var( --surface );
@@ -1181,6 +1193,10 @@ body.mini #g { cursor: pointer; }
 #card .card-face { grid-area: pic; align-self: start; display: block; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
 #card .card-face:focus-visible { outline: 2px solid var( --ink ); outline-offset: 2px; }
 #card .card-face img { display: block; }
+/* A record's sleeve in its card: whole, in its own shape, as big as the card has height for (sleeveFit). */
+#card .card-face.sleeve { border-radius: 0; }
+#card .card-face.sleeve img { width: auto; height: auto; max-width: var( --sleeve, 84px ); max-height: var( --sleeve, 84px ); border-radius: 0; object-fit: contain; }
+#zoom img.sleeve { max-height: none; border-radius: 0; object-fit: contain; }
 /* The card, closer: the picture big and everything the page's box says, uncut. Over the drawing, which stays as it
    was under it; a click outside the box, its ×, or Escape puts it away. */
 #zoom {

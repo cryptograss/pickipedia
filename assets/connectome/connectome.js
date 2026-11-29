@@ -599,7 +599,12 @@ function pillsFor( tie, room, most, prefer, entry, bare ) {
 		const stones = n.glyph === 'show' ? K.stonesOf( G, K.pieceFor( G, e ) ).length : 0;
 		// The words are fitted to the room as before; the stones make the pill that much longer, so a show with
 		// stones is never named shorter for having them.
-		const pad = 34 + ( play || watch ? 38 : 0 ), gemW = stones ? gemsIn( stones ) + 4 : 0;   // the glyph and the ends; Rabbithole's way; the stones
+		// A record's sleeve stands on the line at the head of what the line says, in the glyph's place (Justin,
+		// #connectome, 29 Nov 2026, 20:35Z: "let's put them _on the lines_ where they go"): its width is the pill's too.
+		// As with a show's stones, the words are fitted as before and the sleeve makes the pill that much longer.
+		const sleeve = sleeveOn( G.music[ M( K.pieceFor( G, e ) ).m ] );
+		const pad = 34 + ( play || watch ? 38 : 0 );                 // the glyph and the ends; Rabbithole's way
+		const gemW = ( stones ? gemsIn( stones ) + 4 : 0 ) + ( sleeve ? K.sleeveBox( sleeve, PILL_SLEEVE ).w - 19 : 0 );   // the stones; what a sleeve takes over a glyph
 		// a show's year stays whole at the end of it, however much of the rest is cut
 		const yearEnd = n.glyph === 'show' && n.year ? ' · ' + n.year : '';
 		// a song's "+n" stays whole at the end of it too: a name and its author too long for a pill give up the author
@@ -662,7 +667,7 @@ function pillsFor( tie, room, most, prefer, entry, bare ) {
 		if ( used + w > room && shown.length && n.glyph === 'track' && n.by ) {     // a song after the first: its author's surname, then none, before not at all
 			const sur = n.song + ' · ' + n.sur + n.plus;
 			label = sur.length <= 34 && used + pad + wide( sur, FONT.pill ) <= room ? sur : K.clip( n.song, 34 - n.plus.length ) + n.plus;
-			w = pad + wide( label, FONT.pill );
+			w = pad + gemW + wide( label, FONT.pill );
 		}
 		if ( used + w > room && shown.length ) {
 			break;
@@ -3145,6 +3150,33 @@ function cover( g, file, R, again ) {
 }
 
 /**
+ * A record's sleeve, the whole of it in its own shape, its longer side `side` (Justin, #connectome, 29 Nov 2026,
+ * 20:35Z: "let's not make crop them into circles; I think it's a bad look to represent them as anything other than
+ * their original shape"). Centred on the mark's own middle, or with its left edge at `left`; a frame round it is as
+ * free as the piece, as a ring is. Returns its size, or null for a piece with no sleeve; a picture that won't load
+ * gives way, and `again` draws the mark without it.
+ */
+const PILL_SLEEVE = 34;                                                      // on a line, beside what the line says: a pill is 24 tall
+const sleeveOn = ( m ) => ( m && m.sleeve && m.art && !noCover.has( m.art ) ? m.sleeve : null );
+function sleeveMark( g, m, side, again, left ) {
+	const sl = sleeveOn( m );
+	if ( !sl ) {
+		return null;
+	}
+	const b = K.sleeveBox( sl, side ), x = left === undefined ? -b.w / 2 : left;
+	const img = s( 'image', { class: 'sleeve', href: m.art, x: x.toFixed( 1 ), y: ( -b.h / 2 ).toFixed( 1 ), width: b.w, height: b.h,
+		preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' } );
+	img.addEventListener( 'error', () => {
+		noCover.add( m.art );
+		again();
+	} );
+	g.appendChild( img );
+	// the frame stands clear of the picture: nothing is drawn over a sleeve
+	g.appendChild( s( 'rect', { class: 'ring rim frame', x: ( x - 2.5 ).toFixed( 1 ), y: ( -b.h / 2 - 2.5 ).toFixed( 1 ), width: b.w + 5, height: b.h + 5 } ) );
+	return b;
+}
+
+/**
  * A show's set stones, as a cluster of gems centred on x, y: each a diamond in its stone's three colours, outside
  * in, as arthel draws them. Three at most, then "+n". Each says what it is to a pointer resting on it; the show's
  * note and sheet say the rest. Nothing for a piece with none. GEM times the size they were (Justin, #connectome,
@@ -3213,13 +3245,22 @@ function drawPiece( g, d ) {
 		}
 		return;
 	}
-	const R = d.big ? ( d.big > 1 ? d.big : 30 ) : ( d.kind === 'subject' ? 24 : 15 );     // big: a number is the radius (a show's poster)
+	// A record with a sleeve is its sleeve, whole and in its own shape, a little bigger than a ring, since a ring's
+	// corners are cut off and a sleeve's are not; half its longer side stands where a ring's radius does.
+	const sl = sleeveOn( G.music[ pc.m ] );
+	const R = d.big ? ( d.big > 1 ? d.big : 30 ) : ( sl ? ( d.kind === 'subject' ? 32 : 19 ) : ( d.kind === 'subject' ? 24 : 15 ) );     // big: a number is the radius (a show's poster)
 	const gl = glyph( c.glyph );
 	gl.setAttribute( 'transform', `scale(${ d.kind === 'subject' ? 1.9 : 1.25 })` );
-	g.appendChild( s( 'circle', { class: 'halo', r: R + 8 } ) );
-	g.appendChild( s( 'circle', { class: 'ring', r: R } ) );
-	if ( !cover( g, G.music[ pc.m ].art, R, () => drawPiece( g, d ) ) ) {
-		g.appendChild( gl );
+	if ( sl ) {
+		g.classList.add( 'sleeved' );
+		g.appendChild( s( 'rect', { class: 'halo', x: -R - 8, y: -R - 8, width: 2 * R + 16, height: 2 * R + 16 } ) );
+		sleeveMark( g, G.music[ pc.m ], 2 * R, () => drawPiece( g, d ) );
+	} else {
+		g.appendChild( s( 'circle', { class: 'halo', r: R + 8 } ) );
+		g.appendChild( s( 'circle', { class: 'ring', r: R } ) );
+		if ( !cover( g, G.music[ pc.m ].art, R, () => drawPiece( g, d ) ) ) {
+			g.appendChild( gl );
+		}
 	}
 	const cg = gems( d.piece, R * 0.75, -R - 6, d.kind === 'subject' ? 1 : 0.75 );   // on the circle's upper right
 	if ( cg ) {
@@ -3470,12 +3511,18 @@ const draw = {
 			g.appendChild( s( 'text', { x: 0, y: tx( 4.3 ), 'text-anchor': 'middle' }, d.label ) );
 			return;
 		}
-		const gl = glyph( d.glyph );
-		gl.setAttribute( 'transform', `translate(${ -d.w / 2 + 14 } 0)` );
-		g.appendChild( gl );
+		// its record's sleeve on the line, whole, at the head of what the line says; else the mark of what kind of piece it is
+		const sleeve = d.piece !== undefined && M( d.piece ) ? sleeveMark( g, G.music[ M( d.piece ).m ], PILL_SLEEVE, () => draw.pill( g, d ), -d.w / 2 ) : null;
+		if ( sleeve ) {
+			g.classList.add( 'sleeved' );
+		} else {
+			const gl = glyph( d.glyph );
+			gl.setAttribute( 'transform', `translate(${ -d.w / 2 + 14 } 0)` );
+			g.appendChild( gl );
+		}
 		// "+n": the other tracks of the record these two share. A mark of its own: its click spreads them out between the two.
 		const plus = spreads( d ) ? /^(.*\S)\s(\+\d+)$/.exec( d.label ) : null;
-		const t = s( 'text', { x: -d.w / 2 + 25, y: tx( 4.3 ) }, plus ? plus[ 1 ] + ' ' : d.label );
+		const t = s( 'text', { x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4.3 ) }, plus ? plus[ 1 ] + ' ' : d.label );
 		if ( plus ) {
 			const n = s( 'tspan', { class: 'plus' }, plus[ 2 ] );
 			n.appendChild( s( 'title', null, `All ${ d.e.songs.length } tracks ${ first( d.u ) } and ${ first( d.v ) } share on it` ) );
@@ -5116,7 +5163,8 @@ const posterOf = ( art, wide ) => ( /^https:\/\//.test( art ) ? art.replace( /!2
 function pieceCard( el ) {
 	const pc = M( view.m ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const pic = m.art ? h( 'img', { src: posterOf( m.art, 240 ), alt: '' } ) : null;
-	const face = pic ? h( 'button', { type: 'button', class: 'card-face', title: 'A closer look at ' + c.name, 'aria-label': 'A closer look at ' + c.name,
+	// a sleeve whole and in its own shape, as big as the card has height for (sleeveFit)
+	const face = pic ? h( 'button', { type: 'button', class: 'card-face' + ( m.sleeve ? ' sleeve' : '' ), title: 'A closer look at ' + c.name, 'aria-label': 'A closer look at ' + c.name,
 		onclick: () => pieceZoom( pc.id ) }, pic ) : null;
 	if ( pic ) {
 		pic.addEventListener( 'error', () => {
@@ -5129,7 +5177,36 @@ function pieceCard( el ) {
 	const lines = pc.kind === 'show' ? K.showSays( G, pc, false ) : K.pieceSays( G, pc );
 	const does = h( 'ul', { class: 'card-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ) );
 	el.replaceChildren( ...[ face, pieceName( pc, 'card-name' ), does, sourceLine( pc.id ) ].filter( Boolean ) );
-	requestAnimationFrame( () => cardFit( el ) );
+	requestAnimationFrame( () => {
+		sleeveFit( el );
+		cardFit( el );
+	} );
+}
+
+/**
+ * How big a sleeve is in its card: bigger than on a line (Justin, #connectome, 29 Nov 2026, 20:35Z: "have a bigger
+ * version in the card"), as tall as the card has room for over its last line, 132px at most; the closer look and
+ * Folkways' own notes have it bigger still.
+ */
+function sleeveFit( el ) {
+	const face = el.querySelector( '.card-face.sleeve' ), src = el.querySelector( '.card-src' );
+	if ( !face ) {
+		return;
+	}
+	const cs = getComputedStyle( el ), gap = parseFloat( cs.rowGap ) || 0;
+	const room = el.clientHeight - parseFloat( cs.paddingTop ) - parseFloat( cs.paddingBottom ) - ( src ? src.offsetHeight + gap : 0 );
+	el.style.setProperty( '--sleeve', Math.max( 40, Math.min( 132, Math.floor( room ), Math.floor( el.clientWidth * 0.4 ) ) ) + 'px' );
+}
+
+/**
+ * Where a sleeve's own keeper shows it whole: Folkways' liner notes for the record, the sleeve at full size in them
+ * (Justin, #connectome, 29 Nov 2026, 20:35Z: "a link to the folkways page to show their info (and the full-size
+ * images)"). The album's page on folkways.si.edu goes by its title and no reader of ours can find it (tools/
+ * folkways.py), so this is the notes. null for a piece with no sleeve, or one Folkways has no notes for.
+ */
+function sleeveLink( m, says ) {
+	return m.sleeve && m.sleeve.notes ? h( 'a', { class: 'sleeve-notes', href: m.sleeve.notes, target: '_blank', rel: 'noopener',
+		title: "Folkways' own liner notes for it, a PDF: " + m.sleeve.notes }, says ) : null;
 }
 
 /** A piece's name, as the way to its page where it has one, else to its source, with the source's site beside it. */
@@ -5158,9 +5235,9 @@ function sourceLine( piece ) {
 	if ( !all.length ) {
 		return null;
 	}
-	const s = all[ 0 ];
+	const s = all[ 0 ], pc = M( piece ), notes = pc ? sleeveLink( G.music[ pc.m ], "Folkways' liner notes" ) : null;
 	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
-		all.length > 1 ? ` · and ${ all.length - 1 } more` : '' );
+		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ) );
 }
 
 function sourceLink( s ) {
@@ -5193,9 +5270,11 @@ function pieceZoom( id ) {
 	const sources = K.sourcesOf( G, id, HOME );
 	const lines = pc.kind === 'show' ? K.showSays( G, pc, true ) : K.pieceSays( G, pc );
 	const box = h( 'div', { class: 'zoom-box' + ( m.art ? '' : ' nopic' ) }, ...[
-		m.art ? h( 'img', { src: posterOf( m.art, 800 ), alt: c.name } ) : null,
+		m.art ? h( 'img', { src: posterOf( m.art, 800 ), alt: c.name, class: m.sleeve ? 'sleeve' : '' } ) : null,
 		pieceName( pc, 'zoom-name' ),
-		h( 'ul', { class: 'zoom-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ) ),
+		h( 'ul', { class: 'zoom-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ),
+			...( sleeveLink( m, '' ) ? [ h( 'li', null, 'The sleeve is Folkways\u2019, shown small here. Full size, with what Folkways says of the record: ',
+				sleeveLink( m, "Folkways' liner notes (PDF)" ), ' (' + K.hostOf( m.sleeve.notes, HOME ) + ')' ) ] : [] ) ),
 		h( 'div', { class: 'zoom-page' }, who.length ? h( 'p', null, pc.kind === 'show' ? 'On stage: ' : 'On it: ', ...who.flatMap( ( [ p, role ], i ) => [ i ? ', ' : '',
 			h( 'a', { href: '#', onclick: ( ev ) => {
 				ev.preventDefault();

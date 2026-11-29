@@ -47,11 +47,29 @@ export const TIER_NAME = [ 'not known to be DRM-free', 'Full Release', 'Permanen
  * The graph, indexed
  * --------------------------------------------------------------------------------------------------------- */
 
+/**
+ * A record's sleeve, as graph.json's `sleeves` says it (tools/folkways.py): { w, h, notes }, the picture's own size
+ * and where Folkways' liner notes for it are ('' for none); null for a piece with no sleeve. A sleeve is drawn in its
+ * own shape, never cut to a circle (Justin, #connectome, 29 Nov 2026, 20:35Z: "I think it's a bad look to represent
+ * them as anything other than their original shape").
+ */
+export function sleeveOf( g, id, art ) {
+	const s = art && g.sleeves ? g.sleeves[ id ] : null;
+	return s && s[ 0 ] > 0 && s[ 1 ] > 0 ? { w: s[ 0 ], h: s[ 1 ], notes: /^https:\/\//.test( s[ 2 ] || '' ) ? s[ 2 ] : '' } : null;
+}
+
+/** How big a sleeve is drawn where its longer side is given `side`: the whole of it, in its own shape. */
+export function sleeveBox( sleeve, side ) {
+	const k = side / Math.max( sleeve.w, sleeve.h );
+	return { w: Math.round( sleeve.w * k * 10 ) / 10, h: Math.round( sleeve.h * k * 10 ) / 10 };
+}
+
 export function build( g ) {
 	const people = g.people.map( ( [ name, page, inst, img ], id ) => ( { id, name, page: !!page, inst: inst || '', img: img || '' } ) );
 	// A show's tenth item, where it has one: its own name, its venue and its town (tools/connectome_graph.py show_place).
 	const music = g.music.map( ( [ key, kind, artist, date, title, tier, source, page, art, place ], id ) =>
 		( { id, key, kind, artist, date, title, tier, source, page: page || '', art: art || '', cast: ( g.cast && g.cast[ id ] ) || [],
+			sleeve: sleeveOf( g, id, art ),                                // a record drawn with its own sleeve: its shape, and Folkways' notes
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );

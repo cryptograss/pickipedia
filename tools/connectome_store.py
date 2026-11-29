@@ -686,17 +686,20 @@ def read_names(path):
 
 def folkways_record(raw):
     """How fetch gets a record of the Smithsonian's Folklife catalog: the record, and with it the picture of its
-    sleeve where Folkways' site has one, kept beside it as <id>.jpg. The two come together or not at all: a picture
-    that can't be asked for today leaves the record for the next run."""
+    sleeve where Folkways' site has one, kept beside it as <id>.jpg, and the address of Folkways' liner notes for it
+    where it has those, as <id>.notes. They come together or not at all: a picture or an answer that can't be asked
+    for today leaves the record for the next run."""
     def get(ident):
         doc = folkways_dumb.fetch(ident)
         picture = folkways_dumb.cover(doc)
-        if picture:
-            path = os.path.join(raw, "folkways", f"{ident}.jpg")
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + ".part", "wb") as out:
-                out.write(picture)
-            os.replace(path + ".part", path)
+        notes = folkways_dumb.notes(doc) if picture else ""
+        stem = os.path.join(raw, "folkways", ident)
+        for ext, said in ((".jpg", picture), (".notes", notes.encode())):
+            if said:
+                os.makedirs(os.path.dirname(stem), exist_ok=True)
+                with open(stem + ext + ".part", "wb") as out:
+                    out.write(said)
+                os.replace(stem + ext + ".part", stem + ext)
         return doc
     return get
 
@@ -753,7 +756,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
         rows += from_mb(json.load(open(fn)))
     # the Smithsonian's Folklife catalog, a record a file as it wrote it: who it names on which track (folkways.py)
     for fn in sorted(glob.glob(os.path.join(raw, "folkways", "*.json"))):
-        rows += folkways_dumb.credits(json.load(open(fn)), cover=os.path.exists(fn[:-len(".json")] + ".jpg"))
+        rows += folkways_dumb.credits(json.load(open(fn)), sleeve=folkways_dumb.kept(fn))
     if arthel:
         rows += from_arthel(arthel)
     rows += from_releases(releases, arthel)
@@ -804,6 +807,7 @@ CREATE TABLE targets (id TEXT PRIMARY KEY, kind TEXT, title TEXT, date TEXT, art
                       formats TEXT,   -- what the source says a record came out on, "; " between
                       venue TEXT, city TEXT,   -- where a show was, as its source says; '' for a record
                       poster TEXT,             -- a show's poster: a wiki file, or a small picture's address
+                      sleeve TEXT,             -- a record's sleeve, as JSON: {w, h, notes} (folkways.py); '' for none
                       bands TEXT,              -- a show page's bands, as JSON: [{title, members}], in its order
                       fetched TEXT);           -- when its source was read (stamp_fetched): ISO 8601, UTC
 CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT, target TEXT REFERENCES targets(id),
@@ -847,9 +851,10 @@ def to_sqlite(rows, path, bands=()):
     bands_into(db, bands)
     for i, r in enumerate(rows):
         t = r["target"]
-        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (t["id"], t["kind"], t["title"], t["date"], t.get("artist", ""), t.get("group", t["id"]),
                     "; ".join(t.get("formats") or []), t.get("venue", ""), t.get("city", ""), t.get("poster", ""),
+                    json.dumps(t["sleeve"], sort_keys=True) if t.get("sleeve") else "",
                     json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", "")))
         db.execute("INSERT INTO credits VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (i, r["person"], r.get("mbid"), "; ".join(r["roles"]), t["id"], r["scope"], r["source"],
