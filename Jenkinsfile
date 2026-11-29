@@ -447,7 +447,9 @@ REQS
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
                         # The sleeves of the records Folkways has a picture of (Justin, #connectome, 29 Nov 2026: "Can we
                         # put the actual graphic of the record sleeve in the bacon graphs?"): small copies, fetched
-                        # with the records and kept beside them in the cache (folkways.py), served from here.
+                        # with the records and kept beside them in the cache (folkways.py), served from here. Each
+                        # is drawn in its own shape: its size, and where Folkways' liner notes for the record are
+                        # (<id>.notes beside it), go to the page in graph.json's `sleeves`, not as files.
                         mkdir -p "${OUT}/covers"
                         if [ -d "${CACHE}/raw/folkways" ]; then
                             find "${CACHE}/raw/folkways" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
