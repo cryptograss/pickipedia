@@ -52,6 +52,14 @@ test( 'every key graph.json holds is named, whoever is on it', () => {
 	}
 } );
 
+test( 'a show with a page and a picture of its card names the picture; the rest name none', () => {
+	const pictured = cardTitles( GRAPH, { 'Show:KyleTuttle-26482267': 'd5a016f31fdb6cbc471ef2364ec3e8a5.png', 'Show:Elsewhere': 'x.png' } );
+	assert.equal( pictured[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], 'cards/d5a016f31fdb6cbc471ef2364ec3e8a5.png' );
+	assert.equal( pictured[ 'lma:sgp' ].length, 3 );
+	assert.equal( pictured[ 'arthel:4masks' ].length, 3 );
+	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ].length, 3 );   // and none without pictures.json
+} );
+
 test( 'what it writes is a map a web server can read: one JSON object, keys as graph.json has them', () => {
 	const back = JSON.parse( JSON.stringify( TITLES ) );
 	assert.deepEqual( back, TITLES );
