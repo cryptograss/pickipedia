@@ -355,6 +355,15 @@ a.bs-chip--magenta {
 	text-align: left;
 }
 
+/* A picture with a night version of its own, as night.less has it (.pp-by-day, .pp-by-night): by dark, the night's.
+   The night one is written hidden, so without this the day's shows. */
+:root.bs-root.bs-dark .pp-by-day { display: none !important; }
+:root.bs-root.bs-dark .pp-by-night { display: block !important; }
+@media ( prefers-color-scheme: dark ) {
+	:root.bs-root:not( .bs-light ) .pp-by-day { display: none !important; }
+	:root.bs-root:not( .bs-light ) .pp-by-night { display: block !important; }
+}
+
 /* A patch of colour a template brought with it keeps dark words on it by night (--bs-on-patch). */
 .bs-body [style*="background"]:not( [style*=" color:"] ):not( [style*=";color:"] ):not( [style^="color:"] ) {
 	color: var( --bs-on-patch );
