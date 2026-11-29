@@ -522,6 +522,13 @@
 	   mandolin is blue. No pale ground here: the grounds themselves were made transparent on 22 Nov 2026,
 	   which is what took the white boxes off the icons by dark in the first place. */
 	.pp-instrument--mono img { filter: invert( 1 ); }
+
+	/* A picture with a night version of its own: by night that one, not the day's (Justin, #interfaces, 29 Nov
+	   2026, of Cryptograss:Hunter: "the face doesn't seem to be the dark mode version"). Template:Infobox
+	   resource writes a server's face both ways, image and image_dark, the night one hidden in its own style
+	   attribute, so wherever this sheet isn't, the day's alone shows, as it did. */
+	.pp-by-day { display: none !important; }
+	.pp-by-night { display: block !important; }
 }
 
 @media screen and ( prefers-color-scheme: dark ) {
