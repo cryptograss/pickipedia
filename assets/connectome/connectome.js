@@ -351,16 +351,18 @@ function parse( q ) {
 	return v;
 }
 
-/** A view with one thing in its middle that has a card: a picker's own, a song's cut. */
+/** A view with one thing in its middle that has a card: a picker's own, a song's cut, a piece of music. */
 // A show has a card too (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's have a card for the shows too, like we do
-// with pickers"): a record or a track in the middle has none.
+// with pickers"); and so has a record or a track, which said where it came from nowhere a pointer could reach (29 Nov
+// 2026, 19:25Z: "'Life Goes On' for example - one can hover to get some metadata, but clicking doesn't give a card").
 const showView = ( v ) => v.m !== undefined && !!M( v.m ) && M( v.m ).kind === 'show';
-const cardable = ( v ) => !!v && !v.walk && !v.way && v.pg === undefined && ( v.m === undefined || showView( v ) ) && v.b === undefined &&
+const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
+const cardable = ( v ) => !!v && !v.walk && !v.way && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
 	( v.cut !== undefined || v.a !== undefined || v.m !== undefined );
 /** Is the middle's card out? Asked for; or the view is a soloist's, the music's own, and nobody put it away. */
-// Out from the start: the soloist's, while the music steers; and a show's that has a picture of its own, so the picture is
-// seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
-const cardFirst = ( v ) => v.playing !== undefined || ( showView( v ) && !!G.music[ M( v.m ).m ].art );
+// Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
+// is seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
+const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art );
 const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !!v.card );
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
@@ -719,11 +721,13 @@ function cardRoom( W ) {
 	const wide = svg.clientWidth || W, tall = svg.clientHeight || 0, k = W / wide;
 	// A song's own card says its name and a line or two: the size it had, so the ring round a song keeps all its pickers.
 	const song = !!view && view.cut !== undefined && view.playing === undefined;
+	// and a line more where it says its page is where its people come from (cardSay)
+	const said = song && G.songcast[ view.cut ] && G.songs[ G.songcast[ view.cut ].song ] ? 20 : 0;
 	const side = !song && wide >= 675, tower = !song && wide >= 440 && wide < 520 && tall >= 560, compact = !song && wide < 440 && tall > 500;
 	const small = song ? wide < 520 : ( !side && !tower && !compact && !( wide >= 520 && tall >= 640 ) );
 	const cw = Math.round( song ? Math.max( 150, Math.min( 236, wide * 0.3 ) ) : ( side ? Math.max( 300, Math.min( SIDE.w, wide * 0.44 ) ) : ( tower || compact ? 150 :
 		( small ? Math.max( 160, Math.min( 200, wide * 0.46 ) ) : Math.max( 208, Math.min( 269, wide * 0.4 ) ) ) ) ) );
-	const ch = Math.round( song ? ( wide < 520 ? 80 : 100 ) :
+	const ch = Math.round( song ? ( wide < 520 ? 80 : 100 ) + said :
 		( side ? Math.max( 130, Math.min( SIDE.h, tall * 0.24 ) ) : ( tower ? 212 : ( compact ? 80 : ( small ? 126 : Math.max( 176, Math.min( MID_H, tall * 0.28 ) ) ) ) ) ) );
 	return { cw, ch, side, tower, compact, small, box: { x1: W - ( cw + 14 ) * k, y1: -1e5, x2: 1e5, y2: ( ch + 14 ) * k } };
 }
@@ -3795,20 +3799,16 @@ function put( next, quick ) {
  * on the wiki page."), and the graph has its room.
  * --------------------------------------------------------------------------------------------------------- */
 
-function sourceName( url ) {
-	if ( /archive\.org/.test( url ) ) {
-		return 'Live Music Archive';
-	}
-	if ( /discogs\.com/.test( url ) ) {
-		return 'Discogs';
-	}
-	if ( /musicbrainz\.org/.test( url ) ) {
-		return 'MusicBrainz';
-	}
-	if ( /github\.com\/cryptograss\/arthel/.test( url ) ) {
-		return "cryptograss's own notes";
-	}
-	return 'the source';
+/** A source, said in a note or on a sheet: by name, its site, and the day the build read it. */
+function sourceSays( id ) {
+	const s = K.sourceOf( G, id, HOME );
+	return s.name + ( s.host ? ' (' + s.host + ')' : '' ) + ( s.fetched ? ', fetched ' + s.fetched : '' );
+}
+
+/** The way out to a source, as a sheet's button says it. */
+function checkAt( id ) {
+	const s = K.sourceOf( G, id, HOME );
+	return 'Check it at ' + s.name + ( s.host ? ' (' + s.host + ')' : '' ) + ' ↗';
 }
 
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
@@ -3847,7 +3847,7 @@ function waysOut( pc ) {
 	}
 	for ( const t of [ pc.m ].concat( pc.also || [] ) ) {
 		if ( G.music[ t ].source ) {
-			out.push( link( 'Check it at ' + sourceName( G.music[ t ].source ) + ' ↗', G.music[ t ].source, 'source' ) );
+			out.push( link( checkAt( t ), G.music[ t ].source, 'source' ) );
 		}
 	}
 	return out;
@@ -4094,6 +4094,46 @@ function tellBox( about, from ) {
 		what, note, h( 'div', { class: 'acts' }, send ), said );
 }
 
+/**
+ * "? I know of a missing connection", in sight the whole of a challenge (Justin, #connectome, 29 Nov 2026, 19:25Z: "At
+ * all times in challenge mode, I'd like to have a small, subtle-but-still-visible '? I know of a missing connection'
+ * that will modally pull up the same box as is on the FAQ page"): in the game's bar, and under the rules on the
+ * Oracle's challenge, where the bar isn't. The FAQ's own box (tellBox), open, over whatever is up, the Oracle's front
+ * page too; about whom the challenge is to find, and saying where it was sent from. Its ×, a press outside it, or
+ * Escape puts it away, and the button it came from has the focus back.
+ */
+let tellFrom = null;
+function tellOpen( from ) {
+	const el = $( 'tellbox' ), to = GAME ? GAME.to : ORACLE.goal;
+	tellFrom = from || document.activeElement;
+	const box = tellBox( to !== null && to !== undefined ? first( to ) : '', GAME ? gameFrom() : ( to !== null && to !== undefined ?
+		`the challenge to find ${ first( to ) }, before it began` : 'the challenge' ) );
+	box.open = true;
+	el.replaceChildren( h( 'div', { class: 'tell-panel' }, box,
+		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: tellClose }, '\u00d7' ) ) );
+	el.onclick = ( ev ) => {
+		if ( ev.target === el ) {
+			tellClose();                                             // a press outside the box
+		}
+	};
+	el.hidden = false;
+	box.querySelector( 'textarea' ).focus( { preventScroll: true } );
+}
+
+function tellClose() {
+	const el = $( 'tellbox' );
+	if ( el.hidden ) {
+		return;
+	}
+	el.hidden = true;
+	el.replaceChildren();
+	if ( tellFrom && tellFrom.focus && document.contains( tellFrom ) ) {
+		tellFrom.focus();
+	}
+	tellFrom = null;
+}
+document.querySelectorAll( '.tellnow' ).forEach( ( b ) => b.addEventListener( 'click', ( e ) => tellOpen( e.currentTarget ) ) );
+
 /* ------------------------------------------------------------------------------------------------------------
  * Going places
  * --------------------------------------------------------------------------------------------------------- */
@@ -4222,7 +4262,8 @@ function show( quick, again ) {
  * of the line it was on, and the other pieces named in sight; from one piece to the next, the one left behind.
  */
 function carry( v ) {
-	if ( view && cardable( v ) && cardable( view ) && v.a === view.a && v.cut === view.cut && v.playing === view.playing && cardOn( v ) !== cardOn( view ) ) {
+	if ( view && cardable( v ) && cardable( view ) && v.a === view.a && v.cut === view.cut && v.m === view.m && v.playing === view.playing &&
+		cardOn( v ) !== cardOn( view ) ) {
 		return v;                                                    // the same view with its card out, or put away: the way in as it was
 	}
 	if ( !view || !scene || v.walk || v.way || v.pg !== undefined || v.b !== undefined || v.cut !== undefined || v.s !== undefined ||
@@ -5065,12 +5106,18 @@ function zoomOpen( id ) {
 const posterOf = ( art, wide ) => ( /^https:\/\//.test( art ) ? art.replace( /!240,240/, '!' + wide + ',' + wide ) :
 	FACE + encodeURIComponent( art.replace( / /g, '_' ) ) + '&width=' + wide );
 
-/** A show's card: its poster, its name, and what K.showSays says of it; the poster opens the closer look (showZoom). */
-function showCard( el ) {
+/**
+ * The card of a piece of music in the middle: its poster or its cover, its name, and what K.showSays says of a show or
+ * K.pieceSays of a record or a track; the picture opens the closer look (pieceZoom). The name goes to the piece's page,
+ * or to its source, whose site it says beside it (Justin, #connectome, 29 Nov 2026, 19:25Z: "in cases where these are
+ * external links (eg, to archive.org), let's add the domain in parenthesis to the right of the top link (ie, 'The
+ * Wigwam Resort (archive.org)')"); and its last line says where all that came from, and when (sourceLine).
+ */
+function pieceCard( el ) {
 	const pc = M( view.m ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const pic = m.art ? h( 'img', { src: posterOf( m.art, 240 ), alt: '' } ) : null;
 	const face = pic ? h( 'button', { type: 'button', class: 'card-face', title: 'A closer look at ' + c.name, 'aria-label': 'A closer look at ' + c.name,
-		onclick: () => showZoom( pc.id ) }, pic ) : null;
+		onclick: () => pieceZoom( pc.id ) }, pic ) : null;
 	if ( pic ) {
 		pic.addEventListener( 'error', () => {
 			face.remove();
@@ -5079,30 +5126,83 @@ function showCard( el ) {
 		} );
 	}
 	el.classList.toggle( 'nopic', !face );
-	const href = m.page ? wikiUrl( m.page ) : m.source;
-	const name = href ? h( 'a', { class: 'card-name', href, target: '_top' }, c.name ) : h( 'b', { class: 'card-name' }, c.name );
-	const does = h( 'ul', { class: 'card-does' }, ...K.showSays( G, pc, false ).map( ( line ) => h( 'li', null, line ) ) );
-	el.replaceChildren( ...[ face, name, does ].filter( Boolean ) );
+	const lines = pc.kind === 'show' ? K.showSays( G, pc, false ) : K.pieceSays( G, pc );
+	const does = h( 'ul', { class: 'card-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ) );
+	el.replaceChildren( ...[ face, pieceName( pc, 'card-name' ), does, sourceLine( pc.id ) ].filter( Boolean ) );
 	requestAnimationFrame( () => cardFit( el ) );
 }
 
-/** A show, closer: its poster big, everything K.showSays says with every stone, and who played, each a way to them. */
-function showZoom( id ) {
+/** A piece's name, as the way to its page where it has one, else to its source, with the source's site beside it. */
+function pieceName( pc, cls ) {
+	const m = G.music[ pc.m ], c = K.called( G, pc );
+	const href = pc.kind === 'track' && G.songs[ pc.song ] ? wikiUrl( G.songs[ pc.song ] ) : ( m.page ? wikiUrl( m.page ) : m.source );
+	if ( !href ) {
+		return h( 'b', { class: cls }, c.name );
+	}
+	const host = K.hostOf( href, HOME );
+	return h( 'a', Object.assign( { class: cls, href, title: host ? c.name + ' at ' + host : c.name + "'s page on PickiPedia" }, outward( host ) ),
+		c.name, host ? h( 'span', { class: 'host' }, ' (' + host + ')' ) : null );
+}
+
+/** Where a link opens: another site's in a tab of its own, so the graph (and what plays) stays; the wiki's over it, as before. */
+const outward = ( host ) => ( host ? { target: '_blank', rel: 'noopener' } : { target: '_top' } );
+
+/**
+ * A card's last line: where what it says came from, and when the build read it (Justin, #connectome, 29 Nov 2026,
+ * 19:25Z: "the bottom line of the card, in slightly brighter letters, needs to clarify what source was used and when it
+ * was fetched"). The first source, as the way to it, its site where it isn't the wiki, the day; and how many more say
+ * it too, each of them in the closer look. null for a piece no source is written down for.
+ */
+function sourceLine( piece ) {
+	const all = K.sourcesOf( G, piece, HOME );
+	if ( !all.length ) {
+		return null;
+	}
+	const s = all[ 0 ];
+	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
+		all.length > 1 ? ` · and ${ all.length - 1 } more` : '' );
+}
+
+function sourceLink( s ) {
+	return h( 'span', { class: 'src' }, h( 'a', Object.assign( { href: s.url, title: s.url }, outward( s.host ) ), s.name ), s.host ? ' (' + s.host + ')' : '' );
+}
+
+/**
+ * A line of what a card says, as its parts: words, or a set stone with who bears it as the way to them (to the graph of
+ * a picker the graph knows, else to what they hold of the contract's) and its mint as the way to the transaction.
+ */
+function saidEls( line ) {
+	if ( typeof line === 'string' ) {
+		return [ line ];
+	}
+	const st = line.stone, p = K.stoneParts( st ), contract = G.stonesRead && G.stonesRead.contract;
+	const id = st.bearer ? G.byName.get( st.bearer.toLowerCase() ) : undefined;
+	const by = id !== undefined ? nameLink( id ) : h( 'a', { href: contract ? `https://arbiscan.io/token/${ contract }?a=${ st.holder }` :
+		'https://arbiscan.io/address/' + st.holder, target: '_blank', rel: 'noopener', title: st.holder }, p.by );
+	const minted = !p.minted ? null : ( st.minted.tx ? h( 'a', { href: 'https://arbiscan.io/tx/' + st.minted.tx, target: '_blank', rel: 'noopener',
+		title: `Arbitrum block ${ Number( st.minted.arb ).toLocaleString( 'en-US' ) }` }, p.minted ) : p.minted );
+	return [ '◆ held by ', by, ...( minted ? [ ' · ', minted ] : [] ), ...( p.rest.length ? [ ' · ' + p.rest.join( ' · ' ) ] : [] ) ];
+}
+
+/** A piece, closer: its picture big, everything its card says with every stone, every source and when each was read, and who played, each a way to them. */
+function pieceZoom( id ) {
 	const el = $( 'zoom' ), pc = M( id ), m = G.music[ pc.m ], c = K.called( G, pc );
 	zoomFor = 'm' + id;
 	const roles = new Map( ( m.cast || [] ).map( ( [ p, role ] ) => [ p, role ] ) );
 	const who = pc.cast.filter( ( p ) => P( p ) ).map( ( p ) => [ p, roles.get( p ) || '' ] );
-	const href = m.page ? wikiUrl( m.page ) : m.source;
+	const sources = K.sourcesOf( G, id, HOME );
+	const lines = pc.kind === 'show' ? K.showSays( G, pc, true ) : K.pieceSays( G, pc );
 	const box = h( 'div', { class: 'zoom-box' + ( m.art ? '' : ' nopic' ) }, ...[
 		m.art ? h( 'img', { src: posterOf( m.art, 800 ), alt: c.name } ) : null,
-		h( href ? 'a' : 'b', href ? { class: 'zoom-name', href, target: '_top' } : { class: 'zoom-name' }, c.name ),
-		h( 'ul', { class: 'zoom-does' }, ...K.showSays( G, pc, true ).map( ( line ) => h( 'li', null, line ) ) ),
-		who.length ? h( 'p', { class: 'zoom-page' }, 'On stage: ', ...who.flatMap( ( [ p, role ], i ) => [ i ? ', ' : '',
+		pieceName( pc, 'zoom-name' ),
+		h( 'ul', { class: 'zoom-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ) ),
+		h( 'div', { class: 'zoom-page' }, who.length ? h( 'p', null, pc.kind === 'show' ? 'On stage: ' : 'On it: ', ...who.flatMap( ( [ p, role ], i ) => [ i ? ', ' : '',
 			h( 'a', { href: '#', onclick: ( ev ) => {
 				ev.preventDefault();
 				zoomClose();
 				go( { a: p } );
 			} }, P( p ).name ), role ? ' (' + role + ')' : '' ] ), '.' ) : null,
+		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ) ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
 	el.onclick = ( ev ) => {
@@ -5149,7 +5249,12 @@ function cardSay() {
 		// 'traditional'"), where its page says; a song whose page says neither has no line for it
 		const song = G.songcast[ view.cut ].song, by = K.bySays( G, song );
 		const rest = h( 'span', { class: 'card-more' }, ...more );
-		el.replaceChildren( ...[ h( 'b', { class: 'card-name' }, song ), by ? h( 'i', { class: 'card-by' }, by ) : null, rest ].filter( Boolean ) );
+		// and where the cut's people come from: its song's page, as the wiki said at the build (sourceLine)
+		const page = G.songs[ song ];
+		const src = page ? h( 'p', { class: 'card-src' }, 'Source: ', h( 'span', { class: 'src' }, h( 'a', { href: wikiUrl( page ), target: '_top',
+			title: "The song's page on PickiPedia" }, decodeURIComponent( page.replace( /^\/wiki\//, '' ) ).replace( /_/g, ' ' ) ) ),
+			G.built ? ' · fetched ' + K.when( G.built ) : '' ) : null;
+		el.replaceChildren( ...[ h( 'b', { class: 'card-name' }, song ), by ? h( 'i', { class: 'card-by' }, by ) : null, rest, src ].filter( Boolean ) );
 		// as many whole lines of the rest as the card has room for under them, none cut through
 		rest.style.setProperty( '-webkit-line-clamp', '2' );
 		const lh = parseFloat( getComputedStyle( rest ).lineHeight ) || 17;
@@ -5159,8 +5264,8 @@ function cardSay() {
 		rest.style.maxHeight = lines * lh + 'px';
 		return;
 	}
-	if ( showView( view ) ) {
-		showCard( el );
+	if ( pieceView( view ) ) {
+		pieceCard( el );
 		return;
 	}
 	const p = P( view.a ), id = view.a;
@@ -5579,7 +5684,7 @@ function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
 	const w = { kind: m.kind === 'show' ? 'a show' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
-			stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceName( m.source ) ], hint: "click: go to it · who's on it, and where they lead",
+			stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
 	if ( spreads( d ) ) {
 		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
@@ -5598,7 +5703,7 @@ function aPiece( d ) {
 		w.acts.push( link( m.kind === 'show' ? "The show's page" : "The record's page", wikiUrl( m.page ), 'page' ) );
 	}
 	if ( m.source ) {
-		w.acts.push( link( 'Check it at ' + sourceName( m.source ) + ' ↗', m.source, 'source' ) );
+		w.acts.push( link( checkAt( d.e.m ), m.source, 'source' ) );
 	}
 	return w;
 }
@@ -5611,7 +5716,7 @@ function aPieceAmong( d ) {
 	if ( d.piece === view.m ) {
 		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
 		w.hint = 'click a picker on a line: go to them';
-		if ( cardable( view ) ) {                                     // a show in the middle: its card, out and away
+		if ( cardable( view ) ) {                                     // the piece in the middle: its card, out and away
 			w.hint = ( cardOn( view ) ? 'click: put its card away' : 'click: its card' ) + ' · click a picker on a line: go to them';
 			w.acts.push( act( cardOn( view ) ? 'Put its card away' : 'Its card', cardTurn ) );
 		}
@@ -5620,7 +5725,7 @@ function aPieceAmong( d ) {
 		w.lines.push( 'by way of ' + listNames( d.who ), web.length ? `shares pickers with ${ K.plural( web.length, 'other' ) } here` : '' );
 		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
 	}
-	w.lines.push( stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceName( m.source ) );
+	w.lines.push( stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( pc.m ) );
 	if ( videoOf( m ) ) {                                             // a video of it: watched here
 		w.acts.push( act( 'Watch it', () => watchOpen( videoOf( m ), c.name ) ) );
 	}
@@ -6049,7 +6154,9 @@ document.addEventListener( 'keydown', ( e ) => {
 	if ( e.key !== 'Escape' ) {
 		return;
 	}
-	if ( !$( 'watch' ).hidden ) {
+	if ( !$( 'tellbox' ).hidden ) {
+		tellClose();
+	} else if ( !$( 'watch' ).hidden ) {
 		watchClose();
 	} else if ( !$( 'drop' ).hidden ) {
 		closeDrop();
@@ -6328,6 +6435,55 @@ if ( new URLSearchParams( location.search ).has( 'walk' ) ) {
 	stage.insertBefore( boot, stage.firstChild );
 }
 
+/*
+ * Names in one piece wherever words are written over the graph (K.keepNames; Justin, #connectome, 29 Nov 2026): every
+ * picker's name the graph knows, each band's, each act a show is billed to, each record's artist. Whatever writes words
+ * into the page, they are kept so as they land: a watcher on the page's text, so no place that writes a name is missed.
+ * Not in the drawing (it cuts its own names to fit, and never wraps them), not in a box being typed in, and not in a
+ * heading that is a name alone (a card's, the closer look's), which breaks where it must, at a space, not mid-word.
+ */
+const NAMELESS = 'svg, textarea, input, select, script, style, .card-name, .zoom-name';
+let namesOf = null, namesBy = null;
+function namesNow() {
+	if ( namesOf !== G ) {
+		namesOf = G;
+		namesBy = G ? K.nameIndex( [ ...G.people.map( ( p ) => p.name ), ...G.bandNames, ...G.music.map( ( m ) => m.artist ),
+			...[ ...G.acts.values() ].flatMap( ( acts ) => acts.map( ( a ) => a.title ) ) ] ) : null;
+	}
+	return namesBy;
+}
+function keepNamesIn( node ) {
+	const index = namesNow();
+	if ( !index ) {
+		return;
+	}
+	const fix = ( t ) => {
+		if ( t.parentElement && !t.parentElement.closest( NAMELESS ) ) {
+			const v = K.keepNames( t.nodeValue, index );
+			if ( v !== t.nodeValue ) {
+				t.nodeValue = v;
+			}
+		}
+	};
+	if ( node.nodeType === 3 ) {
+		fix( node );
+	} else if ( node.nodeType === 1 && !node.closest( NAMELESS ) ) {
+		const walk = document.createTreeWalker( node, NodeFilter.SHOW_TEXT );
+		for ( let t = walk.nextNode(); t; t = walk.nextNode() ) {
+			fix( t );
+		}
+	}
+}
+new MutationObserver( ( records ) => {
+	for ( const r of records ) {
+		if ( r.type === 'characterData' ) {
+			keepNamesIn( r.target );
+		} else {
+			r.addedNodes.forEach( keepNamesIn );
+		}
+	}
+} ).observe( document.body, { childList: true, characterData: true, subtree: true } );
+
 // graph.json is beside this script, wherever the page is: /bacon, or the old address.
 fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 	if ( !r.ok ) {
@@ -6337,6 +6493,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 } ).then( ( g ) => {
 	RAW = g;
 	G = K.build( g );
+	keepNamesIn( document.body );                                    // what was written before the names were known
 	const all = K.catalogue( G );
 	finder = new Map( all.map( ( x ) => [ x.label.toLowerCase(), x ] ) );
 	$( 'names' ).replaceChildren( ...all.map( ( x ) => h( 'option', { value: x.label } ) ) );

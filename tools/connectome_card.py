@@ -1553,11 +1553,12 @@ def load_whole(db_path):
     venue, city = ('venue', 'city') if 'venue' in cols else ("''", "''")     # or before shows kept where they were
     poster = 'poster' if 'poster' in cols else "''"                           # or their posters
     bands = 'bands' if 'bands' in cols else "''"                              # or a show page's bands
+    fetched = 'fetched' if 'fetched' in cols else "''"                        # or when each source was read
     whole = {r[0]: {'kind': r[1], 'title': r[2], 'date': r[3], 'artist': r[4], 'grp': r[5],
                     'formats': [f for f in (r[6] or '').split('; ') if f], 'venue': r[7] or '', 'city': r[8] or '',
-                    'poster': r[9] or '', 'bands': json.loads(r[10]) if r[10] else []}
-             for r in db.execute(f'SELECT id, kind, title, date, artist, grp, {formats}, {venue}, {city}, {poster}, {bands} '
-                                 'FROM targets')}
+                    'poster': r[9] or '', 'bands': json.loads(r[10]) if r[10] else [], 'fetched': r[11] or ''}
+             for r in db.execute(f'SELECT id, kind, title, date, artist, grp, {formats}, {venue}, {city}, {poster}, {bands}, '
+                                 f'{fetched} FROM targets')}
     credits = db.execute('SELECT person, roles, target, scope, source FROM credits').fetchall()
     return whole, credits
 
@@ -1839,7 +1840,7 @@ def main(argv):
     whole, credits = load_whole(a.db)
     result = build(pairs, targets, groups, Wiki(a.wiki), today, a.only, whole, credits, load_bands(a.db))
     if a.arthel and result.get('graph') is not None:
-        set_stones.into(result['graph'], a.arthel)
+        set_stones.into(result['graph'], a.arthel, wiki=a.wiki)        # and who bears each, by the wiki's names (set_stones.py)
     write(result, a.out, {'db': os.path.basename(a.db), 'wiki': a.wiki, 'today': today.isoformat()})
     print(f"{len(result['cards'])} cards; "
           f"{len(result.get('song_cards', {}))} song cards; "

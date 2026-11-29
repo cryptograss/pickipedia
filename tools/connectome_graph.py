@@ -34,6 +34,9 @@ graph.json:
             the wiki knows them ("Jerry Garcia, David Grisman": both), and the artist its Record page names
             where cryptograss cut it; [] for a show. At the other end of a song's line the recording artist
             stands first, then the writer (Justin, #connectome, 15 Nov 2026, 07:29Z)
+  fetched   beside each music: when its source was read, as the store says (connectome_store.py stamp_fetched):
+            ISO 8601, UTC; '' where it doesn't. The key is absent while no music says (Justin, #connectome, 29 Nov
+            2026, 19:25Z: a card's bottom line says "what source was used and when it was fetched")
   featured  this month's featured pickers (Cryptograss:Connectome/Featured), and month
   bands     [name, kind, leader, offshoot of, [billed as, ...], [[picker, plays, from, until], ...], [music, ...]]:
             each band the wiki has a page for, as far as a person has verified it (Cryptograss:Bacon graphs/Bands).
@@ -415,6 +418,9 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     }
     if band_rows:
         out['bands'] = band_rows
+    fetched = [targets.get(t, {}).get('fetched', '') or '' for t in used]
+    if any(fetched):
+        out['fetched'] = fetched
     return out
 
 

@@ -55,6 +55,7 @@
 	<input id="goal" list="names" autocomplete="off" spellcheck="false">
 	<span id="jumps" role="status"></span>
 	<span id="after"></span>
+	<button type="button" class="tellnow" aria-haspopup="dialog" aria-controls="tellbox" title="Tell us of a connection the graph doesn't know: a person reads it">? I know of a missing connection</button>
 	<button type="button" id="restart" title="Start again from somewhere else">New start</button>
 </div>
 <div id="shared" role="status" hidden></div>
@@ -76,6 +77,7 @@
 			<div class="faq-tell"></div>
 			<p class="faq-foot"><a href="/wiki/Cryptograss:Bacon_graphs/FAQ" target="_top">These answers live on PickiPedia ↗</a></p>
 		</section>
+		<div id="tellbox" role="dialog" aria-modal="true" aria-label="A connection the graph doesn't know" hidden></div>
 		<div id="confetti" aria-hidden="true" hidden></div>
 		<div id="wait">Loading the connectome…</div>
 		<button type="button" id="key" aria-controls="legend" aria-expanded="false" title="What the lines and the marks mean">key</button>
@@ -128,6 +130,7 @@
 		<div class="ask" hidden>
 			<div class="goal-row"><label for="oracle-goal">Find a path to:</label><input id="oracle-goal" list="names" autocomplete="off" spellcheck="false"><button type="button" class="random" title="Someone else to find">random</button></div>
 			<p class="rules"></p>
+			<p class="tellnow-row"><button type="button" class="tellnow" aria-haspopup="dialog" aria-controls="tellbox" title="Tell us of a connection the graph doesn't know: a person reads it">? I know of a missing connection</button></p>
 		</div>
 		<form class="find" hidden>
 			<label><span class="vh">A picker, a song, a show or a record to start with</span><input id="pa" list="names" autocomplete="off" spellcheck="false" placeholder="start with"></label>
