@@ -488,6 +488,36 @@ function byProminence( music ) {
 		( x.m - y.m );
 }
 
+/*
+ * A lens the reader can turn on (Justin, #connectome, 29 Nov 2026, 23:28Z: "Let's have a checkbox, \"emphasize
+ * folkways\" (we'll eventually want to do this for dead-lineage as well)"). With one on, a tie two pickers have by
+ * playing on something the lens takes in comes before every tie that hasn't: in which ways across are drawn, who is
+ * named, and what a line says. The order of the rest is the one it always is. A lens is a test on a piece's key, so
+ * another is one line here.
+ */
+export const LENSES = {
+	fw: { label: 'emphasize Folkways', takes: ( key ) => String( key || '' ).indexOf( 'folkways:' ) === 0 }
+};
+let LENS = null;
+
+/** Turn a lens on (its name in LENSES) or off (anything else); returns the one on, or null. */
+export function lens( name ) {
+	if ( name !== undefined ) {
+		LENS = Object.prototype.hasOwnProperty.call( LENSES, name ) ? name : null;
+	}
+	return LENS;
+}
+
+/** Whether a tie is one the lens on takes in: something the two played on together. */
+export function inTie( tie ) {
+	return !!LENS && !!tie && !!tie.lenses && tie.lenses.includes( LENS );
+}
+
+/** Whether the lens on takes in this piece of music (a G.music entry); false with none on. */
+export function inLens( m ) {
+	return !!LENS && !!m && LENSES[ LENS ].takes( m.key );
+}
+
 /** Everything two pickers share, added up. */
 export function summarize( a, b, ev, music ) {
 	ev.sort( byProminence( music ) );
@@ -520,6 +550,8 @@ export function summarize( a, b, ev, music ) {
 	if ( !t.played ) {
 		t.tier = bestLoose;
 	}
+	// the lenses that take in something they played on together (see LENSES)
+	t.lenses = Object.keys( LENSES ).filter( ( k ) => ev.some( ( e ) => e.how >= STAGE && LENSES[ k ].takes( music[ e.m ].key ) ) );
 	return t;
 }
 
@@ -528,10 +560,11 @@ export function summarize( a, b, ev, music ) {
  * then the best standing of anything the two share (see standing: a Permanent studio track, a Permanent show, a
  * Full studio track, another show, in that order: Justin, #connectome, 15 Nov 2026), however much there is of
  * the rest; then the set stones bought where they played together (the tie-break, byProminence); then how much
- * of it, by eff. Two who only share a record: the freest such record first.
+ * of it, by eff. Two who only share a record: the freest such record first. With a lens on (see LENSES), a tie it
+ * takes in comes before all of that.
  */
 export function loudness( tie ) {
-	return tie.rank * 1e6 + ( tie.played ? 0 : tie.tier * 1e5 ) + Math.min( tie.stones || 0, 9 ) * 1e4 + Math.min( tie.eff, 9e3 );
+	return ( inTie( tie ) ? 1e9 : 0 ) + tie.rank * 1e6 + ( tie.played ? 0 : tie.tier * 1e5 ) + Math.min( tie.stones || 0, 9 ) * 1e4 + Math.min( tie.eff, 9e3 );
 }
 
 export function find( G, name ) {
@@ -1085,7 +1118,8 @@ export function routes( G, a, b, want = 3 ) {
 	const used = new Set();
 	for ( let n = 0; n < want; n++ ) {
 		// The loudest chain through pickers not yet used: widest-path, level by level.
-		const best = new Map( [ [ a, { s: Infinity, prev: null } ] ] );
+		// (with a lens on, the chain with more hops it takes in first, then the loudest: see LENSES)
+		const best = new Map( [ [ a, { s: Infinity, n: 0, prev: null } ] ] );
 		for ( let i = 1; i <= L; i++ ) {
 			for ( const v of on[ i ] ) {
 				if ( used.has( v ) ) {
@@ -1098,9 +1132,9 @@ export function routes( G, a, b, want = 3 ) {
 					if ( !from || !tie ) {
 						continue;
 					}
-					const s = Math.min( from.s, loudness( tie ) );
-					if ( !pick || s > pick.s ) {
-						pick = { s, prev: u };
+					const s = Math.min( from.s, loudness( tie ) ), n = from.n + ( inTie( tie ) ? 1 : 0 );
+					if ( !pick || n > pick.n || ( n === pick.n && s > pick.s ) ) {
+						pick = { s, n, prev: u };
 					}
 				}
 				if ( pick ) {
@@ -1143,11 +1177,12 @@ export function ways( G, a, b, want = 4, skip = [] ) {
 		for ( const [ y, t2 ] of G.adj[ x ] ) {
 			const t3 = t2.played && !out.has( y ) ? G.adj[ b ].get( y ) : null;
 			if ( t3 && t3.played ) {
-				found.push( { x, y, s: Math.min( l1, loudness( t2 ), loudness( t3 ) ), sum: l1 + loudness( t2 ) + loudness( t3 ) } );
+				found.push( { x, y, s: Math.min( l1, loudness( t2 ), loudness( t3 ) ), sum: l1 + loudness( t2 ) + loudness( t3 ),
+					n: [ t1, t2, t3 ].filter( inTie ).length } );
 			}
 		}
 	}
-	found.sort( ( p, q ) => ( q.s - p.s ) || ( q.sum - p.sum ) || G.people[ p.x ].name.localeCompare( G.people[ q.x ].name ) ||
+	found.sort( ( p, q ) => ( q.n - p.n ) || ( q.s - p.s ) || ( q.sum - p.sum ) || G.people[ p.x ].name.localeCompare( G.people[ q.x ].name ) ||
 		G.people[ p.y ].name.localeCompare( G.people[ q.y ].name ) );
 	const chains = [], used = new Set();
 	for ( const f of found ) {
@@ -1729,12 +1764,16 @@ export function unsaid( G, tie, heard ) {
 
 /**
  * Everything a line between two pickers may say, in the order it's said: what they share that is named up front (on
- * one stage or one track, a Full or Permanent Release; where there's nothing such, the first thing), the entry
- * `first` first, and each song of a track on its own. Yields { piece, e }, e with that song first.
+ * one stage or one track, a Full or Permanent Release; where there's nothing such, the first thing; with a lens on,
+ * what it takes in before them), the entry `first` first, and each song of a track on its own. Yields { piece, e }, e with that song first.
  */
 export function* sayings( G, tie, first = null ) {
 	const ev = tie.ev.filter( ( e ) => e.how >= STAGE && G.music[ e.m ].tier >= FULL );
-	const pool = ev.length ? ev : tie.ev.slice( 0, 1 );
+	let pool = ev.length ? ev : tie.ev.slice( 0, 1 );
+	const lensed = LENS ? tie.ev.filter( ( e ) => e.how >= STAGE && inLens( G.music[ e.m ] ) ) : [];
+	if ( lensed.length ) {                                         // with a lens on, what it takes in is said first
+		pool = lensed.concat( pool.filter( ( e ) => !lensed.includes( e ) ) );
+	}
 	for ( const e of ( first && pool.includes( first ) ? [ first ].concat( pool.filter( ( x ) => x !== first ) ) : pool ) ) {
 		for ( const song of ( e.how === TRACK && e.songs.length ? e.songs : [ null ] ) ) {
 			const one = song === null ? e : Object.assign( {}, e, { songs: [ song, ...e.songs.filter( ( x ) => x !== song ) ] } );

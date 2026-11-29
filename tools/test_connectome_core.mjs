@@ -1967,3 +1967,31 @@ test( "a show's acts: the main one first, each with its pickers and its leader w
 	assert.equal( K.actRest( 'Kyle Tuttle', 'Kyle Tuttle' ), '' );
 	assert.equal( K.actRest( 'BKH & JC', '' ), '' );
 } );
+
+// The lens (Justin, #connectome, 29 Nov 2026, 23:28Z: "emphasize folkways"): two ways across of the same length, one
+// over a Folkways record. Without the lens the louder (a Permanent tape) is drawn; with it, the Folkways one.
+test( 'a lens puts the way over what it takes in first, and says it first', () => {
+	const names = [ 'A', 'Tape', 'Asch', 'B' ];
+	const music = [
+		[ 'lma:t', 'show', 'Band', '2020-01-01', 'A tape', 2, 'https://archive.org/details/t', '' ],
+		[ 'folkways:siris_arc_1', 'record', 'Folkways', '1964', 'An Asch master', 0, 'https://www.si.edu/object/siris_arc_1', '' ],
+		[ 'discogs:9', 'record', 'X', '2001', 'Also on it', 1, 'https://www.discogs.com/release/9', '' ]
+	];
+	const g = K.build( { v: 1, built: '2026-11-29', month: '2026-11', featured: [], people: names.map( ( n ) => [ n, 0, '' ] ),
+		music, cast: music.map( () => [] ),
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ] ] ], [ 1, 3, [ [ 0, 2, 1, [] ] ] ],
+			[ 0, 2, [ [ 2, 3, 1, [ 'Song' ] ], [ 1, 3, 1, [ 'Old Song' ] ] ] ], [ 2, 3, [ [ 1, 3, 1, [ 'Old Song' ] ] ] ] ],
+		songs: {}, plays: {} } );
+	try {
+		assert.equal( K.lens( 'nope' ), null );
+		assert.deepEqual( K.routes( g, 0, 3, 1 ).chains[ 0 ], [ 0, 1, 3 ] );
+		assert.equal( K.lens( 'fw' ), 'fw' );
+		assert.deepEqual( K.routes( g, 0, 3, 1 ).chains[ 0 ], [ 0, 2, 3 ] );
+		assert.ok( K.inTie( g.adj[ 0 ].get( 2 ) ) && !K.inTie( g.adj[ 0 ].get( 1 ) ) );
+		const say = K.sayings( g, g.adj[ 0 ].get( 2 ) ).next().value;
+		assert.equal( g.music[ say.e.m ].key, 'folkways:siris_arc_1' );   // said before the Full record they share
+	} finally {
+		K.lens( null );
+	}
+	assert.equal( g.music[ K.sayings( g, g.adj[ 0 ].get( 2 ) ).next().value.e.m ].key, 'discogs:9' );
+} );
