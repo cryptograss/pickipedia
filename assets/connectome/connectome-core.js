@@ -1520,6 +1520,9 @@ export function sourceName( url, m ) {
 	if ( /github\.com\/cryptograss\/arthel/.test( u ) ) {
 		return "cryptograss's own notes";
 	}
+	if ( /^https:\/\/(?:www\.)?si\.edu\/object\//.test( u ) ) {
+		return "the Smithsonian's Folklife catalog";                  // tools/folkways.py's records (blu, 29 Nov 2026)
+	}
 	if ( /^https:\/\/pickipedia\.xyz\/|^\/wiki\//.test( u ) ) {
 		return 'its page on PickiPedia';
 	}
