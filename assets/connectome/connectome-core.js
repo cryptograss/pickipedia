@@ -63,8 +63,36 @@ export function build( g ) {
 	const byName = new Map( people.map( ( p ) => [ p.name.toLowerCase(), p.id ] ) );
 	return Object.assign( { people, music, adj, byName, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
-		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {} },
+		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
+		acts: actsFrom( g ), wikipages: g.wikipages || {} },
 	makers( g, music, byName ), pieces( g, people, music ) );   // pages: a page's own graph's pickers, and no tie
+}
+
+/**
+ * Who each show is billed to (graph.json acts; tools/connectome_graph.py acts_of): music id -> [{ title, members, lead,
+ * main }], the main act first. `lead`: the picker the act's name names (Kyle Tuttle is Kyle Tuttle's act; "Justin Holmes
+ * and the Immutable String Band" is Justin Myles Holmes's), or null (BKH & JC, Yonder Mountain String Band).
+ */
+function actsFrom( g ) {
+	return new Map( Object.entries( g.acts || {} ).map( ( [ k, acts ] ) => [ Number( k ), acts.map( ( [ title, members, lead ], i ) =>
+		( { title: String( title || '' ), members: members.slice(), lead: lead >= 0 ? lead : null, main: i === 0 } ) ) ] ) );
+}
+
+/** A show's acts, the main one first; [] for a show billed to nobody, or no show. */
+export function actsOf( G, m ) {
+	return ( G.acts && G.acts.get( m ) ) || [];
+}
+
+/**
+ * An act's name past its leader's, for the line under their name: "Justin Holmes and the Immutable String Band", led by
+ * Justin Myles Holmes, says "and the Immutable String Band"; an act that is its leader's own name says ''.
+ */
+export function actRest( title, leader ) {
+	const t = String( title || '' ).trim(), lead = bandShort( t );
+	if ( !t || t.toLowerCase() === String( leader || '' ).toLowerCase() || lead === t ) {
+		return '';
+	}
+	return t.slice( lead.length ).trim();
 }
 
 /**
@@ -241,6 +269,68 @@ export function standing( m, how ) {
 		return show ? 4 : 5;
 	}
 	return show ? 2 : ( m.tier === FULL ? 3 : 1 );
+}
+
+/**
+ * What colour a connection is drawn in (Justin, #connectome, 27 Nov 2026, 23:20Z: "let's add more colors to
+ * differentiate the various types of connection. Make sure that the prominence still holds according to priority").
+ * One for each of the four kinds he ranked, in his order, each drawn a little lighter than the one before:
+ *
+ *   'pt'  a Permanent studio track    gold
+ *   'ps'  a Permanent show            green (ember until 28 Nov 2026, 00:52Z: "let's use green instead of ember")
+ *   'ft'  a Full studio track         blue
+ *   'fs'  a Full show                 ink
+ *   't0'  the rest: a track or a show not known to be free, or a record two are only both on: dotted, as before
+ *
+ * Gold still means Permanent and nothing else; green is the Permanent Release that is a night and not a cut.
+ */
+export function shade( m, how ) {
+	if ( how < STAGE || m.tier < FULL ) {
+		return 't0';
+	}
+	const show = m.kind === 'show';
+	return m.tier === PERMANENT ? ( show ? 'ps' : 'pt' ) : ( show ? 'fs' : 'ft' );
+}
+
+/**
+ * A whole tie's colour: that of whatever the two share that comes first (a Permanent track, a Permanent show, a Full
+ * track, a Full show). A line made for a view with
+ * nothing behind it but a tier (a spoke of a show, of a song) says with `show` which it is; one that says nothing is
+ * drawn as a track was.
+ */
+export function tieShade( tie, music ) {
+	if ( !tie || !tie.played ) {
+		return 't0';
+	}
+	const of = ( tie.ev || [] ).filter( ( e ) => e.how >= STAGE ).map( ( e ) => shade( music[ e.m ], e.how ) );
+	if ( of.length ) {
+		return [ 'pt', 'ps', 'ft', 'fs', 't0' ].find( ( x ) => of.includes( x ) );        // the order they come first in
+	}
+	return tie.tier === PERMANENT ? ( tie.show ? 'ps' : 'pt' ) : tie.tier === FULL ? ( tie.show ? 'fs' : 'ft' ) : 't0';
+}
+
+/**
+ * Seats kept out of a name's row (Justin, #connectome, 28 Nov 2026, 00:51Z: "Dee's and Geoff are kinda smushed
+ * together"): a point standing in the row a name is written on, nearer the name's middle than its end and `off`
+ * more, is moved out past that end on its own side; where the frame has no room there, up over the row or down
+ * under it, whichever it was nearer. Moves the points given, and returns how many it moved.
+ *
+ * row: { x, half, y1, y2 }, the name's middle, half its width as written, and the row's top and bottom.
+ */
+export function clearRow( points, row, off, frame ) {
+	let moved = 0;
+	for ( const p of points ) {
+		if ( p.y > row.y1 - 16 && p.y < row.y2 + 16 && Math.abs( p.x - row.x ) < row.half + off ) {
+			const x = row.x + ( p.x >= row.x ? 1 : -1 ) * ( row.half + off );
+			if ( x >= 50 && x <= frame.W - 50 ) {
+				p.x = Math.round( x );
+			} else {
+				p.y = Math.round( p.y < ( row.y1 + row.y2 ) / 2 ? Math.max( 40, row.y1 - 18 ) : Math.min( frame.H - 40, row.y2 + 18 ) );
+			}
+			moved++;
+		}
+	}
+	return moved;
 }
 
 /** A piece's standing: a track's or a show's own; a record whole, where no source says who is on which track, after them all. */
@@ -554,6 +644,186 @@ export function among( G, ids, loose = false ) {
 				out.push( { u: ids[ i ], v: ids[ j ], tie } );
 			}
 		}
+	}
+	return out;
+}
+
+/**
+ * The rainbow between two of a show's stage (Justin, #connectome, 27 Nov 2026, 02:13Z: the show "still looks very
+ * bare ... some kind of minimum number of shown connections. Rainbow graphs between the existing pickers might
+ * help?"): each thing the two share besides that show, a strand each. A record is one thing however many of its
+ * tracks they share, and two tapes of one night are one; of its evidence, the freest. Freest first (standing),
+ * then newest, then as the store has them; `most` at most. [{ piece, e, at (its standing) }]
+ */
+export function elsewhere( G, tie, show, most = Infinity ) {
+	const own = G.pieces[ show ].m, best = new Map();
+	for ( const e of tie.ev ) {
+		const piece = G.whole[ e.m ] !== undefined ? G.whole[ e.m ] : pieceFor( G, e );
+		if ( e.m === own || piece === show ) {
+			continue;
+		}
+		const was = best.get( piece );
+		if ( !was || standing( G.music[ e.m ], e.how ) > standing( G.music[ was.m ], was.how ) ) {
+			best.set( piece, e );
+		}
+	}
+	return [ ...best ].map( ( [ piece, e ] ) => ( { piece, e, at: standing( G.music[ e.m ], e.how ), year: +yearOf( G.music[ e.m ].date ) || 0 } ) )
+		.sort( ( x, y ) => ( y.at - x.at ) || ( y.year - x.year ) || ( x.piece - y.piece ) )
+		.slice( 0, most ).map( ( { piece, e, at } ) => ( { piece, e, at } ) );
+}
+
+/** Where each of n strands lies, in steps out from where one line alone would: 0, then 1, -1, 2, -2, ... ; taken: 0 is drawn already. */
+export function besides( n, taken = false ) {
+	const out = [];
+	for ( let i = taken ? 1 : 0; out.length < n; i++ ) {
+		out.push( i === 0 ? 0 : ( i % 2 ? ( i + 1 ) / 2 : -i / 2 ) );
+	}
+	return out;
+}
+
+/**
+ * The bow of a strand k steps of `gap` from a line from A to B that bows `base` (a line's bow: how far its curve
+ * is pulled from the middle of the straight line; its middle stands half that out), square to the straight line;
+ * k > 0 on the side `base` bows to.
+ */
+export function strandBow( A, B, base, k, gap ) {
+	const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot( dx, dy ) || 1;
+	const flip = ( -dy * base.x + dx * base.y ) < 0 ? -1 : 1, nx = flip * -dy / len, ny = flip * dx / len;
+	return { x: base.x + nx * k * 2 * gap, y: base.y + ny * k * 2 * gap };
+}
+
+/** Points along the curve from A to B that bows `bow` (a quadratic: its control point the straight line's middle plus bow), its ends left off. */
+export function curvePoints( A, B, bow, n = 24, end = 0.1 ) {
+	const cx = ( A.x + B.x ) / 2 + bow.x, cy = ( A.y + B.y ) / 2 + bow.y, pts = [];
+	for ( let i = 0; i <= n; i++ ) {
+		const t = end + ( 1 - 2 * end ) * i / n, u = 1 - t;
+		pts.push( { x: u * u * A.x + 2 * u * t * cx + t * t * B.x, y: u * u * A.y + 2 * u * t * cy + t * t * B.y } );
+	}
+	return pts;
+}
+
+/**
+ * Where n strands of a rainbow lie clear of what else is drawn: of the steps out from `base` (besides(), `far` each
+ * way at most), those whose curve crosses none of `boxes` ({ x1, y1, x2, y2 }) and keeps inside a frame W by H, in
+ * turn. A strand with no clear step left is left out (null). taken: step 0 is drawn already.
+ */
+export function clearSteps( A, B, base, n, gap, boxes, { taken = false, far = 6, W = Infinity, H = Infinity } = {} ) {
+	const free = ( k ) => curvePoints( A, B, strandBow( A, B, base, k, gap ) ).every( ( p ) => p.x >= 2 && p.y >= 2 && p.x <= W - 2 && p.y <= H - 2 &&
+		!boxes.some( ( b ) => p.x > b.x1 && p.x < b.x2 && p.y > b.y1 && p.y < b.y2 ) );
+	const steps = besides( taken ? 2 * far : 2 * far + 1, taken ).filter( free );
+	return Array.from( { length: n }, ( _, i ) => ( i < steps.length ? steps[ i ] : null ) );
+}
+
+/**
+ * A lane for n strands between A and B where the way `base` bows has room for fewer: that way lifted to one side of
+ * the straight line or the other, a little further each time, until a lane holds them all; else the one that held
+ * the most, the nearest first (between two of a show's stage, the show and its act and its venue standing between
+ * them: Justin, #connectome, 27 Nov 2026, 08:24Z). Returns { base, steps }, steps as clearSteps gives them.
+ */
+export function clearLane( A, B, base, n, gap, boxes, opts = {} ) {
+	const count = ( steps ) => steps.filter( ( k ) => k !== null ).length;
+	let best = { base, steps: clearSteps( A, B, base, n, gap, boxes, opts ) };
+	const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot( dx, dy ) || 1;
+	for ( let d = 40; count( best.steps ) < n && d <= ( opts.reach || 640 ); d += 40 ) {
+		for ( const side of [ 1, -1 ] ) {
+			const lifted = { x: base.x - side * d * dy / len, y: base.y + side * d * dx / len };
+			const steps = clearSteps( A, B, lifted, n, gap, boxes, opts );
+			if ( count( steps ) > count( best.steps ) ) {
+				best = { base: lifted, steps };
+			}
+		}
+	}
+	return best;
+}
+
+/**
+ * The bow of a line from A, under a box, to B, up past it, swung out round the end of the box on B's side of `mid`
+ * (an x), its middle `pad` past the box's lower corner: from the act under a show to one of its stage sitting up
+ * past the show's name, where no step to either side gets by it (Justin, #connectome, 27 Nov 2026, 08:24Z, at
+ * Dee's: "Why do Kyle and Dom appear to have so few connections?").
+ */
+export function roundEnd( A, B, box, mid, pad = 14 ) {
+	const px = B.x >= mid ? box.x2 + pad : box.x1 - pad, py = box.y2 + 4;
+	return { x: 2 * px - A.x - B.x, y: 2 * py - A.y - B.y };              // a quadratic's middle is half way to its control point
+}
+
+/**
+ * Who of a show's stage sits where round it, so that the most of what they share can be drawn (Justin,
+ * #connectome, 27 Nov 2026, 08:24Z, at Dee's: "Why do Kyle and Dom appear to have so few connections?" They share
+ * seven things besides that night, and not one was drawn: Dom sat up past the show's name, and no strand from
+ * Kyle, under it, could get round it). The seats come as given (start: a seat each), then two trade places while
+ * that lets more be drawn in all, the first such trade first, until none does; so where they were given to sit
+ * (as the picture slides) holds wherever it costs nothing. Those after start's own are fixed at their seats
+ * (fixed: an act's own mark). want( i, j ): how many lines the i-th and the j-th would have between them, in
+ * that order (start's, then fixed's); room( s, t ): how many could lie clear between seats s and t.
+ */
+export function seatsFor( start, fixed, want, room ) {
+	const at = start.concat( fixed ), n = start.length;
+	const wants = at.map( ( _, i ) => at.map( ( __, j ) => ( i < j ? want( i, j ) : 0 ) ) );
+	const drawn = () => {
+		let sum = 0;
+		for ( let i = 0; i < at.length; i++ ) {
+			for ( let j = i + 1; j < at.length; j++ ) {
+				sum += wants[ i ][ j ] > 0 ? Math.min( wants[ i ][ j ], room( at[ i ], at[ j ] ) ) : 0;
+			}
+		}
+		return sum;
+	};
+	let best = drawn();
+	for ( let better = true, pass = 0; better && pass < 20; pass++ ) {
+		better = false;
+		for ( let i = 0; i < n; i++ ) {
+			for ( let j = i + 1; j < n; j++ ) {
+				[ at[ i ], at[ j ] ] = [ at[ j ], at[ i ] ];
+				const now = drawn();
+				if ( now > best ) {
+					best = now;
+					better = true;
+				} else {
+					[ at[ i ], at[ j ] ] = [ at[ j ], at[ i ] ];
+				}
+			}
+		}
+	}
+	return at.slice( 0, n );
+}
+
+/**
+ * A show whose stage shares little besides that night, filled out by `need` more (Justin, #connectome, 27 Nov 2026,
+ * 02:13Z: "some kind of minimum number of shown connections"; 05:15Z, to blu's pick: "I... guess? Can I see a
+ * preview?"): its pickers' own other shows and records, those no one else of the stage is on (what two of them
+ * share is the rainbow's), and never anyone who wasn't on it. By turns from picker to picker in the order given,
+ * each one's freest first, then newest; `per` each at most. A record once, however many of its tracks they're on.
+ * shown: pieces drawn already. [{ id, piece }]
+ */
+export function fillFor( G, stage, show, shown, need, per = 4 ) {
+	const onStage = new Set( stage ), taken = new Set( shown ), out = [];
+	taken.add( show );
+	const queues = stage.map( ( id ) => {
+		const best = new Map();                                       // a record or a night as a whole, at its best for them
+		for ( const p of G.on[ id ] || [] ) {
+			const m = G.music[ G.pieces[ p ].m ], whole = G.whole[ G.pieces[ p ].m ] !== undefined ? G.whole[ G.pieces[ p ].m ] : p;
+			if ( whole === show || G.pieces[ whole ].cast.some( ( q ) => q !== id && onStage.has( q ) ) ) {
+				continue;
+			}
+			const at = standing( m, m.kind === 'show' ? STAGE : TRACK );
+			if ( !best.has( whole ) || at > best.get( whole ).at ) {
+				best.set( whole, { p: whole, at, year: +yearOf( m.date ) || 0 } );
+			}
+		}
+		return [ ...best.values() ].sort( ( x, y ) => ( y.at - x.at ) || ( y.year - x.year ) || ( x.p - y.p ) ).map( ( x ) => x.p );
+	} );
+	for ( let round = 0; round < per && out.length < need; round++ ) {
+		stage.forEach( ( id, i ) => {
+			while ( out.length < need && queues[ i ].length ) {
+				const p = queues[ i ].shift();
+				if ( !taken.has( p ) ) {
+					taken.add( p );
+					out.push( { id, piece: p } );
+					return;
+				}
+			}
+		} );
 	}
 	return out;
 }
@@ -1015,7 +1285,11 @@ export function when( date ) {
 	const s = String( date || '' ).trim();
 	let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec( s );
 	if ( m && +m[ 2 ] >= 1 && +m[ 2 ] <= 12 ) {
-		return `${ +m[ 3 ] } ${ MONTHS[ +m[ 2 ] - 1 ] } ${ m[ 1 ] }`;
+		// Discogs writes a month with no day as day 00 ("2024-05-00"): "May 2024", not "0 May 2024"
+		return ( +m[ 3 ] ? `${ +m[ 3 ] } ` : '' ) + `${ MONTHS[ +m[ 2 ] - 1 ] } ${ m[ 1 ] }`;
+	}
+	if ( m && m[ 2 ] === '00' && m[ 3 ] === '00' ) {
+		return m[ 1 ];                                               // and a year alone as 2024-00-00
 	}
 	m = /^block (\d+)$/.exec( s );
 	if ( m ) {

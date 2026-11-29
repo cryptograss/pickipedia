@@ -70,8 +70,10 @@ UA = 'PickiPedia-connectome-card/1.0'
 LISTEN = re.compile(r'\{\{\s*Listen[ _]in[ _]Rabbithole\s*\|\s*([A-Za-z0-9]{20,})\s*[|}]')
 STUDIO_CUT_CID = re.compile(r'\{\{\s*Studio[ _]cut\b[^}]*?\bcid\s*=\s*([A-Za-z0-9]{20,})', re.S)
 
-GOLD = '#eda100'                        # a Permanent Release, and nothing else
-INK2 = '#52514e'                        # a Full Release
+GOLD = '#eda100'                        # a Permanent Release, and nothing else: a studio track
+GREEN = '#2a9441'                       # a Permanent Release that is a night: a show
+BLUE = '#2f6fb3'                        # a Full Release: a studio track
+INK2 = '#52514e'                        # a Full Release that is a show
 SHUT = '#898781'                        # the rest: counted, not vouched for
 PAPER = '#fcfcfb'
 INK = '#0b0b0b'
@@ -427,8 +429,10 @@ class Store:
         for o, gs in ev.items():
             lst = sorted(gs.values(), key=lambda e: (-e['tier'], -RANK[e['kind']], e['text']))
             with_ = [e for e in lst if e['kind'] != 'record'] or lst     # played with, when they have
-            out[o] = {'list': lst, 'kind': max((e['kind'] for e in lst), key=RANK.get),
-                      'tier': max(e['tier'] for e in with_)}
+            tier = max(e['tier'] for e in with_)
+            out[o] = {'list': lst, 'kind': max((e['kind'] for e in lst), key=RANK.get), 'tier': tier,
+                      # the freest thing they share is a night, and no cut is as free: its line is a show's colour
+                      'show': all(a_show(e) for e in with_ if e['tier'] == tier)}
         return out if y is None else out.get(y)
 
     def path(self, s, t):
@@ -533,16 +537,40 @@ def tip_box(lines, x, y, box):
             f'<text x="{cx:.1f}" y="{ty:.1f}" text-anchor="middle" fill="{INK}">{spans}</text></g>')
 
 
-def strokes_svg(a, b, tier, loose, lit):
-    """A line by what it stands on: gold for a Permanent Release, ink for a Full one, dotted for the rest."""
+# The start of every card's key: the five lines, as the card and the big graph draw them (the classes are in
+# ext.pickipediaContent.connectome.css). Each card ends it with a line of its own.
+KEY_LINES = ('<div class="cc-legend">'
+             '<span class="cc-key cc-gold"></span> <a href="/wiki/PickiPedia:Release_Types">Permanent</a> track '
+             '<span class="cc-key cc-green"></span> Permanent show: an etree tape, or Creative Commons<br>'
+             '<span class="cc-key cc-blue"></span> Full track '
+             '<span class="cc-key cc-ink"></span> Full show: no DRM '
+             '<span class="cc-key cc-rest"></span> the rest<br>')
+
+
+def hue(tier, show):
+    """The colour of a kind of connection, as the big graph draws it (connectome-core.js, shade; Justin, #connectome,
+    27 Nov 2026, 23:20Z: "more colors to differentiate the various types of connection"): a Permanent track gold, a
+    Permanent show green (28 Nov, 00:52Z: "let's use green instead of ember"), a Full track blue, a Full show ink."""
+    return (GREEN if show else GOLD) if tier == 2 else (INK2 if show else BLUE)
+
+
+def a_show(e):
+    """Whether what two share is a night: a show, or a sit-in on one song of a tape."""
+    return bool(e.get('show')) or e.get('kind') == 'show'
+
+
+def strokes_svg(a, b, tier, loose, lit, show=False):
+    """A line by what it stands on: gold or green for a Permanent Release, blue or ink for a Full one (hue), dotted for
+    the rest. Each kind a little lighter than the one before, so what comes first is seen first; gold a quarter heavier
+    than it was (Justin, 28 Nov 2026, 00:52Z: "make the gold lines a little bolder")."""
     if loose or tier == 0:
         return line_svg(a, b, stroke=SHUT, stroke_width=2 if lit else 1.2, stroke_dasharray='1 5', stroke_linecap='round')
     if tier == 2 and lit:
-        return (line_svg(a, b, stroke=GOLD, stroke_width=8, opacity='.6', stroke_linecap='round')
+        return (line_svg(a, b, stroke=hue(2, show), stroke_width=8, opacity='.6', stroke_linecap='round')
                 + line_svg(a, b, stroke=INK, stroke_width=2, stroke_linecap='round'))
     if tier == 2:
-        return line_svg(a, b, stroke=GOLD, stroke_width=2.2, stroke_linecap='round')
-    return line_svg(a, b, stroke=INK2, stroke_width=2 if lit else 1.2, stroke_linecap='round')
+        return line_svg(a, b, stroke=hue(2, show), stroke_width=2 if show else 2.8, stroke_linecap='round')
+    return line_svg(a, b, stroke=hue(1, show), stroke_width=2 if lit else (1.2 if show else 1.4), stroke_linecap='round')
 
 
 NOTE = ('<circle r="21" fill="%s" stroke="%s" stroke-width="1.5"/>' % (PAPER, INK) +
@@ -721,10 +749,10 @@ def card(center, store, has_page, inst, named=None, made=None, wrote=None):
         return ev[0]['text'] + more
 
     def focus(n):
-        """Click: the big graph, lit on this connection, or on the path when it's two hops."""
-        if n in nb:
-            return attr(viewer(a=center, b=n))
-        return attr(viewer(**{'from': center, 'to': n}))
+        """Click: the big graph, lit on this connection, or on the path when it's two hops. Written as /bacon writes
+        it in the address bar once it is there (?a=&b=, which it reads ?from=&to= as too), so a card's way in is the
+        same address as the graph's own (Justin, #connectome, 26 Nov 2026, 02:15Z: "Same URLs too")."""
+        return attr(viewer(a=center, b=n))
 
     def dot(n, r):
         x, y = pos[n]
@@ -743,10 +771,10 @@ def card(center, store, has_page, inst, named=None, made=None, wrote=None):
     o(f'<a class="cc-bg" href="{attr(viewer(p=center))}" aria-label="{attr("Explore " + center + " in the connectome")}">'
       f'<rect x="{x0:.0f}" y="{y0:.0f}" width="{x1 - x0:.0f}" height="{y1 - y0:.0f}" fill="{PAPER}"/></a>')
     for n in placed:                                 # the crowd: thin spokes
-        o(strokes(C, pos[n], nb[n]['tier'], False, False))
+        o(strokes(C, pos[n], nb[n]['tier'], False, False, nb[n].get('show', False)))
     for a, b, ev in fedges:
         pa = C if a == center else pos[a]
-        o(strokes(pa, pos[b], ev['tier'] if ev else 0, not ev or ev['kind'] == 'record', True))
+        o(strokes(pa, pos[b], ev['tier'] if ev else 0, not ev or ev['kind'] == 'record', True, bool(ev and ev.get('show'))))
     for n in named:
         x, y = pos[n]
         lx, ly, _ = labels[n]
@@ -780,16 +808,12 @@ def card(center, store, has_page, inst, named=None, made=None, wrote=None):
         s, e = trim(C, (x, y), 23, rad(n) + 2)
         head = n + (f' · {inst[n]}' if n in inst else '')
         o(f'<g class="cc-h"><a href="{focus(n)}">{line(s, e, **{"class": "cc-hit"})}</a>'
-          f'{line(C, (x, y), **{"class": "cc-hi", "stroke": GOLD if nb[n]["tier"] == 2 else INK2, "stroke_width": 3.5})}'
+          f'{line(C, (x, y), **{"class": "cc-hi", "stroke": hue(nb[n]["tier"], nb[n].get("show", False)) if nb[n]["tier"] else INK2, "stroke_width": 3.5})}'
           f'<a href="{focus(n)}">{dot(n, rad(n))}<circle cx="{x:.1f}" cy="{y:.1f}" r="9" fill="transparent"/></a>'
           f'{tip([head, what(n)], x, y)}</g>')
     o('</svg>')
 
-    legend = ('<div class="cc-legend">'
-              '<span class="cc-key cc-gold"></span> <a href="/wiki/PickiPedia:Release_Types">Permanent Release</a>: '
-              'an etree tape or Creative Commons<br>'
-              '<span class="cc-key cc-ink"></span> Full Release: no DRM '
-              '<span class="cc-key cc-rest"></span> the rest<br>'
+    legend = (KEY_LINES +
               'bigger = more times · hollow = no page yet</div>')
     return (f'<div class="connectome-card" data-picker="{attr(center)}">'
             f'<div class="cc-head">Connectome <a class="cc-explore" href="{attr(viewer(p=center))}">⤢ explore</a></div>'
@@ -866,8 +890,8 @@ def song_card(title, cut, cast, store, has_page, inst, play=None, icons=()):
             if e['tier'] == 0:
                 html = line_svg(s, t, stroke=SHUT, stroke_width=1.2, stroke_dasharray='1 5', stroke_linecap='round')
             else:
-                col = GOLD if e['tier'] == 2 else INK2
-                w = 2.2 if e['kind'] == 'track' else 1.2            # the same cut again: solid; a record or a stage: thin
+                col = hue(e['tier'], a_show(e))
+                w = (2.8 if col == GOLD else 2.2) if e['kind'] == 'track' else 1.2      # the same cut again: solid (gold, bolder); a record or a stage: thin
                 html = line_svg(s, t, stroke=col, stroke_width=w, stroke_linecap='round')
             edges.append((x, y, html, e, len(others)))
 
@@ -883,7 +907,9 @@ def song_card(title, cut, cast, store, has_page, inst, play=None, icons=()):
     o(f'<svg xmlns="http://www.w3.org/2000/svg" class="cc" viewBox="{x0:.0f} {y0:.0f} {x1 - x0:.0f} {y1 - y0:.0f}" '
       f'width="100%" font-family="Georgia, serif" font-size="{FS:g}" role="img" '
       f'aria-label="{attr("Who played " + title)}">')
-    whole = viewer(cut=cut["key"]) if cut.get("key") else viewer(s=title)
+    # the cut's graph, as /bacon writes it in the address bar: its song, then its cut (?s=&cut=), not the cut alone,
+    # which the graph would rewrite (Justin, #connectome, 26 Nov 2026, 02:15Z: "Same URLs too")
+    whole = viewer(s=title, cut=cut["key"]) if cut.get("key") else viewer(s=title)
     o(f'<a class="cc-bg" href="{attr(whole)}" aria-label="{attr("Explore " + title + " in the connectome")}">'    # the paper is a way in, too
       f'<rect x="{x0:.0f}" y="{y0:.0f}" width="{x1 - x0:.0f}" height="{y1 - y0:.0f}" fill="{PAPER}"/></a>')
     for _, _, html, _, _ in edges:
@@ -904,7 +930,7 @@ def song_card(title, cut, cast, store, has_page, inst, play=None, icons=()):
           f'text-anchor="middle" fill="{INK}" font-weight="bold">{escape(n)}</text>'
           + (f'<text class="cc-lab" x="{x_lab:.1f}" y="{ry:.1f}" text-anchor="middle" fill="{INK2}" '
              f'font-size="0.62em">{escape(roles[n])}</text>' if roles[n] else '') + '</a>')
-    o(f'<a href="{attr(viewer(cut=cut["key"]) if cut.get("key") else viewer(s=title))}"><g transform="translate({C[0]:.0f} {C[1]:.0f})">{NOTE}</g>'
+    o(f'<a href="{attr(whole)}"><g transform="translate({C[0]:.0f} {C[1]:.0f})">{NOTE}</g>'
       f'<text class="cc-lab" x="{C[0]:.0f}" y="266" text-anchor="middle" fill="{INK}" font-weight="bold" '
       f'font-size="1.25em" stroke-width="5px">{escape(title)}</text></a>')
     if play:
@@ -926,18 +952,14 @@ def song_card(title, cut, cast, store, has_page, inst, play=None, icons=()):
           f'{tip([head, where], x, y)}</g>')
     o('</svg>')
 
-    legend = ('<div class="cc-legend">'
-              '<span class="cc-key cc-gold"></span> <a href="/wiki/PickiPedia:Release_Types">Permanent Release</a>: '
-              "an etree tape or Creative Commons<br>"
-              '<span class="cc-key cc-ink"></span> Full Release: no DRM '
-              '<span class="cc-key cc-rest"></span> the rest<br>'
+    legend = (KEY_LINES +
               'a solid line: the same cut again · a thin one: a record or a stage</div>')
     record = f'<a href="{attr(cut["page"])}">{escape(cut["title"])}</a>' if cut['page'] else escape(cut['title'])
     which = ', track ' + escape(cut['number']) if cut.get('number') else ''
     took = ', recorded ' + escape(cut['recorded']) if cut.get('recorded') else ''
     playnote = ' The ▶ opens it in Rabbithole.' if play else ''
     return (f'<div class="connectome-card" data-song="{attr(title)}" data-cut="{attr(cut.get("key", ""))}">'
-            f'<div class="cc-head">Connectome <a class="cc-explore" href="{attr(viewer(cut=cut["key"]) if cut.get("key") else viewer(s=title))}">⤢ explore</a></div>'
+            f'<div class="cc-head">Connectome <a class="cc-explore" href="{attr(whole)}">⤢ explore</a></div>'
             + ''.join(out) + legend +
             f'<div class="cc-foot">On {record}{which}{took}.{playnote}</div></div>')
 
@@ -1038,8 +1060,8 @@ def page_card(title, members, store, has_page, inst, home=HOME):
             if not with_ or e['tier'] == 0:         # only a record shared, or nothing to vouch for it: dotted
                 html = line_svg(s, t, stroke=SHUT, stroke_width=1.2, stroke_dasharray='1 5', stroke_linecap='round')
             else:
-                col = GOLD if e['tier'] == 2 else INK2
-                html = line_svg(s, t, stroke=col, stroke_width=2.2 if e['kind'] == 'track' else 1.4,
+                col = hue(e['tier'], a_show(e))
+                html = line_svg(s, t, stroke=col, stroke_width=(2.8 if col == GOLD else 2.2) if e['kind'] == 'track' else 1.4,
                                 stroke_linecap='round')
             said = e['text'] if with_ else 'on a record: ' + e['text']
             edges.append((x, y, html, dict(e, text=said), len(ev['list'])))
@@ -1104,11 +1126,7 @@ def page_card(title, members, store, has_page, inst, home=HOME):
           f'fill="transparent"/></a>{tip(lines, x, y)}</g>')
     o('</svg>')
 
-    legend = ('<div class="cc-legend">'
-              '<span class="cc-key cc-gold"></span> <a href="/wiki/PickiPedia:Release_Types">Permanent Release</a>: '
-              "an etree tape or Creative Commons<br>"
-              '<span class="cc-key cc-ink"></span> Full Release: no DRM '
-              '<span class="cc-key cc-rest"></span> the rest<br>'
+    legend = (KEY_LINES +
               'a line between two: they played together; dotted: only a record, or the rest · '
               'a hairline from the middle: on this page, and only here'
               '</div>')
@@ -1544,8 +1562,25 @@ def load_whole(db_path):
     return whole, credits
 
 
-def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()):
+def load_bands(db_path):
+    """The bands the store holds, each with its stints in its page's order (connectome_store.py, band_page); [] from a
+    store made before it kept them."""
+    db = sqlite3.connect(db_path)
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bands'").fetchone():
+        return []
+    bands = {r[0]: {'band': r[0], 'kind': r[1] or '', 'leader': r[2] or '', 'offshoot_of': r[3] or '',
+                    'billed_as': [b for b in (r[4] or '').split('; ') if b], 'stints': []}
+             for r in db.execute('SELECT name, kind, leader, offshoot_of, billed_as FROM bands ORDER BY name')}
+    for band, member, plays, start, until in db.execute('SELECT band, member, plays, start, until FROM stints ORDER BY n'):
+        if band in bands:
+            bands[band]['stints'].append({'name': member, 'plays': plays or '', 'from': start or '', 'until': until or ''})
+    return list(bands.values())
+
+
+def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=(), bands=()):
     names = {p['a'] for p in pairs} | {p['b'] for p in pairs} | {c[0] for c in credits}   # a credit's spelling joins too
+    # and each band's members and leader, who are pickers whether or not a source has put them on a stage yet
+    names |= {n for b in bands for n in [b.get('leader')] + [s['name'] for s in b.get('stints', [])] if n}
     # and each name a record's artist credit gives, so who made it is known by the wiki's own name
     names |= {n for d in (whole or {}).values() if d.get('kind') == 'record' for n in connectome_graph.credited(d.get('artist', ''))}
     resolved = wiki.resolve(names)
@@ -1553,6 +1588,25 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     exists = {t for t, ok in resolved.values() if ok}
     tiers = {t: connectome_graph.tier(t, d.get('formats')) for t, d in (whole or {}).items()}
     shows = {t for t, d in (whole or {}).items() if d.get('kind') == 'show'} if whole else None
+    # A band is never a picker (Cryptograss:Bacon graphs/Bands; decided 27 Nov 2026): a name a source wrote down
+    # that is a band's page, or one of the names that page says it is billed as, comes out of the pickers, and
+    # where the source named it is kept with the band. The wiki says what is a band; nothing here guesses one.
+    # A band billed under its leader's name ("Billy Strings" is Billy Strings (band)) leaves the leader a picker:
+    # a name that is anybody's leader or member is a person's.
+    persons = {x.lower() for b in bands for n in [b.get('leader')] + [s['name'] for s in b.get('stints', [])] if n
+               for x in (n, alias.get(n, n))}
+    called = {}
+    for b in bands:
+        for n in [b['band']] + list(b.get('billed_as') or []):
+            if n.lower() not in persons and alias.get(n, n).lower() not in persons:
+                called.setdefault(n.lower(), b['band'])
+    banded = {n: called[k] for n in names for k in (alias.get(n, n).lower(), n.lower()) if k in called}
+    named_on = defaultdict(set)                             # band -> the records and shows a source names it on
+    for c in credits:
+        if c[0] in banded and c[3] != 'none':
+            named_on[banded[c[0]]].add(c[2])
+    pairs = [p for p in pairs if p['a'] not in banded and p['b'] not in banded]
+    credits = [c for c in credits if c[0] not in banded]
     store = Store(pairs, targets, groups, alias, tiers, shows)
 
     # The featured pickers are set aside for now (Justin, #connectome, 15 Nov 2026): the page isn't read.
@@ -1639,7 +1693,10 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         graph = connectome_graph.export(
             store.pairs, whole, [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits],
             has_page, inst, featured, month, song, pages, today.isoformat(), plays, cutmap, icons,
-            pics=pics)
+            pics=pics,
+            bands=[dict(b, leader=alias.get(b.get('leader'), b.get('leader') or ''),
+                        stints=[dict(s, name=alias.get(s['name'], s['name'])) for s in b.get('stints', [])],
+                        on=sorted(named_on.get(b['band'], ()))) for b in bands])
         # Who wrote each song, where its page says (Justin, #connectome, 23 Nov 2026, 18:30Z: a song's card says
         # "by <author(s)>" or "traditional", and its pills the authors "in most situations"): song -> [names], or
         # 'traditional'. Only songs the graph names: a track's songs, and the cuts'.
@@ -1780,7 +1837,7 @@ def main(argv):
     today = date.fromisoformat(a.today) if a.today else date.today()
     pairs, targets, groups = load_store(a.db, a.pairs)
     whole, credits = load_whole(a.db)
-    result = build(pairs, targets, groups, Wiki(a.wiki), today, a.only, whole, credits)
+    result = build(pairs, targets, groups, Wiki(a.wiki), today, a.only, whole, credits, load_bands(a.db))
     if a.arthel and result.get('graph') is not None:
         set_stones.into(result['graph'], a.arthel)
     write(result, a.out, {'db': os.path.basename(a.db), 'wiki': a.wiki, 'today': today.isoformat()})

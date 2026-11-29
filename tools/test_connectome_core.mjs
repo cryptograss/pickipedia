@@ -258,6 +258,8 @@ test( 'a date is read only where its shape is certain', () => {
 	assert.equal( K.when( '3 April, 2024' ), '3 April, 2024' );
 	assert.equal( K.when( '2025' ), '2025' );
 	assert.equal( K.when( '2025-13-40' ), '2025-13-40' );
+	assert.equal( K.when( '2024-05-00' ), 'May 2024' );             // Discogs: a month, no day
+	assert.equal( K.when( '2024-00-00' ), '2024' );                 // and a year alone
 	assert.equal( K.when( '' ), '' );
 } );
 
@@ -507,6 +509,96 @@ test( 'one night is one piece, however many tapers taped it; a show with a name 
 	assert.deepEqual( K.leads( g, 0 ).named.map( ( n ) => n.id ), [ 2 ] );    // the other tape of the night isn't somewhere else
 	const own = K.naming( g, g.adj[ 0 ].get( 2 ).ev[ 0 ] );
 	assert.deepEqual( [ own.short, own.brief, own.long ], [ 'devcon VI night 1 · 2022', 'devcon VI night 1 · 2022', 'block 15,735,471' ] );   // no band said; its year, the block in its line
+} );
+
+test( "a show's stage: each thing two of it share besides that night is a strand, freest first, a record once", () => {
+	// Justin, #connectome, 27 Nov 2026, 02:13Z: Kyle's show "still looks very bare ... Rainbow graphs between the existing pickers might help?"
+	const g = K.build( { people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ], music: [
+		[ 'lma:a2026-11-23', 'show', 'A', '2026-11-23', 'A Live at Dees on 2026-11-23', 2, 'https://archive.org/details/x', '' ],   // the show in the middle
+		[ 'lma:a2026-11-23.b', 'show', 'A', '2026-11-23', 'A Live at Dees on 2026-11-23', 2, 'https://archive.org/details/y', '' ], // its other tape
+		[ 'discogs:1', 'record', 'A', '2024-05-00', 'Labor', 1, 'https://www.discogs.com/release/1', '' ],                         // two of its tracks
+		[ 'lma:a2021-05-29', 'show', 'A', '2021-05-29', 'A Live at the Farm', 2, 'https://archive.org/details/z', '' ],
+		[ 'lma:a2025-07-05', 'show', 'A', '2025-07-05', 'A Live at Grassfire', 2, 'https://archive.org/details/w', '' ] ],
+	cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+	ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 1, 2, 1, [] ], [ 2, 3, 1, [ 'One', 'Two' ] ], [ 3, 2, 1, [] ], [ 4, 2, 1, [] ] ] ] ] } );
+	const show = K.findPiece( g, 'lma:a2026-11-23' ), tie = g.adj[ 0 ].get( 1 );
+	const keys = ( xs ) => xs.map( ( x ) => g.music[ x.e.m ].key );
+	assert.deepEqual( keys( K.elsewhere( g, tie, show ) ), [ 'lma:a2025-07-05', 'lma:a2021-05-29', 'discogs:1' ] );   // shows (CC) newest first, then the record
+	assert.deepEqual( keys( K.elsewhere( g, tie, show, 2 ) ), [ 'lma:a2025-07-05', 'lma:a2021-05-29' ] );
+	assert.deepEqual( K.elsewhere( g, { ev: tie.ev.slice( 0, 2 ) }, show ), [] );                                      // this night alone, on two tapes: nothing else
+	// where the strands lie: one line's place first, then out from it by turns; a leader's spoke is the first already
+	assert.deepEqual( K.besides( 5 ), [ 0, 1, -1, 2, -2 ] );
+	assert.deepEqual( K.besides( 3, true ), [ 1, -1, 2 ] );
+	assert.deepEqual( K.besides( 0 ), [] );
+	const A = { x: 0, y: 0 }, B = { x: 100, y: 0 };
+	assert.deepEqual( K.strandBow( A, B, { x: 0, y: -20 }, 1, 6 ), { x: 0, y: -32 } );   // out on the side the first bows to: its middle 6 further
+	assert.deepEqual( K.strandBow( A, B, { x: 0, y: -20 }, -1, 6 ), { x: 0, y: -8 } );
+	assert.deepEqual( K.strandBow( A, B, { x: 0, y: 0 }, 2, 6 ), { x: 0, y: 24 } );
+} );
+
+test( "a show's stage sits where the most of what they share can be drawn; where it costs nothing, as it was given", () => {
+	// Justin, #connectome, 27 Nov 2026, 08:24Z, at Dee's: "Why do Kyle and Dom appear to have so few connections?" Seat 0 is up
+	// past the show's name: from the act's own place (-1) nothing gets round it. Dom (0) shares 7 with Kyle (3), Sam (2) 4,
+	// Geoff (1) 2; Dom and Sam 8 between them, by the rim from seat 0 or 1 to seat 2, and only 3 across the foot from 1 to 2.
+	const room = ( s, t ) => {
+		const [ a, b ] = [ Math.min( s, t ), Math.max( s, t ) ];
+		return { '-1,0': 0, '-1,1': 9, '-1,2': 9, '0,1': 9, '0,2': 9, '1,2': 3 }[ a + ',' + b ];
+	};
+	const shares = { '0,3': 8, '1,3': 3, '2,3': 5, '0,2': 8, '0,1': 2 };   // with the act, its spoke as well
+	const want = ( i, j ) => shares[ i + ',' + j ] || 0;
+	// as given, Dom up past the name: 0 + 3 + 5 + 8 + 2 = 18 drawn of 26; Dom by the act and Sam up there: 8 + 3 + 0 + 8 + 2 = 21
+	assert.deepEqual( K.seatsFor( [ 0, 1, 2 ], [ -1 ], want, room ), [ 2, 1, 0 ] );
+	// nothing to gain: the seats as they were given
+	assert.deepEqual( K.seatsFor( [ 0, 1, 2 ], [ -1 ], () => 0, room ), [ 0, 1, 2 ] );
+	assert.deepEqual( K.seatsFor( [ 2, 0, 1 ], [], ( i, j ) => ( i === 0 && j === 1 ? 1 : 0 ), () => 9 ), [ 2, 0, 1 ] );
+	// no act among them: only what they share with one another
+	assert.deepEqual( K.seatsFor( [ 1, 2, 0 ], [], ( i, j ) => ( i === 0 && j === 1 ? 8 : 0 ), room ), [ 0, 2, 1 ] );
+	// from the act under the show's name to one up past it: no step either side gets by; swung round the name's end, it does
+	const name = { x1: 309, x2: 691, y1: 269, y2: 313 }, act = { x: 500, y: 357 }, off = ( pts ) => pts.every( ( p ) => !( p.x > name.x1 && p.x < name.x2 && p.y > name.y1 && p.y < name.y2 ) );
+	for ( const up of [ { x: 670, y: 113 }, { x: 330, y: 120 } ] ) {                                                       // up and right, up and left
+		assert.deepEqual( K.clearSteps( act, up, { x: 0, y: 0 }, 1, 12, [ name ] ), [ null ] );
+		const bow = K.roundEnd( act, up, name, 500 ), pts = K.curvePoints( act, up, bow, 48, 0 );
+		assert.ok( off( pts ), JSON.stringify( up ) );
+		assert.ok( pts.some( ( p ) => ( up.x > 500 ? p.x > name.x2 : p.x < name.x1 ) && p.y > name.y1 && p.y < name.y2 ) );   // by the end on their side
+		assert.notDeepEqual( K.clearSteps( act, up, bow, 1, 12, [ name ] ), [ null ] );
+	}
+	// two across a show's column (the show, its act, its venue, 300 tall): no step of the way they'd bow gets by it; a lane round it holds all nine
+	const column = { x1: 470, x2: 530, y1: 150, y2: 450 }, left = { x: 200, y: 330 }, right = { x: 800, y: 270 }, opts = { W: 1000, H: 700 };
+	assert.equal( K.clearSteps( left, right, { x: 0, y: 0 }, 9, 6, [ column ], opts ).filter( ( k ) => k !== null ).length, 0 );
+	const lane = K.clearLane( left, right, { x: 0, y: 0 }, 9, 6, [ column ], opts );
+	assert.equal( lane.steps.filter( ( k ) => k !== null ).length, 9 );
+	for ( const k of lane.steps ) {
+		const pts = K.curvePoints( left, right, K.strandBow( left, right, lane.base, k, 6 ) );
+		assert.ok( pts.every( ( p ) => !( p.x > column.x1 && p.x < column.x2 && p.y > column.y1 && p.y < column.y2 ) && p.y >= 2 && p.y <= 698 ) );
+	}
+	assert.ok( Math.hypot( lane.base.x, lane.base.y ) <= 640 );
+	// more than any lane holds: the nearest of those that held the most
+	const full = K.clearLane( left, right, { x: 0, y: 0 }, 40, 6, [ column ], opts );
+	assert.equal( full.steps.filter( ( k ) => k !== null ).length, 13 );
+	assert.equal( Math.round( Math.hypot( full.base.x, full.base.y ) ), 400 );
+	// where the way they'd bow has room, it is that way
+	assert.deepEqual( K.clearLane( left, right, { x: 0, y: -400 }, 3, 6, [ column ], opts ).base, { x: 0, y: -400 } );
+} );
+
+test( "a show whose stage shares little is filled out with its pickers' own other music, never other people", () => {
+	// Justin, #connectome, 27 Nov 2026, 02:13Z ("some kind of minimum number of shown connections") and 05:15Z
+	const g = K.build( { people: [ [ 'A', 1, '' ], [ 'B', 1, '' ], [ 'C', 1, '' ] ], music: [
+		[ 'lma:a2026-11-23', 'show', 'A', '2026-11-23', 'A Live at Dees on 2026-11-23', 2, 'https://archive.org/details/x', '' ],   // the show: A and B
+		[ 'lma:a2021-05-29', 'show', 'A', '2021-05-29', 'A Live at the Farm', 2, 'https://archive.org/details/z', '' ],              // A alone
+		[ 'lma:a2025-07-05', 'show', 'A', '2025-07-05', 'A Live at Grassfire', 2, 'https://archive.org/details/w', '' ],             // A alone, newer
+		[ 'discogs:1', 'record', 'A', '2024-05-00', 'Labor', 1, 'https://www.discogs.com/release/1', '' ],                         // A and C, two tracks
+		[ 'discogs:2', 'record', 'B', '2023', 'Shared', 1, 'https://www.discogs.com/release/2', '' ],                              // A and B: the rainbow's
+		[ 'lma:b2020-01-01', 'show', 'B', '2020-01-01', 'B Live', 0, 'https://archive.org/details/v', '' ] ],                      // B alone
+	cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ] ], [ [ 0, '' ] ], [], [], [ [ 1, '' ] ] ],
+	ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 4, 3, 1, [ 'S' ] ] ] ], [ 0, 2, [ [ 3, 3, 1, [ 'One', 'Two' ] ] ] ] ] } );
+	const show = K.findPiece( g, 'lma:a2026-11-23' ), key = ( f ) => g.people[ f.id ].name + ' ' + g.music[ g.pieces[ f.piece ].m ].key;
+	// by turns, A then B; each one's freest first, then newest; what A and B share is left to the rainbow
+	assert.deepEqual( K.fillFor( g, [ 0, 1 ], show, new Set(), 10 ).map( key ),
+		[ 'A lma:a2025-07-05', 'B lma:b2020-01-01', 'A lma:a2021-05-29', 'A discogs:1' ] );
+	assert.deepEqual( K.fillFor( g, [ 0, 1 ], show, new Set(), 2 ).map( key ), [ 'A lma:a2025-07-05', 'B lma:b2020-01-01' ] );
+	assert.deepEqual( K.fillFor( g, [ 0, 1 ], show, new Set(), 10, 1 ).map( key ), [ 'A lma:a2025-07-05', 'B lma:b2020-01-01' ] );   // one each
+	const drawn = new Set( [ K.findPiece( g, 'lma:a2025-07-05' ) ] );
+	assert.deepEqual( K.fillFor( g, [ 0, 1 ], show, drawn, 1 ).map( key ), [ 'A lma:a2021-05-29' ] );                                     // what's drawn already isn't again
 } );
 
 test( 'a show leads with its own name, else its venue, else its band; the rest is the line under it', () => {
@@ -1272,6 +1364,38 @@ test( 'what comes first: a Permanent studio track, a Permanent show, a Full stud
 	assert.deepEqual( tieOf( [ 3, K.STAGE, 1 ], [ 2, K.TRACK, 1 ], [ 1, K.STAGE, 1 ], [ 0, K.TRACK, 1 ] ).ev.map( ( e ) => e.m ), [ 0, 1, 2, 3 ] );
 } );
 
+test( 'nobody sits in the row of a name closer than its ends', () => {
+	const row = { x: 500, half: 200, y1: 300, y2: 340 }, frame = { W: 1000, H: 700 };
+	const seats = [ { x: 330, y: 320 }, { x: 690, y: 310 }, { x: 500, y: 200 }, { x: 760, y: 320 }, { x: 320, y: 352 } ];
+	assert.equal( K.clearRow( seats, row, 30, frame ), 3 );
+	assert.deepEqual( seats.slice( 0, 2 ), [ { x: 270, y: 320 }, { x: 730, y: 310 } ] );            // out past the end on their own side
+	assert.deepEqual( seats.slice( 2, 4 ), [ { x: 500, y: 200 }, { x: 760, y: 320 } ] );            // over the row, and past its end already: as they were
+	assert.deepEqual( seats[ 4 ], { x: 270, y: 352 } );                                             // a mark just under the row is in it too
+	// a frame too narrow to stand past the end: up over the row or down under it, whichever was nearer
+	const tight = [ { x: 150, y: 305 }, { x: 420, y: 338 } ];
+	K.clearRow( tight, { x: 250, half: 190, y1: 300, y2: 340 }, 30, { W: 500, H: 700 } );
+	assert.deepEqual( tight, [ { x: 150, y: 282 }, { x: 420, y: 358 } ] );
+} );
+
+test( 'each kind of connection has its colour, and a tie wears that of the freest thing in it, a cut before a night', () => {
+	const rec = ( tier ) => ( { kind: 'record', tier } ), show = ( tier ) => ( { kind: 'show', tier } );
+	// Justin's four, in his order (27 Nov 2026: "more colors to differentiate the various types of connection"), then the rest
+	assert.deepEqual( [ [ rec( 2 ), K.TRACK ], [ show( 2 ), K.STAGE ], [ rec( 1 ), K.TRACK ], [ show( 1 ), K.STAGE ] ].map( ( [ m, how ] ) => K.shade( m, how ) ),
+		[ 'pt', 'ps', 'ft', 'fs' ] );
+	assert.deepEqual( [ K.shade( show( 0 ), K.STAGE ), K.shade( rec( 0 ), K.TRACK ), K.shade( rec( 2 ), K.RECORD ) ], [ 't0', 't0', 't0' ] );
+	assert.equal( K.shade( show( 2 ), K.TRACK ), 'ps' );                                    // a sit-in on a tape is a show's
+	const music = [ rec( 2 ), show( 2 ), rec( 1 ), show( 0 ), show( 1 ) ].map( ( m, id ) => Object.assign( m, { id, date: '', key: 'k' + id } ) );
+	const tieOf = ( ...ev ) => K.summarize( 0, 1, ev.map( ( [ m, how, w ] ) => ( { m, how, w, songs: how === K.TRACK ? [ 'A Song' ] : [] } ) ), music );
+	assert.equal( K.tieShade( tieOf( [ 1, K.STAGE, 40 ], [ 0, K.TRACK, 1 ] ), music ), 'pt' );      // one Permanent cut among many nights: gold
+	assert.equal( K.tieShade( tieOf( [ 1, K.STAGE, 1 ], [ 2, K.TRACK, 9 ] ), music ), 'ps' );       // a Permanent night over any Full cut
+	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ], [ 4, K.STAGE, 1 ] ), music ), 'fs' );       // the Full night, not the one nothing vouches for
+	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ] ), music ), 't0' );
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ] ), music ), 't0' );                         // only a record shared: dotted, however free
+	// a line a view makes with only a tier behind it says whether it is a show's; unsaid, it is drawn as a cut was
+	assert.deepEqual( [ { played: true, tier: 2, show: true }, { played: true, tier: 2 }, { played: true, tier: 1, show: true }, { played: true, tier: 1 },
+		{ played: true, tier: 0, show: true }, { played: false, tier: 2 } ].map( ( t ) => K.tieShade( t, music ) ), [ 'ps', 'pt', 'fs', 'ft', 't0', 't0' ] );
+} );
+
 test( 'a piece stands as its kind does; a record whole, where no source says who is on which track, after them', () => {
 	assert.equal( K.pieceStanding( G, G.pieces[ SILVER ] ), 5 );
 	assert.equal( K.pieceStanding( G, G.pieces[ 1 ] ), 4 );                                       // a taper's tape
@@ -1720,4 +1844,18 @@ test( "a song says who wrote it, where its page says: on its pill, and under its
 	assert.equal( n.brief, 'August +1' );
 	assert.equal( K.naming( g, { m: 0, how: K.TRACK, songs: [ "Reuben's Train" ] } ).short, "Reuben's Train · trad." );
 	assert.equal( K.naming( g, { m: 0, how: K.TRACK, songs: [ 'Victory' ] } ).short, 'Victory' );
+} );
+
+test( "a show's acts: the main one first, each with its pickers and its leader where its name names one", () => {
+	const G = K.build( { people: [ [ 'Kyle Tuttle', 1, '' ], [ 'Sam Leslie', 1, '' ], [ 'Alexa Toro', 1, '' ] ],
+		music: [ [ 'wiki:Show:K', 'show', 'Kyle Tuttle', 'block 26482267', 'Show:K', 0, '', '', '' ] ], made: [ [] ], cast: [ [ [ 0, '' ], [ 1, 'bass' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ] ] ] ], acts: { 0: [ [ 'Kyle Tuttle', [ 0, 1 ], 0 ], [ 'Light the Wire', [ 2 ], -1 ] ] },
+		wikipages: { "Dee's Country Cocktail Lounge": "/wiki/Dee%27s_Country_Cocktail_Lounge" } } );
+	assert.deepEqual( K.actsOf( G, 0 ), [ { title: 'Kyle Tuttle', members: [ 0, 1 ], lead: 0, main: true },
+		{ title: 'Light the Wire', members: [ 2 ], lead: null, main: false } ] );
+	assert.deepEqual( K.actsOf( G, 5 ), [] );
+	assert.equal( G.wikipages[ "Dee's Country Cocktail Lounge" ], '/wiki/Dee%27s_Country_Cocktail_Lounge' );
+	assert.equal( K.actRest( 'Justin Holmes and the Immutable String Band', 'Justin Myles Holmes' ), 'and the Immutable String Band' );
+	assert.equal( K.actRest( 'Kyle Tuttle', 'Kyle Tuttle' ), '' );
+	assert.equal( K.actRest( 'BKH & JC', '' ), '' );
 } );

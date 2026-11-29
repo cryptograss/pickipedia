@@ -18,6 +18,13 @@
 	--axis: #c3c2b7;
 	--gold: #eda100;
 	--gold-wash: #fdf1cf;
+	/* The kinds of connection, in the order they come first (connectome-core.js, shade): a Permanent track gold, a
+	   Permanent show green (Justin, #connectome, 28 Nov 2026, 00:52Z: "let's use green instead of ember"), a Full track
+	   blue, a Full show ink. Checked as a set against each paper for the three kinds of colour blindness: gold and
+	   green, the nearest two, are 11 apart for a protanope by day and 10 by night (8 is the floor; ember was 16). */
+	--green: #2a9441;
+	--green-wash: #dff2e2;
+	--blue: #2f6fb3;
 	--link: #0645ad;
 	--play: #4a7c59;
 	--play-on: #3c6749;
@@ -46,6 +53,9 @@
 		--hair: light-dark( #e1e0d9, #3a323b );
 		--axis: light-dark( #c3c2b7, #5a4f5c );
 		--gold-wash: light-dark( #fdf1cf, #4a3a12 );
+		--green: light-dark( #2a9441, #259a52 );
+		--green-wash: light-dark( #dff2e2, #173622 );
+		--blue: light-dark( #2f6fb3, #4f94d4 );
 		--link: light-dark( #0645ad, #8fb1f2 );
 		--hover: light-dark( #f0efec, #2f2832 );
 		--halo: light-dark( rgba( 11, 11, 11, 0.07 ), rgba( 236, 227, 216, 0.12 ) );
@@ -254,6 +264,10 @@ main {
 
 .core.t2 { stroke: var( --ink ); }
 .core.t1 { stroke: var( --ink2 ); }
+/* a Full studio track; a Full show keeps the ink. Their widths are the script's (--w), each kind lighter than the one before */
+.core.ft { stroke: var( --blue ); }
+.core.tw { stroke-width: calc( var( --w, 2 ) * 1px ); }
+.glow.ps { stroke: var( --green ); }
 
 .core.t0 {
 	stroke: var( --muted );
@@ -265,6 +279,9 @@ main {
 	stroke: var( --gold );
 	stroke-linecap: round;
 }
+
+/* a Permanent show: a night, not a cut */
+.thread.ps { stroke: var( --green ); }
 
 .ln .hit {
 	fill: none;
@@ -306,6 +323,14 @@ main {
 /* A page in the middle of its own graph: a sheet with a turned corner and three lines of writing. */
 .pk.page .leaf { fill: var( --surface ); stroke: var( --ink ); stroke-width: 1.4; stroke-linejoin: round; }
 .pk.page .writ { fill: none; stroke: var( --ink ); stroke-width: 1.1; }
+
+/* A show's band with no one leader, and where the show was (showScene): marks of their own, named under them. */
+.pk.mark.main text { stroke-width: 6px; font-size: calc( 17px * var( --t, 1 ) ); }
+.pk.mark .heads circle,
+.pk.mark .heads path { fill: var( --ink ); stroke: none; }
+.pk.mark .roof { fill: none; stroke: var( --ink ); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.pk.mark.venue .ring { stroke-dasharray: 3 2.5; }
+.pk.mark.nopage text { fill: var( --ink2 ); }
 
 /* What kind of thing a headline names, when it isn't a picker. */
 #say .kind svg { vertical-align: -2px; margin-right: 6px; }
@@ -387,6 +412,9 @@ main {
 	stroke: var( --muted );
 	stroke-dasharray: 2 3;
 }
+
+.pill.t2.sh rect { fill: var( --green-wash ); stroke: var( --green ); }
+.pill.t1:not( .sh ) rect { stroke: var( --blue ); stroke-width: 1.3; }
 
 .pill text {
 	font: 600 calc( 12.5px * var( --t, 1 ) ) var( --ui );
@@ -625,7 +653,8 @@ a.play:focus {
 }
 
 /* ---- inside out: the music is the circles, the pickers are the lines ---- */
-/* A piece's ring is as free as the piece: gold for a Permanent Release, ink for a Full one, dotted for the rest. */
+/* A piece's ring is as free as the piece, and says whether it is a night or a cut: gold for a Permanent record or track,
+   green for a Permanent show, blue for a Full record or track, ink for a Full show, dotted for the rest. */
 .mu .ring {
 	fill: var( --surface );
 	stroke: var( --ink2 );
@@ -642,6 +671,10 @@ a.play:focus {
 	stroke: var( --muted );
 	stroke-dasharray: 2 4;
 }
+
+/* and as the lines are: a Permanent show green, a Full record or track blue (a Full show keeps the ink) */
+.mu.t2.sh .ring { fill: var( --green-wash ); stroke: var( --green ); }
+.mu.t1:not( .sh ) .ring { stroke: var( --blue ); }
 
 .mu.subject .ring { stroke-width: 3; }
 .mu.subject.t2 .ring { stroke-width: 5; }
@@ -661,6 +694,9 @@ a.play:focus {
 	stroke: var( --ink2 );
 	stroke-width: 0.9;
 }
+
+.mu.t2.sh .bead { fill: var( --green ); }
+.mu.t1:not( .sh ) .bead { fill: var( --blue ); }
 
 .mu.t0 .bead {
 	fill: var( --surface );
@@ -904,7 +940,12 @@ body.mini #g { cursor: pointer; }
 #faq {
 	position: absolute;
 	inset: 0;
-	z-index: 9;
+	/* Over the Oracle's front page (#oracle, 12), not under it. Justin, #interfaces, 28 Nov 2026: "getting a
+	   thud trying to click the faq on /bacon/" -- the panel opened and fetched its answers, under the front
+	   page covering the same ground, so nothing showed. A panel a reader opens comes out over what they
+	   opened it from; only the copied-link note (#shared, 30) sits over it. tools/test_connectome_layers.mjs
+	   keeps that order. */
+	z-index: 13;
 	overflow: auto;
 	padding: 12px 18px 28px;
 	background: var( --surface );
@@ -1117,12 +1158,19 @@ body.mini #g { cursor: pointer; }
 	padding: 8px 10px;
 	border: 2px solid var( --ink2 );
 	border-radius: 8px;
-	background: var( --surface );
-	box-shadow: 0 2px 10px rgba( 0, 0, 0, .14 );
+	/* see-through, so what it lies on shows through it and reads as under it, not cut off by it (Justin, #connectome,
+	   27 Nov 2026, 02:13Z: "cards on bacon graphs [should] be somewhat transparent. On the relatively rare occasion
+	   when they do overlap something, it looks broken"); whole again while it's pointed at or in use */
+	background: color-mix( in srgb, var( --surface ) 74%, transparent );
+	-webkit-backdrop-filter: blur( 1.5px );
+	backdrop-filter: blur( 1.5px );
+	box-shadow: 0 2px 10px rgba( 0, 0, 0, .08 );
 	color: var( --ink2 );
 	font: 12px/1.3 var( --ui );
 	overflow: hidden;
+	transition: background-color .18s;
 }
+#card:hover, #card:focus-within { background: var( --surface ); }
 #card[hidden] { display: none; }
 /* Beside a wide drawing (a desktop), room between the three lines (Justin, #connectome, 21 Nov 2026, 23:27Z: "some
    padding between the three written items. Also, let's make the border around the card bolder and more distinct").
