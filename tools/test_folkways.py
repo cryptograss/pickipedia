@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""
+Tests for Folkways, the reader of the Smithsonian's Folklife catalog. The record below is the catalog's own
+siris_arc_324623 (Ralph Rinzler's tape of a Sunday afternoon at Fincastle), cut down to the fields the reader uses
+and to eight of its track lines; every heading and line in it is as the Smithsonian wrote it. No test touches the
+network.
+"""
+import json
+
+import pytest
+
+import connectome_store as S
+import folkways as F
+
+
+def name(label, filed):
+    return {"label": label, "content": filed}
+
+
+def track(line):
+    return {"label": "Track information", "content": line}
+
+
+def record(ident="siris_arc_324623", access="CC0", kind="edanmdm", title=None, **freetext):
+    ft = {"name": [name("field worker", "Rinzler, Ralph"), name("performer", "Martin, Benny"),
+                   name("performer", "Monroe, Bill 1911-1996"), name("performer", "Wiseman, Mac"),
+                   name("performer", "Baker, Kenny 1926-2011"), name("performer", "Rowan, Peter 1942-"),
+                   name("performer", "Greene, Richard, violinist"), name("performer", "Smiley, Red 1925-1972"),
+                   name("performer", "Osborne Brothers"), name("performer", "Wilson Brothers (Musical group)"),
+                   name("Subject", "Stanley, Carter"), name("performer", "Somebody, Unindexed")],
+          "notes": [{"label": "Notes", "content": "Recorded in: Fincastle (Va.), United States, Virginia, 1966."},
+                    track("101 Traveling Down This Lonesome Road / Benny Martin, Bill Monroe, Mac Wiseman. Guitar,Mandolin,Banjo,Fiddle"),
+                    track("103 Molly and Tenbrooks / Bill Monroe, Kenny Baker, Peter Rowan. Guitar,Mandolin,Banjo,Fiddle"),
+                    track("107 Somebody Touched Me / Bill Monroe, Osborne Brothers, Clyde Moody. Guitar,Mandolin,Banjo,Fiddle"),
+                    track("108 I'm Going Back to Old Kentucky / Bill Monroe. Guitar,Mandolin,Banjo,Fiddle"),
+                    track("110 Scotland / Kenny Baker, Richard Greene. Fiddle"),
+                    track("111 Love, Please Come Home / Red Smiley. Guitar,Mandolin,Banjo,Fiddle"),
+                    track("117 Cumberland Gap / Bill Monroe, Wilson Brothers (Musical group). Guitar,Mandolin,Banjo,Fiddle"),
+                    track("118. Tom Joad/Hooverville /")],
+          "topic": [{"label": "Topic", "content": "Bluegrass music"}],
+          "setName": [{"label": "See more items in", "content": "Ralph Rinzler papers and audiorecordings, 1950-1994 292071"}],
+          "identifier": [{"label": "Local number", "content": "FP-RINZ-7RR-0169"}],
+          "physicalDescription": [{"label": "Physical description", "content": "1 sound-tape reel : analog ; 7 in"}]}
+    ft.update(freetext)
+    index = [{"type": "personal_main", "content": c} for c in
+             ("Rinzler, Ralph", "Martin, Benny", "Monroe, Bill", "Wiseman, Mac", "Baker, Kenny", "Rowan, Peter",
+              "Greene, Richard", "Smiley, Red", "Seeger, Peggy")] + \
+            [{"type": "corporate_main", "content": "Osborne Brothers"},
+             {"type": "corporate_main", "content": "Wilson Brothers (Musical group)"},
+             {"type": "personal_subj", "content": "Stanley, Carter"}, "a bare string, as a few records have"]
+    return {"type": kind, "url": f"{kind}:{ident}", "content": {
+        "freetext": ft, "indexedStructured": {"name": index},
+        "descriptiveNonRepeating": {"metadata_usage": {"access": access} if access else None, "title": {
+            "label": "Title", "content": title or "Rinzler Fieldwork: Fincastle Bluegrass Festival- The Story of Bluegrass, Part 3 [sound recording]"}}}}
+
+
+def test_a_filed_name_is_turned_round_and_nothing_else():
+    for filed, as_said in (("Monroe, Bill", "Bill Monroe"), ("Mainer, J. E. (Joseph E.)", "J. E. Mainer"),
+                           ("Greene, Richard, violinist", "Richard Greene"), ("Williams, Hank, Jr.", "Hank Williams Jr."),
+                           ("Smith, John.", "John Smith"), ("Leadbelly", "Leadbelly"), ("De Castro, Ada", "Ada De Castro"),
+                           ("", "")):
+        assert F.straight(filed) == as_said
+
+
+def test_who_played_is_who_the_catalog_labels_so_and_indexes_as_a_person():
+    persons, groups = F.people(record())
+    assert persons == [("Benny Martin", "Martin, Benny"), ("Bill Monroe", "Monroe, Bill 1911-1996"),
+                       ("Mac Wiseman", "Wiseman, Mac"), ("Kenny Baker", "Baker, Kenny 1926-2011"),
+                       ("Peter Rowan", "Rowan, Peter 1942-"), ("Richard Greene", "Greene, Richard, violinist"),
+                       ("Red Smiley", "Smiley, Red 1925-1972")]          # no field worker, no subject, nobody unindexed
+    assert groups == ["Osborne Brothers", "Wilson Brothers"]              # a band is kept, and is no picker
+    assert F.people(record(name=[name("artist", "Seeger, Peggy 1935-")])) == ([("Peggy Seeger", "Seeger, Peggy 1935-")], [])
+
+
+def test_a_track_line_is_its_number_its_title_and_who_it_names():
+    r = F.reading(record())
+    assert r["tracks"][0] == ("101", "Traveling Down This Lonesome Road", ["Benny Martin", "Bill Monroe", "Mac Wiseman"])
+    assert r["tracks"][1] == ("103", "Molly and Tenbrooks", ["Bill Monroe", "Kenny Baker", "Peter Rowan"])
+    assert r["tracks"][2] == ("107", "Somebody Touched Me", ["Bill Monroe"])       # Clyde Moody: the record doesn't name him
+    assert r["tracks"][5] == ("111", "Love, Please Come Home", ["Red Smiley"])      # a comma in a title is the title's
+    assert r["tracks"][7] == ("118", "Tom Joad/Hooverville", [])                    # a slash in one too; nobody named
+    assert F.tracks(record(notes=[track("Untitled jam")])) == [("", "Untitled jam", "")]
+    assert not F.names("Bill Monroe", "Bill Monroeville Band") and F.names("Bill Monroe", "bill monroe, Kenny Baker")
+
+
+def test_a_record_reads_as_the_catalog_has_it():
+    r = F.reading(record())
+    assert r["title"] == "Rinzler Fieldwork: Fincastle Bluegrass Festival- The Story of Bluegrass, Part 3"
+    assert r["page"] == "https://www.si.edu/object/siris_arc_324623"
+    assert r["date"] == "1966"                                            # no date of its own: the year it was recorded in
+    assert F.reading(record(date=[{"label": "Date", "content": "196x"}]))["date"] == "196x"      # its own, as written
+    assert F.reading(record(notes=[]))["date"] == ""
+    assert (r["formats"], r["numbers"]) == (["1 sound-tape reel : analog ; 7 in"], ["FP-RINZ-7RR-0169"])
+
+
+def test_credits_say_which_tracks_and_never_what_was_played():
+    rows = {r["person"]: r for r in F.credits(record())}
+    assert sorted(rows) == ["Benny Martin", "Bill Monroe", "Kenny Baker", "Mac Wiseman", "Peter Rowan", "Red Smiley",
+                            "Richard Greene"]
+    bill = rows["Bill Monroe"]
+    assert bill["scope"] == "track" and [t["position"] for t in bill["tracks"]] == ["101", "103", "107", "108", "117"]
+    assert bill["roles"] == [] and bill["excerpt"] == "Monroe, Bill 1911-1996"
+    assert (bill["source"], bill["source_kind"], bill["read_by"]) == \
+        ("https://www.si.edu/object/siris_arc_324623", "Smithsonian", "folkways.credits")
+    t = bill["target"]
+    assert (t["kind"], t["id"], t["date"], t["artist"]) == ("record", "folkways:siris_arc_324623", "1966", "")
+    assert t["groups"] == ["Osborne Brothers", "Wilson Brothers"] and t["formats"] == ["1 sound-tape reel : analog ; 7 in"]
+    # named by the record and by no track line: on the record, and the source doesn't say where
+    nowhere = F.credits(record(notes=[]))
+    assert {r["scope"] for r in nowhere} == {"release"} and all(r["tracks"] == [] for r in nowhere)
+
+
+def test_two_are_tied_to_a_track_only_when_one_line_names_both():
+    kinds = {(p["a"], p["b"]): p["kind"] for p in S.pairs(F.credits(record()))}
+    assert kinds[("Bill Monroe", "Kenny Baker")] == "track"               # Molly and Tenbrooks
+    assert kinds[("Kenny Baker", "Richard Greene")] == "track"            # Scotland
+    assert kinds[("Bill Monroe", "Red Smiley")] == "record"               # one tape, never one line
+    assert kinds[("Mac Wiseman", "Peter Rowan")] == "record"
+
+
+def test_only_what_the_smithsonian_marks_cc0_is_read():
+    for raw in (record(access="Usage conditions apply"), record(access=None),
+                record(kind="ead_component"), record(ident="sova-cfch-rinz-ref1")):
+        assert F.reading(raw) is None and F.credits(raw) == [] and list(F.records(json.dumps(raw))) == []
+
+
+def test_only_a_sound_recording_is_read():
+    # siris_arc_228418, "Diana Davies photographs, 1963-2004", names Doc Watson and Bill Monroe as performers too
+    photos = record(title="Diana Davies photographs, 1963-2004", objectType=[{"label": "Type", "content": "Photographic prints"}])
+    assert F.reading(photos) is None and F.credits(photos) == []
+    typed = record(title="Atlantic City sounds", objectType=[{"label": "Type", "content": "Musical sound recordings"}])
+    assert F.reading(typed)["title"] == "Atlantic City sounds"
+    assert F.reading(record(title="Canta para una semilla [sound recording] : homage"))["title"] == "Canta para una semilla : homage"
+    assert F.reading(record(title="Last Dollar [sound recording}"))["title"] == "Last Dollar"       # as one record has it
+
+
+def test_one_record_is_one_file_of_the_dump():
+    assert F.where("siris_arc_324623") == "06.txt"
+    other = record(ident="siris_arc_1")
+    asked = []
+    get = lambda url: (asked.append(url), json.dumps(other) + "\nnot json\n" + json.dumps(record()) + "\n")[1]
+    assert F.ident_of(F.fetch("siris_arc_324623", get=get)) == "siris_arc_324623"
+    assert asked == [F.DUMP + "06.txt"]
+    with pytest.raises(LookupError):
+        F.fetch("siris_arc_999", get=get)
+    with pytest.raises(ValueError):
+        F.fetch("../../etc/passwd", get=get)
+
+
+def test_the_catalog_is_kept_a_file_at_a_time_and_only_who_played(tmp_path):
+    nobody = record(ident="siris_arc_2", name=[name("recorder", "Rinzler, Ralph")])
+    photos = record(ident="siris_arc_3", title="Diana Davies photographs, 1963-2004")
+    served = []
+    get = lambda url: (served.append(url), "\n".join(json.dumps(r) for r in (record(), nobody, photos)) if url.endswith("/00.txt") else "")[1]
+    ticks = iter(range(1000))
+    assert F.keep(str(tmp_path), get=get, budget=3, clock=lambda: next(ticks)) == (2, 254)       # what the seconds allow
+    assert F.keep(str(tmp_path), get=get) == (254, 0) and len(served) == 256
+    assert F.keep(str(tmp_path), get=get) == (0, 0) and len(served) == 256                       # never fetched twice
+    assert [r["id"] for r in F.catalog(str(tmp_path))] == ["siris_arc_324623"]
+    assert len(open(tmp_path / "folkways" / "00.jsonl").readlines()) == 1                         # and nothing else kept
+    assert [r["id"] for r in F.naming(str(tmp_path), "bill monroe")] == ["siris_arc_324623"]
+    assert F.naming(str(tmp_path), "Clyde Moody") == []
+    shared, beside = F.with_whom(next(F.catalog(str(tmp_path))), "Kenny Baker")
+    assert shared == [("103 Molly and Tenbrooks", ["Bill Monroe", "Peter Rowan"]), ("110 Scotland", ["Richard Greene"])]
+    assert beside == ["Benny Martin", "Mac Wiseman", "Red Smiley"]
+
+
+def test_it_says_who_with_whom_and_which_lines_to_add(tmp_path, capsys):
+    (tmp_path / "folkways").mkdir()
+    (tmp_path / "folkways" / "06.jsonl").write_text(json.dumps(record()) + "\n")
+    cache = ["--cache", str(tmp_path)]
+    F.main(["x", "who", "Kenny Baker"] + cache)
+    out = capsys.readouterr().out
+    assert "Kenny Baker: 1 records" in out and "103 Molly and Tenbrooks: with Bill Monroe, Peter Rowan" in out
+    assert "on the same record: Benny Martin, Mac Wiseman, Red Smiley" in out and "https://www.si.edu/object/siris_arc_324623" in out
+    F.main(["x", "between", "Bill Monroe", "Peter Rowan"] + cache)
+    assert "1 records name both, 1 tracks on 1 of them" in capsys.readouterr().out
+    F.main(["x", "sources", "Red Smiley"] + cache)
+    assert capsys.readouterr().out == "folkways siris_arc_324623\n"
+    F.main(["x", "sources", "--topic", "Bluegrass music"] + cache)
+    assert capsys.readouterr().out == "folkways siris_arc_324623\n"
+    F.main(["x", "sources", "Nobody Here"] + cache)
+    assert capsys.readouterr().out == ""
+
+
+def test_the_store_takes_a_folkways_line_as_any_other_source(tmp_path, monkeypatch):
+    sources = tmp_path / "sources.txt"
+    sources.write_text("# a tape\nfolkways siris_arc_324623\ndiscogs 1\n")
+    assert S.read_sources(str(sources)) == {"discogs": ["1"], "mb": [], "lma": [], "folkways": ["siris_arc_324623"]}
+    sources.write_text("folkways 324623\n")
+    with pytest.raises(ValueError):
+        S.read_sources(str(sources))
+    asked = []
+    monkeypatch.setattr(S.folkways_dumb, "fetch", lambda ident: (asked.append(ident), record())[1])
+    raw = tmp_path / "raw"
+    assert S.fetch(str(raw), folkways=["siris_arc_324623"]) == (1, [], 0)
+    assert S.fetch(str(raw), folkways=["siris_arc_324623"]) == (0, [], 0) and asked == ["siris_arc_324623"]   # kept: not asked again
+    rows = S.build(str(raw))
+    assert len(rows) == 7 and {r["source_kind"] for r in rows} == {"Smithsonian"}
+    db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT title, formats FROM targets").fetchall() == [
+        ("Rinzler Fieldwork: Fincastle Bluegrass Festival- The Story of Bluegrass, Part 3", "1 sound-tape reel : analog ; 7 in")]
+    assert [r[0] for r in db.execute(S.SAME_TRACK, ("Peter Rowan",))] == ["Bill Monroe", "Kenny Baker"]
