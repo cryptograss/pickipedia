@@ -411,6 +411,19 @@ REQS
                             exit "${FETCHED}"
                         fi
 
+                        # The whole catalog, cached a file a run (folkways.py catalog), so the covers step below has
+                        # every number to ask for; and our copies of every sleeve Folkways' own site shows, one
+                        # picture a number, for the catalog page (Justin, #connectome, 30 Nov 2026: "let's just
+                        # download them all and have them on our server"). The first runs fetch what fits; the rest
+                        # wait for the next build. A Folkways record of the store, refetched once for its back and
+                        # its Cover Art picture, says it was asked by its <id>.art sidecar (folkways.py).
+
+                        # Our copies of every sleeve Folkways' own site shows, one picture a number, for the catalog
+                        # page (Justin, #connectome, 30 Nov 2026: "let's just download them all and have them on our
+                        # server"). The first run fetches the whole shelf; the next runs fetch only what's new.
+                        timeout 90 "${PY}" folkways.py catalog --cache "${CACHE}" --budget 60 || echo "Connectome: the catalog's dump didn't all fetch; the build goes on"
+                        timeout 90 "${PY}" folkways.py covers --cache "${CACHE}" --out "${CACHE}/raw/folkways-covers" --budget 60 || echo "Connectome: the catalog's sleeves didn't all fetch; the build goes on"
+
                         # The tracks the wiki says are ready (state: production), its videos, its show pages, and its
                         # band pages as far as a person has verified them (Cryptograss:Bacon graphs/Bands): where the
                         # wiki doesn't answer, the last list read stands.
@@ -453,6 +466,11 @@ REQS
                         mkdir -p "${OUT}/covers"
                         if [ -d "${CACHE}/raw/folkways" ]; then
                             find "${CACHE}/raw/folkways" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
+                        fi
+                        # The catalog page's sleeves, a picture a number (folkways.py covers): our copies, so nobody's
+                        # reader is sent to the Smithsonian's server for one.
+                        if [ -d "${CACHE}/raw/folkways-covers" ]; then
+                            find "${CACHE}/raw/folkways-covers" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
                         fi
                         if [ -f "${CACHE}/walked.json" ]; then cp "${CACHE}/walked.json" "${OUT}/walked.json"; fi
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every

@@ -5246,9 +5246,12 @@ const posterOf = ( art, wide ) => ( /^https:\/\//.test( art ) ? art.replace( /!2
 function pieceCard( el ) {
 	const pc = M( view.m ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const pic = m.art ? h( 'img', { src: posterOf( m.art, 240 ), alt: '' } ) : null;
-	// a sleeve whole and in its own shape, as big as the card has height for (sleeveFit)
-	const face = pic ? h( 'button', { type: 'button', class: 'card-face' + ( m.sleeve ? ' sleeve' : '' ), title: 'A closer look at ' + c.name, 'aria-label': 'A closer look at ' + c.name,
-		onclick: () => pieceZoom( pc.id ) }, pic ) : null;
+	const back = backOf( m );
+	// a sleeve whole and in its own shape, as big as the card has height for (sleeveFit); the back beside it where
+	// there is one (Justin, #connectome, 30 Nov 2026: "do we have the backs? ... Let's get those and show both on cards")
+	const face = pic ? h( 'button', { type: 'button', class: 'card-face' + ( m.sleeve ? ' sleeve' : '' ) + ( back ? ' with-back' : '' ),
+		title: 'A closer look at ' + c.name, 'aria-label': 'A closer look at ' + c.name, onclick: () => pieceZoom( pc.id ) },
+		pic, ...( back ? [ h( 'img', { src: back, alt: '' } ) ] : [] ) ) : null;
 	if ( pic ) {
 		pic.addEventListener( 'error', () => {
 			face.remove();
@@ -5265,6 +5268,13 @@ function pieceCard( el ) {
 		cardFit( el );
 	} );
 }
+
+/**
+ * Where the record's back cover is, our copy of the Cover Art release's (tools/folkways.py keeps it as
+ * <id>.back.jpg): an address, or null where the record has no back. Only a record whose art is our own copy of a
+ * picture has one — a wiki file's cover has none.
+ */
+const backOf = ( m ) => ( m.sleeve && m.sleeve.back && /^https:\/\//.test( m.art ) ? m.art.replace( /\.jpg$/, '.back.jpg' ) : null );
 
 /**
  * How big a sleeve is in its card: bigger than on a line (Justin, #connectome, 29 Nov 2026, 20:35Z: "have a bigger
@@ -5284,12 +5294,20 @@ function sleeveFit( el ) {
 /**
  * Where a sleeve's own keeper shows it whole: Folkways' liner notes for the record, the sleeve at full size in them
  * (Justin, #connectome, 29 Nov 2026, 20:35Z: "a link to the folkways page to show their info (and the full-size
- * images)"). The album's page on folkways.si.edu goes by its title and no reader of ours can find it (tools/
- * folkways.py), so this is the notes. null for a piece with no sleeve, or one Folkways has no notes for.
+ * images)"); where the picture came from the Cover Art Archive instead, its release's page there, front and back
+ * whole. The album's page on folkways.si.edu goes by its title and no reader of ours can find it (tools/
+ * folkways.py), so this is the notes. null for a piece with no sleeve, or one neither place says where.
  */
 function sleeveLink( m, says ) {
-	return m.sleeve && m.sleeve.notes ? h( 'a', { class: 'sleeve-notes', href: m.sleeve.notes, target: '_blank', rel: 'noopener',
-		title: "Folkways' own liner notes for it, a PDF: " + m.sleeve.notes }, says ) : null;
+	if ( m.sleeve && m.sleeve.notes ) {
+		return h( 'a', { class: 'sleeve-notes', href: m.sleeve.notes, target: '_blank', rel: 'noopener',
+			title: "Folkways' own liner notes for it, a PDF: " + m.sleeve.notes }, says );
+	}
+	if ( m.sleeve && m.sleeve.art === 'caa' && m.sleeve.mbid ) {
+		return h( 'a', { class: 'sleeve-notes', href: 'https://coverartarchive.org/release/' + m.sleeve.mbid,
+			target: '_blank', rel: 'noopener', title: 'The Cover Art Archive release: ' + m.sleeve.mbid }, says );
+	}
+	return null;
 }
 
 /** A piece's name, as the way to its page where it has one, else to its source, with the source's site beside it. */
@@ -5352,12 +5370,22 @@ function pieceZoom( id ) {
 	const who = pc.cast.filter( ( p ) => P( p ) ).map( ( p ) => [ p, roles.get( p ) || '' ] );
 	const sources = K.sourcesOf( G, id, HOME );
 	const lines = pc.kind === 'show' ? K.showSays( G, pc, true ) : K.pieceSays( G, pc );
+	const back = backOf( m );
+	const pics = back ? h( 'div', { class: 'zoom-pics' },
+		h( 'img', { src: posterOf( m.art, 800 ), alt: c.name, class: m.sleeve ? 'sleeve' : '' } ),
+		h( 'img', { src: back, alt: c.name + ', the back', class: m.sleeve ? 'sleeve' : '' } ) )
+		: ( m.art ? h( 'img', { src: posterOf( m.art, 800 ), alt: c.name, class: m.sleeve ? 'sleeve' : '' } ) : null );
+	const artSays = m.sleeve && m.sleeve.art === 'caa' && m.sleeve.mbid
+		? [ h( 'li', null, 'The pictures are from the ', h( 'a', { href: 'https://coverartarchive.org/release/' + m.sleeve.mbid, target: '_blank', rel: 'noopener' },
+			'Cover Art Archive' ), ', whole: ' ) ] : [];
 	const box = h( 'div', { class: 'zoom-box' + ( m.art ? '' : ' nopic' ) }, ...[
-		m.art ? h( 'img', { src: posterOf( m.art, 800 ), alt: c.name, class: m.sleeve ? 'sleeve' : '' } ) : null,
+		pics,
 		pieceName( pc, 'zoom-name' ),
 		h( 'ul', { class: 'zoom-does' }, ...lines.map( ( line ) => h( 'li', null, ...saidEls( line ) ) ),
-			...( sleeveLink( m, '' ) ? [ h( 'li', null, 'The sleeve is Folkways\u2019, shown small here. Full size, with what Folkways says of the record: ',
-				sleeveLink( m, "Folkways' liner notes (PDF)" ), ' (' + K.hostOf( m.sleeve.notes, HOME ) + ')' ) ] : [] ) ),
+			...artSays,
+			...( sleeveLink( m, '' ) ? [ h( 'li', null, m.sleeve.art === 'caa' ? '' : 'The sleeve is Folkways\u2019, shown small here. Full size, with what Folkways says of the record: ',
+				sleeveLink( m, m.sleeve.art === 'caa' ? 'Cover Art Archive (coverartarchive.org)' : "Folkways' liner notes (PDF)" ),
+				' (' + K.hostOf( m.sleeve.notes || 'https://coverartarchive.org/release/' + m.sleeve.mbid, HOME ) + ')' ) ] : [] ) ),
 		h( 'div', { class: 'zoom-page' }, who.length ? h( 'p', null, pc.kind === 'show' ? 'On stage: ' : 'On it: ', ...who.flatMap( ( [ p, role ], i ) => [ i ? ', ' : '',
 			h( 'a', { href: '#', onclick: ( ev ) => {
 				ev.preventDefault();

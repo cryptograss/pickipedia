@@ -223,31 +223,46 @@ def test_a_record_says_where_its_sleeve_is_only_when_we_keep_a_copy(tmp_path, mo
             "siris_arc_3": numbered("Folkways.1", ident="siris_arc_3")}
     monkeypatch.setattr(S.folkways_dumb, "fetch", lambda ident: docs[ident])
 
-    def cover(doc):
+    def cover(doc, get=None):
         if F.ident_of(doc) == "siris_arc_3":
             raise OSError("the pictures are down today")
         return JPEG if F.album(doc) == "FW02426" else None
     monkeypatch.setattr(S.folkways_dumb, "cover", cover)
+    # Folkways' own site has the first record's sleeve; the second has none there, and its Cover Art release (found
+    # by its number) has the front and the back: the striped one (Justin, #connectome, 30 Nov 2026: "do we have the
+    # backs? ... Let's get those and show both on cards").
+    monkeypatch.setattr(S.folkways_dumb, "mb_by_catno",
+                        lambda code, get=S.folkways_dumb.http_get: {"FW02426": "mb-arc-1", "FW02366": "mb-arc-2"}.get(code, ""))
+
+    def caa(mbid, kind, get=S.folkways_dumb.http_bytes):
+        return JPEG if (mbid, kind) == ("mb-arc-1", "back") or (mbid, kind) == ("mb-arc-2", "front") else None
+    monkeypatch.setattr(S.folkways_dumb, "caa_bytes", caa)
     asked = []
     monkeypatch.setattr(S.folkways_dumb, "http_there", lambda url: (asked.append(url), True)[1])
     raw = tmp_path / "raw"
     got, failed, waiting = S.fetch(str(raw), folkways=list(docs))
     assert (got, waiting) == (2, 0) and failed == ["folkways siris_arc_3: the pictures are down today"]
-    assert sorted(p.name for p in (raw / "folkways").iterdir()) == ["siris_arc_1.jpg", "siris_arc_1.json", "siris_arc_1.notes",
-                                                                    "siris_arc_2.json"]
+    assert sorted(p.name for p in (raw / "folkways").iterdir()) == ["siris_arc_1.art", "siris_arc_1.back.jpg", "siris_arc_1.jpg",
+                                                                    "siris_arc_1.json", "siris_arc_1.notes", "siris_arc_2.art",
+                                                                    "siris_arc_2.jpg", "siris_arc_2.json", "siris_arc_2.notes"]
     assert (raw / "folkways" / "siris_arc_1.jpg").read_bytes() == JPEG          # the record waits for its picture's answer
     notes = "https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf"
-    assert asked == [notes]                                                     # the notes are asked after only with a picture
+    assert asked == [notes, "https://folkways-media.si.edu/docs/folkways/artwork/FW02366.pdf"]   # the notes are asked for any record with a picture
     assert (raw / "folkways" / "siris_arc_1.notes").read_text() == notes
+    assert json.loads((raw / "folkways" / "siris_arc_1.art").read_text()) == {"art": "folkways", "mbid": "mb-arc-1"}
+    assert json.loads((raw / "folkways" / "siris_arc_2.art").read_text()) == {"art": "caa", "mbid": "mb-arc-2"}
     sleeves = {r["target"]["id"]: r["target"].get("sleeve") for r in S.build(str(raw))}
-    assert sleeves == {"folkways:siris_arc_1": {"w": 270, "h": 238, "notes": notes}, "folkways:siris_arc_2": None}
+    assert sleeves == {"folkways:siris_arc_1": {"w": 270, "h": 238, "notes": notes, "back": {"w": 270, "h": 238}, "art": "folkways", "mbid": "mb-arc-1"},
+                       "folkways:siris_arc_2": {"w": 270, "h": 238, "notes": "https://folkways-media.si.edu/docs/folkways/artwork/FW02366.pdf", "back": None, "art": "caa", "mbid": "mb-arc-2"}}
     posters = {r["target"]["id"]: r["target"].get("poster") for r in S.build(str(raw))}
     assert posters == {"folkways:siris_arc_1": "https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",
-                       "folkways:siris_arc_2": None}
+                       "folkways:siris_arc_2": "https://pickipedia.xyz/assets/connectome/covers/siris_arc_2.jpg"}
     db = S.to_sqlite(S.build(str(raw)), str(tmp_path / "c.sqlite"))
     assert db.execute("SELECT poster, sleeve FROM targets ORDER BY id").fetchall() == [
-        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg", json.dumps({"w": 270, "h": 238, "notes": notes}, sort_keys=True)),
-        ("", "")]
+        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_1.jpg",
+         json.dumps({"w": 270, "h": 238, "notes": notes, "back": {"w": 270, "h": 238}, "art": "folkways", "mbid": "mb-arc-1"}, sort_keys=True)),
+        ("https://pickipedia.xyz/assets/connectome/covers/siris_arc_2.jpg",
+         json.dumps({"w": 270, "h": 238, "notes": "https://folkways-media.si.edu/docs/folkways/artwork/FW02366.pdf", "back": None, "art": "caa", "mbid": "mb-arc-2"}, sort_keys=True))]
 
 
 def test_a_sleeve_says_its_own_shape_and_where_folkways_notes_are(tmp_path):
@@ -261,7 +276,7 @@ def test_a_sleeve_says_its_own_shape_and_where_folkways_notes_are(tmp_path):
     (tmp_path / "a.json").write_text("{}")
     assert F.kept(str(tmp_path / "a.json")) is None                               # no picture kept
     (tmp_path / "a.jpg").write_bytes(JPEG)
-    assert F.kept(str(tmp_path / "a.json")) == {"w": 270, "h": 238, "notes": ""}
+    assert F.kept(str(tmp_path / "a.json")) == {"w": 270, "h": 238, "notes": "", "back": None, "art": "folkways", "mbid": ""}
     (tmp_path / "a.notes").write_text("https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf\n")
     assert F.kept(str(tmp_path / "a.json"))["notes"] == "https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf"
     (tmp_path / "a.notes").write_text("https://elsewhere.example/x.pdf")
