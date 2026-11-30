@@ -222,8 +222,8 @@ main {
 	cursor: help;
 }
 #key:hover, #key[aria-expanded="true"] { border-color: var( --axis ); color: var( --ink ); }
-/* The lens box, beside the key (Justin, #connectome, 29 Nov 2026, 23:28Z); with a lens on and something of it in
-   sight, everything it doesn't take in steps back */
+/* The lens box, beside the key (Justin, #connectome, 29 Nov 2026, 23:28Z). It changes what comes first, and fades
+   nothing (30 Nov 2026, 00:29Z: "Let's not _blur_ anything, just, as you said, give those connection priority") */
 #lens {
 	position: absolute;
 	left: 58px;
@@ -243,7 +243,6 @@ main {
 }
 #lens input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
 #lens:hover, #lens:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
-#stage.lensed #g .ln:not( .inl ), #stage.lensed #g .pill:not( .inl ) { opacity: 0.22; transition: opacity 0.3s; }
 #legend {
 	position: absolute;
 	left: 8px;
