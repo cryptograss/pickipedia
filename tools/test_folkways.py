@@ -303,3 +303,43 @@ def test_the_store_takes_a_folkways_line_as_any_other_source(tmp_path, monkeypat
     assert db.execute("SELECT title, formats FROM targets").fetchall() == [
         ("Rinzler Fieldwork: Fincastle Bluegrass Festival- The Story of Bluegrass, Part 3", "1 sound-tape reel : analog ; 7 in")]
     assert [r[0] for r in db.execute(S.SAME_TRACK, ("Peter Rowan",))] == ["Bill Monroe", "Kenny Baker"]
+
+
+def test_covers_keeps_one_picture_a_number_and_marks_the_missing(tmp_path):
+    # the kept catalog, as keep() leaves it: two records of one number, one of another, one with no number
+    import json as _json
+    from urllib.error import HTTPError as _HTTPError
+    rec = lambda ident, number: {"url": "edanmdm:" + ident, "content": {"freetext": {"identifier": (
+        [{"label": "Label Name and Number", "content": number}] if number else [])}}}
+    (tmp_path / "folkways").mkdir()
+    (tmp_path / "folkways" / (F.FILES[0][:2] + ".jsonl")).write_text("\n".join(_json.dumps(r) for r in (
+        rec("siris_arc_1", "Folkways.2426"), rec("siris_arc_2", "Folkways.2426"), rec("siris_arc_3", "Monitor.367"),
+        rec("siris_arc_4", ""))) + "\n")
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if url.endswith("MON00367.jpg"):
+            raise _HTTPError(url, 404, "Not Found", {}, None)
+        return b"\xff\xd8\xff picture"
+    out = tmp_path / "covers"
+    assert F.covers(str(tmp_path), str(out), get=get) == (1, 0)
+    assert sorted(asked) == ["https://folkways-media.si.edu/images/album_covers/SF270/FW02426.jpg",
+                             "https://folkways-media.si.edu/images/album_covers/SF270/MON00367.jpg"]
+    assert (out / "FW02426.jpg").read_bytes() == b"\xff\xd8\xff picture"
+    assert (out / "MON00367.none").exists()
+    asked.clear()
+    assert F.covers(str(tmp_path), str(out), get=get) == (0, 0)       # nothing asked twice
+    assert asked == []
+
+
+def test_covers_leaves_what_the_budget_doesnt_reach_for_the_next_run(tmp_path):
+    import json as _json
+    (tmp_path / "folkways").mkdir()
+    (tmp_path / "folkways" / (F.FILES[0][:2] + ".jsonl")).write_text("\n".join(_json.dumps(
+        {"url": "edanmdm:siris_arc_%d" % i, "content": {"freetext": {"identifier": [
+            {"label": "Label Name and Number", "content": "Folkways.%d" % i}]}}}) for i in (1, 2, 3)) + "\n")
+    ticks = iter([0, 0, 5, 11, 12])
+    got = F.covers(str(tmp_path), str(tmp_path / "c"), get=lambda u: b"\xff\xd8\xff", budget=10,
+                          clock=lambda: next(ticks))
+    assert got == (2, 1)

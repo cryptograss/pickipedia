@@ -487,6 +487,49 @@ def keep(cache, get=http_get, dump=DUMP, budget=None, clock=time.monotonic):
     return got, waiting
 
 
+def covers(cache, out, get=http_bytes, budget=None, clock=time.monotonic):
+    """Our copy of every sleeve Folkways' own site shows for a record of the kept catalog (see keep), one picture
+    a number: <out>/<number>.jpg ("FW02426.jpg"), for the catalog page (Justin, #connectome, 30 Nov 2026: "let's
+    just download them all and have them on our server"). A number the site has no picture for is marked
+    <out>/<number>.none, so it isn't asked again. For `budget` seconds at most; trouble with one number leaves it
+    for the next run. Returns (got, waiting)."""
+    os.makedirs(out, exist_ok=True)
+    codes = set()
+    for name in FILES:
+        path = os.path.join(cache, "folkways", name[:2] + ".jsonl")
+        for line in open(path) if os.path.exists(path) else ():
+            code = album(json.loads(line))
+            if code:
+                codes.add(code)
+    start, got, waiting = clock(), 0, 0
+    for code in sorted(codes):
+        jpg, none = os.path.join(out, code + ".jpg"), os.path.join(out, code + ".none")
+        if os.path.exists(jpg) or os.path.exists(none):
+            continue
+        if budget is not None and clock() - start >= budget:
+            waiting += 1
+            continue
+        try:
+            picture = get(COVERS + code + ".jpg")
+        except HTTPError as e:
+            if e.code == 404:
+                open(none, "w").close()
+            else:
+                waiting += 1
+            continue
+        except OSError:
+            waiting += 1
+            continue
+        if picture[:3] != b"\xff\xd8\xff":
+            open(none, "w").close()
+            continue
+        with open(jpg + ".part", "wb") as f:
+            f.write(picture)
+        os.replace(jpg + ".part", jpg)
+        got += 1
+    return got, waiting
+
+
 def catalog(cache):
     """Every record kept, as reading gives it."""
     for name in FILES:

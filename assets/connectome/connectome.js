@@ -1072,7 +1072,9 @@ function pairScene( a, b, rec, plain ) {
 		if ( x.m ) {                                                 // someone with a tie to both: a to them to b
 			const m = x.m, mk = st.marks[ 0 ], on = x === litWay, bead = x.bead && !on, plain = !bead && mk.named;
 			addOnStrand( sc, m.id, mk, { r: dotRadius( m.w ), lit: on, delay: plain ? 120 + i * 30 : 330, o: !picked || on || !plain ? 1 : 0.55, m, room: 200 }, bead );
-			const leg = { o: on ? 1 : ( plain ? ( picked ? 0.28 : 0.9 ) : ( picked ? FAINT / 2 : ( m.played ? 0.5 : FAINT ) ) ), quiet: !plain && !on, fine: !plain && !on,
+			// a bead's legs are thin and faint, and still lines a pointer finds (Justin, #connectome, 30 Nov 2026, 19:53Z:
+			// "The dashed lines appear to mostly be folkways records, but they aren't clickable")
+			const leg = { o: on ? 1 : ( plain ? ( picked ? 0.28 : 0.9 ) : ( picked ? FAINT / 2 : ( m.played ? 0.5 : FAINT ) ) ), fine: !plain && !on,
 				emph: on, delay: plain ? 160 + i * 30 : 360, role: 'leg', c: m.id };
 			addLine( sc, a, m.id, m.ta, Object.assign( { bow: bow( st, 0, mk.t ) }, leg ) );
 			addLine( sc, m.id, b, m.tb, Object.assign( { bow: bow( st, mk.t, 1 ) }, leg ) );
@@ -1272,7 +1274,7 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
 			const delay = 420 + k * 40 + p.row * 25;
 			addNode( sc, m.id, p, 'dot', Object.assign( { tight: true, r, delay, o: 1, span: [ hp.u, hp.v ] },
 				named ? { label, at: { x: 0, y: -r - 4.5, anchor: 'middle' } } : null ) );
-			const leg = { o: 0.85, quiet: true, fine: true, role: 'leg', c: m.id, delay: delay + 30 };
+			const leg = { o: 0.85, fine: true, role: 'leg', c: m.id, delay: delay + 30 };             // found by a pointer, as a bead's legs are
 			addLine( sc, hp.u, m.id, m.ta, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, 0, p.t ) }, leg ) );
 			addLine( sc, m.id, hp.v, m.tb, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, p.t, 1 ) }, leg ) );
 		} );
