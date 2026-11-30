@@ -290,7 +290,7 @@ function tellAt( step ) {
 function rawAddress( v ) {
 	// the middle's card: asked for by a click on the middle; a soloist's view (playing) has it unless it was put away
 	const card = v.way || v.walk ? '' : ( cardFirst( v ) ? ( v.card === false ? '&card=0' : '' ) : ( v.card ? '&card=1' : '' ) );
-	return rawAddress0( v ) + card;
+	return rawAddress0( v ) + card + ( v.lens ? '&lens=' + v.lens : '' );
 }
 
 function rawAddress0( v ) {
@@ -347,6 +347,9 @@ function parse( q ) {
 		v.card = true;
 	} else if ( v && q.get( 'card' ) === '0' && cardFirst( v ) ) {
 		v.card = false;
+	}
+	if ( v ) {
+		v.lens = Object.prototype.hasOwnProperty.call( K.LENSES, q.get( 'lens' ) || '' ) ? q.get( 'lens' ) : null;
 	}
 	return v;
 }
@@ -3525,7 +3528,7 @@ const draw = {
 		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, t0: 0.42 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
-		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) );
+		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 		if ( fine ) {                                                // the web, the ways on, the rest of the company: the same marks, half as heavy
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
@@ -3569,7 +3572,7 @@ const draw = {
 		}
 		g.textContent = '';
 		g.setAttribute( 'class', 'pill ' + ( d.more ? 'more' : 't' + d.tier ) + ( d.piece !== undefined && M( d.piece ) && M( d.piece ).kind === 'show' ? ' sh' : '' )
-			+ ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) );
+			+ ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) + ( d.piece !== undefined && M( d.piece ) && K.inLens( G.music[ M( d.piece ).m ] ) ? ' inl' : '' ) );
 		layers.pills.appendChild( g );
 		if ( coarse ) {                                              // more to land on than can be seen
 			g.appendChild( s( 'rect', { class: 'reach', x: -d.w / 2 - 4, y: -21, width: d.w + 8, height: 42 } ) );
@@ -3697,6 +3700,11 @@ function playSay() {
 	}
 }
 
+/** Whether a line between two pickers stands for what the lens on takes in (K.LENSES): a strand, its one piece; a tie, anything they played on. */
+function lensed( d ) {
+	return !!K.lens() && ( d.strand ? K.inLens( G.music[ d.e.m ] ) : !!( d.tie && d.tie.lenses && d.tie.lenses.includes( K.lens() ) ) );
+}
+
 /** Beside a track's name, wherever it's written: the button that plays it in Rabbithole, when it plays there. */
 function playButton( m, song ) {
 	const to = K.playOf( G, m, song );
@@ -3708,8 +3716,8 @@ const sig = {
 	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.dx, d.sub, d.sdx, d.play, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role ] :
-		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine ] ).join( '|' ),
-	pill: ( d ) => [ d.stands, d.tag, d.label, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit ].join( '|' )
+		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ) ] ).join( '|' ),
+	pill: ( d ) => [ d.stands, d.tag, d.label, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
 };
 
 /**
@@ -4316,6 +4324,8 @@ function fitNow() {
 }
 
 function show( quick, again ) {
+	K.lens( view.lens || null );                                     // the view's own lens: a step back is as it was
+	lensBox();
 	const kept = asDrawn;
 	asDrawn = null;
 	// A view brought back, into another frame than it was drawn for (the window resized since, the player docked):
@@ -4354,6 +4364,8 @@ function show( quick, again ) {
 	$( 'say' ).firstElementChild.replaceChildren( ...scene.head.filter( Boolean ) );
 	$( 'say' ).lastElementChild.replaceChildren( ...( lost && trail.length < 2 ? [ lost ] : scene.sub ) );
 	put( scene, quick );
+	// with a lens on and something it takes in drawn, the rest steps back; with nothing of it in sight, nothing does
+	stage.classList.toggle( 'lensed', !!K.lens() && !!svg.querySelector( '.inl' ) );
 	keptSay();
 	cardSay();
 	fxApply();
@@ -4453,6 +4465,9 @@ function go( v, quiet, asWas ) {
 	} else {
 		view = carry( v );
 		sel = { picker: null };
+	}
+	if ( view.lens === undefined ) {
+		view.lens = v.lens !== undefined ? v.lens : K.lens();      // a lens stays on from view to view, till it's turned off
 	}
 	trail.push( view );
 	if ( trail.length > 60 ) {
@@ -5556,6 +5571,9 @@ function comeTo( state ) {
 		bringBack( trail[ trail.length - 1 ] );
 	} else {
 		view = carry( v );
+		if ( view.lens === undefined ) {
+			view.lens = v.lens !== undefined ? v.lens : null;
+		}
 		trail.push( view );
 		sel = { picker: null };
 	}
@@ -6466,6 +6484,24 @@ document.addEventListener( 'keydown', ( e ) => {
 		keyed( false );
 	}
 } );
+
+// The lens box (K.LENSES): a step of its own, so Back turns it off again, and the address says it.
+function lensBox() {
+	const box = $( 'lens' ) && $( 'lens' ).querySelector( 'input' );
+	if ( box ) {
+		box.checked = K.lens() === 'fw';
+	}
+}
+if ( $( 'lens' ) ) {
+	$( 'lens' ).querySelector( 'input' ).addEventListener( 'change', ( e ) => {
+		if ( !view ) {
+			return;
+		}
+		const on = e.target.checked ? 'fw' : null;
+		K.lens( on );
+		go( Object.assign( {}, view, { lens: on } ) );
+	} );
+}
 
 let finder = new Map();          // everything the boxes can find, by its name in small letters (K.catalogue)
 
