@@ -685,18 +685,22 @@ def read_names(path):
 
 
 def folkways_record(raw):
-    """How fetch gets a record of the Smithsonian's Folklife catalog: the record, and with it the picture of its
-    sleeve where Folkways' site has one, kept beside it as <id>.jpg, and the address of Folkways' liner notes for it
-    where it has those, as <id>.notes. They come together or not at all: a picture or an answer that can't be asked
-    for today leaves the record for the next run."""
+    """How fetch gets a record of the Smithsonian's Folklife catalog: the record; with it our copy of the picture
+    of its sleeve where Folkways' site has one, as <id>.jpg, and where the Cover Art Archive has one otherwise
+    (a record of Rinzler's shelf matched by its title and its people, or one with a Folkways number whose sleeve
+    Folkways' site has no picture of); the record's back where the Cover Art release has one, as <id>.back.jpg;
+    the address of Folkways' liner notes for it where it has those, as <id>.notes; and where the picture came
+    from and which MusicBrainz release said so, as <id>.art. They come together or not at all: a picture or an
+    answer that can't be asked for today leaves the record for the next run."""
     def get(ident):
         doc = folkways_dumb.fetch(ident)
-        picture = folkways_dumb.cover(doc)
-        notes = folkways_dumb.notes(doc) if picture else ""
+        got = folkways_dumb.pictures(doc)
+        notes = folkways_dumb.notes(doc) if got["front"] else ""
         stem = os.path.join(raw, "folkways", ident)
-        for ext, said in ((".jpg", picture), (".notes", notes.encode())):
+        os.makedirs(os.path.dirname(stem), exist_ok=True)
+        for ext, said in ((".jpg", got["front"]), (".back.jpg", got["back"]), (".notes", notes.encode()),
+                          (".art", json.dumps({"art": got["art"], "mbid": got["mbid"]}).encode())):
             if said:
-                os.makedirs(os.path.dirname(stem), exist_ok=True)
                 with open(stem + ext + ".part", "wb") as out:
                     out.write(said)
                 os.replace(stem + ext + ".part", stem + ext)
@@ -704,12 +708,16 @@ def folkways_record(raw):
     return get
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=()):
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=()):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
     what the cache still lacks is counted as waiting and left for the next run, in the sources' own order.
     The store is built from whatever the cache holds, so new sources reach the graph a run's worth at a time.
+
+    A kind in `again` is fetched again even where the cache has it: Folkways' records are, so a record's
+    pictures and its back are asked for once more where they weren't before (blu, #connectome, 30 Nov 2026:
+    covers and backs for the whole shelf). One refetch a run of everything the kind holds.
 
     Why: the Jenkins stage that runs this is in the wiki's own build, one build at a time. archive.org took
     0.4 to 4 seconds an item from blu's machine (13 Nov 2026), so 1,000 new sources fetched in one go keep
@@ -725,13 +733,18 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
                            ("mb", mb, lambda r: sideman.mb_get(f"release/{r}", inc=MB_INC)),
                            (os.path.join("lma", "items"), lma, lma_lineup.fetch),
                            ("folkways", folkways, folkways_record(raw))):
+        refetch = kind in again
         for ident in ids:
             path = os.path.join(raw, kind, f"{ident}.json")
             if kind.startswith("lma") and any(os.path.exists(p) for p in
                                               glob.glob(os.path.join(raw, "lma", "*", f"{glob.escape(ident)}.json"))):
                 continue
-            if os.path.exists(path):
-                continue
+            if os.path.exists(path) and not refetch:
+                # A Folkways record whose pictures haven't been asked for yet is asked again: its cache predates
+                # the backs and the Cover Art matching (its sidecar <id>.art says they were, even when the answer
+                # was none), and after that one ask the cache holds (blu, #connectome, 30 Nov 2026).
+                if kind != "folkways" or os.path.exists(path[:-len(".json")] + ".art"):
+                    continue
             if budget is not None and clock() - start >= budget:
                 waiting += 1
                 continue
@@ -927,6 +940,8 @@ def main(argv):
                    help="sources files (connectome_sources.txt; the walker's walked_sources.txt), fetched as well")
     f.add_argument("--budget", type=float, metavar="SECONDS",
                    help="stop starting fetches after this long; what's left waits for the next run")
+    f.add_argument("--again", nargs="*", default=[], metavar="KIND",
+                   help="a kind fetched again where the cache has it (folkways: its records' pictures and backs)")
     b = sub.add_parser("build")
     b.add_argument("--raw", required=True)
     b.add_argument("--arthel")
@@ -952,7 +967,7 @@ def main(argv):
             for kind, ids in read_sources(path).items():
                 src[kind] += [i for i in ids if i not in src[kind]]
         got, failed, waiting = fetch(args.raw, args.discogs + src["discogs"], args.mb + src["mb"], src["lma"],
-                                     budget=args.budget, folkways=src["folkways"])
+                                     budget=args.budget, folkways=src["folkways"], again=args.again)
         print(f"fetched {got}; {len(failed)} failed" + (f"; {waiting} waiting for the next run" if waiting else "")
               + "".join("\n  " + f for f in failed[:20]))
     elif args.cmd == "build":

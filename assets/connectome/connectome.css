@@ -1221,6 +1221,11 @@ body.mini #g { cursor: pointer; }
 /* A record's sleeve in its card: whole, in its own shape, as big as the card has height for (sleeveFit). */
 #card .card-face.sleeve { border-radius: 0; }
 #card .card-face.sleeve img { width: auto; height: auto; max-width: var( --sleeve, 84px ); max-height: var( --sleeve, 84px ); border-radius: 0; object-fit: contain; }
+/* The back beside the front, where the Cover Art release has one: the two share the sleeve's own budget. */
+#card .card-face.sleeve.with-back { display: flex; gap: 8px; align-items: center; }
+#card .card-face.sleeve.with-back img { max-width: calc( var( --sleeve, 84px ) * .68 ); }
+#zoom .zoom-pics { grid-area: pic; align-self: start; display: flex; gap: 10px; align-items: flex-start; }
+#zoom .zoom-pics img { width: calc( min( 320px, 40vw ) / 2 ); height: auto; }
 #zoom img.sleeve { max-height: none; border-radius: 0; object-fit: contain; }
 /* The card, closer: the picture big and everything the page's box says, uncut. Over the drawing, which stays as it
    was under it; a click outside the box, its ×, or Escape puts it away. */

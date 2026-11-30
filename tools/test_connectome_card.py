@@ -937,8 +937,10 @@ def test_a_sleeve_goes_to_the_graph_with_its_shape_and_folkways_notes():
     import connectome_graph as cg
     ours = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_324703.jpg'
     notes = 'https://folkways-media.si.edu/docs/folkways/artwork/FW02426.pdf'
-    targets = {'a': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 400, 'h': 400, 'notes': notes}},
-               'b': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 270, 'h': 238, 'notes': ''}},
+    back = {'w': 400, 'h': 400}
+    targets = {'a': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 400, 'h': 400, 'notes': notes, 'back': back, 'art': 'folkways', 'mbid': ''}},
+               'b': {'kind': 'record', 'poster': ours, 'art': ours, 'sleeve': {'w': 270, 'h': 238, 'notes': '', 'back': None, 'art': 'caa', 'mbid': '9cdd3833'}},
                'c': {'kind': 'record', 'poster': ours, 'art': 'Its own cover.jpg', 'sleeve': {'w': 270, 'h': 238, 'notes': ''}},
                'd': {'kind': 'show', 'poster': 'https://iiif.archive.org/x.jpg', 'art': 'https://iiif.archive.org/x.jpg', 'sleeve': None}}
-    assert cg.sleeves_of(targets, ['d', 'a', 'gone', 'b', 'c']) == {'1': [400, 400, notes], '3': [270, 238, '']}
+    assert cg.sleeves_of(targets, ['d', 'a', 'gone', 'b', 'c']) == {
+        '1': [400, 400, notes, 400, 400, 'folkways', ''], '3': [270, 238, '', 0, 0, 'caa', '9cdd3833']}

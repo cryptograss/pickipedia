@@ -432,9 +432,12 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
 
 
 def sleeves_of(targets, used):
-    """graph.json's `sleeves`: for each record drawn with the sleeve Folkways shows for it, [width, height, notes],
+    """graph.json's `sleeves`: for each record drawn with the sleeve Folkways shows for it, [width, height, notes,
+    back width, back height, where the art is from ("folkways" or "caa"), the Cover Art release's MusicBrainz id],
     under its place in `used`. A record whose art is something else (its Record page's own) has none."""
-    return {str(i): [d['sleeve']['w'], d['sleeve']['h'], d['sleeve'].get('notes') or '']
+    return {str(i): [d['sleeve']['w'], d['sleeve']['h'], d['sleeve'].get('notes') or '',
+                     (d['sleeve'].get('back') or {}).get('w', 0), (d['sleeve'].get('back') or {}).get('h', 0),
+                     d['sleeve'].get('art') or 'folkways', d['sleeve'].get('mbid') or '']
             for i, d in enumerate(targets.get(t, {}) for t in used)
             if d.get('sleeve') and d.get('art') and d.get('art') == d.get('poster')}
 

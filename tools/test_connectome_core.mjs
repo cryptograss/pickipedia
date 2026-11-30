@@ -54,13 +54,16 @@ test( 'a tie adds up what two pickers share, shows and records apart', () => {
 
 test( 'a sleeve keeps its own shape, and says where Folkways\' notes are (Justin, 29 Nov 2026)', () => {
 	const ours = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_353148.jpg';
-	const g = { sleeves: { 3: [ 270, 238, 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' ], 4: [ 270, 270, '' ], 5: [ 0, 0, '' ], 6: [ 270, 270, 'javascript:alert(1)' ] } };
-	assert.deepEqual( K.sleeveOf( g, 3, ours ), { w: 270, h: 238, notes: 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' } );
-	assert.deepEqual( K.sleeveOf( g, 4, ours ), { w: 270, h: 270, notes: '' } );
+	const g = { sleeves: { 3: [ 270, 238, 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' ], 4: [ 270, 270, '' ],
+		5: [ 0, 0, '' ], 6: [ 270, 270, 'javascript:alert(1)' ],
+		7: [ 270, 238, '', 270, 270, 'caa', '9cdd3833-eed7-44e1-bde0-571f1563b2df' ] } };
+	assert.deepEqual( K.sleeveOf( g, 3, ours ), { w: 270, h: 238, notes: 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf', back: null, art: 'folkways', mbid: '' } );
+	assert.deepEqual( K.sleeveOf( g, 4, ours ), { w: 270, h: 270, notes: '', back: null, art: 'folkways', mbid: '' } );
+	assert.deepEqual( K.sleeveOf( g, 7, ours ), { w: 270, h: 238, notes: '', back: { w: 270, h: 270 }, art: 'caa', mbid: '9cdd3833-eed7-44e1-bde0-571f1563b2df' } );
 	assert.equal( K.sleeveOf( g, 5, ours ), null );                           // a picture that doesn't say its size
 	assert.equal( K.sleeveOf( g, 6, ours ).notes, '' );                       // only an https address is a link
 	assert.equal( K.sleeveOf( g, 3, '' ), null );                             // no art drawn: no sleeve
-	assert.equal( K.sleeveOf( g, 7, ours ), null );
+	assert.equal( K.sleeveOf( g, 8, ours ), null );
 	assert.equal( K.sleeveOf( {}, 3, ours ), null );                          // a graph built before sleeves
 	// the whole of it in a square of 34: the longer side fills it, the other keeps the shape
 	assert.deepEqual( K.sleeveBox( { w: 270, h: 238 }, 34 ), { w: 34, h: 30 } );

@@ -80,6 +80,12 @@ PAGE = "https://www.si.edu/object/"            # a record's own page: PAGE + "si
 COVERS = "https://folkways-media.si.edu/images/album_covers/SF270/"      # a sleeve as Folkways shows it: + "FW02366.jpg"
 OURS = "https://pickipedia.xyz/assets/connectome/covers/"                # our copy of one: + "siris_arc_328964.jpg"
 NOTES = "https://folkways-media.si.edu/docs/folkways/artwork/"           # Folkways' liner notes for one: + "FW02366.pdf"
+MB = "https://musicbrainz.org/ws/2/release/?query="                      # + a quoted search + "&fmt=json&limit=25"
+CAA = "https://coverartarchive.org/release/"                             # one release's art: CAA + mbid + "/back"
+# What MusicBrainz may file one of Folkways' own numbers under: the site's prefix, and the prefix printed on
+# the old sleeves ("FW02318" is printed "FA 2318"). A number only matches a release whose label is this family's.
+PREFIXES = {"FW": ("FW", "FA"), "SFW": ("SFW",), "MON": ("MON",), "COOK": ("COOK", "Cook"), "PAR": ("PAR",)}
+FAMILY = ("folkways", "monitor", "cook", "paredon")                      # in a MusicBrainz label's name
 # The labels Folkways keeps, as the catalog writes them before a record's number, and as Folkways' site does.
 LABELS = {"Folkways": "FW", "Smithsonian Folkways": "SFW", "Monitor": "MON", "Cook": "COOK", "Paredon": "PAR"}
 USER_AGENT = "pickipedia-folkways/0.1 (https://pickipedia.xyz; Artificial Dumb)"
@@ -229,6 +235,130 @@ def album(raw):
     return ""
 
 
+def digits(text):
+    """A number's digits, leading zeros gone: "FW02318" and "FA 2318" are both "2318"; "FW-318" is "318"."""
+    return re.sub(r"^0+", "", "".join(ch for ch in str(text).upper() if ch.isdigit()))
+
+
+def mb_by_catno(code, get=http_get):
+    """The MusicBrainz release Folkways' own number names, or '' where no release on MusicBrainz carries it: the
+    number is searched as its site spells it and as the old sleeves print it ("FW02318" as "FA 2318"), and a
+    release only counts where one of its labels is this family's and its own number's digits are the same ones.
+    Where several count, the one with the oldest date wins; a dateless one loses to a dated one."""
+    if not code:
+        return ""
+    number = digits(code)
+    forms = []
+    for prefix in PREFIXES[code[:3]]:
+        for say in {number, number.zfill(5)}:
+            forms += [f'catno:"{prefix} {say}"', f'catno:"{prefix}{say}"']
+    best = None
+    for form in dict.fromkeys(forms):
+        try:
+            said = json.loads(get(MB + form.replace(" ", "+") + "&fmt=json&limit=25"))
+        except Exception:
+            continue
+        for release in said.get("releases", []):
+            own = [(l.get("label") or {}).get("name") or "" for l in release.get("label-info", []) if isinstance(l.get("label"), dict)]
+            if not any(any(word in name.casefold() for word in FAMILY) for name in own):
+                continue
+            carried = [l.get("catalog-number") or "" for l in release.get("label-info", [])]
+            if not any(digits(c) == number and c for c in carried):
+                continue
+            date = str(release.get("date") or "9999")
+            vinyl = not any((m.get("format") or "") == "CD" for m in release.get("media", []))
+            key = (0 if vinyl else 1, date, release.get("id", ""))
+            if best is None or key < best[0]:
+                best = (key, release["id"])
+    return best[1] if best else ""
+
+
+def same_words(a, b):
+    """Whether two titles are the same words: their letters and digits only, so "Bunk Johnson: The Last
+    Testament" and "The Last Testament of ..." are not the same, but "Folk Festival at Newport, 1960, Vol. 1"
+    and "Folk Festival at Newport 1960 Vol 1" are."""
+    key = lambda t: "".join(ch for ch in str(t).casefold() if ch.isalnum())
+    return bool(key(a)) and key(a) == key(b)
+
+
+def mb_by_title_artist(title, people, groups, get=http_get):
+    """The MusicBrainz release a record's title and its own people name, for a record that carries no Folkways
+    number (Rinzler's shelf: County, Vanguard, Takoma...), or '' where MusicBrainz has none that says so. A
+    release only counts where its title is the same words, and one of the record's own people or groups is
+    among its artists, whole or by its last name. Where several count, the oldest wins."""
+    said_any = False
+    best = None
+    for who in list(dict.fromkeys([g for g in groups if g] + [p for p, _ in people if p])):
+        last = who.split()[-1] if who.split() else ""
+        for ask in (f'release:"{title}" AND artist:"{who}"', f'"{title}" AND artist:"{who}"'):
+            said_any = True
+            try:
+                said = json.loads(get(MB + ask.replace(" ", "+") + "&fmt=json&limit=25"))
+            except Exception:
+                continue
+            for release in said.get("releases", []):
+                if not same_words(release.get("title") or "", title):
+                    continue
+                credit = " ".join(a.get("name", "") if isinstance(a, dict) else str(a.get("name", ""))
+                                  for a in release.get("artist-credit", [])).casefold()
+                words = who.casefold()
+                if words not in credit and (len(last) < 3 or last.casefold() not in credit):
+                    continue
+                date = str(release.get("date") or "9999")
+                key = (date, release.get("id", ""))
+                if best is None or key < best[0]:
+                    best = (key, release["id"])
+            if best:
+                return best[1]
+    return ""
+
+
+def caa_bytes(mbid, kind, get=http_bytes):
+    """One side of a release's art, as the Cover Art Archive keeps it: the picture's bytes, or None where the
+    archive has none under that side. The archive answers a miss with a 404."""
+    if not mbid:
+        return None
+    try:
+        picture = get(CAA + mbid + "/" + kind)
+    except HTTPError as e:
+        if e.code in (404, 307):
+            return None
+        raise
+    return picture if picture[:3] in (b"\xff\xd8\xff", b"\x89PN") else None
+
+
+def pictures(raw, get=http_bytes, search=http_get, there=http_there):
+    """What our side keeps of a record's pictures: {"front", "back", "art", "mbid"} — the bytes of the sleeve and
+    of the back (None where there is none), where the front came from ("folkways" where Folkways' own site has
+    it, "caa" where the Cover Art Archive does, '' for none), and the MusicBrainz release the Cover Art one is
+    ('' where Folkways' own site does). A record with Folkways' own sleeve gets its back from the Cover Art
+    release of its own number; a record with no number (Rinzler's shelf of other labels' LPs) is matched by its
+    title and its people, and only a release that says both gives a picture (blu, 30 Nov 2026: four covers in
+    twelve by title alone was the wrong record four times)."""
+    out = {"front": None, "back": None, "art": "", "mbid": ""}
+    r = reading(raw)
+    if not r:
+        return out
+    front = cover(raw, get=get)
+    if front:
+        out["front"], out["art"] = front, "folkways"
+    code = album(raw)
+    mbid = mb_by_catno(code, get=search)
+    if not mbid:
+        mbid = mb_by_title_artist(r["title"], r["people"], r["groups"], get=search)
+    if not mbid:
+        return out
+    out["mbid"] = mbid
+    back = caa_bytes(mbid, "back", get=get)
+    if back:
+        out["back"] = back
+    if not front:
+        front_caa = caa_bytes(mbid, "front", get=get)
+        if front_caa:
+            out["front"], out["art"] = front_caa, "caa"
+    return out
+
+
 def cover(raw, get=http_bytes):
     """The picture of the record's sleeve, as Folkways' site has it: a JPEG's bytes, or None where the record has no
     Folkways number or the site has no picture under it. Any other trouble is the caller's to hear of."""
@@ -265,9 +395,11 @@ def shape(picture):
 
 
 def kept(path):
-    """What the store keeps of a record's sleeve beside the record at `path` (<id>.json): {"w", "h", "notes"} from
-    our copy of the picture (<id>.jpg) and the address of Folkways' notes (<id>.notes, where there are any); None
-    for a record with no picture kept, or one whose picture doesn't say its size."""
+    """What the store keeps of a record's sleeve beside the record at `path` (<id>.json): {"w", "h", "notes",
+    "back", "art", "mbid"} — the picture's own size from our copy of it (<id>.jpg), where Folkways' liner notes
+    for it are (<id>.notes, where there are any), the back's own size (<id>.back.jpg, where there is one), and
+    where the picture came from and which MusicBrainz release said so (<id>.art, where the Cover Art Archive
+    does). None for a record with no picture kept, or one whose picture doesn't say its size."""
     stem = path[:-len(".json")]
     if not os.path.exists(stem + ".jpg"):
         return None
@@ -276,7 +408,19 @@ def kept(path):
     if not (w and h):
         return None
     said_notes = open(stem + ".notes").read().strip() if os.path.exists(stem + ".notes") else ""
-    return {"w": w, "h": h, "notes": said_notes if said_notes.startswith(NOTES) else ""}
+    back = (0, 0)
+    if os.path.exists(stem + ".back.jpg"):
+        with open(stem + ".back.jpg", "rb") as f:
+            back = shape(f.read(65536))
+    came = {}
+    if os.path.exists(stem + ".art"):
+        try:
+            came = json.load(open(stem + ".art"))
+        except ValueError:
+            came = {}
+    return {"w": w, "h": h, "notes": said_notes if said_notes.startswith(NOTES) else "",
+            "back": {"w": back[0], "h": back[1]} if back[0] and back[1] else None,
+            "art": came.get("art") or "folkways", "mbid": came.get("mbid") or ""}
 
 
 def reading(raw):
@@ -306,7 +450,9 @@ def credits(raw, sleeve=None):
               "groups": r["groups"], "collection": r["collection"], "numbers": r["numbers"]}
     if sleeve:
         target["poster"] = OURS + r["id"] + ".jpg"
-        target["sleeve"] = {"w": sleeve["w"], "h": sleeve["h"], "notes": sleeve.get("notes") or ""}
+        target["sleeve"] = {"w": sleeve["w"], "h": sleeve["h"], "notes": sleeve.get("notes") or "",
+                            "back": sleeve.get("back") or None, "art": sleeve.get("art") or "folkways",
+                            "mbid": sleeve.get("mbid") or ""}
     rows = []
     for name, filed in r["people"]:
         on = [{"position": pos, "title": title} for pos, title, who in r["tracks"] if name in who]
@@ -382,6 +528,10 @@ def main(argv):
     src = sub.add_parser("sources", help="connectome_sources.txt lines: the records naming somebody and one more")
     src.add_argument("name", nargs="*")
     src.add_argument("--topic", help="or: the records the catalog files under a topic (\"Bluegrass music\")")
+    cvr = sub.add_parser("covers", help="our copy of every sleeve Folkways' site shows, one picture a number")
+    cvr.add_argument("--cache", required=True)
+    cvr.add_argument("--out", required=True)
+    cvr.add_argument("--budget", type=float, metavar="SECONDS")
     for p in (one, cat):
         p.add_argument("--dump", default=DUMP, help="where the dump is; a copy on disk is file:///a/directory/")
     for p in (cat, who, two, src):
@@ -422,6 +572,11 @@ def main(argv):
             if len(r["people"]) > 1 and (want & {p.casefold() for p, _ in r["people"]}
                                          or (args.topic and args.topic in r["topics"])):
                 print(f"folkways {r['id']}")
+    elif args.cmd == "covers":
+        got, waiting = covers(args.cache, args.out, budget=args.budget)
+        kept = sum(1 for f in os.listdir(args.out) if f.endswith(".jpg"))
+        print(f"fetched {got} sleeves" + (f"; {waiting} waiting for the next run" if waiting else "")
+              + f". {kept} kept under {args.out}.")
     return 0
 
 

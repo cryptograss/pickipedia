@@ -180,7 +180,7 @@ def test_the_store_fetches_from_both_sources_files_and_reads_both_names_files(tm
     b.write_text("# walked\ndiscogs 1\ndiscogs 2\n")
     seen = {}
     orig = store.fetch
-    store.fetch = lambda raw, discogs=(), mb=(), lma=(), budget=None, folkways=(): (seen.update(d=list(discogs), l=list(lma)), (0, [], 0))[1]
+    store.fetch = lambda raw, discogs=(), mb=(), lma=(), budget=None, folkways=(), again=(): (seen.update(d=list(discogs), l=list(lma)), (0, [], 0))[1]
     try:
         store.main(["x", "fetch", "--raw", str(raw), "--sources", str(a), str(b)])
     finally:

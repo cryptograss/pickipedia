@@ -48,14 +48,18 @@ export const TIER_NAME = [ 'not known to be DRM-free', 'Full Release', 'Permanen
  * --------------------------------------------------------------------------------------------------------- */
 
 /**
- * A record's sleeve, as graph.json's `sleeves` says it (tools/folkways.py): { w, h, notes }, the picture's own size
- * and where Folkways' liner notes for it are ('' for none); null for a piece with no sleeve. A sleeve is drawn in its
- * own shape, never cut to a circle (Justin, #connectome, 29 Nov 2026, 20:35Z: "I think it's a bad look to represent
- * them as anything other than their original shape").
+ * A record's sleeve, as graph.json's `sleeves` says it (tools/folkways.py): [w, h, notes, backW, backH, art, mbid],
+ * the picture's own size, where Folkways' liner notes for it are ('' for none), the back's own size (0 where the
+ * Cover Art release has none), where the picture came from ("folkways" or "caa"), and the MusicBrainz release the
+ * Cover Art one is. Null for a piece with no sleeve. A sleeve is drawn in its own shape, never cut to a circle
+ * (Justin, #connectome, 29 Nov 2026, 20:35Z: "I think it's a bad look to represent them as anything other than
+ * their original shape").
  */
 export function sleeveOf( g, id, art ) {
 	const s = art && g.sleeves ? g.sleeves[ id ] : null;
-	return s && s[ 0 ] > 0 && s[ 1 ] > 0 ? { w: s[ 0 ], h: s[ 1 ], notes: /^https:\/\//.test( s[ 2 ] || '' ) ? s[ 2 ] : '' } : null;
+	return s && s[ 0 ] > 0 && s[ 1 ] > 0 ? { w: s[ 0 ], h: s[ 1 ], notes: /^https:\/\//.test( s[ 2 ] || '' ) ? s[ 2 ] : '',
+		back: s[ 3 ] > 0 && s[ 4 ] > 0 ? { w: s[ 3 ], h: s[ 4 ] } : null,
+		art: s[ 5 ] || 'folkways', mbid: s[ 6 ] || '' } : null;
 }
 
 /** How big a sleeve is drawn where its longer side is given `side`: the whole of it, in its own shape. */
