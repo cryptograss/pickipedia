@@ -312,6 +312,8 @@ main {
 	cursor: pointer;
 }
 
+/* A thin line (a bead's legs, the ways round a hop) lies close to others like it: caught near itself only. */
+.ln.fine .hit { stroke-width: 7; }
 /* A strand of the rainbow between two pickers, one thing they share: thin ones lie close, so each is caught only on itself. */
 .ln.strand.fine .hit { stroke-width: 6; }
 .ln { transition: opacity 0.12s; }
@@ -866,6 +868,7 @@ a.out:focus { text-decoration: underline; }
 	/* The arrow out to a page is small to the eye, and no smaller than a fingertip to the touch. */
 	#say h1 a.out { display: inline-block; padding: 6px 4px; }
 	.ln .hit { stroke-width: 24; }
+	.ln.fine .hit { stroke-width: 12; }
 	#say h1 button.turn { padding: 5px 12px; font-size: 13px; }
 	#key { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#lens { left: 76px; padding: 8px 14px 9px 10px; border-radius: 18px; font-size: 13px; }
