@@ -71,7 +71,9 @@ const $ = ( id ) => document.getElementById( id );
 const svg = $( 'g' ), stage = $( 'stage' ), tip = $( 'tip' ), sheet = $( 'sheet' );
 
 let G = null;
-let RAW = null;                   // graph.json as read: what a kept graph is cut from
+let RAW = null;                   // graph.json as shown: what a kept graph is cut from
+let WHOLE = null;                 // graph.json as read, all of it (showAll)
+let ALL = false;                  // is all of it shown, or only what is shown first (K.shownPart)?
 let KEPT = null;                  // a kept graph in sight: { id, doc, kept, live, since, edited } (keptSay, below)
 // The view: { a } one picker and their company; { a, b } two pickers and what's between; { m } one piece of music
 // and where its pickers lead. With it, what the reader came by, so it stays in sight: keep (pickers, or pieces),
@@ -595,7 +597,7 @@ function pillsFor( tie, room, most, prefer, entry, bare ) {
 			break;
 		}
 		const n = K.naming( G, e );
-		const play = n.glyph === 'track' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : '';
+		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : '';   // a track of ours, or a tape (K.tapePlay)
 		const watch = videoOf( G.music[ e.m ] );                     // a video of it: a ▶ to watch it, in the graph
 		// A show's set stones ride inside its pill, at its right end (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's
 		// put the set stones _inside_ the show pill"): their room is the pill's too.
@@ -2009,7 +2011,7 @@ function walkScene() {
 				let next = null;
 				if ( r && HOST ) {                                   // a road the walk can still take: it plays, by this picker
 					const pc = M( r.id );
-					const play = pc.kind === 'track' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
+					const play = pc.kind !== 'record' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
 					const cid = play ? new URL( play, location.href ).searchParams.get( 'track' ) : '';
 					if ( cid ) {
 						next = { cid, song: pc.song, via: { name: first( id ), instrument: b[ 2 ] || b[ 1 ] || null } };
@@ -2124,7 +2126,7 @@ function aVia( d ) {
 function aRoad( d ) {
 	const pc = M( d.piece ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const from = K.walkSteps( G, walkHops || storedWalk() )[ d.road ];
-	const play = pc.kind === 'track' ? K.playOf( G, m, pc.song ) : '';
+	const play = pc.kind !== 'record' ? K.playOf( G, m, pc.song ) : '';
 	const cid = play ? new URL( play, location.href ).searchParams.get( 'track' ) : '';
 	const on = cid && G.songcast[ cid ] ? G.songcast[ cid ].pickers.find( ( x ) => x[ 0 ] === d.by ) : null;
 	const via = { name: P( d.by ).name, instrument: on ? on[ 2 ] || on[ 1 ] || null : null };
@@ -2440,6 +2442,8 @@ if ( HOST ) {
 			ev.preventDefault();
 			ev.stopPropagation();
 			const cid = u.searchParams.get( 'track' );
+			// a tape named whole (K.tapePlay): the song of it asked for, which Rabbithole finds on the tape
+			const song = u.searchParams.get( 'song' ) ? { song: u.searchParams.get( 'song' ) } : null;
 			if ( road && road.cid === cid ) {
 				tell( { play: cid, via: road.via } );
 			} else if ( view && view.walk === undefined && view.b === undefined && view.a !== undefined && view.a >= 0 && view.a < G.people.length ) {
@@ -2447,9 +2451,9 @@ if ( HOST ) {
 				// ensemble of the song on now, Justin, #rabbithole, 15 Nov 2026, item 5), and the walk
 				// says so on the hop. Two pickers in view is the two-picker view; its roads say who.
 				const on = G.songcast[ cid ] && G.songcast[ cid ].pickers.find( ( x ) => x[ 0 ] === view.a );
-				tell( { play: cid, via: { name: first( view.a ), instrument: on ? ( on[ 2 ] || on[ 1 ] || null ) : null } } );
+				tell( Object.assign( { play: cid, via: { name: first( view.a ), instrument: on ? ( on[ 2 ] || on[ 1 ] || null ) : null } }, song ) );
 			} else {
-				tell( { play: cid } );
+				tell( Object.assign( { play: cid }, song ) );
 			}
 		} else if ( u.pathname.indexOf( '/wiki/' ) === 0 || ( u.pathname.indexOf( '/index.php' ) === 0 && u.searchParams.get( 'title' ) ) ) {
 			ev.preventDefault();
@@ -2472,7 +2476,7 @@ function addPiece( sc, id, at, kind, more ) {
 /** A piece's name and the line under it, kept in the frame; and where it plays, when it does. */
 function pieceLabel( id, pos, W, own ) {
 	const pc = M( id ), c = K.called( G, pc );
-	const play = pc.kind === 'track' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
+	const play = pc.kind !== 'record' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
 	// the one in the middle is written bigger (the stylesheet's .pk.subject), and is measured as written
 	const name = nameAt( K.clip( c.name, 24 ), pos, W - ( play ? 40 : 0 ), own ? FONT.own : FONT.piece );
 	const sub = c.sub ? nameAt( K.clip( c.sub, 24 ), pos, W, FONT.sub ) : null;
@@ -3104,7 +3108,7 @@ function rabbit( scale ) {
 
 /** The way into Rabbithole, on the graph: a green chip with the rabbit and a play mark, its left end at x. */
 function playChip( x, y, to, song ) {
-	const say = 'Play ' + song + ' in Rabbithole', r = rabbit( 0.4 );
+	const say = 'Play ' + ( song || 'a song of this show' ) + ' in Rabbithole', r = rabbit( 0.4 );   // a tape named whole: one of its songs
 	r.setAttribute( 'transform', `translate(${ ( x + 10.5 ).toFixed( 1 ) } ${ y + 0.5 }) scale(0.4)` );
 	return s( 'a', { class: 'play', href: HOME + to, target: '_top', 'aria-label': say }, s( 'title', null, say ),
 		s( 'rect', { x: x.toFixed( 1 ), y: y - 9, width: 33, height: 18, rx: 9 } ), r,
@@ -3698,7 +3702,7 @@ function playSay() {
 	for ( const a of document.querySelectorAll( 'a.play' ) ) {
 		const href = a.getAttribute( 'href' ) || '', at = href.indexOf( '?' );
 		const cid = at < 0 ? null : new URLSearchParams( href.slice( at ) ).get( 'track' );
-		a.classList.toggle( 'on-now', !!on && cid === on );
+		a.classList.toggle( 'on-now', !!on && !!cid && ( cid === on || on.indexOf( cid + '/' ) === 0 ) );   // a tape named whole: any song of it
 	}
 }
 
@@ -3960,7 +3964,7 @@ function pageMark( id, say ) {
 /** The ways out from a piece: Rabbithole where it plays, its pages on the wiki, and every source that says it. */
 function waysOut( pc ) {
 	const m = G.music[ pc.m ], out = [];
-	const play = pc.kind === 'track' ? K.playOf( G, m, pc.song ) : '';
+	const play = pc.kind !== 'record' ? K.playOf( G, m, pc.song ) : '';
 	if ( play ) {
 		out.push( link( 'Play ' + pc.song, HOME + play, 'play' ) );
 	}
@@ -4759,6 +4763,69 @@ function pathSteps() {
 	return out;
 }
 
+/*
+ * "Play this rabbithole" (Justin, #rabbithole, 1 Dec 2026: "you can follow a rabbit hole, especially on mobile ...
+ * you just click, click, click ... and then after your third click, let's have the bottom say, 'Play this rabbit
+ * hole', with an icon"). The way come, as songs: between each picker stood at and the next, the first thing the two
+ * share that plays (K.stepPlay), reached through the one left behind; a piece of music stood at, itself where it
+ * plays. Each once, in the order walked.
+ */
+const WAY_FROM = 3;              // how many places make a way worth playing: the third click
+
+function wayToPlay( steps ) {
+	const out = [], have = new Set();
+	let last = null;                                              // the picker last stood at
+	const via = ( id ) => ( id === null ? null : { name: first( id ), instrument: P( id ).inst || null } );
+	const add = ( to, song, by ) => {
+		if ( to && !have.has( to ) ) {
+			have.add( to );
+			const q = new URLSearchParams( to.slice( to.indexOf( '?' ) ) );
+			out.push( { to, play: q.get( 'track' ), song: q.get( 'song' ) || song || null, via: via( by ) } );
+		}
+	};
+	const between = ( u, v ) => {
+		const p = u !== null && u !== v && G.adj[ u ] ? K.stepPlay( G, G.adj[ u ].get( v ), have ) : null;
+		if ( p ) {
+			add( p.to, p.song, u );
+		}
+	};
+	for ( const st of steps ) {
+		if ( st.kind === 'picker' ) {
+			between( last, st.id );
+			last = st.id;
+		} else if ( st.kind === 'pair' ) {
+			between( last, st.to.a );
+			between( st.to.a, st.to.b );
+			last = st.to.b;
+		} else if ( st.kind === 'music' && st.to.cut !== undefined ) {
+			add( /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/.test( st.to.cut ) ? '/rabbithole/?track=' + encodeURIComponent( st.to.cut ) : '', st.to.s, last );
+		} else if ( st.kind === 'music' && st.to.m !== undefined && M( st.to.m ) ) {
+			add( K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song ), M( st.to.m ).song, last );
+		}
+	}
+	return out;
+}
+
+/** The bar under the way come: there from the third place on, while something along the way plays. */
+function wayPlaySay( steps ) {
+	const bar = $( 'wayplay' );
+	if ( !bar ) {
+		return;
+	}
+	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : [];
+	bar.hidden = !plays.length;
+	if ( !plays.length ) {
+		bar.replaceChildren();
+		return;
+	}
+	const count = K.plural( plays.length, 'song' ), say = 'Play this rabbithole: ' + count + ', in the order you came';
+	const inside = [ playMark(), h( 'b', null, 'Play this rabbithole' ), h( 'span', { class: 'n' }, count ) ];
+	// In Rabbithole, the way is handed over whole; anywhere else the link opens Rabbithole on its first song.
+	bar.replaceChildren( HOST ?
+		h( 'button', { type: 'button', title: say, onclick: () => tell( { way: plays.map( ( p ) => ( { play: p.play, song: p.song, via: p.via } ) ) } ) }, ...inside ) :
+		h( 'a', { href: HOME + plays[ 0 ].to, target: '_top', title: say }, ...inside ) );
+}
+
 /** Back to a step: the chain unwinds to it, or the trail does, as the crumbs did. */
 function pathBack( st ) {
 	if ( GAME && st.door ) {
@@ -4843,7 +4910,9 @@ function pathSay() {
 	}
 	nav.hidden = steps.length < ( GAME ? 1 : 2 );                 // outside a challenge, one place is no way yet
 	$( 'pathx' ).hidden = !!GAME;                                // a challenge's chain is the game's own: it has its restart
-	stage.style.setProperty( '--path', nav.hidden ? '0px' : nav.offsetHeight + 'px' );   // the QR code sits above it too
+	wayPlaySay( GAME ? [] : steps );
+	const bar = $( 'wayplay' );
+	stage.style.setProperty( '--path', ( ( nav.hidden ? 0 : nav.offsetHeight ) + ( bar && !bar.hidden ? bar.offsetHeight : 0 ) ) + 'px' );   // the QR code sits above it too
 	if ( fresh.length ) {
 		void ol.offsetWidth;                                     // laid out closed, so they open
 		fresh.forEach( ( x ) => x.li.classList.remove( 'coming' ) );
@@ -6515,6 +6584,58 @@ document.addEventListener( 'keydown', ( e ) => {
 	}
 } );
 
+/*
+ * What is shown: before anyone asks, what plays here and cryptograss's own shows (K.shownPart); with the box ticked,
+ * all of it, the records and shows a source only lists as well (Justin, #rabbithole, 1 Dec 2026: "I'm inclined to
+ * just exclude them entirely from the graph unless someone clicks"). A browser remembers the box. The graph is built
+ * again from what was read, and the reader stays where they are, drawn with the lines that are now there.
+ */
+const ALL_KEY = 'bacon-show-all';
+function allKept() {
+	try {
+		return window.localStorage.getItem( ALL_KEY ) === '1';
+	} catch ( e ) {
+		return false;
+	}
+}
+function raise( all ) {
+	ALL = !!all;
+	RAW = ALL ? WHOLE : K.shownPart( WHOLE );
+	G = K.build( RAW );
+	const offered = K.catalogue( G );
+	finder = new Map( offered.map( ( x ) => [ x.label.toLowerCase(), x ] ) );
+	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label } ) ) );
+	document.body.classList.toggle( 'all', ALL );
+	const box = $( 'allbox' ) && $( 'allbox' ).querySelector( 'input' );
+	if ( box ) {
+		box.checked = ALL;
+	}
+}
+if ( $( 'allbox' ) ) {
+	$( 'allbox' ).querySelector( 'input' ).addEventListener( 'change', ( e ) => {
+		if ( !WHOLE ) {
+			return;
+		}
+		try {
+			window.localStorage.setItem( ALL_KEY, e.target.checked ? '1' : '0' );
+		} catch ( err ) {
+			// a browser that keeps nothing still shows it, for this visit
+		}
+		// what a piece is numbered changes with what is in the graph: a place is kept by its address, which names things
+		const at = view && !KEPT && !GAME ? address( view ) : null;
+		if ( !e.target.checked && K.lens() ) {
+			K.lens( null );                                          // the lens takes in records that are going
+		}
+		raise( e.target.checked );
+		lensBox();
+		if ( at !== null ) {
+			const v = parse( new URLSearchParams( at ) );
+			trail.length = 0;                                        // the way come was through a graph that is not this one
+			go( v || { a: K.landing( G ) } );
+		}
+	} );
+}
+
 // The lens box (K.LENSES): a step of its own, so Back turns it off again, and the address says it.
 function lensBox() {
 	const box = $( 'lens' ) && $( 'lens' ).querySelector( 'input' );
@@ -6707,12 +6828,14 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 	}
 	return r.json();
 } ).then( ( g ) => {
-	RAW = g;
-	G = K.build( g );
+	WHOLE = g;
+	const q0 = new URLSearchParams( location.search );
+	// All of it where the reader has asked for all of it before, where the address does, and where the address names
+	// someone only the whole graph has a line to: a link to Doc Watson shows Doc Watson.
+	const named = [ 'p', 'a', 'b', 'from', 'to' ].map( ( k ) => q0.get( k ) ).filter( Boolean ).map( ( name ) => ( g.people || [] ).findIndex( ( p ) => p[ 0 ].toLowerCase() === name.toLowerCase() ) );
+	const part = K.shownPart( g );
+	raise( allKept() || q0.get( 'all' ) === '1' || named.some( ( id ) => part.away.includes( id ) ) || !!keptAt() );
 	keepNamesIn( document.body );                                    // what was written before the names were known
-	const all = K.catalogue( G );
-	finder = new Map( all.map( ( x ) => [ x.label.toLowerCase(), x ] ) );
-	$( 'names' ).replaceChildren( ...all.map( ( x ) => h( 'option', { value: x.label } ) ) );
 	$( 'wait' ).remove();
 	const bootPills = $( 'walk-boot' );
 	if ( bootPills ) {

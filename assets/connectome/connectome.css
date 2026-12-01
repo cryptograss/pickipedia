@@ -243,6 +243,66 @@ main {
 }
 #lens input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
 #lens:hover, #lens:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
+
+/* What is shown (connectome.js raise): the box that asks for all of it, where the lens box was; the lens box, which
+   takes in records that only all of it has, beside it once it is ticked. The ? says why some music plays and some
+   doesn't. */
+#allbox {
+	position: absolute;
+	left: 58px;
+	bottom: calc( var( --path, 0px ) + 6px );
+	z-index: 6;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 2px 9px 3px 6px;
+	border: 1px solid var( --hair );
+	border-radius: 11px;
+	background: var( --surface );
+	color: var( --ink2 );
+	font: 12px/1.3 var( --ui );
+	user-select: none;
+}
+#allbox label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+#allbox input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
+#allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 15px; height: 15px; line-height: 14px; text-align: center; font-size: 11px; }
+#allbox a:hover { color: var( --ink ); border-color: var( --axis ); }
+#allbox:hover, #allbox:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
+#lens { left: 262px; }
+body:not( .all ) #lens { display: none; }
+body.mini #allbox { display: none; }
+
+/* "Play this rabbithole" (connectome.js wayPlaySay): under the way come, the whole width, a thumb's height. */
+#wayplay { flex: none; padding: 0 12px 8px; }
+#wayplay[ hidden ] { display: none; }
+#wayplay button, #wayplay a {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 40px;
+	box-sizing: border-box;
+	padding: 6px 14px;
+	border: 0;
+	border-radius: 20px;
+	background: var( --green );
+	color: #fff;
+	font: 600 15px/1.2 var( --ui );
+	text-decoration: none;
+	cursor: pointer;
+}
+#wayplay button:hover, #wayplay a:hover, #wayplay button:focus-visible, #wayplay a:focus-visible { filter: brightness( 1.1 ); }
+#wayplay .n { font-weight: 400; opacity: .85; }
+#wayplay .pm { flex: none; }
+#wayplay .pm .rab { fill: #fff; }
+#wayplay .pm .rab .eye { fill: var( --green ); }
+#wayplay .pm .tri { fill: #fff; }
+@media ( min-width: 700px ) {
+	#wayplay { display: flex; justify-content: center; }
+	#wayplay[ hidden ] { display: none; }
+	#wayplay button, #wayplay a { width: auto; min-width: 300px; }
+}
 #legend {
 	position: absolute;
 	left: 8px;
@@ -873,6 +933,11 @@ a.out:focus { text-decoration: underline; }
 	#key { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#lens { left: 76px; padding: 8px 14px 9px 10px; border-radius: 18px; font-size: 13px; }
 	#lens input { width: 16px; height: 16px; }
+	/* the box that asks for all of it where the lens box was, and the lens box above it once it is ticked */
+	#allbox { left: 76px; padding: 8px 12px 9px 10px; border-radius: 18px; font-size: 13px; }
+	#allbox input { width: 16px; height: 16px; }
+	#allbox a { width: 20px; height: 20px; line-height: 19px; font-size: 13px; }
+	#lens { bottom: calc( var( --path, 0px ) + 48px ); }
 	#legend { bottom: calc( var( --path, 0px ) + 48px ); max-height: calc( 100% - var( --path, 0px ) - 58px ); }
 }
 @media ( pointer: coarse ) and ( min-width: 761px ) {
