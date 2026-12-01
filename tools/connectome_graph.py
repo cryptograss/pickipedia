@@ -58,9 +58,13 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
           whose policy keeps a tape free to trade), or one of cryptograss's Creative
           Commons records
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
-          marked copy-protected, vinyl, tape), or a tape archive.org holds outside etree
-          (taperssection, audio_music, opensource_audio): free to download, but no
-          policy we've read says it stays so (Justin, #connectome, 15 Nov 2026)
+          marked copy-protected, vinyl, tape) or as a lossless file (FLAC, WAV, AIFF), and
+          doesn't mark that pressing a promo, a test pressing or an unofficial release; or
+          a tape archive.org holds outside etree (taperssection, audio_music,
+          opensource_audio): free to download, but no policy we've read says it stays so
+          (Justin, #connectome, 15 Nov 2026). This says a copy without DRM was put out, and
+          not that one can be had today: no source we read says that (Justin asked what
+          the blue lines stand on, #connectome, 1 Dec 2026, 20:48Z)
         0 not known to be either: counted, and not named up front
 
 weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev. E 64,
@@ -104,10 +108,20 @@ def credited(artist):
     return out
 
 # Carriers with no DRM on them. A CD is Red Book audio unless its source says otherwise;
-# SACD, DVD, Blu-ray and MiniDisc carry copy controls; "File" and "Digital Media" don't
+# SACD, DVD, Blu-ray and MiniDisc carry copy controls; "File" and "Digital Media" alone don't
 # say which kind of file, so they stay unknown.
 OPEN_CARRIERS = {'cd', 'cdr', 'cd-r', 'hdcd', 'enhanced cd', 'vinyl', 'shellac', 'cassette', 'lathe cut',
                  'flexi-disc', 'acetate', 'reel-to-reel', '8-track cartridge'}
+# A file whose source says which kind, where the kind has no DRM scheme at all: the lossless ones (Justin,
+# #connectome, 1 Dec 2026, 21:46Z, to "let lossless downloads in": "I agree"). AAC and ALAC stay out: both come in
+# the container Apple wraps FairPlay around, so the word alone doesn't say. MP3 carries none either; his yes was for
+# lossless, so it waits for one of its own.
+OPEN_FILES = {'flac', 'wav', 'aiff', 'aifc', 'ape', 'shn'}
+# What a source says of a pressing that was never put out to the public by its artist, whatever it is pressed on: a
+# promo goes to radio and the press, a test pressing to whoever ordered the run, and an unofficial release isn't the
+# artist's (PickiPedia:Release_Types: "released directly by an artist or their representative"). Justin, the same
+# message, to "take promos out": "I agree".
+NOT_PUT_OUT = {'promo', 'test pressing', 'unofficial release'}
 
 SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbrainz.org/release/',
           'lma': 'https://archive.org/details/'}
@@ -124,9 +138,10 @@ def tier(target_id, formats=()):
     for f in formats or ():
         name, _, said = f.partition(' (')
         name = name.strip().lower()
-        if 'copy protected' in said.lower():
+        said = {w.strip().lower() for w in said.rstrip(')').split(',')}
+        if 'copy protected' in said or said & NOT_PUT_OUT:
             continue
-        if name in OPEN_CARRIERS or name.endswith(' vinyl'):
+        if name in OPEN_CARRIERS or name.endswith(' vinyl') or (name == 'file' and said & OPEN_FILES):
             return 1
     return 0
 

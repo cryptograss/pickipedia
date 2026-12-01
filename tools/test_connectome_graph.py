@@ -30,13 +30,42 @@ def test_a_record_is_full_only_when_its_source_lists_a_carrier_with_no_drm():
     assert cg.tier('discogs:1', ['CD (Album)']) == 1
     assert cg.tier('discogs:1', ['Vinyl (LP, Album, Limited Edition)']) == 1
     assert cg.tier('mb:x', ['12" Vinyl']) == 1
-    assert cg.tier('discogs:1', ['File (FLAC)', 'CDr (EP)']) == 1          # one open carrier is enough
+    assert cg.tier('discogs:1', ['File (AAC)', 'CDr (EP)']) == 1           # one open carrier is enough
+
+
+def test_a_file_is_full_only_where_the_source_names_a_lossless_kind():
+    """Justin, #connectome, 1 Dec 2026, 21:46Z: lossless downloads count. Sierra Ferrell's Washington By The Sea is
+    on Discogs as "File (AIFF, Album)" and nothing else, and was drawn as nothing."""
+    assert cg.tier('discogs:26064130', ['File (AIFF, Album)']) == 1
+    assert cg.tier('discogs:25283860', ['File (FLAC, Album)']) == 1
+    assert cg.tier('discogs:21130051', ['File (WAV, Single, Stereo)']) == 1
+    assert cg.tier('discogs:1', ['File (FLAC)']) == 1
+    assert cg.tier('discogs:25953664', ['File (AAC, Album)']) == 0         # the container FairPlay comes in
+    assert cg.tier('discogs:1', ['File (ALAC, Album)']) == 0
+    assert cg.tier('discogs:30793380', ['File (MP3, Album)']) == 0         # no DRM either, but nobody has said yes
+    assert cg.tier('discogs:1', ['File (Album)']) == 0                      # a file, of a kind nobody says
+    assert cg.tier('discogs:1', ['File']) == 0
+    assert cg.tier('discogs:1', ['FLAC (Album)']) == 0                      # the kind is said of a File, not a name
+    assert cg.tier('discogs:1', ['File (FLAC, Promo)']) == 0
+
+
+def test_a_pressing_never_put_out_to_the_public_is_not_a_full_release():
+    """Justin, the same message: promos out. Three radio samplers were drawn blue (Prime Cuts Of Bluegrass Volume
+    89 among them): on a CD, and sent to stations, never sold."""
+    assert cg.tier('discogs:11685337', ['CD (Album, Promo)']) == 0
+    assert cg.tier('discogs:13676457', ['CDr (Album, Promo)', 'Box Set (Album, Promo)']) == 0
+    assert cg.tier('discogs:1', ['Vinyl (LP, Test Pressing)']) == 0
+    assert cg.tier('discogs:1', ['CD (Album, Unofficial Release)']) == 0
+    assert cg.tier('discogs:1', ['CD (Album, Promo)', 'Vinyl (LP, Album)']) == 1    # the LP in the same box was put out
+    assert cg.tier('discogs:1', ['CD (Album, Promotional Copy Stamp)']) == 1       # a word that only holds "promo"
+    assert cg.tier('discogs:1', ['Vinyl (LP, Album, Limited Edition)']) == 1
+    assert cg.tier('arthel:4masks', ['CD (Album, Promo)']) == 2                     # ours is ours whatever it's pressed on
+    assert cg.tier('lma:x', ['archive.org collection: etree', 'CD (Promo)']) == 2
 
 
 def test_what_the_source_does_not_say_is_not_guessed():
     assert cg.tier('discogs:1', []) == 0                                    # no format listed
     assert cg.tier('discogs:1') == 0
-    assert cg.tier('discogs:1', ['File (FLAC)']) == 0                       # a file, of a kind nobody says
     assert cg.tier('mb:x', ['Digital Media']) == 0
     assert cg.tier('discogs:1', ['CD (Album, Copy Protected)']) == 0
     assert cg.tier('discogs:1', ['SACD (Album)', 'DVD']) == 0
