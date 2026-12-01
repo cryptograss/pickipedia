@@ -68,6 +68,66 @@ export function sleeveBox( sleeve, side ) {
 	return { w: Math.round( sleeve.w * k * 10 ) / 10, h: Math.round( sleeve.h * k * 10 ) / 10 };
 }
 
+/* ------------------------------------------------------------------------------------------------------------
+ * What plays, and what is shown before anyone asks for more (Justin, #rabbithole, 1 Dec 2026: "by default now, let's
+ * have it so that we only have things that can be played. So we need to start to make that distinction ... public
+ * domain tracks, obviously stuff from Delivery Kid ... and then archive.org"; of the dashed lines: "I'm inclined to just
+ * exclude them entirely from the graph unless someone clicks").
+ * --------------------------------------------------------------------------------------------------------- */
+
+/**
+ * The tape on archive.org a show was read from, by its item's name there ("lma:<item>", whether the Live Music
+ * Archive's or another of archive.org's collections); '' for anything else.
+ */
+export function tapeOf( m ) {
+	const at = m && m.kind === 'show' ? /^lma:(.+)$/.exec( m.key || '' ) : null;
+	return at ? at[ 1 ] : '';
+}
+
+/**
+ * Where a tape plays in Rabbithole, as a path on the wiki: the tape named whole, archive.org/<item>, and the song
+ * of it asked for where there is one, as the source wrote it. Rabbithole settles on the file (its wiki/archive.js): the
+ * song named where the tape has it, else one of its songs. '' for what is no tape.
+ */
+export function tapePlay( m, song ) {
+	const item = tapeOf( m );
+	return item ? '/rabbithole/?track=' + encodeURIComponent( 'archive.org/' + item ) + ( song ? '&song=' + encodeURIComponent( song ) : '' ) : '';
+}
+
+/**
+ * Is there something of this to play, or to watch, here: a record or a track of cryptograss's own (arthel's, or a
+ * Release off the wiki), a video Release, a tape on archive.org. Not a show of ours with no recording up, and nothing
+ * a source only lists: a CD on Discogs is a fact about who played with whom, and no music anyone can press play on.
+ */
+export function plays( m ) {
+	const key = ( m && m.key ) || '';
+	return /^(release|video):/.test( key ) || ( /^arthel:/.test( key ) && m.kind !== 'show' ) || !!tapeOf( m );
+}
+
+/**
+ * Is this in the graph before a reader asks for all of it: what plays, and cryptograss's own shows, which are ours to
+ * say happened whether or not a recording of the night is up yet.
+ */
+export function shownFirst( m ) {
+	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' );
+}
+
+/**
+ * graph.json with only what is shown first (shownFirst) left in it: every tie's entries on anything else are gone, a
+ * tie left with none is gone, and nobody is on what went. Each list keeps its length and its order, so a number means
+ * what it meant. `away`: the pickers this leaves with no tie at all, who had one: they are not offered by name
+ * (catalogue), and an address that names one asks for the whole graph.
+ */
+export function shownPart( g ) {
+	const stays = g.music.map( ( row ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ] } ) );
+	const ties = g.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.filter( ( e ) => stays[ e[ 0 ] ] ) ] ).filter( ( t ) => t[ 2 ].length );
+	const tied = new Set(), was = new Set();
+	ties.forEach( ( [ a, b ] ) => tied.add( a ).add( b ) );
+	g.ties.forEach( ( [ a, b ] ) => was.add( a ).add( b ) );
+	return Object.assign( {}, g, { ties, cast: ( g.cast || [] ).map( ( c, id ) => ( stays[ id ] ? c : [] ) ),
+		away: [ ...was ].filter( ( id ) => !tied.has( id ) ).sort( ( x, y ) => x - y ) } );
+}
+
 export function build( g ) {
 	const people = g.people.map( ( [ name, page, inst, img ], id ) => ( { id, name, page: !!page, inst: inst || '', img: img || '' } ) );
 	// A show's tenth item, where it has one: its own name, its venue and its town (tools/connectome_graph.py show_place).
@@ -85,6 +145,7 @@ export function build( g ) {
 	}
 	const byName = new Map( people.map( ( p ) => [ p.name.toLowerCase(), p.id ] ) );
 	return Object.assign( { people, music, adj, byName, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
+		away: new Set( g.away || [] ),                                 // who has no tie left where only part is shown (shownPart)
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
 		acts: actsFrom( g ), wikipages: g.wikipages || {},
@@ -1449,6 +1510,24 @@ export function wayPlays( G, steps ) {
 	return out;
 }
 
+/**
+ * What plays between two pickers a step apart, for "Play this rabbithole" (Justin, #rabbithole, 1 Dec 2026): of what
+ * they share, in the order their line says it, the first that plays in Rabbithole and is not in `skip` (playOf's
+ * addresses, the ones a way has already) -- a track of our own, or a tape, by the song the source names between them
+ * where it names one. { m, song, to }, or null where nothing they share plays.
+ */
+export function stepPlay( G, tie, skip = new Set() ) {
+	for ( const e of tie ? tie.ev : [] ) {
+		for ( const song of ( e.songs.length ? e.songs : [ '' ] ) ) {
+			const to = playOf( G, G.music[ e.m ], song );
+			if ( to && !skip.has( to ) ) {
+				return { m: e.m, song, to };
+			}
+		}
+	}
+	return null;
+}
+
 /* ------------------------------------------------------------------------------------------------------------
  * Saying it
  * --------------------------------------------------------------------------------------------------------- */
@@ -1738,10 +1817,14 @@ export function bySays( G, song ) {
 }
 
 /**
- * Where a song on a record plays in Rabbithole, as a path on the wiki; '' when it doesn't. Only a record
- * cryptograss cut itself has its tracks there: the same song on a taper's tape is another recording.
+ * Where a song on a record plays in Rabbithole, as a path on the wiki; '' when it doesn't. A record cryptograss cut
+ * itself has its tracks there, by the track its Song page names: the same song on a taper's tape is another recording,
+ * and plays from the tape (tapePlay), with or without a song named.
  */
 export function playOf( G, m, song ) {
+	if ( tapeOf( m ) ) {
+		return tapePlay( m, song );
+	}
 	const cid = G.plays[ song ];
 	return cid && m && m.kind === 'record' && m.key.indexOf( 'arthel:' ) === 0 ? '/rabbithole/?track=' + encodeURIComponent( cid ) : '';
 }
@@ -2109,7 +2192,7 @@ export function catalogue( G ) {
 		out.push( { label, view } );
 		return true;
 	};
-	G.people.forEach( ( p ) => put( p.name, { a: p.id } ) );
+	G.people.forEach( ( p ) => ( G.away && G.away.has( p.id ) ) || put( p.name, { a: p.id } ) );   // not someone with nothing in sight (shownPart)
 	const cut = new Set();
 	for ( const [ key, c ] of Object.entries( G.songcast || {} ) ) {
 		const on = c.on && c.on.length ? recordBy( G.music[ c.on[ 0 ] ] ) : '';

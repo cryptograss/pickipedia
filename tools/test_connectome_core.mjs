@@ -443,7 +443,8 @@ test( "a track plays in Rabbithole only from a record cryptograss cut itself", (
 	assert.equal( K.playOf( G, G.music[ 0 ], 'Victory' ), '' );                // its song page names no track
 	assert.equal( K.playOf( G, G.music[ 2 ], 'A Duet' ), '' );                 // another label's record: not the same recording
 	assert.equal( K.playOf( G, G.music[ 5 ], 'Silver 44' ), '' );              // cryptograss's own show: a tape, not the cut
-	assert.equal( K.playOf( G, G.music[ 1 ], 'Silver 44' ), '' );              // a taper's tape
+	// a taper's tape plays from the tape: another recording than the cut, named whole, with the song asked for
+	assert.equal( K.playOf( G, G.music[ 1 ], 'Silver 44' ), '/rabbithole/?track=archive.org%2Fsgp&song=Silver%2044' );
 	const bare = K.build( Object.assign( {}, GRAPH, { plays: undefined } ) );  // a graph.json from before there were any
 	assert.equal( K.playOf( bare, bare.music[ 0 ], 'Silver 44' ), '' );
 } );
@@ -1997,4 +1998,63 @@ test( 'a lens puts the way over what it takes in first, and says it first', () =
 		K.lens( null );
 	}
 	assert.equal( g.music[ K.sayings( g, g.adj[ 0 ].get( 2 ) ).next().value.e.m ].key, 'discogs:9' );
+} );
+
+/* What plays, what is shown first, and a way played (Justin, #rabbithole, 1 Dec 2026: "by default now, let's have it so
+ * that we only have things that can be played"; "after your third click, let's have the bottom say, 'Play this rabbit
+ * hole'"). */
+
+test( 'a tape on archive.org plays in Rabbithole, whole or by the song a source names on it', () => {
+	assert.equal( K.tapeOf( G.music[ 1 ] ), 'sgp' );
+	assert.equal( K.tapeOf( G.music[ 0 ] ), '' );                               // a record
+	assert.equal( K.tapeOf( G.music[ 5 ] ), '' );                               // a show of ours: no tape of it on archive.org
+	assert.equal( K.tapeOf( { key: 'lma:SGP2025-05-18.flac16-schoepsmk41', kind: 'show' } ), 'SGP2025-05-18.flac16-schoepsmk41' );
+	assert.equal( K.tapePlay( G.music[ 1 ], '' ), '/rabbithole/?track=archive.org%2Fsgp' );
+	assert.equal( K.tapePlay( G.music[ 1 ], '06. *^When I Was A Cowboy' ), '/rabbithole/?track=archive.org%2Fsgp&song=06.%20*%5EWhen%20I%20Was%20A%20Cowboy' );
+	assert.equal( K.tapePlay( G.music[ 2 ], 'A Duet' ), '' );
+	assert.equal( K.playOf( G, G.music[ 4 ] ), '/rabbithole/?track=archive.org%2Fold' );   // with no song named: one of its songs
+} );
+
+test( 'what plays is ours and the tapes; what is shown first is that and our own shows', () => {
+	assert.deepEqual( G.music.map( K.plays ), [ true, true, false, false, true, false ] );
+	assert.deepEqual( G.music.map( K.shownFirst ), [ true, true, false, false, true, true ] );
+	assert.equal( K.plays( { key: 'release:QmNogi', kind: 'record' } ), true );      // a Release off the wiki
+	assert.equal( K.plays( { key: 'video:QmRpq', kind: 'show' } ), true );           // watched here
+	assert.equal( K.plays( { key: 'folkways:siris_arc_1', kind: 'record' } ), false );
+	assert.equal( K.plays( { key: 'wiki:Show:Dees', kind: 'show' } ), false );
+	assert.equal( K.plays( null ), false );
+} );
+
+test( 'the part shown first: nothing a source only lists, nobody left with no line, and every number still means what it meant', () => {
+	const part = K.shownPart( GRAPH ), H = K.build( part );
+	assert.equal( part.music, GRAPH.music );
+	assert.equal( part.people, GRAPH.people );
+	assert.deepEqual( part.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.map( ( e ) => e[ 0 ] ) ] ),
+		[ [ KYLE, JUSTIN, [ 0, 5 ] ], [ KYLE, MOLLY, [ 1, 4 ] ], [ KYLE, SAM, [ 4 ] ] ] );
+	// Vickie, Far and the choir are on Discogs records and nothing else; Lone never had a tie, and is not "away"
+	assert.deepEqual( part.away, [ VICKIE, FAR, CHOIR ] );
+	assert.deepEqual( [ ...H.away ], [ VICKIE, FAR, CHOIR ] );
+	assert.equal( H.adj[ JUSTIN ].has( MOLLY ), false );                        // their one record was a Full Release on Discogs
+	assert.equal( H.adj[ JUSTIN ].get( KYLE ).ev.length, 2 );
+	const offered = K.catalogue( H ).map( ( x ) => x.label );
+	assert.equal( offered.includes( 'Vickie' ), false );
+	assert.equal( offered.includes( 'Lone' ), true );
+	assert.equal( offered.includes( 'Kyle' ), true );
+	assert.equal( offered.some( ( l ) => /Safe, Sensible/.test( l ) ), false );     // nobody is on it, so it is not offered
+	assert.equal( K.catalogue( G ).map( ( x ) => x.label ).includes( 'Vickie' ), true );   // the whole graph offers everyone
+	assert.equal( GRAPH.ties.length, 9 );                                       // and what was read is as it was
+	assert.equal( G.away.size, 0 );
+} );
+
+test( 'a step of a way plays the first thing its two pickers share that plays, once', () => {
+	const cut = K.stepPlay( G, tie( KYLE, JUSTIN ) );
+	assert.deepEqual( cut, { m: 0, song: 'Silver 44', to: '/rabbithole/?track=QmSilver44%2Fx%20y' } );   // not Victory, whose page names no track
+	assert.equal( K.stepPlay( G, tie( KYLE, JUSTIN ), new Set( [ cut.to ] ) ), null );   // their show has no recording
+	const tape = K.stepPlay( G, tie( KYLE, MOLLY ) );
+	assert.equal( tape.song, '' );
+	assert.ok( [ '/rabbithole/?track=archive.org%2Fsgp', '/rabbithole/?track=archive.org%2Fold' ].includes( tape.to ) );
+	const other = K.stepPlay( G, tie( KYLE, MOLLY ), new Set( [ tape.to ] ) );
+	assert.ok( other && other.to !== tape.to );                                 // their other night, when the first is in the way already
+	assert.equal( K.stepPlay( G, tie( JUSTIN, MOLLY ) ), null );                // a record on Discogs
+	assert.equal( K.stepPlay( G, null ), null );
 } );
