@@ -41,6 +41,9 @@ graph.json:
             Folkways shows for it (folkways.py), the picture's own size, so it is drawn in its own shape and never
             cut to a circle, and where Folkways' liner notes for it are, '' for none (Justin, #connectome, 29 Nov
             2026, 20:35Z). The key is absent while no record has one
+  licences  music (its place in the list, as a string) -> [licence, where]: a record or a show a source states a
+            Creative Commons licence for: the licence's own address, and the page that states it (its Bandcamp page).
+            The key is absent while none does (Justin, #connectome, 2 Dec 2026, 00:11Z)
   featured  this month's featured pickers (Cryptograss:Connectome/Featured), and month
   bands     [name, kind, leader, offshoot of, [billed as, ...], [[picker, plays, from, until], ...], [music, ...]]:
             each band the wiki has a page for, as far as a person has verified it (Cryptograss:Bacon graphs/Bands).
@@ -55,11 +58,13 @@ how:    3 the same track, 2 the same stage, 1 the same record (no source puts th
 
 tier (PickiPedia:Release_Types), read from the source and never guessed:
         2 Permanent Release: a Live Music Archive tape (archive.org's etree collection,
-          whose policy keeps a tape free to trade), or one of cryptograss's Creative
-          Commons records
+          whose policy keeps a tape free to trade), one of cryptograss's Creative
+          Commons records, or anything a source states a Creative Commons licence for
+          (a record's own Bandcamp page: connectome_store.bandcamp_says)
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
           marked copy-protected, vinyl, tape) or as a lossless file (FLAC, WAV, AIFF), and
-          doesn't mark that pressing a promo, a test pressing or an unofficial release; or
+          doesn't mark that pressing a promo, a test pressing or an unofficial release; a
+          record its artist sells on Bandcamp, which sells files with no DRM; or
           a tape archive.org holds outside etree (taperssection, audio_music,
           opensource_audio): free to download, but no policy we've read says it stays so
           (Justin, #connectome, 15 Nov 2026). This says a copy without DRM was put out, and
@@ -127,15 +132,35 @@ SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbra
           'lma': 'https://archive.org/details/'}
 
 
+# What a record's own Bandcamp page says of it, among its formats (connectome_store.bandcamp_says): the page, and
+# the Creative Commons licence the page links. A licence is one only at Creative Commons' own address.
+BANDCAMP = 'Bandcamp: '
+LICENCE = 'licence: '
+CC = re.compile(r'^https?://creativecommons\.org/(?:licenses|publicdomain)/[a-z0-9./-]+$', re.I)
+
+
+def licence_of(formats):
+    """(the Creative Commons licence a source states for it, the page that states it), ('', '') where none does."""
+    at = ''
+    for f in formats or ():
+        if f.startswith(BANDCAMP):
+            at = f[len(BANDCAMP):]
+        elif f.startswith(LICENCE) and CC.match(f[len(LICENCE):]):
+            return f[len(LICENCE):], at
+    return '', ''
+
+
 def tier(target_id, formats=()):
     """2 Permanent, 1 Full, 0 not known: see the module's notes."""
-    if target_id.startswith(PERMANENT):
+    if target_id.startswith(PERMANENT) or licence_of(formats)[0]:
         return 2
     if target_id.startswith(RELEASE):
         return 1
     if target_id.startswith('lma:'):
         return 2 if ETREE in (formats or ()) else 1
     for f in formats or ():
+        if f.startswith(BANDCAMP):
+            return 1
         name, _, said = f.partition(' (')
         name = name.strip().lower()
         said = {w.strip().lower() for w in said.rstrip(')').split(',')}
@@ -443,6 +468,10 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     sleeves = sleeves_of(targets, used)
     if sleeves:
         out['sleeves'] = sleeves
+    licences = {str(i): list(licence_of(targets.get(t, {}).get('formats'))) for i, t in enumerate(used)
+                if licence_of(targets.get(t, {}).get('formats'))[0]}
+    if licences:
+        out['licences'] = licences
     return out
 
 

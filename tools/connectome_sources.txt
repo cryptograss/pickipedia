@@ -5,6 +5,9 @@
 #   mb <release mbid>        https://musicbrainz.org/release/<mbid>
 #   lma <item identifier>    https://archive.org/details/<identifier>
 #   folkways <record id>     https://www.si.edu/object/<id>  (the Smithsonian's Folklife catalog; folkways.py)
+#   bandcamp <a record's page> <discogs:id or mb:mbid>
+#                            a record's own page on Bandcamp, and the record above (or one a walk found) that it is.
+#                            The page says the record's rights; it puts nobody on it (connectome_store.bandcamp_says)
 # Discogs, MusicBrainz, archive.org and the Smithsonian's catalog files all answer without a key.
 discogs 10147653
 discogs 10316754
@@ -1771,3 +1774,22 @@ folkways siris_arc_328964
 folkways siris_arc_344302
 folkways siris_arc_350025
 folkways siris_arc_353186
+# Bandcamp (Justin, #connectome, 2 Dec 2026, 00:11Z): the six records the graph held on 1 Dec 2026 whose own Bandcamp
+# page states a Creative Commons licence, each matched to its record by its artist and its title (Discogs writes
+# "Vol. One" and "Vol. Two" where the pages write "Vol. 1" and "Vol. 2"). Five of The Steel Wheels', one of Rail Yard Ghosts'. The whole reading is on the wiki, at
+# Creative Commons on Bandcamp. The Discogs lines for these are a walk's (walked_sources.txt).
+bandcamp https://thesteelwheels.bandcamp.com/album/wild-as-we-came-here discogs:10306342
+bandcamp https://thesteelwheels.bandcamp.com/album/over-the-trees discogs:13882727
+bandcamp https://thesteelwheels.bandcamp.com/album/everyone-a-song-vol-1 discogs:16292578
+bandcamp https://thesteelwheels.bandcamp.com/album/everyone-a-song-vol-2 discogs:21230632
+bandcamp https://thesteelwheels.bandcamp.com/album/sideways discogs:29959405
+bandcamp https://railyardghosts.bandcamp.com/album/medicinal-whiskey discogs:6414153
+# And two the graph drew dotted, as not known to be free, that their artists sell on Bandcamp, all rights reserved:
+# a Full Release each. Fireside Collective's The Seven (MusicBrainz says "Digital Media", and no more) and Michael
+# Cleveland's Lovin' Of The Game (Discogs says "File (AAC, Album)").
+bandcamp https://firesidecollective.bandcamp.com/album/the-seven mb:d53731f0-8c0a-4102-8cbe-bf3460cfd15f
+bandcamp https://michaelcleveland.bandcamp.com/album/lovin-of-the-game discogs:27671994
+# The Daughters Of Bluegrass, Pickin' Like A Girl (2013): the copy the graph has is a walk's `discogs 13676457`, which
+# Discogs lists as a promo CD-R box and nothing else, so it is no Full Release by that line. MusicBrainz has the four CDs Blue Circle
+# Records sold, with who played on what (blu, 2 Dec 2026).
+mb 020cac30-bd77-4ca6-bfbd-b015cb2a4f66

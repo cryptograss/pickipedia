@@ -267,3 +267,41 @@ def test_export_says_when_each_source_was_read_and_nothing_where_the_store_does_
     targets = dict(TARGETS, **{'discogs:7': dict(TARGETS['discogs:7'], fetched='2026-11-13T02:13:20Z')})
     g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-15')
     assert dict(zip([m[0] for m in g['music']], g['fetched'])) == {'discogs:7': '2026-11-13T02:13:20Z', 'discogs:8': ''}
+
+
+CC_ND = 'https://creativecommons.org/licenses/by-nc-nd/4.0/'
+ITS_PAGE = 'Bandcamp: https://thesteelwheels.bandcamp.com/album/sideways'
+
+
+def test_a_record_whose_own_bandcamp_page_states_a_creative_commons_licence_is_permanent():
+    """Justin, #connectome, 2 Dec 2026, 00:11Z, of reading the licence off a record's Bandcamp page: "build it".
+    The Steel Wheels' Sideways was drawn blue, by its LP on Discogs; its page says CC BY-NC-ND 4.0."""
+    assert cg.tier('discogs:29959405', ['Vinyl (LP, Album)', ITS_PAGE, 'licence: ' + CC_ND]) == 2
+    assert cg.tier('mb:x', ['Digital Media', ITS_PAGE, 'licence: ' + CC_ND]) == 2
+    assert cg.tier('discogs:1', [ITS_PAGE, 'licence: https://creativecommons.org/publicdomain/zero/1.0/']) == 2
+    assert cg.licence_of(['Vinyl (LP, Album)', ITS_PAGE, 'licence: ' + CC_ND]) == (CC_ND, ITS_PAGE[len('Bandcamp: '):])
+    assert cg.licence_of(['Vinyl (LP, Album)']) == ('', '') and cg.licence_of(None) == ('', '')
+
+
+def test_a_record_bandcamp_sells_is_full_and_a_licence_is_one_only_at_creative_commons():
+    assert cg.tier('mb:x', ['Digital Media', ITS_PAGE]) == 1                 # sold as files with no DRM, all rights reserved
+    assert cg.tier('discogs:1', ['File (AAC, Album)', ITS_PAGE]) == 1
+    assert cg.tier('discogs:1', ['CD (Album, Promo)', ITS_PAGE]) == 1         # the promo is not it; the page is
+    assert cg.tier('discogs:1', ['Digital Media']) == 0
+    for not_one in ('licence: all rights reserved', 'licence: https://creativecommons.org.example/licenses/by/4.0/',
+                    'licence: https://example.org/?https://creativecommons.org/licenses/by/4.0/', 'licence: ',
+                    'licence: https://creativecommons.org/', 'License: ' + CC_ND):
+        assert cg.tier('discogs:1', ['Digital Media', not_one]) == 0, not_one
+        assert cg.licence_of([not_one]) == ('', '')
+
+
+def test_export_says_which_music_has_a_licence_stated_and_where():
+    targets = dict(TARGETS, **{'discogs:7': dict(TARGETS['discogs:7'], formats=TARGETS['discogs:7']['formats'] + [ITS_PAGE, 'licence: ' + CC_ND])})
+    pairs = [pair('Molly Tuttle', 'Kyle Tuttle', 'track', 'discogs:7', [('u', '9', 'A Song')]),
+             pair('Molly Tuttle', 'Kyle Tuttle', 'record', 'discogs:8')]
+    args = (lambda n: True, {}, [], '2026-12', cc.song, {}, '2026-12-02')
+    g = cg.export(pairs, targets, [], *args)
+    at = [m[0] for m in g['music']].index('discogs:7')
+    assert g['music'][at][5] == 2
+    assert g['licences'] == {str(at): [CC_ND, 'https://thesteelwheels.bandcamp.com/album/sideways']}
+    assert 'licences' not in cg.export(pairs, TARGETS, [], *args)             # no key while nothing has one

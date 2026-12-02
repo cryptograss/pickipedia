@@ -5,6 +5,7 @@ like the real ones (Julia Belle, discogs 34168519; Safe, Sensible And Sane,
 discogs 35460307); nothing touches the network.
 """
 import json
+import os
 
 import connectome_store as S
 
@@ -555,3 +556,111 @@ def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_st
                     "lma:../../etc/passwd": "2025-11-29T07:06:40Z"}      # no path out of the cache is looked at
     db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
     assert db.execute("SELECT fetched FROM targets WHERE id = 'discogs:34168519'").fetchone() == ("2025-11-13T02:13:20Z",)
+
+
+# ---------------------------------------------------------------------------
+# Bandcamp: a record's own page, and what it says of the record
+# ---------------------------------------------------------------------------
+
+SIDEWAYS = "https://thesteelwheels.bandcamp.com/album/sideways discogs:34168519"
+CC_ND = "https://creativecommons.org/licenses/by-nc-nd/4.0/"
+
+
+def a_bandcamp(monkeypatch, pages, asked=None):
+    """Bandcamp, answered from here: url -> (rights, licence); a url not in pages is its challenge page."""
+    def reading(url):
+        if asked is not None:
+            asked.append(url)
+        if url not in pages:
+            raise S.sideman.NotABandcampRecord(url)
+        return {"source": "Bandcamp", "url": url, "artist": "The Steel Wheels", "title": "Sideways", "people": {},
+                "credits_text": "Trent Wagler: guitar", "rights": pages[url][0], "licence": pages[url][1]}
+    monkeypatch.setattr(S.sideman, "bandcamp_reading", reading)
+
+
+def test_a_bandcamp_line_names_a_record_page_and_the_record_it_is(tmp_path):
+    f = tmp_path / "sources.txt"
+    f.write_text("discogs 34168519\nbandcamp " + SIDEWAYS + "\n"
+                 "bandcamp https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117\n")
+    got = S.read_sources(str(f))
+    assert got["bandcamp"] == [SIDEWAYS, "https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117"]
+    assert S.bandcamp_ident(SIDEWAYS) == "thesteelwheels--album--sideways"
+    for bad in ("bandcamp https://thesteelwheels.bandcamp.com/album/sideways",            # no record named
+                "bandcamp https://bandcamp.com.example.org/album/x discogs:1",            # not Bandcamp
+                "bandcamp http://x.bandcamp.com/album/x discogs:1",
+                "bandcamp https://x.bandcamp.com/album/../x discogs:1",
+                "bandcamp https://x.bandcamp.com/music discogs:1",                        # a band's page, not a record's
+                "bandcamp https://x.bandcamp.com/album/x lma:tape0"):
+        f.write_text(bad + "\n")
+        try:
+            S.read_sources(str(f))
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_a_bandcamp_page_is_fetched_once_and_kept_with_the_record_it_is(tmp_path, monkeypatch):
+    asked, raw = [], tmp_path / "raw"
+    a_bandcamp(monkeypatch, {SIDEWAYS.split(" ")[0]: ("some rights reserved", CC_ND)}, asked)
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS]) == (1, [], 0)
+    doc = json.load(open(raw / "bandcamp" / "thesteelwheels--album--sideways.json"))
+    assert doc["is"] == "discogs:34168519" and doc["licence"] == CC_ND and doc["credits_text"] == "Trent Wagler: guitar"
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS]) == (0, [], 0) and len(asked) == 1       # kept: not asked for again
+    # the line now says another record: the cache says so too, and the page is not fetched again
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS.replace("discogs:34168519", "discogs:7")]) == (0, [], 0)
+    assert json.load(open(raw / "bandcamp" / "thesteelwheels--album--sideways.json"))["is"] == "discogs:7"
+    assert len(asked) == 1
+
+
+def test_bandcamps_challenge_page_is_a_failure_that_waits_and_a_budget_holds_it_too(tmp_path, monkeypatch):
+    a_bandcamp(monkeypatch, {})
+    got, failed, waiting = S.fetch(str(tmp_path), bandcamp=[SIDEWAYS])
+    assert (got, waiting) == (0, 0) and failed[0].startswith("bandcamp thesteelwheels--album--sideways")
+    assert not (tmp_path / "bandcamp" / "thesteelwheels--album--sideways.json").exists()
+    assert S.fetch(str(tmp_path), bandcamp=[SIDEWAYS], budget=0) == (0, [], 1)
+
+
+def page_kept(raw, name, **doc):
+    os.makedirs(os.path.join(raw, "bandcamp"), exist_ok=True)
+    with open(os.path.join(raw, "bandcamp", name + ".json"), "w") as out:
+        json.dump(dict({"url": "https://thesteelwheels.bandcamp.com/album/" + name, "is": "discogs:34168519"}, **doc), out)
+
+
+def test_what_a_records_bandcamp_page_says_goes_onto_the_record_and_onto_nobody(tmp_path):
+    raw = str(tmp_path)
+    julia = dict(JULIA, formats=[{"name": "CD", "descriptions": ["Album"]}])
+    page_kept(raw, "sideways", rights="some rights reserved", licence=CC_ND)
+    rows = S.bandcamp_says(S.from_discogs(julia) + S.from_discogs(SAFE), raw)
+    ours = [r for r in rows if r["target"]["id"] == "discogs:34168519"]
+    assert ours and all(r["target"]["formats"] == ["CD (Album)", "Bandcamp: https://thesteelwheels.bandcamp.com/album/sideways",
+                                                    "licence: " + CC_ND] for r in ours)      # said once, on every row
+    assert {tuple(r["target"]["formats"]) for r in rows if r["target"]["id"] == "discogs:35460307"} == {()}   # the other record: untouched
+    assert len(rows) == len(S.from_discogs(julia) + S.from_discogs(SAFE))                    # and nobody new is on anything
+    db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT formats FROM targets WHERE id = 'discogs:34168519'").fetchone()[0].endswith("; licence: " + CC_ND)
+
+
+def test_a_page_with_all_rights_reserved_says_only_that_bandcamp_sells_it_and_one_with_no_word_says_nothing(tmp_path):
+    raw = str(tmp_path / "a")
+    page_kept(raw, "sideways", rights="all rights reserved", licence="")
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == [
+        "Bandcamp: https://thesteelwheels.bandcamp.com/album/sideways"]
+    raw = str(tmp_path / "b")
+    page_kept(raw, "sideways", rights="", licence="")                 # a page that sells only a pressing
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == []
+    raw = str(tmp_path / "c")
+    page_kept(raw, "sideways", rights="some rights reserved", licence=CC_ND, **{"is": "discogs:999"})
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == []      # a record the store lacks: no one's
+
+
+def test_build_reads_the_bandcamp_pages_in_the_cache_and_fetch_takes_them_from_a_sources_file(tmp_path, monkeypatch, capsys):
+    raw = tmp_path / "raw"
+    (raw / "discogs").mkdir(parents=True)
+    (raw / "discogs" / "34168519.json").write_text(json.dumps(JULIA))
+    a_bandcamp(monkeypatch, {SIDEWAYS.split(" ")[0]: ("some rights reserved", CC_ND)})
+    sources = tmp_path / "sources.txt"
+    sources.write_text("bandcamp " + SIDEWAYS + "\n")
+    assert S.main(["x", "fetch", "--raw", str(raw), "--sources", str(sources)]) == 0
+    assert capsys.readouterr().out == "fetched 1; 0 failed\n"
+    rows = S.build(str(raw))
+    assert rows and all(r["target"]["formats"][-1] == "licence: " + CC_ND for r in rows)

@@ -43,6 +43,31 @@ const LOOSE = 0.1;                                  // a same-record tie, beside
 
 export const TIER_NAME = [ 'not known to be DRM-free', 'Full Release', 'Permanent Release' ];
 
+/**
+ * A Creative Commons licence by the name people know it by, from its own address: "CC BY-NC-ND 4.0" for
+ * https://creativecommons.org/licenses/by-nc-nd/4.0/, "CC0 1.0" for the public-domain dedication. An address that
+ * is neither is "Creative Commons", and nothing more is made of it.
+ */
+export function licenceName( url ) {
+	const m = /creativecommons\.org\/(licenses|publicdomain)\/([a-z-]+)\/([0-9.]+)/i.exec( String( url || '' ) );
+	if ( !m ) {
+		return 'Creative Commons';
+	}
+	if ( m[ 1 ].toLowerCase() === 'publicdomain' ) {
+		return ( m[ 2 ].toLowerCase() === 'zero' ? 'CC0 ' : 'Public Domain Mark ' ) + m[ 3 ];
+	}
+	return 'CC ' + m[ 2 ].toUpperCase() + ' ' + m[ 3 ];
+}
+
+/**
+ * How free a record or a show is, as its note says it: its kind of release, and the licence where a source states
+ * one ("Permanent Release, CC BY-NC-ND 4.0"). The licence is in the graph only for what a source states one for
+ * (tools/connectome_graph.py licences): a record's own Bandcamp page (Justin, #connectome, 2 Dec 2026, 00:11Z).
+ */
+export function tierSays( m ) {
+	return TIER_NAME[ m.tier ] + ( m.licence ? ', ' + licenceName( m.licence.url ) : '' );
+}
+
 /* ------------------------------------------------------------------------------------------------------------
  * The graph, indexed
  * --------------------------------------------------------------------------------------------------------- */
@@ -136,6 +161,8 @@ export function build( g ) {
 			sleeve: sleeveOf( g, id, art ),                                // a record drawn with its own sleeve: its shape, and Folkways' notes
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
+			// the Creative Commons licence a source states for it, and the page that states it; null where none does
+			licence: g.licences && g.licences[ id ] ? { url: g.licences[ id ][ 0 ], at: g.licences[ id ][ 1 ] || '' } : null,
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );
 	const adj = people.map( () => new Map() );
 	for ( const [ a, b, evs ] of g.ties ) {
@@ -1611,7 +1638,7 @@ export function showSays( G, piece, all ) {
 export function pieceSays( G, piece ) {
 	const m = G.music[ piece.m ], whose = /^various( artists)?$/i.test( String( m.artist || '' ).trim() ) ? ' of various artists' : byArtist( m );
 	return [ ( piece.kind === 'track' ? 'a track on ' + ( m.title || m.key ) : 'a record' ) + whose,
-		[ when( m.date ), m.tier ? TIER_NAME[ m.tier ] : '' ].filter( Boolean ).join( ' · ' ),
+		[ when( m.date ), m.tier ? tierSays( m ) : '' ].filter( Boolean ).join( ' · ' ),
 		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
 }
 
@@ -1652,6 +1679,9 @@ export function sourceName( url, m ) {
 	}
 	if ( /musicbrainz\.org/.test( u ) ) {
 		return 'MusicBrainz';
+	}
+	if ( /^https:\/\/[a-z0-9-]+\.bandcamp\.com\//.test( u ) ) {
+		return 'Bandcamp';
 	}
 	if ( /github\.com\/cryptograss\/arthel/.test( u ) ) {
 		return "cryptograss's own notes";
