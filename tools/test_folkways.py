@@ -346,7 +346,7 @@ def test_covers_leaves_what_the_budget_doesnt_reach_for_the_next_run(tmp_path):
 
 
 def test_a_folkways_number_is_looked_up_by_its_labels_letters_however_many():
-    """Jenkins, builds of 30 Nov to 2 Dec 2026: "folkways siris_arc_324703: 'FW0'", twice a build. The label's letters
+    """Jenkins, 2 Dec 2026, each of the 20 builds it keeps: "folkways siris_arc_324703: 'FW0'", and another. The label's letters
     were taken as the number's first three characters, so FW02366 asked for a label called FW0 and fell over, and
     the two Folkways albums in the graph never got their sleeves."""
     asked = []
