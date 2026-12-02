@@ -322,3 +322,24 @@
 .pp-moodlinks-foot h2 {
 	font-size: 1.2em;
 }
+
+/*
+ * "+ Report a show here" under a venue's, a band's or a picker's title, for a reader signed in (Hooks.php,
+ * addShowReport): one tap to Special:ReportShow with that name filled in. A button's size, since it's most
+ * likely tapped on a phone at the show itself.
+ */
+.pp-report-show-link {
+	display: inline-block;
+	margin: 0.3em 0 0.2em;
+	padding: 0.35em 0.9em;
+	border: 1px solid #36c;
+	border-radius: 18px;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.pp-report-show-link:hover,
+.pp-report-show-link:focus {
+	background: #eaf3ff;
+	text-decoration: none;
+}

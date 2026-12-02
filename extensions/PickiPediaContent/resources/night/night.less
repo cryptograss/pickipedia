@@ -331,6 +331,30 @@
 	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new, .connectome-card a.new { color: #a82a22; }
 	.pp-listen-rh, .pp-listen-rh a, .pp-listen-rh span, .plainlinks [style*="background"] span { color: #fff; }
 
+	/* Reporting a show (resources/showReport): the box on a show page, Special:ReportShow, and the link to it
+	   under a venue's or a picker's title. Its inputs are night's already ("What is typed into"). */
+	.pp-onstage-form { border-color: var( --night-line ); background: var( --night-panel ); }
+	.pp-onstage-label, .pp-report-show-remove { color: var( --night-muted ); }
+	.pp-onstage-open, .pp-onstage-chip, .pp-onstage-act, .pp-onstage-action {
+		border-color: var( --night-line );
+		background: var( --night-wash );
+		color: var( --night-ink );
+	}
+	.pp-onstage-open, .pp-onstage-action { color: var( --night-link ); }
+	.pp-onstage-open:hover, .pp-onstage-open:focus-visible, .pp-report-show-link:hover, .pp-report-show-link:focus {
+		background: var( --night-line );
+	}
+	.pp-report-show .pp-onstage-add { border-color: var( --night-link ); background: var( --night-wash ); color: var( --night-link ); }
+	.pp-onstage-chip[ aria-pressed="true" ], .pp-onstage-add, .pp-report-show-create {
+		border-color: #4a6fd1;
+		background: #3a5cc0;
+		color: #fff;
+	}
+	.pp-onstage-act:has( input:checked ) { border-color: var( --night-link ); box-shadow: inset 0 0 0 1px var( --night-link ); }
+	.pp-report-show-link { border-color: var( --night-link ); color: var( --night-link ); }
+	@keyframes pp-onstage-new-night { from { background: var( --night-warn ); } to { background: transparent; } }
+	.pp-onstage-new { animation-name: pp-onstage-new-night; }
+
 	/* ---- Delivering ----
 	 *
 	 * Special:DeliverOtherContent and its three siblings (DeliverRecord, DeliverVideo,

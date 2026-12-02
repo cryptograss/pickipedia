@@ -1,0 +1,161 @@
+/*
+ * Reporting a show: the box on a show page (onStage.js) and Special:ReportShow (reportShow.js).
+ *
+ * Made for a phone in a dark room, a thumb and a drink: targets a thumb can find (44px, Apple's and Google's
+ * floor), nothing that needs a second look, and night's colours in night.less like the rest of ours.
+ */
+
+.pp-onstage {
+	clear: both;
+	margin: 0.8em 0 1.2em;
+	max-width: 34em;
+}
+
+.pp-onstage-open,
+.pp-onstage-add,
+.pp-report-show-create {
+	min-height: 44px;
+	padding: 0.45em 1.1em;
+	border: 1px solid #36c;
+	border-radius: 22px;
+	background: #fff;
+	color: #36c;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+.pp-onstage-add,
+.pp-report-show-create {
+	background: #36c;
+	color: #fff;
+}
+.pp-onstage-open:hover,
+.pp-onstage-open:focus-visible { background: #eaf3ff; }
+.pp-onstage-add:hover,
+.pp-report-show-create:hover { background: #2a4b8d; border-color: #2a4b8d; }
+.pp-onstage-add:disabled,
+.pp-report-show-create:disabled { opacity: 0.55; cursor: progress; }
+.pp-onstage-shown .pp-onstage-open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+.pp-onstage-form {
+	padding: 0.8em 0.9em 0.9em;
+	border: 1px solid #c8ccd1;
+	border-radius: 0 10px 10px 10px;
+	background: #f8f9fa;
+}
+.pp-report-show .pp-onstage-form { border-radius: 10px; }
+.pp-onstage-form[ hidden ] { display: none; }
+.pp-onstage-busy { opacity: 0.75; }
+
+.pp-onstage-field,
+.pp-report-show-field { margin: 0 0 0.75em; }
+
+.pp-onstage-label {
+	display: block;
+	margin: 0 0 0.3em;
+	padding: 0;
+	font-size: 0.85em;
+	font-weight: 700;
+	color: #54595d;
+}
+
+.pp-onstage-name,
+.pp-onstage-other,
+.pp-report-show-field input,
+.pp-report-show-at {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 44px;
+	padding: 0.4em 0.6em;
+	border: 1px solid #a2a9b1;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 1.05em;
+}
+.pp-onstage-other { margin-top: 0.4em; font-size: 0.95em; }
+
+.pp-onstage-chips { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.pp-onstage-chip {
+	min-height: 40px;
+	padding: 0.3em 0.85em;
+	border: 1px solid #a2a9b1;
+	border-radius: 20px;
+	background: #fff;
+	color: #202122;
+	font: inherit;
+	cursor: pointer;
+}
+.pp-onstage-chip[ aria-pressed="true" ] {
+	border-color: #36c;
+	background: #36c;
+	color: #fff;
+}
+
+.pp-onstage-acts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4em;
+	margin: 0 0 0.8em;
+	padding: 0;
+	border: 0;
+}
+.pp-onstage-acts .pp-onstage-label { width: 100%; }
+.pp-onstage-act {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4em;
+	min-height: 40px;
+	padding: 0.2em 0.9em 0.2em 0.6em;
+	border: 1px solid #a2a9b1;
+	border-radius: 20px;
+	background: #fff;
+	cursor: pointer;
+}
+.pp-onstage-act:has( input:checked ) { border-color: #36c; box-shadow: inset 0 0 0 1px #36c; }
+.pp-report-show-at { margin-top: 0.4em; }
+.pp-report-show-at[ hidden ] { display: none; }
+
+.pp-onstage-status {
+	margin: 0.6em 0 0;
+	line-height: 1.6;
+}
+.pp-onstage-status:empty { display: none; }
+.pp-onstage-action {
+	min-height: 36px;
+	margin: 0.15em 0;
+	padding: 0.2em 0.8em;
+	border: 1px solid #a2a9b1;
+	border-radius: 18px;
+	background: #fff;
+	color: #36c;
+	font: inherit;
+	cursor: pointer;
+}
+.pp-onstage-action:disabled { opacity: 0.5; }
+
+/* Just written: a moment's notice, then as the page draws it. */
+@keyframes pp-onstage-new { from { background: #fef6e7; } to { background: transparent; } }
+.pp-onstage-new { animation: pp-onstage-new 4s ease-out; }
+
+/* ---- Special:ReportShow ---- */
+
+.pp-report-show { max-width: 34em; }
+.pp-report-show-intro { margin-top: 0; }
+.pp-report-show-heading { margin: 1.1em 0 0.5em; font-size: 1em; }
+.pp-report-show-lineup { margin: 0.6em 0 1em 1.2em; }
+.pp-report-show-lineup:empty { display: none; }
+.pp-report-show-lineup li { margin: 0.15em 0; }
+.pp-report-show-remove {
+	min-width: 36px;
+	min-height: 36px;
+	margin-left: 0.4em;
+	border: 0;
+	background: none;
+	color: #72777d;
+	font-size: 1.2em;
+	cursor: pointer;
+}
+.pp-report-show-create { width: 100%; margin-top: 0.4em; font-size: 1.05em; }
+/* Here the page is what's made, so adding a name is the second button, not the first. */
+.pp-report-show .pp-onstage-add { background: #fff; color: #36c; }
+.pp-report-show .pp-onstage-add:hover { background: #eaf3ff; border-color: #36c; }

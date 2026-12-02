@@ -104,6 +104,19 @@ pipeline {
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
+                    # Reporting a show: which pages get the box, what a link may fill in, and that the
+                    # box's modules carry every message and file their scripts ask for (a missing one is a
+                    # ⧼key⧽ on the button, or no box at all, with nothing to say so).
+                    php tests/check-show-report.php
+                    # And what the box writes into a page, read back with the connectome's own rules. It
+                    # needs node:test, which came with node 18: an older node skips it rather than failing
+                    # the gate on an import.
+                    if command -v node >/dev/null 2>&1 \
+                        && node -e 'process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'; then
+                        node --test "${WORKSPACE}/tools/test_show_report.mjs"
+                    else
+                        echo "no node 18 or later; skipping tools/test_show_report.mjs"
+                    fi
 
                     # Lua, if the agent has one. Scribunto ships an interpreter
                     # but MediaWiki is not downloaded yet at this stage, so a
