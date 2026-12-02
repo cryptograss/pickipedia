@@ -201,6 +201,7 @@ def tape_poster(item):
 # changes (the file is in the stage's KEY). A track arthel already holds as a studio cut (August, Paint Exchange:
 # a song of that name in songs_and_tunes) is left to arthel, or the graph would have it twice.
 RELEASE_PAGE = "https://pickipedia.xyz/wiki/Release:"
+LICENCE, LICENCE_SOURCE = "licence: ", "licence source: "      # among a target's formats (connectome_graph.licence_of)
 WIKI_PAGE = "https://pickipedia.xyz/wiki/"
 READY = "production"
 
@@ -236,6 +237,16 @@ def fetch_releases(wiki, get=None):
         except yaml.YAMLError:
             return {}
         return d if isinstance(d, dict) else {}
+    def licensed(cid, up=3):
+        """What a Release says its licence is, and the page that states it (`license`, the licence's own address;
+        `license_source`: magent, #connectome, 2 Dec 2026, 00:35Z, for the Creative Commons records delivered from
+        Bandcamp). A track with none of its own has its record's (`parent_release`). ('', '') where none says."""
+        rel = yml(texts.get("Release:" + cid))
+        if said(rel.get("license")):
+            return said(rel.get("license")), said(rel.get("license_source"))
+        parent = said(rel.get("parent_release"))
+        return licensed(parent, up - 1) if parent and parent != cid and up else ("", "")
+
     out = []
     for t in sorted(texts):
         if not t.endswith("/Metadata"):
@@ -250,6 +261,8 @@ def fetch_releases(wiki, get=None):
         out.append({"cid": cid, "title": title if "/" not in title else "",
                     "ensemble": {str(n): [str(x) for x in (r if isinstance(r, list) else [r]) if x]
                                  for n, r in ens.items()}})
+        if licensed(cid)[0]:
+            out[-1]["licence"], out[-1]["licence_source"] = licensed(cid)
     # A video is a source like a recording (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just
     # like audio recordings. They aren't a specific _type_ of source ... the video is either (or both) evidence that
     # such a thing occurred, or its intended outcome"). Its Release says who is in it (`performers`, as uploaded);
@@ -265,6 +278,8 @@ def fetch_releases(wiki, get=None):
         block = str(rel.get("blockheight") or "").strip()
         out.append({"video": t[len("Release:"):], "title": said(rel.get("title")), "performers": who,
                     "venue": said(rel.get("venue")), "block": block if block.isdigit() else ""})
+        if licensed(out[-1]["video"])[0]:
+            out[-1]["licence"], out[-1]["licence_source"] = licensed(out[-1]["video"])
     # Who's in a video is typed in at upload ("Your mom", "skylergolden.eth"): a name stands only where the wiki has a
     # page for it, and as the page is called ("Justin Holmes" is Justin Myles Holmes). Two or more, or none.
     pages = person_pages(get, {n for v in out if v.get("video") for n in v["performers"]})
@@ -587,8 +602,17 @@ def band_names(bands):
     return out
 
 
+def stated(rel):
+    """A Release's licence as its target's formats say it, for connectome_graph.licence_of: where it is stated, then
+    the licence. [] for a Release that states none. What counts as a licence is the graph's to say."""
+    if not rel.get("licence"):
+        return []
+    return ([LICENCE_SOURCE + rel["licence_source"]] if rel.get("licence_source") else []) + [LICENCE + rel["licence"]]
+
+
 def from_releases(releases, arthel=None):
-    """The ready tracks' ensembles, each a credit on its track: a record of its own, `release:<cid>`."""
+    """The ready tracks' ensembles, each a credit on its track: a record of its own, `release:<cid>`. One whose Release
+    states a licence carries it (stated), as a video does."""
     import yaml
     held = set()
     if arthel:
@@ -604,7 +628,8 @@ def from_releases(releases, arthel=None):
             # a video: a night of its own on the graph, `video:<cid>`, everyone in it on stage together
             target = {"kind": "show", "id": "video:" + rel["video"], "title": rel.get("title") or "a video",
                       "date": "block " + rel["block"] if rel.get("block") else "", "artist": "",
-                      "group": "video:" + rel["video"], "venue": rel.get("venue") or "", "city": ""}
+                      "group": "video:" + rel["video"], "venue": rel.get("venue") or "", "city": "",
+                      **({"formats": stated(rel)} if stated(rel) else {})}
             for name in rel["performers"]:
                 rows.append(credit(name, [], target, "show", [], RELEASE_PAGE + rel["video"], "pickipedia",
                                    "connectome_store.from_releases"))
@@ -623,7 +648,7 @@ def from_releases(releases, arthel=None):
         if not title or not rel.get("ensemble") or sideman.normalize_title(title) in held:
             continue
         target = {"kind": "record", "id": "release:" + rel["cid"], "title": title, "date": "", "artist": "",
-                  "group": "release:" + rel["cid"]}
+                  "group": "release:" + rel["cid"], **({"formats": stated(rel)} if stated(rel) else {})}
         for name, roles in rel["ensemble"].items():
             rows.append(credit(name, roles, target, "track", [{"position": "", "title": title}],
                                RELEASE_PAGE + rel["cid"] + "/Metadata", "pickipedia", "connectome_store.from_releases"))
@@ -768,7 +793,7 @@ def bandcamp_says(rows, raw):
             done.add(id(t))
             for doc in says[t["id"]]:
                 t["formats"] = (list(t.get("formats") or []) + ["Bandcamp: " + doc["url"]]
-                                + (["licence: " + doc["licence"]] if doc.get("licence") else []))
+                                + ([LICENCE + doc["licence"]] if doc.get("licence") else []))
     return rows
 
 

@@ -42,7 +42,8 @@ graph.json:
             cut to a circle, and where Folkways' liner notes for it are, '' for none (Justin, #connectome, 29 Nov
             2026, 20:35Z). The key is absent while no record has one
   licences  music (its place in the list, as a string) -> [licence, where]: a record or a show a source states a
-            Creative Commons licence for: the licence's own address, and the page that states it (its Bandcamp page).
+            Creative Commons licence for: the licence's own address, and the page that states it (its Bandcamp page,
+            or the page its Release on the wiki names; '' where that is no web address).
             The key is absent while none does (Justin, #connectome, 2 Dec 2026, 00:11Z)
   featured  this month's featured pickers (Cryptograss:Connectome/Featured), and month
   bands     [name, kind, leader, offshoot of, [billed as, ...], [[picker, plays, from, until], ...], [music, ...]]:
@@ -87,7 +88,8 @@ from collections import defaultdict
 
 PERMANENT = ('arthel:',)
 # A track of our own off the wiki (connectome_store.from_releases): there for the taking by torrent and IPFS, with no
-# DRM, so a Full Release at least. Nothing on the page says its licence, so not Permanent until one does.
+# DRM, so a Full Release at least. Permanent where its Release states a Creative Commons licence (`license`, its own
+# or its record's: licence_of), as the records delivered from Bandcamp do; until a Release says, it is not.
 # A video off the wiki is the same (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just like audio
 # recordings"): its Release is there by torrent and IPFS.
 RELEASE = ('release:', 'video:')
@@ -133,20 +135,27 @@ SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbra
 
 
 # What a record's own Bandcamp page says of it, among its formats (connectome_store.bandcamp_says): the page, and
-# the Creative Commons licence the page links. A licence is one only at Creative Commons' own address.
+# the Creative Commons licence the page links. And what a Release on the wiki says of itself (connectome_store.stated:
+# its `license`, and its `license_source`, the page that states it). A licence is one only at Creative Commons' own
+# address, and a page that states one is a web page: both are typed by somebody, and one of them becomes a link.
 BANDCAMP = 'Bandcamp: '
 LICENCE = 'licence: '
+LICENCE_SOURCE = 'licence source: '
 CC = re.compile(r'^https?://creativecommons\.org/(?:licenses|publicdomain)/[a-z0-9./-]+$', re.I)
+A_PAGE = re.compile(r'^https?://[^\s<>"\']+$', re.I)
 
 
 def licence_of(formats):
-    """(the Creative Commons licence a source states for it, the page that states it), ('', '') where none does."""
+    """(the Creative Commons licence a source states for it, the page that states it), ('', '') where none does. The
+    page is '' where what is given for it is no web address."""
     at = ''
     for f in formats or ():
         if f.startswith(BANDCAMP):
             at = f[len(BANDCAMP):]
+        elif f.startswith(LICENCE_SOURCE):
+            at = f[len(LICENCE_SOURCE):]
         elif f.startswith(LICENCE) and CC.match(f[len(LICENCE):]):
-            return f[len(LICENCE):], at
+            return f[len(LICENCE):], (at if A_PAGE.match(at) else '')
     return '', ''
 
 

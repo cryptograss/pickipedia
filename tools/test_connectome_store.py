@@ -664,3 +664,48 @@ def test_build_reads_the_bandcamp_pages_in_the_cache_and_fetch_takes_them_from_a
     assert capsys.readouterr().out == "fetched 1; 0 failed\n"
     rows = S.build(str(raw))
     assert rows and all(r["target"]["formats"][-1] == "licence: " + CC_ND for r in rows)
+
+
+# ---- a Release that states its licence (magent, #connectome, 2 Dec 2026, 00:35Z: `license`, `license_source`) ----
+
+BY_ND = "https://creativecommons.org/licenses/by-nd/4.0/"
+WHISKEY = "https://railyardghosts.bandcamp.com/album/medicinal-whiskey"
+
+
+def test_a_ready_track_has_its_own_licence_or_its_records_and_a_video_has_its_own():
+    pages = {
+        "Release:QmRecord": "title: Medicinal Whiskey\nlicense: " + BY_ND + "\nlicense_source: " + WHISKEY + "\n",
+        "Release:QmOne": "title: One\nparent_release: QmRecord\ntrack_number: 1\n",
+        "Release:QmOne/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        # a track that says its own: a page that sends the reader to each track's licence
+        "Release:QmTwo": "title: Two\nparent_release: QmRecord\nlicense: https://creativecommons.org/licenses/by-sa/4.0/\n",
+        "Release:QmTwo/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmLone": "title: Lone\n",                                        # no licence, no record: none
+        "Release:QmLone/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmSelf": "title: Self\nparent_release: QmSelf\n",                # a record that is its own parent
+        "Release:QmSelf/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmVid": "title: A Night\nrelease_type: video\nperformers: [A B, C D]\nlicense: " + BY_ND + "\n",
+    }
+    got = {r.get("cid") or r.get("video"): r for r in S.fetch_releases("https://wiki.example/", get=_wiki(pages, people={"A B", "C D"}))}
+    assert (got["QmOne"]["licence"], got["QmOne"]["licence_source"]) == (BY_ND, WHISKEY)             # its record's
+    assert (got["QmTwo"]["licence"], got["QmTwo"]["licence_source"]) == ("https://creativecommons.org/licenses/by-sa/4.0/", "")
+    assert "licence" not in got["QmLone"] and "licence" not in got["QmSelf"]
+    assert (got["QmVid"]["licence"], got["QmVid"]["licence_source"]) == (BY_ND, "")
+
+
+def test_a_release_that_states_a_licence_carries_it_onto_its_target():
+    import connectome_graph as cg
+    rels = [{"cid": "QmOne", "title": "One", "ensemble": {"A B": ["banjo"], "C D": ["fiddle"]}, "licence": BY_ND, "licence_source": WHISKEY},
+            {"cid": "QmLone", "title": "Lone", "ensemble": {"A B": ["banjo"], "C D": ["fiddle"]}},
+            {"video": "QmVid", "title": "A Night", "performers": ["A B", "C D"], "venue": "", "block": "", "licence": BY_ND, "licence_source": ""}]
+    targets = {r["target"]["id"]: r["target"] for r in S.from_releases(rels)}
+    assert targets["release:QmOne"]["formats"] == ["licence source: " + WHISKEY, "licence: " + BY_ND]
+    assert "formats" not in targets["release:QmLone"]
+    assert cg.tier("release:QmOne", targets["release:QmOne"]["formats"]) == 2          # delivered, and free to copy: Permanent
+    assert cg.tier("release:QmLone", targets["release:QmLone"].get("formats")) == 1    # ours to take, licence unsaid: Full
+    assert cg.licence_of(targets["release:QmOne"]["formats"]) == (BY_ND, WHISKEY)
+    assert cg.tier("video:QmVid", targets["video:QmVid"]["formats"]) == 2 and cg.licence_of(targets["video:QmVid"]["formats"]) == (BY_ND, "")
+    # what a person typed is read, not trusted: a licence only at Creative Commons, a page only where it is one
+    assert cg.tier("release:QmOne", ["licence: CC BY-ND 4.0"]) == 1
+    assert cg.licence_of(["licence source: javascript:alert(1)", "licence: " + BY_ND]) == (BY_ND, "")
+    assert cg.licence_of(["licence source: " + WHISKEY + '"><b>', "licence: " + BY_ND]) == (BY_ND, "")

@@ -64,6 +64,19 @@ export function licenceName( url ) {
  * one ("Permanent Release, CC BY-NC-ND 4.0"). The licence is in the graph only for what a source states one for
  * (tools/connectome_graph.py licences): a record's own Bandcamp page (Justin, #connectome, 2 Dec 2026, 00:11Z).
  */
+/**
+ * What graph.json says of one record's or show's licence: { url, at }, the licence's own address and the page that
+ * states it, or null. Both end up links, and a Release's are typed by a person: the licence counts only at Creative
+ * Commons' own address, and the page only where it is a web address (the build checks the same: licence_of).
+ */
+function licenceFrom( g, id ) {
+	const said = g.licences && g.licences[ id ];
+	if ( !said || !/^https?:\/\/creativecommons\.org\/(?:licenses|publicdomain)\//i.test( String( said[ 0 ] || '' ) ) ) {
+		return null;
+	}
+	return { url: said[ 0 ], at: /^https?:\/\/[^\s<>"']+$/i.test( String( said[ 1 ] || '' ) ) ? said[ 1 ] : '' };
+}
+
 export function tierSays( m ) {
 	return TIER_NAME[ m.tier ] + ( m.licence ? ', ' + licenceName( m.licence.url ) : '' );
 }
@@ -162,7 +175,7 @@ export function build( g ) {
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
 			// the Creative Commons licence a source states for it, and the page that states it; null where none does
-			licence: g.licences && g.licences[ id ] ? { url: g.licences[ id ][ 0 ], at: g.licences[ id ][ 1 ] || '' } : null,
+			licence: licenceFrom( g, id ),
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );
 	const adj = people.map( () => new Map() );
 	for ( const [ a, b, evs ] of g.ties ) {

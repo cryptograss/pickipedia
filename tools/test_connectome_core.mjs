@@ -2083,6 +2083,12 @@ test( 'a record a source states a licence for says which, and where it is stated
 	// with part of the graph shown, a number still means what it meant
 	assert.deepEqual( K.build( K.shownPart( g ) ).music[ 0 ].licence, { url: nd, at: page } );
 	assert.equal( K.build( Object.assign( {}, g, { licences: undefined } ) ).music[ 0 ].licence, null );
+	// what graph.json says is read, not trusted: both become links
+	const typed = ( said ) => K.build( Object.assign( {}, g, { licences: { 0: said } } ) ).music[ 0 ].licence;
+	assert.deepEqual( typed( [ nd, 'javascript:alert(1)' ] ), { url: nd, at: '' } );
+	assert.deepEqual( typed( [ nd ] ), { url: nd, at: '' } );
+	assert.equal( typed( [ 'javascript:alert(1)', page ] ), null );
+	assert.equal( typed( [ 'https://creativecommons.org.example/licenses/by/4.0/', page ] ), null );
 	// a licence by the name people know it by
 	assert.equal( K.licenceName( 'https://creativecommons.org/licenses/by-sa/4.0/' ), 'CC BY-SA 4.0' );
 	assert.equal( K.licenceName( 'http://creativecommons.org/licenses/by-nc/3.0/deed.en' ), 'CC BY-NC 3.0' );
