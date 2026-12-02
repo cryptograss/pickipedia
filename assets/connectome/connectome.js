@@ -1441,11 +1441,13 @@ function egoScene( v ) {
 	const a = v.a;
 	const { W, H } = frame();
 	const sc = newScene();
-	let comp = K.company( G, a );
-	const looseOnly = !comp.length;
-	if ( looseOnly ) {
-		comp = K.company( G, a, true );
-	}
+	// Those they have played with, the loudest first; and after every one of them, those they are only on a record
+	// with, no source saying on which track (Justin, #connectome, 2 Dec 2026, 20:52Z: "it's mostly OK to show a
+	// connection between pickers across a record ... of course we'll want it to be a lower priority than confirmed
+	// track co-apperaance"). K.loudness keeps that order, and the line to each is dashed (K.tieShade).
+	const playedWith = K.company( G, a ).length;
+	const comp = K.company( G, a, true );
+	const looseOnly = !playedWith;
 	// Those the reader came by stay, whatever their rank, and the line to each says what it is; then the closest,
 	// two at most by any one record or show while there are others to name (Justin, #connectome, 15 Nov 2026).
 	// In a challenge, the goal one step away stays named among them too, never left for "others" (Justin,
@@ -1812,11 +1814,11 @@ function egoScene( v ) {
 	sc.company = comp;
 	sc.shown = shown;
 	sc.head = [ first( a ), pageMark( a, true ), ring.length > n ? h( 'button', { type: 'button', class: 'turn',
-		title: `Others ${ first( a ) } has played with: ${ n - stay } more of the ${ ring.length - stay }`,
+		title: `Others ${ first( a ) } has played with${ comp.length > playedWith ? ', or is on a record with' : '' }: ${ n - stay } more of the ${ ring.length - stay }`,
 		onclick: () => go( { a, turn: ( v.turn || 0 ) + 1 } ) }, '↻ others' ) : null ];
 	sc.sub = comp.length ?
-		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( comp.length, 'picker' ) ), ' the sources here know' +
-			( looseOnly ? ', though none on the same track' : '' ) ] :
+		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? comp.length : playedWith, 'picker' ) ), ' the sources here know' +
+			( looseOnly ? ', though no source says on the same track' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
 		[ 'Nobody the sources here know has played with them yet.' ];
 	return sc;
 }
@@ -3530,8 +3532,9 @@ const draw = {
 		// 00:52Z: "make the gold lines a little bolder"): a quarter heavier, thick and thin
 		const hue = d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
+		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
-		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, t0: 0.42 }[ hue ];
+		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, t0: 0.42 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( lensed( d ) ? ' inl' : '' ) );
@@ -3540,7 +3543,7 @@ const draw = {
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
-			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1 }[ hue ];
+			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1 }[ hue ];
 			const fw = ( cls === 't0' ? 1.3 : lean * Math.max( far ? 1.5 : 1.1, d.w * ( far ? 0.42 : 0.32 ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: gold ? 'thread ' + hue : 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': fw },
 				gold || cls === 't0' ? {} : { style: '--w:' + fw } ) ) );

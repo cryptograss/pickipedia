@@ -355,6 +355,15 @@ body.mini #allbox { display: none; }
 	stroke-dasharray: 1 5;
 }
 
+/* On a record together, no source saying on which track (Justin, 2 Dec 2026): the record's colour, gold for a
+   Permanent Release and blue for a Full one, in dashes. A dash is not a dot: dotted is still "not known to be free". */
+.core.pr { stroke: var( --gold ); }
+.core.fr { stroke: var( --blue ); }
+.core.pr, .core.fr {
+	stroke-dasharray: 7 6;
+	stroke-linecap: butt;
+}
+
 .thread {
 	fill: none;
 	stroke: var( --gold );

@@ -170,7 +170,7 @@ test( 'the same record without the same track is a tie, but not playing together
 	assert.equal( t.played, false );
 	assert.equal( t.times, 0 );
 	assert.equal( K.times( t ), 'same record' );
-	assert.match( K.together( t ), /no source puts them on the same track/ );
+	assert.equal( K.together( t ), 'on 1 record together: no source says whether on the same track' );      // said plainly, wherever the tie is worded
 } );
 
 test( 'a tie lists Permanent Releases first, then the newest', () => {
@@ -1435,10 +1435,18 @@ test( 'each kind of connection has its colour, and a tie wears that of the frees
 	assert.equal( K.tieShade( tieOf( [ 1, K.STAGE, 1 ], [ 2, K.TRACK, 9 ] ), music ), 'ps' );       // a Permanent night over any Full cut
 	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ], [ 4, K.STAGE, 1 ] ), music ), 'fs' );       // the Full night, not the one nothing vouches for
 	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ] ), music ), 't0' );
-	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ] ), music ), 't0' );                         // only a record shared: dotted, however free
+	// only a record shared: the record's colour, dashed, and never the colour of playing together (Justin, 2 Dec 2026)
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ] ), music ), 'pr' );
+	assert.equal( K.tieShade( tieOf( [ 2, K.RECORD, 9 ] ), music ), 'fr' );
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ], [ 4, K.STAGE, 1 ] ), music ), 'fs' );      // one night played together outranks any record shared
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ], [ 3, K.STAGE, 1 ] ), music ), 't0' );      // even a night nothing vouches for
+	// and wherever it is decided who is named, playing together comes before a record shared, however free the record
+	assert.ok( K.loudness( tieOf( [ 3, K.STAGE, 1 ] ) ) > K.loudness( tieOf( [ 0, K.RECORD, 9 ] ) ) );
+	assert.ok( K.loudness( tieOf( [ 0, K.RECORD, 1 ] ) ) > K.loudness( tieOf( [ 2, K.RECORD, 9 ] ) ) );      // of two records shared, the freer
 	// a line a view makes with only a tier behind it says whether it is a show's; unsaid, it is drawn as a cut was
 	assert.deepEqual( [ { played: true, tier: 2, show: true }, { played: true, tier: 2 }, { played: true, tier: 1, show: true }, { played: true, tier: 1 },
-		{ played: true, tier: 0, show: true }, { played: false, tier: 2 } ].map( ( t ) => K.tieShade( t, music ) ), [ 'ps', 'pt', 'fs', 'ft', 't0', 't0' ] );
+		{ played: true, tier: 0, show: true }, { played: false, tier: 2 } ].map( ( t ) => K.tieShade( t, music ) ), [ 'ps', 'pt', 'fs', 'ft', 't0', 'pr' ] );
+	assert.deepEqual( [ { played: false, tier: 1 }, { played: false, tier: 0 }, { played: false }, null ].map( ( t ) => K.tieShade( t, music ) ), [ 'fr', 't0', 't0', 't0' ] );
 } );
 
 test( 'a piece stands as its kind does; a record whole, where no source says who is on which track, after them', () => {

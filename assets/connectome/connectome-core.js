@@ -524,6 +524,17 @@ export function standing( m, how ) {
  *   't0'  the rest: a track or a show not known to be free, or a record two are only both on: dotted, as before
  *
  * Gold still means Permanent and nothing else; green is the Permanent Release that is a night and not a cut.
+ *
+ * And two for a tie that is a record and no more (tieShade), since Justin, #connectome, 2 Dec 2026, 20:52Z: "it's
+ * mostly OK to show a connection between pickers across a record, even if we don't know whether they appeared
+ * together on any given track. We just need to make sure that we are transparent about that, and of course we'll
+ * want it to be a lower priority than confirmed track co-apperaance":
+ *
+ *   'pr'  on a Permanent record together, no source saying on which track    gold, dashed
+ *   'fr'  on a Full record together, the same                               blue, dashed
+ *
+ * Dashed is the transparency: the record's colour says how free it is, and the dashes that nobody has said the two
+ * are on one track of it. Such a tie comes after every tie of playing together, whatever its colour (loudness).
  */
 export function shade( m, how ) {
 	if ( how < STAGE || m.tier < FULL ) {
@@ -540,8 +551,11 @@ export function shade( m, how ) {
  * drawn as a track was.
  */
 export function tieShade( tie, music ) {
-	if ( !tie || !tie.played ) {
+	if ( !tie ) {
 		return 't0';
+	}
+	if ( !tie.played ) {                                           // a record shared and no more: its colour, dashed
+		return tie.tier === PERMANENT ? 'pr' : tie.tier === FULL ? 'fr' : 't0';
 	}
 	const of = ( tie.ev || [] ).filter( ( e ) => e.how >= STAGE ).map( ( e ) => shade( music[ e.m ], e.how ) );
 	if ( of.length ) {
@@ -1747,7 +1761,7 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' apart: no source puts them on the same track';
+		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together: no source says whether on the same track';
 	}
 	const parts = [];
 	if ( tie.shows ) {
