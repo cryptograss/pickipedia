@@ -99,6 +99,81 @@ function sameName( a, b ) {
 	return norm( a ) === norm( b );
 }
 
+/** A name with its case and accents off, to find it however it was typed: "bela fleck" is "Béla Fleck". */
+function nameKey( name ) {
+	return String( name || '' ).normalize( 'NFD' ).replace( /[̀-ͯ]/g, '' ).replace( /_/g, ' ' )
+		.replace( /\s+/g, ' ' ).trim().toLowerCase();
+}
+
+/**
+ * The connectome's pickers, findable however they are typed. The store keeps a picker by the letters of their
+ * name: "Ronnie Mccoury" on a show page is a second picker beside its Ronnie McCoury, with none of the records.
+ * Most of its pickers have no page on the wiki to be offered from, so the box offers these too, and spells a
+ * name it finds here the way the graph already does.
+ *
+ * @param {Object} names The build's names.json: { name: [the spellings the sources used] }
+ * @return {{spelled: Object, list: string[]}} spelled: { key: a spelling the store knows }; list: the names
+ */
+function knownNames( names ) {
+	var spelled = {}, list = [];
+	var keep = function ( spelling ) {
+		var key = nameKey( spelling );
+		if ( key && !Object.prototype.hasOwnProperty.call( spelled, key ) ) {
+			spelled[ key ] = spelling;
+		}
+	};
+	if ( names && typeof names === 'object' && !Array.isArray( names ) ) {
+		// Every name before any other spelling of one, so a name is never hidden behind somebody else's.
+		Object.keys( names ).forEach( function ( name ) {
+			keep( name );
+			list.push( name );
+		} );
+		Object.keys( names ).forEach( function ( name ) {
+			( Array.isArray( names[ name ] ) ? names[ name ] : [] ).forEach( keep );
+		} );
+	}
+	return { spelled: spelled, list: list };
+}
+
+/**
+ * A name as the connectome spells it, when it has it but for case or accents; as it was given, when it doesn't.
+ *
+ * @param {string} name
+ * @param {{spelled: Object}} known knownNames()'s
+ * @return {string}
+ */
+function spelledAs( name, known ) {
+	var key = nameKey( name );
+	var spelled = ( known && known.spelled ) || {};
+	return key && Object.prototype.hasOwnProperty.call( spelled, key ) ? spelled[ key ] : name;
+}
+
+/**
+ * The names to offer for what is typed so far: those that start with it, then those with a later word that
+ * does ("mccoury" finds Del, Rob and Ronnie), each lot in the alphabet's order.
+ *
+ * @param {string} typed
+ * @param {string[]} list
+ * @param {number} most
+ * @return {string[]}
+ */
+function namesLike( typed, list, most ) {
+	var key = nameKey( typed );
+	if ( key.length < 2 ) {
+		return [];
+	}
+	var starts = [], within = [];
+	( list || [] ).forEach( function ( name ) {
+		var at = ( ' ' + nameKey( name ) ).indexOf( ' ' + key );
+		if ( at === 0 ) {
+			starts.push( name );
+		} else if ( at > 0 ) {
+			within.push( name );
+		}
+	} );
+	return starts.sort().concat( within.sort() ).slice( 0, most );
+}
+
 /**
  * One line of the lineup.
  *
@@ -457,6 +532,10 @@ module.exports = {
 	cleanName: cleanName,
 	cleanInstruments: cleanInstruments,
 	sameName: sameName,
+	nameKey: nameKey,
+	knownNames: knownNames,
+	spelledAs: spelledAs,
+	namesLike: namesLike,
 	lineFor: lineFor,
 	readSection: readSection,
 	addToLineup: addToLineup,
