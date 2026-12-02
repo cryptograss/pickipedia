@@ -6,9 +6,10 @@
  * an emergent wrote it, and he verified what he had said himself. Written here, by the person in the room, in
  * their own name, a name is one step and there is nothing to verify.
  *
- * The connectome reads a show page's lineup from its "== Ensemble ==" section (tools/connectome_store.py,
- * show_page): each line "* [[Name]]: instruments", and a sub-heading inside the section ("=== Sit-ins ===") is
- * an act of its own on the night's stage. So that is all this writes.
+ * The connectome reads a show page's lineup two ways (tools/connectome_store.py, show_page): {{Ensemble}} blocks,
+ * one an act, the main one first, as Template:Show asks for them; and an "== Ensemble ==" section, each line
+ * "* [[Name]]: instruments", where a sub-heading ("=== Sit-ins ===") is an act of its own on the night's stage. A
+ * page that has blocks is written in blocks, and any other in the section: the form its people already chose.
  *
  * No mw and no page in here: the same file runs in the browser, required by onStage.js and reportShow.js, and
  * under node, for tools/test_show_report.mjs.
@@ -249,6 +250,140 @@ function readSection( lines ) {
 	return { heading: heading, end: end, acts: acts };
 }
 
+/** Two titles for one act: as typed, or as a heading draws them. */
+function sameTitle( a, b ) {
+	return nameKey( a ) === nameKey( b );
+}
+
+/**
+ * Where a page's claims wait for a person, as [from, to) offsets: each <proposed> block and each
+ * {{Bot_proposes|...}} call, as the store's verified_text() finds them.
+ *
+ * @param {string} text
+ * @return {Array<number[]>}
+ */
+function waitingSpans( text ) {
+	var spans = [], m;
+	var tag = /<proposed\b[^>]*>[\s\S]*?<\/proposed\s*>/gi;
+	while ( ( m = tag.exec( text ) ) ) {
+		spans.push( [ m.index, m.index + m[ 0 ].length ] );
+	}
+	var call = /\{\{\s*Bot[ _]proposes\s*\|/gi;
+	while ( ( m = call.exec( text ) ) ) {
+		var depth = 1, j = m.index + m[ 0 ].length;
+		while ( j < text.length && depth ) {
+			if ( text.substr( j, 2 ) === '{{' ) {
+				depth++;
+				j += 2;
+			} else if ( text.substr( j, 2 ) === '}}' ) {
+				depth--;
+				j += 2;
+			} else {
+				j++;
+			}
+		}
+		spans.push( [ m.index, j ] );
+	}
+	return spans;
+}
+
+/** A plain entry in a block, "Name" or "Name: instruments", with nothing in it a rewrite could lose. */
+var PLAIN_ENTRY = /^\s*[^[\]{}<>=:|]+(?::[^[\]{}<>=:|]*)?\s*$/;
+
+/**
+ * The page's {{Ensemble}} blocks, found as the store finds them (its own pattern), with where each entry sits.
+ * A block with nobody in it is not an act to the store, and has no members here.
+ *
+ * @param {string} text
+ * @return {Array<Object>} [{ start, end, title, proposed, members: [{ name, instruments, simple, proposed, start,
+ *   end, raw }] }]; start and end are offsets in text, an entry's without its "|"
+ */
+function readBlocks( text ) {
+	text = String( text || '' );
+	var waiting = waitingSpans( text );
+	var within = function ( at ) {
+		return waiting.some( function ( span ) {
+			return at >= span[ 0 ] && at < span[ 1 ];
+		} );
+	};
+	var blocks = [], m;
+	var find = /\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}/g;
+	while ( ( m = find.exec( text ) ) ) {
+		var block = { start: m.index, end: m.index + m[ 0 ].length, title: '', proposed: within( m.index ), members: [] };
+		// The entries run up to the closing braces.
+		var at = block.end - 2 - m[ 1 ].length;
+		m[ 1 ].split( '|' ).forEach( function ( raw, n ) {
+			var from = at + ( n ? 1 : 0 );
+			at = from + raw.length;
+			if ( !n ) {
+				return;
+			}
+			var plain = raw.replace( /\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1' ).trim();
+			var eq = plain.indexOf( '=' );
+			if ( eq !== -1 ) {
+				if ( plain.slice( 0, eq ).trim().toLowerCase() === 'title' ) {
+					block.title = plain.slice( eq + 1 ).trim();
+				}
+				return;
+			}
+			var colon = plain.indexOf( ':' );
+			var name = ( colon === -1 ? plain : plain.slice( 0, colon ) ).trim();
+			if ( !name || /[{}<>=]/.test( name ) ) {
+				return;
+			}
+			block.members.push( {
+				name: name,
+				instruments: colon === -1 ? [] : cleanInstruments( plain.slice( colon + 1 ) ),
+				simple: PLAIN_ENTRY.test( raw ) && !block.proposed && !within( from ),
+				proposed: block.proposed || within( from ),
+				start: from,
+				end: from + raw.length,
+				raw: raw
+			} );
+		} );
+		blocks.push( block );
+	}
+	return blocks;
+}
+
+/** One entry of a block, in the shape of the entry it goes beside: "Name: instruments", its line to itself. */
+function entryFor( name, instruments, like ) {
+	var lead = like ? like.raw.match( /^\s*/ )[ 0 ] : '';
+	var trail = like ? like.raw.match( /\s*$/ )[ 0 ] : '';
+	return lead + name + ( instruments.length ? ': ' + instruments.join( ', ' ) : '' ) + trail;
+}
+
+/**
+ * The acts a picker can be with on this page, by their titles, in the store's order: each {{Ensemble}} block
+ * that isn't the sit-ins', or on a page with none of those, the section's own list (''); then the section's
+ * sub-headings other than the sit-ins'. A bill of two acts is two of them (Bayboro Brewing: BKH & JC, then
+ * Light the Wire).
+ *
+ * @param {string} text
+ * @return {string[]} [''] for a page with one band, or none named yet
+ */
+function bandsOf( text ) {
+	var titles = readBlocks( text ).filter( function ( block ) {
+		return block.members.length && !isSitInAct( block.title );
+	} ).map( function ( block ) {
+		return block.title;
+	} );
+	if ( !titles.length ) {
+		titles.push( '' );
+	}
+	var section = readSection( String( text || '' ).split( /\r?\n/ ) );
+	( section ? section.acts.slice( 1 ) : [] ).forEach( function ( act ) {
+		if ( act.items.length && !isSitInAct( act.title ) ) {
+			titles.push( act.title );
+		}
+	} );
+	return titles.filter( function ( title, i ) {
+		return !titles.slice( 0, i ).some( function ( before ) {
+			return sameTitle( before, title );
+		} );
+	} );
+}
+
 /** The last line of a section worth putting something after: not a blank, not a category at the page's foot. */
 function lastContentLine( lines, from, end ) {
 	for ( var i = end - 1; i > from; i-- ) {
@@ -269,104 +404,156 @@ function newSectionAt( lines ) {
 }
 
 /**
- * Put one picker on a show page's stage, as its own line in its act. This is the whole of what the box writes.
+ * Put one picker on a show page's stage, in their act. This is the whole of what the box writes.
  *
- * - Not there yet: a line, at the end of its act's list. A sit-in with no "Sit-ins" act yet gets one, at the end
- *   of the section; a page with no "== Ensemble ==" section gets one, before its categories.
- * - Already in that act: the new instruments join theirs on the same line (a doubler, told one at a time).
- *   Nothing new: nothing changes.
- * - In the other act, or on a line still waiting to be verified: nothing changes, and the outcome says why,
+ * - Not there yet: at the end of their act. On a page with {{Ensemble}} blocks that is an entry in the act's
+ *   block, and a sit-in with no sit-ins' block yet gets one, after the last block. On any other page it is a line
+ *   in the "== Ensemble ==" section: a sit-in with no "Sit-ins" act yet gets one, at the end of the section, and a
+ *   page with no section gets one, before its categories.
+ * - Already in that act: the new instruments join theirs (a doubler, told one at a time). Nothing new: nothing
+ *   changes.
+ * - In another act, or on a line still waiting to be verified: nothing changes, and the outcome says why,
  *   because moving a picker or vouching for an emergent's line is a person's edit by hand, not a guess.
  *
  * @param {string} text The page's wikitext
  * @param {string} name
  * @param {string[]} instruments
- * @param {boolean} sitIn
- * @return {{text: string, outcome: string, act: string, name: string, instruments: string[]}}
- *   outcome: 'added', 'joined' (instruments added to their line), 'already', 'elsewhere', 'proposed', 'noname'
+ * @param {boolean|string} act true: sitting in. Otherwise the act they're with, by its title as bandsOf() gives
+ *   it; '' or false for the first. A title the page no longer has is the first act too.
+ * @return {{text: string, outcome: string, act: string, sitIn: boolean, block: number, name: string,
+ *   instruments: string[]}} outcome: 'added', 'joined' (instruments added to their line), 'already', 'elsewhere',
+ *   'proposed', 'noname'. act: the title of the act it's about ('' for the section's own list); block: which of
+ *   readBlocks()'s that act is, in what's returned, or -1 for the section.
  */
-function addToLineup( text, name, instruments, sitIn ) {
+function addToLineup( text, name, instruments, act ) {
 	name = cleanName( name );
 	instruments = cleanInstruments( instruments );
-	var wanted = sitIn ? SIT_INS : '';
-	var result = function ( outcome, newText, act, plays ) {
-		return { text: newText, outcome: outcome, act: act, name: name, instruments: plays || instruments };
+	text = String( text );
+	var sitIn = act === true || ( typeof act === 'string' && act.trim() !== '' && isSitInAct( act ) );
+	var asked = !sitIn && typeof act === 'string' ? act.trim() : '';
+	var result = function ( outcome, newText, where, plays ) {
+		return { text: newText, outcome: outcome, act: where.title, sitIn: where.sitIn, block: where.block,
+			name: name, instruments: plays || instruments };
 	};
 	if ( !name ) {
-		return result( 'noname', text, wanted );
+		return result( 'noname', text, { title: sitIn ? SIT_INS : asked, sitIn: sitIn, block: -1 } );
 	}
 	var eol = /\r\n/.test( text ) ? '\r\n' : '\n';
-	var lines = String( text ).split( /\r?\n/ );
+	var lines = text.split( /\r?\n/ );
 	var section = readSection( lines );
+	var blocks = readBlocks( text );
 
-	if ( !section ) {
-		var at = newSectionAt( lines );
-		var before = lines.slice( 0, at );
-		var rest = lines.slice( at );
-		while ( rest.length && !rest[ 0 ].trim() ) {
-			rest.shift();
+	// Every act on the page as the store reads them, the blocks first.
+	var places = [];
+	blocks.forEach( function ( block, b ) {
+		if ( block.members.length ) {
+			places.push( { title: block.title, sitIn: isSitInAct( block.title ), block: b, members: block.members } );
 		}
-		var block = before.length ? [ '', '== Ensemble ==' ] : [ '== Ensemble ==' ];
-		if ( sitIn ) {
-			block.push( '=== ' + SIT_INS + ' ===' );
-		}
-		block.push( lineFor( name, instruments ) );
-		if ( rest.length ) {
-			block.push( '' );
-		}
-		return result( 'added', before.concat( block, rest ).join( eol ), wanted );
-	}
+	} );
+	( section ? section.acts : [] ).forEach( function ( sectionAct ) {
+		places.push( { title: sectionAct.title, sitIn: isSitInAct( sectionAct.title ), block: -1, section: sectionAct,
+			members: sectionAct.items } );
+	} );
+	var bands = places.filter( function ( place ) {
+		return !place.sitIn;
+	} );
+	// The first act: the first block's, on a page that has them; the section's own list, on one that doesn't.
+	var main = bands.filter( function ( place ) {
+		return place.block >= 0;
+	} )[ 0 ] || ( section ? places.filter( function ( place ) {
+		return place.section === section.acts[ 0 ];
+	} )[ 0 ] : null );
+	var target = sitIn ? places.filter( function ( place ) {
+		return place.sitIn;
+	} )[ 0 ] : ( asked && bands.filter( function ( place ) {
+		return sameTitle( place.title, asked );
+	} )[ 0 ] ) || main;
 
 	// Who is on the page already, in which act.
-	for ( var a = 0; a < section.acts.length; a++ ) {
-		var act = section.acts[ a ];
-		for ( var i = 0; i < act.items.length; i++ ) {
-			var item = act.items[ i ];
+	for ( var p = 0; p < places.length; p++ ) {
+		var place = places[ p ];
+		for ( var i = 0; i < place.members.length; i++ ) {
+			var item = place.members[ i ];
 			if ( !sameName( item.name, name ) ) {
 				continue;
 			}
 			if ( item.proposed ) {
-				return result( 'proposed', text, act.title );
+				return result( 'proposed', text, place );
 			}
-			var here = sitIn ? isSitInAct( act.title ) : act.title === '';
-			if ( !here ) {
-				return result( 'elsewhere', text, act.title );
+			if ( sitIn ? !place.sitIn : place !== target ) {
+				return result( 'elsewhere', text, place );
 			}
 			var fresh = instruments.filter( function ( one ) {
 				return !item.instruments.some( function ( had ) {
 					return had.toLowerCase() === one.toLowerCase();
 				} );
 			} );
-			if ( !fresh.length ) {
-				return result( 'already', text, act.title, item.instruments );
-			}
-			if ( !item.simple ) {
-				// A line with more on it than a name and its instruments: rewriting it could lose what's there.
-				return result( 'already', text, act.title, item.instruments );
+			// Nothing new, or a line with more on it than a name and its instruments: rewriting it could lose what's
+			// there.
+			if ( !fresh.length || !item.simple ) {
+				return result( 'already', text, place, item.instruments );
 			}
 			var plays = item.instruments.concat( fresh );
+			if ( place.block >= 0 ) {
+				return result( 'joined', text.slice( 0, item.start ) +
+					entryFor( item.raw.split( ':' )[ 0 ].trim(), plays, item ) + text.slice( item.end ), place, plays );
+			}
 			lines[ item.line ] = '* ' + item.link + ': ' + plays.join( ', ' );
-			return result( 'joined', lines.join( eol ), act.title, plays );
+			return result( 'joined', lines.join( eol ), place, plays );
 		}
 	}
 
-	var target = null;
-	for ( var t = 0; t < section.acts.length; t++ ) {
-		if ( sitIn ? isSitInAct( section.acts[ t ].title ) : section.acts[ t ].title === '' ) {
-			target = section.acts[ t ];
-			break;
-		}
+	if ( target && target.block >= 0 ) {
+		var last = target.members[ target.members.length - 1 ];
+		return result( 'added', text.slice( 0, last.end ) + '|' + entryFor( name, instruments, last ) +
+			text.slice( last.end ), target );
 	}
 	var line = lineFor( name, instruments );
 	if ( target ) {
-		var after = target.items.length ? target.items[ target.items.length - 1 ].line : target.heading;
+		var after = target.members.length ? target.members[ target.members.length - 1 ].line : target.section.heading;
 		lines.splice( after + 1, 0, line );
-		return result( 'added', lines.join( eol ), target.title );
+		return result( 'added', lines.join( eol ), target );
 	}
-	// A sit-in, and no Sit-ins act yet: one, at the end of the section's own text.
-	var last = lastContentLine( lines, section.heading, section.end );
-	lines.splice( last + 1, 0, '', '=== ' + SIT_INS + ' ===', line );
-	return result( 'added', lines.join( eol ), SIT_INS );
+	if ( sitIn && bands.some( function ( band ) {
+		return band.block >= 0;
+	} ) ) {
+		// A page in blocks, and nobody sitting in yet: a block of their own, after the last, and outside any claim
+		// still waiting on a person, so this one isn't taken for one.
+		var at = blocks[ blocks.length - 1 ].end;
+		waitingSpans( text ).forEach( function ( span ) {
+			if ( at > span[ 0 ] && at < span[ 1 ] ) {
+				at = span[ 1 ];
+			}
+		} );
+		var made = [ '{{Ensemble', '|' + entryFor( name, instruments ), '|title=' + SIT_INS, '}}' ].join( eol );
+		var later = blocks.filter( function ( block ) {
+			return block.start < at;
+		} ).length;
+		return result( 'added', text.slice( 0, at ) + eol + eol + made + text.slice( at ),
+			{ title: SIT_INS, sitIn: true, block: later } );
+	}
+	if ( section ) {
+		// A sit-in, and no Sit-ins act yet: one, at the end of the section's own text.
+		var end = lastContentLine( lines, section.heading, section.end );
+		lines.splice( end + 1, 0, '', '=== ' + SIT_INS + ' ===', line );
+		return result( 'added', lines.join( eol ), { title: SIT_INS, sitIn: true, block: -1 } );
+	}
+	var at2 = newSectionAt( lines );
+	var before = lines.slice( 0, at2 );
+	var rest = lines.slice( at2 );
+	while ( rest.length && !rest[ 0 ].trim() ) {
+		rest.shift();
+	}
+	var added = before.length ? [ '', '== Ensemble ==' ] : [ '== Ensemble ==' ];
+	if ( sitIn ) {
+		added.push( '=== ' + SIT_INS + ' ===' );
+	}
+	added.push( line );
+	if ( rest.length ) {
+		added.push( '' );
+	}
+	return result( 'added', before.concat( added, rest ).join( eol ),
+		{ title: sitIn ? SIT_INS : '', sitIn: sitIn, block: -1 } );
 }
 
 /**
@@ -532,12 +719,15 @@ module.exports = {
 	cleanName: cleanName,
 	cleanInstruments: cleanInstruments,
 	sameName: sameName,
+	sameTitle: sameTitle,
 	nameKey: nameKey,
 	knownNames: knownNames,
 	spelledAs: spelledAs,
 	namesLike: namesLike,
 	lineFor: lineFor,
 	readSection: readSection,
+	readBlocks: readBlocks,
+	bandsOf: bandsOf,
 	addToLineup: addToLineup,
 	showParams: showParams,
 	showTitle: showTitle,

@@ -2,8 +2,9 @@
  * Who's on stage: one picker at a time, as a thumb at a show gives them.
  *
  * A name (the wiki's own pickers and the connectome's offered as it is typed), what they play (the common ones a
- * tap each, anything else typed), and whether they are with the band or sitting in. Used by the box on a show page (onStage.js)
- * and by Special:ReportShow (reportShow.js); what it gives back is written by lineup.js.
+ * tap each, anything else typed), and whether they are with the band (or which act of a bill) or sitting in. Used
+ * by the box on a show page (onStage.js) and by Special:ReportShow (reportShow.js); what it gives back is written by
+ * lineup.js.
  */
 'use strict';
 
@@ -152,8 +153,10 @@ function suggest( api, input, categories, pickers ) {
  * @param {mw.Api} options.api
  * @param {boolean} [options.sitIn] Which act it starts on
  * @param {string} options.addLabel The button's words
- * @param {function(Object)} options.onAdd Given { name, instruments, sitIn } when the button is pressed
- * @return {{element: HTMLElement, focus: Function, reset: Function, busy: Function}}
+ * @param {function(Object)} options.onAdd Given { name, instruments, sitIn, act } when the button is pressed: act
+ *   is the title of the act chosen, '' for the band
+ * @return {{element: HTMLElement, current: Function, focus: Function, reset: Function, busy: Function,
+ *   setSitIn: Function, setActs: Function}}
  */
 function create( options ) {
 	var id = 'pp-onstage-' + ( ++count );
@@ -188,13 +191,51 @@ function create( options ) {
 		other
 	] );
 
-	var band = el( 'input', { type: 'radio', name: id + '-act', value: 'band', checked: !options.sitIn } );
 	var sitIn = el( 'input', { type: 'radio', name: id + '-act', value: 'sitin', checked: !!options.sitIn } );
+	var sitInLabel = el( 'label', { class: 'pp-onstage-act' }, [ sitIn,
+		document.createTextNode( mw.msg( 'pickipediacontent-onstage-sitin' ) ) ] );
 	var acts = el( 'fieldset', { class: 'pp-onstage-acts' }, [
 		el( 'legend', { class: 'pp-onstage-label', text: mw.msg( 'pickipediacontent-onstage-act' ) } ),
-		el( 'label', { class: 'pp-onstage-act' }, [ band, document.createTextNode( mw.msg( 'pickipediacontent-onstage-band' ) ) ] ),
-		el( 'label', { class: 'pp-onstage-act' }, [ sitIn, document.createTextNode( mw.msg( 'pickipediacontent-onstage-sitin' ) ) ] )
+		sitInLabel
 	] );
+	/** One "with" for each act a picker can be with, each knowing its act's title (lineup.bandsOf()). */
+	var bands = [];
+
+	/** The act chosen, by its title: '' for the band, or the first act. */
+	function chosenAct() {
+		var on = bands.filter( function ( radio ) {
+			return radio.checked;
+		} )[ 0 ];
+		return on ? on.act : '';
+	}
+
+	/**
+	 * Offer the page's acts: one is "With the band"; a bill of two or more is "With" each, by its title. What was
+	 * chosen stays chosen while it's still offered.
+	 *
+	 * @param {string[]} titles
+	 */
+	function setActs( titles ) {
+		titles = titles && titles.length ? titles : [ '' ];
+		var was = chosenAct();
+		bands.forEach( function ( radio ) {
+			acts.removeChild( radio.parentNode );
+		} );
+		bands = titles.map( function ( title ) {
+			var radio = el( 'input', { type: 'radio', name: id + '-act', value: 'band' } );
+			radio.act = title;
+			acts.insertBefore( el( 'label', { class: 'pp-onstage-act' }, [ radio, document.createTextNode(
+				titles.length > 1 && title ? mw.msg( 'pickipediacontent-onstage-with', title ) :
+					mw.msg( 'pickipediacontent-onstage-band' ) ) ] ), sitInLabel );
+			return radio;
+		} );
+		if ( !sitIn.checked ) {
+			( bands.filter( function ( radio ) {
+				return lineup.sameTitle( radio.act, was );
+			} )[ 0 ] || bands[ 0 ] ).checked = true;
+		}
+	}
+	setActs( [ '' ] );
 
 	var add = el( 'button', { type: 'submit', class: 'pp-onstage-add', text: options.addLabel } );
 
@@ -215,7 +256,7 @@ function create( options ) {
 	function current() {
 		// Spelled as the wiki's page or the graph has them, when either does: "ronnie mccoury" is Ronnie McCoury.
 		return { name: lineup.spelledAs( lineup.cleanName( name.value ), known ), instruments: instruments(),
-			sitIn: sitIn.checked };
+			sitIn: sitIn.checked, act: sitIn.checked ? '' : chosenAct() };
 	}
 
 	form.addEventListener( 'submit', function ( e ) {
@@ -259,8 +300,11 @@ function create( options ) {
 		},
 		setSitIn: function ( on ) {
 			sitIn.checked = !!on;
-			band.checked = !on;
-		}
+			if ( !on ) {
+				bands[ 0 ].checked = true;
+			}
+		},
+		setActs: setActs
 	};
 }
 

@@ -71,15 +71,16 @@ function placeBox( box ) {
 }
 
 /** The list an act's names are in, made where the page has none yet (until the page is next read). */
-function listFor( act, box ) {
+function listFor( result, box ) {
 	var section = ensembleSection();
-	var want = act === '' ? null : act;
+	var main = !result.sitIn && result.act === '';
 	if ( section ) {
-		var inAct = want === null;
+		var inAct = main;
 		for ( var i = 0; i < section.parts.length; i++ ) {
 			var part = section.parts[ i ];
 			if ( levelOf( part ) >= 3 ) {
-				inAct = want !== null && lineup.isSitInAct( headingText( part ) );
+				inAct = !main && ( result.sitIn ? lineup.isSitInAct( headingText( part ) ) :
+					lineup.sameTitle( headingText( part ), result.act ) );
 				continue;
 			}
 			if ( inAct && part.tagName === 'UL' ) {
@@ -90,7 +91,7 @@ function listFor( act, box ) {
 	// No list for that act on the page yet: one where the page will have it once read again. The band's goes
 	// under the section's heading, a sit-in's at the section's end, just above this box.
 	var ul = el( 'ul' );
-	if ( want === null && section ) {
+	if ( main && section ) {
 		section.heading.parentNode.insertBefore( ul, section.heading.nextSibling );
 		return ul;
 	}
@@ -98,8 +99,8 @@ function listFor( act, box ) {
 		// As the page will draw it, id and all, so the next name finds this section rather than making another.
 		box.parentNode.insertBefore( el( 'h2', {}, [ el( 'span', { class: 'mw-headline', id: 'Ensemble', text: 'Ensemble' } ) ] ), box );
 	}
-	if ( want !== null ) {
-		box.parentNode.insertBefore( el( 'h3', { text: act } ), box );
+	if ( !main ) {
+		box.parentNode.insertBefore( el( 'h3', { text: result.act } ), box );
 	}
 	box.parentNode.insertBefore( ul, box );
 	return ul;
@@ -111,9 +112,78 @@ function nameLink( name, exists ) {
 	} );
 }
 
+/** The {{Ensemble}} boxes as the page draws them (Template:Ensemble): a title, then a name a line. */
+function ensembleBoxes() {
+	return Array.prototype.slice.call( document.querySelectorAll( '#mw-content-text .ensemble-infobox' ) );
+}
+
+function boxTitle( ensemble ) {
+	return ensemble.firstElementChild ? ensemble.firstElementChild.textContent.trim() : '';
+}
+
+/**
+ * A change to a block, shown in its box: found by its title (an untitled one is drawn "Ensemble"), or by where
+ * its block is on the page; the sit-ins' box made beside the others, when the change made their block.
+ */
+function showInBox( result ) {
+	var boxes = ensembleBoxes();
+	var made = null;
+	var ensemble = boxes.filter( function ( b ) {
+		return result.sitIn ? lineup.isSitInAct( boxTitle( b ) ) : lineup.sameTitle( boxTitle( b ), result.act || 'Ensemble' );
+	} )[ 0 ] || boxes[ result.block ];
+	// A block the page didn't have when it was drawn: the sit-ins', just made.
+	if ( !ensemble && result.sitIn && boxes.length ) {
+		var last = boxes[ boxes.length - 1 ];
+		made = last.cloneNode( false );
+		made.appendChild( last.firstElementChild.cloneNode( false ) ).textContent = result.act;
+		made.appendChild( last.lastElementChild.cloneNode( false ) );
+		last.parentNode.insertBefore( made, last.nextSibling );
+		ensemble = made;
+	}
+	if ( !ensemble ) {
+		return function () {};
+	}
+	var names = ensemble.lastElementChild;
+	if ( result.outcome === 'joined' ) {
+		var had = Array.prototype.filter.call( names.querySelectorAll( 'a' ), function ( a ) {
+			return lineup.sameName( a.textContent, result.name );
+		} )[ 0 ];
+		if ( had ) {
+			had.classList.add( 'pp-onstage-new' );
+		}
+		return function () {
+			if ( had ) {
+				had.classList.remove( 'pp-onstage-new' );
+			}
+		};
+	}
+	var plays = result.instruments.length ? ': ' + result.instruments.join( ', ' ) : '';
+	var line = el( 'span', { class: 'pp-onstage-new' }, [ nameLink( result.name ), document.createTextNode( plays ) ] );
+	var parts = [ line, el( 'br' ) ];
+	if ( names.lastChild && names.lastChild.nodeName !== 'BR' && names.textContent.trim() ) {
+		parts.unshift( el( 'br' ) );
+	}
+	parts.forEach( function ( part ) {
+		names.appendChild( part );
+	} );
+	return function () {
+		parts.forEach( function ( part ) {
+			if ( part.parentNode ) {
+				part.parentNode.removeChild( part );
+			}
+		} );
+		if ( made && made.parentNode ) {
+			made.parentNode.removeChild( made );
+		}
+	};
+}
+
 /** Show the change on the page now, rather than at the next reload. Returns how to take it back off. */
 function showOnPage( result, box ) {
-	var ul = listFor( result.act, box );
+	if ( result.block >= 0 ) {
+		return showInBox( result );
+	}
+	var ul = listFor( result, box );
 	var items = Array.prototype.slice.call( ul.children );
 	var existing = items.filter( function ( li ) {
 		var a = li.querySelector( 'a' );
@@ -141,7 +211,8 @@ function showOnPage( result, box ) {
 
 function summaryFor( result ) {
 	var plays = result.instruments.length ? ' (' + result.instruments.join( ', ' ) + ')' : '';
-	return ( result.act === '' ? 'On stage: ' : 'Sat in: ' ) + result.name + plays;
+	return ( result.sitIn ? 'Sat in: ' : 'On stage' + ( result.act ? ' with ' + result.act : '' ) + ': ' ) +
+		result.name + plays;
 }
 
 /**
@@ -159,7 +230,7 @@ function save( who, again ) {
 		}
 		var rev = p.revisions[ 0 ];
 		var text = rev.slots.main.content;
-		var result = lineup.addToLineup( text, who.name, who.instruments, who.sitIn );
+		var result = lineup.addToLineup( text, who.name, who.instruments, who.sitIn || who.act || '' );
 		result.params = lineup.showParams( text );
 		if ( result.text === text ) {
 			return result;
@@ -191,9 +262,10 @@ function build() {
 	var status = el( 'div', { class: 'pp-onstage-status', role: 'status', 'aria-live': 'polite' } );
 	var section = ensembleSection();
 	// A page that already names its band: what's added next is most likely somebody sitting in.
-	var named = section && section.parts.some( function ( part ) {
-		return part.tagName === 'UL' && part.querySelector( 'li a' );
-	} );
+	var named = !!document.querySelector( '#mw-content-text .ensemble-infobox a' ) ||
+		( section && section.parts.some( function ( part ) {
+			return part.tagName === 'UL' && part.querySelector( 'li a' );
+		} ) );
 
 	function say( words, actions ) {
 		while ( status.firstChild ) {
@@ -244,9 +316,11 @@ function build() {
 				}
 				var takeOff = showOnPage( result, box );
 				form.reset();
-				var words = mw.msg( result.outcome === 'joined' ? 'pickipediacontent-onstage-joined' :
-					result.act === '' ? 'pickipediacontent-onstage-added' : 'pickipediacontent-onstage-added-sitin',
-				result.name, result.instruments.join( ', ' ) ) + ' ' + mw.msg( 'pickipediacontent-onstage-graph' );
+				var words = ( result.outcome === 'joined' ?
+					mw.msg( 'pickipediacontent-onstage-joined', result.name, result.instruments.join( ', ' ) ) :
+					result.sitIn ? mw.msg( 'pickipediacontent-onstage-added-sitin', result.name ) :
+						mw.msg( 'pickipediacontent-onstage-added', result.name, act ) ) +
+					' ' + mw.msg( 'pickipediacontent-onstage-graph' );
 				var undo = action( mw.msg( 'pickipediacontent-onstage-undo' ), function () {
 					api.postWithEditToken( {
 						action: 'edit', title: page, undo: result.revid, formatversion: 2,
@@ -268,7 +342,7 @@ function build() {
 					say( words, [ undo, action( mw.msg( 'pickipediacontent-onstage-make-page', result.name ), function () {
 						api.postWithEditToken( {
 							action: 'edit', title: result.name, createonly: 1, formatversion: 2,
-							text: lineup.pickerPage( result.name, result.instruments, result.act !== '', page, result.params ),
+							text: lineup.pickerPage( result.name, result.instruments, result.sitIn, page, result.params ),
 							summary: 'A page for ' + result.name + ', from [[' + page + ']]'
 						} ).then( function () {
 							document.querySelectorAll( '.pp-onstage-new a.new' ).forEach( function ( a ) {
@@ -306,6 +380,16 @@ function build() {
 	if ( !placeBox( box ) ) {
 		return;
 	}
+	// A bill of two acts or more: "with" each of them, by its title, read from the page's text.
+	api.get( { action: 'query', prop: 'revisions', titles: page, rvprop: 'content', rvslots: 'main', formatversion: 2 } )
+		.then( function ( data ) {
+			var p = data.query.pages[ 0 ];
+			var rev = p && p.revisions && p.revisions[ 0 ];
+			var titles = rev ? lineup.bandsOf( rev.slots.main.content ) : [];
+			if ( titles.length > 1 ) {
+				form.setActs( titles );
+			}
+		} );
 	// Straight from Special:ReportShow, which made the page a moment ago: open, ready for the first name.
 	if ( mw.util.getParamValue( 'showreport' ) === 'new' ) {
 		open.click();

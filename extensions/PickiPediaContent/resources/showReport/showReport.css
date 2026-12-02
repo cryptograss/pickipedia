@@ -104,6 +104,9 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4em;
+	/* A bill's act by its full title ("With Justin Myles Holmes and The Immutable String Band") wraps, not spills. */
+	box-sizing: border-box;
+	max-width: 100%;
 	min-height: 40px;
 	padding: 0.2em 0.9em 0.2em 0.6em;
 	border: 1px solid #a2a9b1;

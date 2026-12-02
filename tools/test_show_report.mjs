@@ -330,3 +330,214 @@ test( 'names.json in another shape offers nothing and changes no name', () => {
 	assert.deepEqual( L.knownNames( [ 'Del McCoury' ] ).list, [] );
 	assert.deepEqual( L.knownNames( { 'Del McCoury': 'Del McCoury' } ).list, [ 'Del McCoury' ] );
 } );
+
+// Bayboro Brewing, St. Pete: a bill of two acts, each an {{Ensemble}} block, as Template:Show asks for them, with
+// no "== Ensemble ==" section (blu found the box blind to these, #connectome, 2 Dec 2026: 2 of the 11 show pages).
+const BAYBORO = `{{Show
+|artists=[[Bronwyn Keith-Hynes]] and [[Jason Carter]]
+|venue=Bayboro Brewing
+|blockheight=24401908
+}}
+
+{{Ensemble
+|Bronwyn Keith-Hynes
+|Jason Carter
+|Frank Evans
+|title=BKH & JC
+}}
+
+{{Ensemble
+|Alexa Toro
+|Dani Jaye
+|title=Light the Wire
+}}
+
+==St. Pete declares "Whole Thing"==
+
+Words.
+
+[[Category:Shows]]`;
+
+/**
+ * The store's reading of a whole show page (tools/connectome_store.py, show_page), restated: its acts in its
+ * order, the blocks first, then the section's own list less whoever is in a block, then the section's sub-acts.
+ */
+function storeActs( text ) {
+	const unlink = ( s ) => s.replace( /\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1' );
+	const ens = {}, bands = [], loose = [], subActs = [];
+	const add = ( entry, into ) => {
+		entry = unlink( entry ).trim();
+		const at = entry.indexOf( ':' );
+		const name = ( at === -1 ? entry : entry.slice( 0, at ) ).trim();
+		const inst = at === -1 ? '' : entry.slice( at + 1 ).trim();
+		if ( name && !/[{}<>=]/.test( name ) ) {
+			ens[ name ] = ens[ name ] || [];
+			if ( inst && !ens[ name ].includes( inst ) ) {
+				ens[ name ].push( inst );
+			}
+			if ( !into.includes( name ) ) {
+				into.push( name );
+			}
+		}
+	};
+	for ( const m of text.matchAll( /\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}/g ) ) {
+		const band = { title: '', members: [] };
+		for ( const entry of m[ 1 ].split( '|' ) ) {
+			const eq = entry.indexOf( '=' );
+			if ( eq === -1 ) {
+				add( entry, band.members );
+			} else if ( entry.slice( 0, eq ).trim().toLowerCase() === 'title' ) {
+				band.title = unlink( entry.slice( eq + 1 ) ).trim();
+			}
+		}
+		if ( band.members.length ) {
+			bands.push( band );
+		}
+	}
+	const sec = text.match( /^==\s*Ensemble\s*==\s*$([\s\S]*?)(?=^==?(?!=)|(?![\s\S]))/m );
+	let into = loose;
+	for ( const raw of ( sec ? sec[ 1 ].split( '\n' ) : [] ) ) {
+		const line = raw.trim();
+		const sub = line.match( /^===+\s*(.*?)\s*=+\s*$/ );
+		if ( sub ) {
+			subActs.push( { title: unlink( sub[ 1 ] ).trim(), members: [] } );
+			into = subActs[ subActs.length - 1 ].members;
+			continue;
+		}
+		const link = line.match( /^\*\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*(?:[(:–-]\s*([^)\n]*))?/ );
+		if ( link ) {
+			add( link[ 1 ] + ( link[ 2 ] ? ':' + link[ 2 ] : '' ), into );
+		}
+	}
+	const banded = new Set( bands.flatMap( ( b ) => b.members ) );
+	if ( loose.some( ( n ) => !banded.has( n ) ) ) {
+		bands.push( { title: '', members: loose.filter( ( n ) => !banded.has( n ) ) } );
+	}
+	for ( const act of subActs ) {
+		act.members = act.members.filter( ( n ) => !banded.has( n ) && bands.every( ( b ) => !b.members.includes( n ) ) );
+		if ( act.members.length ) {
+			bands.push( act );
+		}
+	}
+	return bands.map( ( b ) => [ b.title, Object.fromEntries( b.members.map( ( n ) => [ n, ens[ n ].join( '; ' ) ] ) ) ] );
+}
+
+test( "a page in blocks is written in blocks: with the band is the first act's block", () => {
+	assert.deepEqual( L.bandsOf( BAYBORO ), [ 'BKH & JC', 'Light the Wire' ] );
+	const r = L.addToLineup( BAYBORO, 'Ronnie McCoury', [ 'mandolin' ], '' );
+	assert.equal( r.outcome, 'added' );
+	assert.equal( r.act, 'BKH & JC' );
+	assert.equal( r.sitIn, false );
+	assert.equal( r.block, 0 );
+	assert.match( r.text, /\|Frank Evans\n\|Ronnie McCoury: mandolin\n\|title=BKH & JC\n\}\}/ );
+	// Nothing else on the page moves.
+	assert.equal( r.text.replace( '|Ronnie McCoury: mandolin\n', '' ), BAYBORO );
+	assert.deepEqual( storeActs( r.text ), [
+		[ 'BKH & JC', { 'Bronwyn Keith-Hynes': '', 'Jason Carter': '', 'Frank Evans': '', 'Ronnie McCoury': 'mandolin' } ],
+		[ 'Light the Wire', { 'Alexa Toro': '', 'Dani Jaye': '' } ]
+	] );
+	// Before the box knew blocks, the same tap made an act of one beside the band.
+	assert.equal( storeActs( r.text ).length, 2 );
+} );
+
+test( 'a bill of two acts: a picker goes with the act chosen, by its title', () => {
+	const r = L.addToLineup( BAYBORO, 'caleb bone', [ 'banjo' ], 'Light the Wire' );
+	assert.equal( r.act, 'Light the Wire' );
+	assert.equal( r.block, 1 );
+	assert.deepEqual( storeActs( r.text )[ 1 ], [ 'Light the Wire', { 'Alexa Toro': '', 'Dani Jaye': '', 'Caleb Bone': 'banjo' } ] );
+	// A title the page no longer has (renamed since it loaded) is the first act, not a new one.
+	const stale = L.addToLineup( BAYBORO, 'Caleb Bone', [ 'banjo' ], 'Light The Wires' );
+	assert.equal( stale.act, 'BKH & JC' );
+	assert.equal( storeActs( stale.text ).length, 2 );
+} );
+
+test( 'the first sit-in on a page in blocks makes a sit-ins block, after the last, and the next joins it', () => {
+	const first = L.addToLineup( BAYBORO, 'Fil Pate', [ 'banjo' ], true );
+	assert.equal( first.outcome, 'added' );
+	assert.equal( first.act, 'Sit-ins' );
+	assert.equal( first.sitIn, true );
+	assert.equal( first.block, 2 );
+	assert.match( first.text, /\|title=Light the Wire\n\}\}\n\n\{\{Ensemble\n\|Fil Pate: banjo\n\|title=Sit-ins\n\}\}\n\n==St\. Pete/ );
+	assert.deepEqual( storeActs( first.text ).map( ( a ) => a[ 0 ] ), [ 'BKH & JC', 'Light the Wire', 'Sit-ins' ] );
+	const second = L.addToLineup( first.text, 'Sierra Hull', [ 'mandolin' ], true );
+	assert.equal( second.block, 2 );
+	assert.deepEqual( storeActs( second.text )[ 2 ], [ 'Sit-ins', { 'Fil Pate': 'banjo', 'Sierra Hull': 'mandolin' } ] );
+	assert.equal( ( second.text.match( /\{\{Ensemble/g ) || [] ).length, 3 );
+	assert.deepEqual( L.bandsOf( second.text ), [ 'BKH & JC', 'Light the Wire' ] );
+} );
+
+test( 'in a block, a doubler keeps one entry, and a picker in another act is left for a person', () => {
+	const r = L.addToLineup( BAYBORO, 'jason carter', [ 'fiddle' ], '' );
+	assert.equal( r.outcome, 'joined' );
+	assert.match( r.text, /\n\|Jason Carter: fiddle\n\|Frank Evans\n/ );
+	const again = L.addToLineup( r.text, 'Jason Carter', [ 'fiddle', 'vocals' ], 'BKH & JC' );
+	assert.equal( again.outcome, 'joined' );
+	assert.deepEqual( storeActs( again.text )[ 0 ][ 1 ][ 'Jason Carter' ], 'fiddle, vocals' );
+	assert.equal( L.addToLineup( again.text, 'Jason Carter', [ 'vocals' ], '' ).outcome, 'already' );
+	for ( const act of [ true, 'Light the Wire' ] ) {
+		const moved = L.addToLineup( BAYBORO, 'Jason Carter', [ 'fiddle' ], act );
+		assert.equal( moved.outcome, 'elsewhere' );
+		assert.equal( moved.act, 'BKH & JC' );
+		assert.equal( moved.text, BAYBORO );
+	}
+} );
+
+test( 'one band in a block: with the band is that block', () => {
+	const bundy = `{{Show
+|artists=Justin Myles Holmes
+|blockheight=25247741
+}}
+
+{{Ensemble
+|Justin Holmes
+|Skyler Golden
+|title=Justin Myles Holmes and The Immutable String Band
+}}
+
+[[Category:Shows]]`;
+	assert.deepEqual( L.bandsOf( bundy ), [ 'Justin Myles Holmes and The Immutable String Band' ] );
+	const r = L.addToLineup( bundy, 'Paul Sanna', [ 'bass' ], false );
+	assert.equal( r.act, 'Justin Myles Holmes and The Immutable String Band' );
+	assert.deepEqual( storeActs( r.text ), [
+		[ 'Justin Myles Holmes and The Immutable String Band', { 'Justin Holmes': '', 'Skyler Golden': '', 'Paul Sanna': 'bass' } ]
+	] );
+	assert.doesNotMatch( r.text, /== Ensemble ==/ );
+} );
+
+test( 'a block on one line keeps to one line, and a proposed block is a claim left alone', () => {
+	const short = 'Intro.\n\n{{Ensemble|Kyle Tuttle|Geoff Saunders: bass|title=Kyle Tuttle}}\n';
+	const r = L.addToLineup( short, 'Sam Leslie', [ 'fiddle' ], '' );
+	assert.equal( r.text, 'Intro.\n\n{{Ensemble|Kyle Tuttle|Geoff Saunders: bass|Sam Leslie: fiddle|title=Kyle Tuttle}}\n' );
+	const proposed = '{{Bot_proposes|{{Ensemble\n|Kyle Tuttle\n|title=Kyle Tuttle\n}}|by=Blu}}\n\nWords.\n';
+	assert.equal( L.addToLineup( proposed, 'Kyle Tuttle', [ 'banjo' ], '' ).outcome, 'proposed' );
+	// A first sit-in goes after the claim, not inside it, so a person's own line isn't taken for an emergent's.
+	const sat = L.addToLineup( proposed, 'Sam Leslie', [ 'fiddle' ], true );
+	assert.match( sat.text, /\|by=Blu\}\}\n\n\{\{Ensemble\n\|Sam Leslie: fiddle\n\|title=Sit-ins\n\}\}\n\nWords\./ );
+} );
+
+test( 'a bill in the section form: each sub-heading that is not the sit-ins is an act to be with', () => {
+	const bill = `{{Show
+|artists=Kyle Tuttle
+}}
+
+== Ensemble ==
+* [[Kyle Tuttle]]: banjo
+
+=== Opener ===
+* [[Laura Ray]]: banjo
+
+=== Sit-ins ===
+* [[Allen Cooke]]: dobro
+
+[[Category:Shows]]`;
+	assert.deepEqual( L.bandsOf( bill ), [ '', 'Opener' ] );
+	const r = L.addToLineup( bill, 'Sam Leslie', [ 'fiddle' ], 'Opener' );
+	assert.equal( r.act, 'Opener' );
+	assert.equal( r.block, -1 );
+	assert.deepEqual( storeActs( r.text ), [
+		[ '', { 'Kyle Tuttle': 'banjo' } ],
+		[ 'Opener', { 'Laura Ray': 'banjo', 'Sam Leslie': 'fiddle' } ],
+		[ 'Sit-ins', { 'Allen Cooke': 'dobro' } ]
+	] );
+	assert.equal( L.addToLineup( bill, 'Laura Ray', [ 'banjo' ], '' ).outcome, 'elsewhere' );
+} );
