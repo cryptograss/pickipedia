@@ -278,3 +278,67 @@ William Golden
 Zach White
 Zoe Guigueno
 Dominick Leslie
+# Pickers the graph already knew from a record, found on tapes the cache already held (blu, 2 Dec 2026; Justin asked
+# how to make the graphs more playable). Each is here because a tape names them with their instrument ("Andy Thorn -
+# vocals, banjo") on a stage where somebody they have a Discogs or MusicBrainz record with is named too: that second
+# thing is how a name on a tape is known to be the picker of the record, and not another of the same name. A name a
+# tape only bills, tags or thanks is not here. Nor is Tony Rice, whom the tapes name twice: as a writer, and as Chris
+# Eldridge's costume ("Tony Rice (Chris Eldridge) - Guitar", the Infamous Stringdusters, Halloween 2006).
+Adam Aijala
+Allie Kral
+Alwyn Robinson
+Andy Falco
+Andy Hall
+Andy Thorn
+Ben Kaufmann
+Billy Strings
+Bobby Hicks
+Byron House
+Béla Fleck
+Casey Driessen
+Charlie Rose
+Chris Brown
+Chris Pandolfi
+Cody Looper
+Craig Smith
+Danny Barnes
+Darrell Scott
+Dave Johnston
+Dave Racine
+Del McCoury
+Dennis Crouch
+Drew Emmitt
+Edgar Meyer
+Erik Deutsch
+Greg Garrison
+Jacob Jolliff
+James Kee
+Jarrod Walker
+Jeff Autry
+Jeff Picker
+Jeremy Garrett
+John Cowan
+John Skehan
+Jon Randall
+Julian Pinelli
+Keith Sewell
+Keller Williams
+Lindsay Lou
+Max Johnson
+Michael Cleveland
+Michael Daves
+Mike Marshall
+Mike Robinson
+Natalie Padilla
+Noam Pikelny
+Royal Masat
+Scott Vestal
+Shad Cobb
+Shelby Means
+Stephen Mougin
+Todd Parks
+Todd Sheaffer
+Travis Book
+Victor Wooten
+Vince Herman
+Wayne Benson
