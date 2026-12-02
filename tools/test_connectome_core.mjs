@@ -2058,3 +2058,42 @@ test( 'a step of a way plays the first thing its two pickers share that plays, o
 	assert.equal( K.stepPlay( G, tie( JUSTIN, MOLLY ) ), null );                // a record on Discogs
 	assert.equal( K.stepPlay( G, null ), null );
 } );
+
+test( 'a record a source states a licence for says which, and where it is stated', () => {
+	// Justin, #connectome, 2 Dec 2026, 00:11Z, of reading a record's licence off its own Bandcamp page: "build it"
+	const nd = 'https://creativecommons.org/licenses/by-nc-nd/4.0/', page = 'https://thesteelwheels.bandcamp.com/album/sideways';
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'discogs:29959405', 'record', 'The Steel Wheels', '2024', 'Sideways', 2, 'https://www.discogs.com/release/29959405' ],
+			[ 'discogs:7', 'record', 'Band', '2012', 'Life Goes On', 1, 'https://www.discogs.com/release/7' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 3, 1, [ 'Easy On Your Way' ] ], [ 1, 3, 1, [ 'A Song' ] ] ] ] ],
+		licences: { 0: [ nd, page ] }
+	};
+	const G = K.build( g );
+	assert.deepEqual( G.music[ 0 ].licence, { url: nd, at: page } );
+	assert.equal( G.music[ 1 ].licence, null );
+	assert.equal( K.tierSays( G.music[ 0 ] ), 'Permanent Release, CC BY-NC-ND 4.0' );
+	assert.equal( K.tierSays( G.music[ 1 ] ), 'Full Release' );                    // nothing stated: nothing more said
+	assert.equal( K.sourceName( page ), 'Bandcamp' );
+	assert.equal( K.sourceName( 'https://bandcamp.com.example.org/album/x' ), 'the source' );
+	assert.equal( K.tieShade( G.adj[ 0 ].get( 1 ), G.music ), 'pt' );              // and its line is gold
+	const record = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 && pc.kind === 'record' );
+	assert.equal( K.pieceSays( G, record )[ 1 ], '2024 · Permanent Release, CC BY-NC-ND 4.0' );
+	// with part of the graph shown, a number still means what it meant
+	assert.deepEqual( K.build( K.shownPart( g ) ).music[ 0 ].licence, { url: nd, at: page } );
+	assert.equal( K.build( Object.assign( {}, g, { licences: undefined } ) ).music[ 0 ].licence, null );
+	// what graph.json says is read, not trusted: both become links
+	const typed = ( said ) => K.build( Object.assign( {}, g, { licences: { 0: said } } ) ).music[ 0 ].licence;
+	assert.deepEqual( typed( [ nd, 'javascript:alert(1)' ] ), { url: nd, at: '' } );
+	assert.deepEqual( typed( [ nd ] ), { url: nd, at: '' } );
+	assert.equal( typed( [ 'javascript:alert(1)', page ] ), null );
+	assert.equal( typed( [ 'https://creativecommons.org.example/licenses/by/4.0/', page ] ), null );
+	// a licence by the name people know it by
+	assert.equal( K.licenceName( 'https://creativecommons.org/licenses/by-sa/4.0/' ), 'CC BY-SA 4.0' );
+	assert.equal( K.licenceName( 'http://creativecommons.org/licenses/by-nc/3.0/deed.en' ), 'CC BY-NC 3.0' );
+	assert.equal( K.licenceName( 'https://creativecommons.org/publicdomain/zero/1.0/' ), 'CC0 1.0' );
+	assert.equal( K.licenceName( 'https://creativecommons.org/publicdomain/mark/1.0/' ), 'Public Domain Mark 1.0' );
+	assert.equal( K.licenceName( 'https://creativecommons.org/' ), 'Creative Commons' );
+	assert.equal( K.licenceName( '' ), 'Creative Commons' );
+} );

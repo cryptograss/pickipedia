@@ -376,6 +376,10 @@ REQS
                         # A `folkways` source is a record of the Smithsonian's Folklife catalog (folkways.py; Justin,
                         # #connectome, 29 Nov 2026): one of 256 files on the Smithsonian's own S3 bucket, about 1.5 MB,
                         # fetched in the same 20 seconds as the rest and kept as the record alone.
+                        # A `bandcamp` source is a record's own page on Bandcamp, with the record of the store it is
+                        # (Justin, #connectome, 2 Dec 2026): read with curl, a page every 1.5 seconds, in the same 20
+                        # seconds, and kept. It says the record's rights and puts nobody on it. Bandcamp's challenge
+                        # page counts as a failure, and the page is asked for again at the next build.
                         cd "${WORKSPACE}/tools"
 
                         # Walk requests (Justin, #connectome, 18 Nov 2026: Category:Walk Requested triggers Artificial

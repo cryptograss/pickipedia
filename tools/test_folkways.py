@@ -288,7 +288,7 @@ def test_a_sleeve_says_its_own_shape_and_where_folkways_notes_are(tmp_path):
 def test_the_store_takes_a_folkways_line_as_any_other_source(tmp_path, monkeypatch):
     sources = tmp_path / "sources.txt"
     sources.write_text("# a tape\nfolkways siris_arc_324623\ndiscogs 1\n")
-    assert S.read_sources(str(sources)) == {"discogs": ["1"], "mb": [], "lma": [], "folkways": ["siris_arc_324623"]}
+    assert S.read_sources(str(sources)) == {"discogs": ["1"], "mb": [], "lma": [], "folkways": ["siris_arc_324623"], "bandcamp": []}
     sources.write_text("folkways 324623\n")
     with pytest.raises(ValueError):
         S.read_sources(str(sources))

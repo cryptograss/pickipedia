@@ -528,9 +528,33 @@ def _bc_text(value):
     return html.unescape(value).replace("\r\n", "\n").strip() if value else ""
 
 
+BC_LICENCE = re.compile(r'<div id="license"[^>]*>(.*?)</div>', re.S)
+CC_LINK = re.compile(r'href="(https?://creativecommons\.org/[^"\s]+)"')
+
+
+def bandcamp_licence(page):
+    """What a Bandcamp page says of the record's rights, and the Creative Commons
+    licence it links where it links one: ("some rights reserved",
+    "https://creativecommons.org/licenses/by-nc-nd/4.0/"), ("all rights reserved", "").
+
+    The page states it in a block of its own, at the foot of its right-hand
+    column; the JSON-LD carries none of it. A record whose tracks are licensed
+    one by one says so in words and links nothing ("Please refer to individual
+    track pages"): that is no licence for the record. ("", "") for a page
+    with no such block, as one that sells only a pressing has none.
+    """
+    m = BC_LICENCE.search(page or "")
+    if not m:
+        return "", ""
+    link = CC_LINK.search(m.group(1))
+    said = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip()
+    return said, (link.group(1) if link else "")
+
+
 def bandcamp_reading(url, get=bandcamp_get):
     """A Bandcamp album or track page, from the schema.org JSON-LD it carries:
-    the credits and about text verbatim, and nothing parsed out of them."""
+    the credits and about text verbatim, and nothing parsed out of them; and
+    what the page says of its rights (bandcamp_licence)."""
     final, page = get(url)
     m = LD_JSON.search(page)
     d = json.loads(m.group(1)) if m else {}
@@ -549,6 +573,8 @@ def bandcamp_reading(url, get=bandcamp_get):
         "people": {},
         "credits_text": _bc_text(d.get("creditText")),
         "about_text": _bc_text(d.get("description")),
+        "rights": bandcamp_licence(page)[0],
+        "licence": bandcamp_licence(page)[1],
     }
 
 
@@ -613,6 +639,8 @@ def render_album(artist, title, readings):
         if r["source"] == "Bandcamp":
             lines.append(f'Bandcamp: {r["artist"]}: {r["title"]} ({r["date"] or "undated"}), {r["tracks"]} tracks')
             lines.append(f'  {r["url"]}')
+            if r.get("rights"):
+                lines.append(f'  Rights, as the page says: {r["rights"]}' + (f' ({r["licence"]})' if r.get("licence") else ""))
             lines.append("  Credits, word for word (not parsed; a person reads who played what):")
             lines += [f"    {ln}" for ln in r["credits_text"].splitlines()] or ["    (none)"]
             if r["about_text"]:

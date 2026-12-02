@@ -41,6 +41,10 @@ graph.json:
             Folkways shows for it (folkways.py), the picture's own size, so it is drawn in its own shape and never
             cut to a circle, and where Folkways' liner notes for it are, '' for none (Justin, #connectome, 29 Nov
             2026, 20:35Z). The key is absent while no record has one
+  licences  music (its place in the list, as a string) -> [licence, where]: a record or a show a source states a
+            Creative Commons licence for: the licence's own address, and the page that states it (its Bandcamp page,
+            or the page its Release on the wiki names; '' where that is no web address).
+            The key is absent while none does (Justin, #connectome, 2 Dec 2026, 00:11Z)
   featured  this month's featured pickers (Cryptograss:Connectome/Featured), and month
   bands     [name, kind, leader, offshoot of, [billed as, ...], [[picker, plays, from, until], ...], [music, ...]]:
             each band the wiki has a page for, as far as a person has verified it (Cryptograss:Bacon graphs/Bands).
@@ -55,12 +59,18 @@ how:    3 the same track, 2 the same stage, 1 the same record (no source puts th
 
 tier (PickiPedia:Release_Types), read from the source and never guessed:
         2 Permanent Release: a Live Music Archive tape (archive.org's etree collection,
-          whose policy keeps a tape free to trade), or one of cryptograss's Creative
-          Commons records
+          whose policy keeps a tape free to trade), one of cryptograss's Creative
+          Commons records, or anything a source states a Creative Commons licence for
+          (a record's own Bandcamp page: connectome_store.bandcamp_says)
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
-          marked copy-protected, vinyl, tape), or a tape archive.org holds outside etree
-          (taperssection, audio_music, opensource_audio): free to download, but no
-          policy we've read says it stays so (Justin, #connectome, 15 Nov 2026)
+          marked copy-protected, vinyl, tape) or as a lossless file (FLAC, WAV, AIFF), and
+          doesn't mark that pressing a promo, a test pressing or an unofficial release; a
+          record its artist sells on Bandcamp, which sells files with no DRM; or
+          a tape archive.org holds outside etree (taperssection, audio_music,
+          opensource_audio): free to download, but no policy we've read says it stays so
+          (Justin, #connectome, 15 Nov 2026). This says a copy without DRM was put out, and
+          not that one can be had today: no source we read says that (Justin asked what
+          the blue lines stand on, #connectome, 1 Dec 2026, 20:48Z)
         0 not known to be either: counted, and not named up front
 
 weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev. E 64,
@@ -78,7 +88,8 @@ from collections import defaultdict
 
 PERMANENT = ('arthel:',)
 # A track of our own off the wiki (connectome_store.from_releases): there for the taking by torrent and IPFS, with no
-# DRM, so a Full Release at least. Nothing on the page says its licence, so not Permanent until one does.
+# DRM, so a Full Release at least. Permanent where its Release states a Creative Commons licence (`license`, its own
+# or its record's: licence_of), as the records delivered from Bandcamp do; until a Release says, it is not.
 # A video off the wiki is the same (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just like audio
 # recordings"): its Release is there by torrent and IPFS.
 RELEASE = ('release:', 'video:')
@@ -104,29 +115,67 @@ def credited(artist):
     return out
 
 # Carriers with no DRM on them. A CD is Red Book audio unless its source says otherwise;
-# SACD, DVD, Blu-ray and MiniDisc carry copy controls; "File" and "Digital Media" don't
+# SACD, DVD, Blu-ray and MiniDisc carry copy controls; "File" and "Digital Media" alone don't
 # say which kind of file, so they stay unknown.
 OPEN_CARRIERS = {'cd', 'cdr', 'cd-r', 'hdcd', 'enhanced cd', 'vinyl', 'shellac', 'cassette', 'lathe cut',
                  'flexi-disc', 'acetate', 'reel-to-reel', '8-track cartridge'}
+# A file whose source says which kind, where the kind has no DRM scheme at all: the lossless ones (Justin,
+# #connectome, 1 Dec 2026, 21:46Z, to "let lossless downloads in": "I agree"). AAC and ALAC stay out: both come in
+# the container Apple wraps FairPlay around, so the word alone doesn't say. MP3 carries none either; his yes was for
+# lossless, so it waits for one of its own.
+OPEN_FILES = {'flac', 'wav', 'aiff', 'aifc', 'ape', 'shn'}
+# What a source says of a pressing that was never put out to the public by its artist, whatever it is pressed on: a
+# promo goes to radio and the press, a test pressing to whoever ordered the run, and an unofficial release isn't the
+# artist's (PickiPedia:Release_Types: "released directly by an artist or their representative"). Justin, the same
+# message, to "take promos out": "I agree".
+NOT_PUT_OUT = {'promo', 'test pressing', 'unofficial release'}
 
 SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbrainz.org/release/',
           'lma': 'https://archive.org/details/'}
 
 
+# What a record's own Bandcamp page says of it, among its formats (connectome_store.bandcamp_says): the page, and
+# the Creative Commons licence the page links. And what a Release on the wiki says of itself (connectome_store.stated:
+# its `license`, and its `license_source`, the page that states it). A licence is one only at Creative Commons' own
+# address, and a page that states one is a web page: both are typed by somebody, and one of them becomes a link.
+BANDCAMP = 'Bandcamp: '
+LICENCE = 'licence: '
+LICENCE_SOURCE = 'licence source: '
+CC = re.compile(r'^https?://creativecommons\.org/(?:licenses|publicdomain)/[a-z0-9./-]+$', re.I)
+A_PAGE = re.compile(r'^https?://[^\s<>"\']+$', re.I)
+
+
+def licence_of(formats):
+    """(the Creative Commons licence a source states for it, the page that states it), ('', '') where none does. The
+    page is '' where what is given for it is no web address."""
+    at = ''
+    for f in formats or ():
+        if f.startswith(BANDCAMP):
+            at = f[len(BANDCAMP):]
+        elif f.startswith(LICENCE_SOURCE):
+            at = f[len(LICENCE_SOURCE):]
+        elif f.startswith(LICENCE) and CC.match(f[len(LICENCE):]):
+            return f[len(LICENCE):], (at if A_PAGE.match(at) else '')
+    return '', ''
+
+
 def tier(target_id, formats=()):
     """2 Permanent, 1 Full, 0 not known: see the module's notes."""
-    if target_id.startswith(PERMANENT):
+    if target_id.startswith(PERMANENT) or licence_of(formats)[0]:
         return 2
     if target_id.startswith(RELEASE):
         return 1
     if target_id.startswith('lma:'):
         return 2 if ETREE in (formats or ()) else 1
     for f in formats or ():
+        if f.startswith(BANDCAMP):
+            return 1
         name, _, said = f.partition(' (')
         name = name.strip().lower()
-        if 'copy protected' in said.lower():
+        said = {w.strip().lower() for w in said.rstrip(')').split(',')}
+        if 'copy protected' in said or said & NOT_PUT_OUT:
             continue
-        if name in OPEN_CARRIERS or name.endswith(' vinyl'):
+        if name in OPEN_CARRIERS or name.endswith(' vinyl') or (name == 'file' and said & OPEN_FILES):
             return 1
     return 0
 
@@ -428,6 +477,10 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     sleeves = sleeves_of(targets, used)
     if sleeves:
         out['sleeves'] = sleeves
+    licences = {str(i): list(licence_of(targets.get(t, {}).get('formats'))) for i, t in enumerate(used)
+                if licence_of(targets.get(t, {}).get('formats'))[0]}
+    if licences:
+        out['licences'] = licences
     return out
 
 

@@ -201,6 +201,7 @@ def tape_poster(item):
 # changes (the file is in the stage's KEY). A track arthel already holds as a studio cut (August, Paint Exchange:
 # a song of that name in songs_and_tunes) is left to arthel, or the graph would have it twice.
 RELEASE_PAGE = "https://pickipedia.xyz/wiki/Release:"
+LICENCE, LICENCE_SOURCE = "licence: ", "licence source: "      # among a target's formats (connectome_graph.licence_of)
 WIKI_PAGE = "https://pickipedia.xyz/wiki/"
 READY = "production"
 
@@ -236,6 +237,16 @@ def fetch_releases(wiki, get=None):
         except yaml.YAMLError:
             return {}
         return d if isinstance(d, dict) else {}
+    def licensed(cid, up=3):
+        """What a Release says its licence is, and the page that states it (`license`, the licence's own address;
+        `license_source`: magent, #connectome, 2 Dec 2026, 00:35Z, for the Creative Commons records delivered from
+        Bandcamp). A track with none of its own has its record's (`parent_release`). ('', '') where none says."""
+        rel = yml(texts.get("Release:" + cid))
+        if said(rel.get("license")):
+            return said(rel.get("license")), said(rel.get("license_source"))
+        parent = said(rel.get("parent_release"))
+        return licensed(parent, up - 1) if parent and parent != cid and up else ("", "")
+
     out = []
     for t in sorted(texts):
         if not t.endswith("/Metadata"):
@@ -250,6 +261,8 @@ def fetch_releases(wiki, get=None):
         out.append({"cid": cid, "title": title if "/" not in title else "",
                     "ensemble": {str(n): [str(x) for x in (r if isinstance(r, list) else [r]) if x]
                                  for n, r in ens.items()}})
+        if licensed(cid)[0]:
+            out[-1]["licence"], out[-1]["licence_source"] = licensed(cid)
     # A video is a source like a recording (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just
     # like audio recordings. They aren't a specific _type_ of source ... the video is either (or both) evidence that
     # such a thing occurred, or its intended outcome"). Its Release says who is in it (`performers`, as uploaded);
@@ -265,6 +278,8 @@ def fetch_releases(wiki, get=None):
         block = str(rel.get("blockheight") or "").strip()
         out.append({"video": t[len("Release:"):], "title": said(rel.get("title")), "performers": who,
                     "venue": said(rel.get("venue")), "block": block if block.isdigit() else ""})
+        if licensed(out[-1]["video"])[0]:
+            out[-1]["licence"], out[-1]["licence_source"] = licensed(out[-1]["video"])
     # Who's in a video is typed in at upload ("Your mom", "skylergolden.eth"): a name stands only where the wiki has a
     # page for it, and as the page is called ("Justin Holmes" is Justin Myles Holmes). Two or more, or none.
     pages = person_pages(get, {n for v in out if v.get("video") for n in v["performers"]})
@@ -587,8 +602,17 @@ def band_names(bands):
     return out
 
 
+def stated(rel):
+    """A Release's licence as its target's formats say it, for connectome_graph.licence_of: where it is stated, then
+    the licence. [] for a Release that states none. What counts as a licence is the graph's to say."""
+    if not rel.get("licence"):
+        return []
+    return ([LICENCE_SOURCE + rel["licence_source"]] if rel.get("licence_source") else []) + [LICENCE + rel["licence"]]
+
+
 def from_releases(releases, arthel=None):
-    """The ready tracks' ensembles, each a credit on its track: a record of its own, `release:<cid>`."""
+    """The ready tracks' ensembles, each a credit on its track: a record of its own, `release:<cid>`. One whose Release
+    states a licence carries it (stated), as a video does."""
     import yaml
     held = set()
     if arthel:
@@ -604,7 +628,8 @@ def from_releases(releases, arthel=None):
             # a video: a night of its own on the graph, `video:<cid>`, everyone in it on stage together
             target = {"kind": "show", "id": "video:" + rel["video"], "title": rel.get("title") or "a video",
                       "date": "block " + rel["block"] if rel.get("block") else "", "artist": "",
-                      "group": "video:" + rel["video"], "venue": rel.get("venue") or "", "city": ""}
+                      "group": "video:" + rel["video"], "venue": rel.get("venue") or "", "city": "",
+                      **({"formats": stated(rel)} if stated(rel) else {})}
             for name in rel["performers"]:
                 rows.append(credit(name, [], target, "show", [], RELEASE_PAGE + rel["video"], "pickipedia",
                                    "connectome_store.from_releases"))
@@ -623,7 +648,7 @@ def from_releases(releases, arthel=None):
         if not title or not rel.get("ensemble") or sideman.normalize_title(title) in held:
             continue
         target = {"kind": "record", "id": "release:" + rel["cid"], "title": title, "date": "", "artist": "",
-                  "group": "release:" + rel["cid"]}
+                  "group": "release:" + rel["cid"], **({"formats": stated(rel)} if stated(rel) else {})}
         for name, roles in rel["ensemble"].items():
             rows.append(credit(name, roles, target, "track", [{"position": "", "title": title}],
                                RELEASE_PAGE + rel["cid"] + "/Metadata", "pickipedia", "connectome_store.from_releases"))
@@ -661,14 +686,17 @@ def from_lma(item, names):
 # Fetch (raw, once) and build
 # ---------------------------------------------------------------------------
 
-SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-                         r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+)$")
+MBID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID + r")$")
+SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb " + MBID +
+                         r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+|bandcamp " + BANDCAMP_LINE.pattern[1:-1] + r")$")
 
 
 def read_sources(path):
     """A sources file (connectome_sources.txt): `discogs <id>`, `mb <mbid>`, `lma <identifier>`,
-    `folkways <record id>`, one a line."""
-    out = {"discogs": [], "mb": [], "lma": [], "folkways": []}
+    `folkways <record id>`, one a line; and `bandcamp <the record's page> <discogs:id or mb:mbid>`, a record's own
+    Bandcamp page and the record of the store it is (bandcamp_says)."""
+    out = {"discogs": [], "mb": [], "lma": [], "folkways": [], "bandcamp": []}
     for n, line in enumerate(open(path), 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -708,7 +736,68 @@ def folkways_record(raw):
     return get
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=()):
+def bandcamp_ident(line):
+    """A `bandcamp` source's file name in the cache: its page, without a slash: thesteelwheels--album--sideways."""
+    m = BANDCAMP_LINE.match(line)
+    return "--".join(m.group(1, 2, 3))
+
+
+def bandcamp_page(lines):
+    """How fetch gets a `bandcamp` source: the record's own page, read by Sideman (recording_credits.bandcamp_reading:
+    with curl, a page every 1.5 seconds, under the name it has always given), kept with the record its line says it
+    is. Bandcamp's challenge page, or a page that is no record, is a failure, and waits for the next run."""
+    said = {bandcamp_ident(l): l.split(" ") for l in lines}
+
+    def get(ident):
+        url, is_ = said[ident]
+        return dict(sideman.bandcamp_reading(url), **{"is": is_})
+    return get
+
+
+def bandcamp_named(raw, lines):
+    """A `bandcamp` line whose record changed since its page was fetched: the cache says the new one, with no fetch.
+    Which record a page is, is the line's to say; what the page says is the page's."""
+    for line in lines:
+        path = os.path.join(raw, "bandcamp", bandcamp_ident(line) + ".json")
+        if os.path.exists(path):
+            doc = json.load(open(path))
+            if doc.get("is") != line.split(" ")[1]:
+                doc["is"] = line.split(" ")[1]
+                with open(path + ".part", "w") as out:
+                    json.dump(doc, out)
+                os.replace(path + ".part", path)
+
+
+def bandcamp_says(rows, raw):
+    """What a record's own Bandcamp page says of it, onto the record (Justin, #connectome, 1 Dec 2026, 21:46Z: "we
+    need better sources to find DRM-free, and also permanent releases"; 2 Dec, 00:11Z, of reading the licence off
+    the record's page: "this direction is good - build it"). Each page in the cache names the record of the store it
+    is (its line in the sources file says so, and a person can check it: the page's artist and title beside the
+    record's). That record's formats gain `Bandcamp: <the page>`, since Bandcamp sells a record as files with no
+    DRM; and `licence: <the licence>` where the page links a Creative Commons one (connectome_graph.tier: a Full
+    Release for the first, a Permanent one for the second). Nobody is put on a record by this: a page's credits are
+    prose, and reading who played what out of prose is a person's to do."""
+    says = {}
+    for fn in sorted(glob.glob(os.path.join(raw, "bandcamp", "*.json"))):
+        try:
+            doc = json.load(open(fn))
+        except ValueError:
+            continue
+        # a page with no word on its rights sells no files (one that offers only a pressing has none): it says nothing
+        if isinstance(doc, dict) and doc.get("is") and doc.get("url") and doc.get("rights"):
+            says.setdefault(doc["is"], []).append(doc)
+    done = set()
+    for r in rows:
+        t = r["target"]
+        if t["id"] in says and id(t) not in done:      # a reader's rows share one target: said once
+            done.add(id(t))
+            for doc in says[t["id"]]:
+                t["formats"] = (list(t.get("formats") or []) + ["Bandcamp: " + doc["url"]]
+                                + ([LICENCE + doc["licence"]] if doc.get("licence") else []))
+    return rows
+
+
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=()):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
@@ -729,10 +818,12 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
     """
     start = clock()
     got, failed, waiting = 0, [], 0
+    bandcamp_named(raw, bandcamp)
     for kind, ids, get in (("discogs", discogs, lambda d: sideman.discogs_get(f"releases/{d}")),
                            ("mb", mb, lambda r: sideman.mb_get(f"release/{r}", inc=MB_INC)),
                            (os.path.join("lma", "items"), lma, lma_lineup.fetch),
-                           ("folkways", folkways, folkways_record(raw))):
+                           ("folkways", folkways, folkways_record(raw)),
+                           ("bandcamp", [bandcamp_ident(l) for l in bandcamp], bandcamp_page(bandcamp))):
         refetch = kind in again
         for ident in ids:
             path = os.path.join(raw, kind, f"{ident}.json")
@@ -785,7 +876,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
                 continue
             if isinstance(item, dict) and "metadata" in item:
                 rows += from_lma(item, lma_names)
-    return rows
+    return bandcamp_says(rows, raw)
 
 
 def fetched_at(raw, target_id):
@@ -962,12 +1053,13 @@ def main(argv):
     q.add_argument("--db", required=True)
     args = ap.parse_args(argv[1:])
     if args.cmd == "fetch":
-        src = {"discogs": [], "mb": [], "lma": [], "folkways": []}
+        src = {"discogs": [], "mb": [], "lma": [], "folkways": [], "bandcamp": []}
         for path in args.sources:
             for kind, ids in read_sources(path).items():
                 src[kind] += [i for i in ids if i not in src[kind]]
         got, failed, waiting = fetch(args.raw, args.discogs + src["discogs"], args.mb + src["mb"], src["lma"],
-                                     budget=args.budget, folkways=src["folkways"], again=args.again)
+                                     budget=args.budget, folkways=src["folkways"], again=args.again,
+                                     bandcamp=src["bandcamp"])
         print(f"fetched {got}; {len(failed)} failed" + (f"; {waiting} waiting for the next run" if waiting else "")
               + "".join("\n  " + f for f in failed[:20]))
     elif args.cmd == "build":

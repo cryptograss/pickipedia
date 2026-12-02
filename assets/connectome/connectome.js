@@ -3940,6 +3940,15 @@ function checkAt( id ) {
 	return 'Check it at ' + s.name + ( s.host ? ' (' + s.host + ')' : '' ) + ' ↗';
 }
 
+/**
+ * The way out to where a record's licence is stated, for the music that has one stated ([] for the rest): the page
+ * that says it, which is the record's own on Bandcamp. Gold is a claim, and this is where a reader checks it.
+ */
+function licenceOut( id ) {
+	const l = G.music[ id ].licence;
+	return l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [];
+}
+
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
 function nameLink( id ) {
 	const p = P( id );
@@ -3978,6 +3987,7 @@ function waysOut( pc ) {
 		if ( G.music[ t ].source ) {
 			out.push( link( checkAt( t ), G.music[ t ].source, 'source' ) );
 		}
+		out.push( ...licenceOut( t ) );
 	}
 	return out;
 }
@@ -5408,8 +5418,22 @@ function sourceLine( piece ) {
 		return null;
 	}
 	const s = all[ 0 ], pc = M( piece ), notes = pc ? sleeveLink( G.music[ pc.m ], "Folkways' liner notes" ) : null;
+	const stated = pc ? licenceAt( G.music[ pc.m ] ) : null;          // the line above names the licence; this is where it's stated
 	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
-		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ) );
+		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ),
+		...( stated ? [ ' · its licence, as stated at ', stated ] : [] ) );
+}
+
+/**
+ * The page that states a record's licence, as a way to it: its own page on Bandcamp. null for music no source states
+ * a licence for. Gold by a licence is a claim, and this is where a reader checks it (Justin, #connectome, 2 Dec 2026).
+ */
+function licenceAt( m ) {
+	const l = m && m.licence;
+	if ( !l || !l.at ) {
+		return null;
+	}
+	return h( 'span', { class: 'src' }, h( 'a', { href: l.at, title: l.at, target: '_blank', rel: 'noopener' }, K.sourceName( l.at ) ) );
 }
 
 function sourceLink( s ) {
@@ -5463,7 +5487,9 @@ function pieceZoom( id ) {
 				zoomClose();
 				go( { a: p } );
 			} }, P( p ).name ), role ? ' (' + role + ')' : '' ] ), '.' ) : null,
-		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ) ) : null ),
+		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ),
+			...( m.licence && m.licence.at ? [ h( 'li', null, 'Licence: ', h( 'a', { href: m.licence.url, title: m.licence.url, target: '_blank', rel: 'noopener' }, K.licenceName( m.licence.url ) ),
+				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ) ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
 	el.onclick = ( ev ) => {
@@ -5951,7 +5977,7 @@ function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
 	const w = { kind: m.kind === 'show' ? 'a show' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
-			stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
+			stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
 	if ( spreads( d ) ) {
 		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
@@ -5972,6 +5998,7 @@ function aPiece( d ) {
 	if ( m.source ) {
 		w.acts.push( link( checkAt( d.e.m ), m.source, 'source' ) );
 	}
+	w.acts.push( ...licenceOut( d.e.m ) );
 	return w;
 }
 
@@ -5992,7 +6019,7 @@ function aPieceAmong( d ) {
 		w.lines.push( 'by way of ' + listNames( d.who ), web.length ? `shares pickers with ${ K.plural( web.length, 'other' ) } here` : '' );
 		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
 	}
-	w.lines.push( stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( pc.m ) );
+	w.lines.push( stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
 	if ( videoOf( m ) ) {                                             // a video of it: watched here
 		w.acts.push( act( 'Watch it', () => watchOpen( videoOf( m ), c.name ) ) );
 	}
