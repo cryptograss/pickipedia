@@ -343,3 +343,23 @@ def test_covers_leaves_what_the_budget_doesnt_reach_for_the_next_run(tmp_path):
     got = F.covers(str(tmp_path), str(tmp_path / "c"), get=lambda u: b"\xff\xd8\xff", budget=10,
                           clock=lambda: next(ticks))
     assert got == (2, 1)
+
+
+def test_a_folkways_number_is_looked_up_by_its_labels_letters_however_many():
+    """Jenkins, builds of 30 Nov to 2 Dec 2026: "folkways siris_arc_324703: 'FW0'", twice a build. The label's letters
+    were taken as the number's first three characters, so FW02366 asked for a label called FW0 and fell over, and
+    the two Folkways albums in the graph never got their sleeves."""
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        hit = {"id": "an-mbid", "date": "1963", "media": [{"format": '12" Vinyl'}],
+               "label-info": [{"catalog-number": "FA 2366", "label": {"name": "Folkways Records"}}]}
+        return json.dumps({"releases": [hit] if "FA+2366" in url else []})
+    assert F.mb_by_catno("FW02366", get=get) == "an-mbid"
+    assert any('catno:"FA+2366"' in u for u in asked) and any('catno:"FW+2366"' in u for u in asked)
+    asked.clear()
+    assert F.mb_by_catno("COOK01234", get=get) == ""                      # four letters: asked for, and nothing found
+    assert any('catno:"COOK+1234"' in u for u in asked) and any('catno:"Cook+1234"' in u for u in asked)
+    assert F.mb_by_catno("SFW40115", get=get) == "" and F.mb_by_catno("XYZ00001", get=get) == ""
+    assert F.mb_by_catno("", get=get) == ""
