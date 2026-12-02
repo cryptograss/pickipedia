@@ -269,3 +269,64 @@ test( "a picker's page, from what the reporter saw", () => {
 	assert.match( L.pickerPage( 'Nobody', [], false, 'Show:X-1', { artists: '', venue: '', date: '' } ),
 		/^\{\{MusicianInfo\n\|show_instrument=\n\}\}\n\n'''Nobody''' played at \[\[Show:X-1\|a show\]\]\.$/m );
 } );
+
+// The build's names.json, in small: each of the graph's names and the spellings its sources used (2 Dec 2026: the
+// store keeps Janet McGarry and Janet Mcgarry as two, and folds only the spellings it has an identity for).
+const NAMES = {
+	'Béla Fleck': [ 'Béla Fleck' ],
+	'Del McCoury': [ 'Del McCoury' ],
+	'Dominick Leslie': [ 'Dominick Leslie' ],
+	'Janet McGarry': [ 'Janet McGarry' ],
+	'Janet Mcgarry': [ 'Janet Mcgarry' ],
+	'Rob McCoury': [ 'Rob McCoury' ],
+	'Ronnie McCoury': [ 'Ronnie McCoury' ],
+	'Sam Leslie': [ 'Sam Leslie' ],
+	'Samson Grisman': [ 'Sam Grisman', 'Samson Grisman' ],
+	'The Del McCoury Band': [ 'The Del McCoury Band' ]
+};
+
+test( 'a name typed by thumb is spelled as the graph spells it, so the picker is the one it knows', () => {
+	const known = L.knownNames( NAMES );
+	// What the box had made of it: a second Ronnie, with none of the first one's records.
+	assert.equal( L.cleanName( 'ronnie mccoury' ), 'Ronnie Mccoury' );
+	assert.equal( L.spelledAs( L.cleanName( 'ronnie mccoury' ), known ), 'Ronnie McCoury' );
+	assert.equal( L.spelledAs( 'Del Mccoury', known ), 'Del McCoury' );
+	assert.equal( L.spelledAs( 'bela fleck', known ), 'Béla Fleck' );
+	assert.equal( L.spelledAs( 'DOMINICK  LESLIE', known ), 'Dominick Leslie' );
+	// A spelling the store folds already is left as the store has it.
+	assert.equal( L.spelledAs( 'sam grisman', known ), 'Sam Grisman' );
+	assert.equal( L.spelledAs( 'Samson Grisman', known ), 'Samson Grisman' );
+	// Two of the graph's own that differ only by case: the first, and never a third.
+	assert.equal( L.spelledAs( 'janet mcgarry', known ), 'Janet McGarry' );
+	// Somebody the graph has never heard of is as they were typed.
+	assert.equal( L.spelledAs( 'Laura Ray', known ), 'Laura Ray' );
+	assert.equal( L.spelledAs( 'Laura Ray', L.knownNames( null ) ), 'Laura Ray' );
+	assert.equal( L.spelledAs( 'Laura Ray', undefined ), 'Laura Ray' );
+	assert.equal( L.spelledAs( '', known ), '' );
+	// And the line written is one the store reads as that picker.
+	const r = L.addToLineup( DEES, L.spelledAs( L.cleanName( 'ronnie mccoury' ), known ), [ 'mandolin' ], true );
+	assert.deepEqual( readBack( r.text )[ 'Sit-ins' ], { 'Ronnie McCoury': 'mandolin' } );
+} );
+
+test( 'names are offered by any word they start with, first names first', () => {
+	const { list } = L.knownNames( NAMES );
+	assert.deepEqual( L.namesLike( 'mccoury', list, 8 ), [ 'Del McCoury', 'Rob McCoury', 'Ronnie McCoury', 'The Del McCoury Band' ] );
+	assert.deepEqual( L.namesLike( 'del', list, 8 ), [ 'Del McCoury', 'The Del McCoury Band' ] );
+	assert.deepEqual( L.namesLike( 'ronnie mc', list, 8 ), [ 'Ronnie McCoury' ] );
+	assert.deepEqual( L.namesLike( 'bela', list, 8 ), [ 'Béla Fleck' ] );
+	assert.deepEqual( L.namesLike( 'sam', list, 8 ), [ 'Sam Leslie', 'Samson Grisman' ] );
+	assert.deepEqual( L.namesLike( 'mccoury', list, 2 ), [ 'Del McCoury', 'Rob McCoury' ] );
+	// Not the middle of a word, and not on one letter.
+	assert.deepEqual( L.namesLike( 'coury', list, 8 ), [] );
+	assert.deepEqual( L.namesLike( 'd', list, 8 ), [] );
+	assert.deepEqual( L.namesLike( 'sam', [], 8 ), [] );
+} );
+
+test( 'names.json in another shape offers nothing and changes no name', () => {
+	for ( const odd of [ [], [ 'Del McCoury' ], 'x', 3, { 'Del McCoury': 'Del McCoury' } ] ) {
+		const known = L.knownNames( odd );
+		assert.equal( L.spelledAs( 'Laura Ray', known ), 'Laura Ray' );
+	}
+	assert.deepEqual( L.knownNames( [ 'Del McCoury' ] ).list, [] );
+	assert.deepEqual( L.knownNames( { 'Del McCoury': 'Del McCoury' } ).list, [ 'Del McCoury' ] );
+} );

@@ -1,8 +1,8 @@
 /**
  * Who's on stage: one picker at a time, as a thumb at a show gives them.
  *
- * A name (the wiki's own pickers offered as it is typed), what they play (the common ones a tap each, anything
- * else typed), and whether they are with the band or sitting in. Used by the box on a show page (onStage.js)
+ * A name (the wiki's own pickers and the connectome's offered as it is typed), what they play (the common ones a
+ * tap each, anything else typed), and whether they are with the band or sitting in. Used by the box on a show page (onStage.js)
  * and by Special:ReportShow (reportShow.js); what it gives back is written by lineup.js.
  */
 'use strict';
@@ -28,23 +28,86 @@ function el( tag, attrs, children ) {
 	return node;
 }
 
+/** How many names are offered at once. */
+var MOST = 8;
+
 /**
- * Offer the wiki's own pages as a name is typed: one category's members, or several's, best match first.
+ * The connectome's own list of its pickers, written at each build beside graph.json
+ * (ext.pickipediaContent.connectome.js reads the cards from the same place). The wiki has a page for few of
+ * them: on 2 Dec 2026, 42 of the graph's 2,629.
+ */
+var NAMES_FILE = '/assets/connectome/names.json';
+
+/** The graph's names once fetched, and the pages the wiki has offered: lineup.knownNames()'s shape. */
+var known = { spelled: {}, list: [] };
+var namesAsked = false;
+
+/** Fetch the graph's names, once, when a name is first about to be typed. With no file, the box is as it was. */
+function loadNames() {
+	if ( namesAsked || typeof fetch !== 'function' ) {
+		return;
+	}
+	namesAsked = true;
+	fetch( NAMES_FILE ).then( function ( answer ) {
+		return answer.ok ? answer.json() : {};
+	} ).then( function ( names ) {
+		var graph = lineup.knownNames( names );
+		// A page the wiki offered meanwhile keeps its place: its spelling is the page's title.
+		Object.keys( known.spelled ).forEach( function ( key ) {
+			graph.spelled[ key ] = known.spelled[ key ];
+		} );
+		known = graph;
+	} ).catch( function () {} );
+}
+
+/**
+ * Offer names as one is typed: the wiki's own pages first (one category's members, or several's, best match
+ * first), then, for a picker, the connectome's.
  *
  * @param {mw.Api} api
  * @param {HTMLInputElement} input
  * @param {string[]} categories "Category:Musicians", ...
+ * @param {boolean} [pickers] The name is a picker's: offer the graph's names too
  */
-function suggest( api, input, categories ) {
+function suggest( api, input, categories, pickers ) {
 	var list = el( 'datalist', { id: input.id + '-list' } );
 	input.setAttribute( 'list', list.id );
 	input.parentNode.appendChild( list );
-	var pending = null, timer = null, asked = '';
+	var pending = null, timer = null, asked = '', titles = [];
+	var draw = function () {
+		var offered = titles.slice( 0, MOST );
+		if ( pickers ) {
+			lineup.namesLike( input.value, known.list, MOST ).forEach( function ( name ) {
+				var there = offered.some( function ( title ) {
+					return lineup.nameKey( title ) === lineup.nameKey( name );
+				} );
+				if ( !there && offered.length < MOST ) {
+					offered.push( name );
+				}
+			} );
+		}
+		while ( list.firstChild ) {
+			list.removeChild( list.firstChild );
+		}
+		offered.forEach( function ( name ) {
+			list.appendChild( el( 'option', { value: name } ) );
+		} );
+	};
+	if ( pickers ) {
+		input.addEventListener( 'focus', loadNames );
+	}
 	input.addEventListener( 'input', function () {
 		var typed = input.value.trim();
 		clearTimeout( timer );
 		if ( typed.length < 2 || typed === asked ) {
 			return;
+		}
+		if ( pickers ) {
+			// The graph's names are here already: offered at once, the wiki's pages ahead of them when they come.
+			titles = titles.filter( function ( title ) {
+				return lineup.namesLike( typed, [ title ], 1 ).length;
+			} );
+			draw();
 		}
 		timer = setTimeout( function () {
 			if ( pending && pending.abort ) {
@@ -68,12 +131,15 @@ function suggest( api, input, categories ) {
 				} ).sort( function ( a, b ) {
 					return a.index - b.index;
 				} );
-				while ( list.firstChild ) {
-					list.removeChild( list.firstChild );
-				}
-				pages.slice( 0, 8 ).forEach( function ( p ) {
-					list.appendChild( el( 'option', { value: p.title } ) );
+				titles = pages.map( function ( p ) {
+					return p.title;
 				} );
+				if ( pickers ) {
+					titles.forEach( function ( title ) {
+						known.spelled[ lineup.nameKey( title ) ] = title;
+					} );
+				}
+				draw();
 			} );
 		}, 180 );
 	} );
@@ -147,7 +213,9 @@ function create( options ) {
 	}
 
 	function current() {
-		return { name: lineup.cleanName( name.value ), instruments: instruments(), sitIn: sitIn.checked };
+		// Spelled as the wiki's page or the graph has them, when either does: "ronnie mccoury" is Ronnie McCoury.
+		return { name: lineup.spelledAs( lineup.cleanName( name.value ), known ), instruments: instruments(),
+			sitIn: sitIn.checked };
 	}
 
 	form.addEventListener( 'submit', function ( e ) {
@@ -166,7 +234,7 @@ function create( options ) {
 
 	// Once the form is on the page, so its list can go beside it.
 	setTimeout( function () {
-		suggest( options.api, name, [ 'Category:Musicians', 'Category:Bands' ] );
+		suggest( options.api, name, [ 'Category:Musicians', 'Category:Bands' ], true );
 	} );
 
 	return {
