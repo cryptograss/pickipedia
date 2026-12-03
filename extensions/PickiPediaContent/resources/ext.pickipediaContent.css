@@ -345,14 +345,3 @@
 	border-radius: 6px;
 	background: #000;
 }
-
-.pp-clip-name {
-	margin-top: 0.25em;
-	font-family: monospace;
-	font-size: 0.8em;
-	opacity: 0.75;
-}
-
-.pp-clip-name a {
-	color: inherit;
-}
