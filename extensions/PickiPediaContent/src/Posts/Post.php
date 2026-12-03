@@ -159,7 +159,7 @@ class Post {
 	 *   count: 0 for a post, the number of parts for a series
 	 */
 	public static function shelf( array $rows, string $current, int $limit ): array {
-		$paths = array_column( self::listed( $rows ), 'created', 'path' );
+		$paths = array_column( self::listed( $rows, $current ), 'created', 'path' );
 		$series = [];
 		foreach ( $paths as $path => $created ) {
 			$slash = strpos( $path, '/' );
@@ -195,9 +195,34 @@ class Post {
 		return [ 'items' => array_slice( $items, 0, $limit ), 'total' => count( $items ) ];
 	}
 
-	/** The rows a writer's lists show: not those marked __UNLISTED__ (PostData::PROP_UNLISTED). */
-	public static function listed( array $rows ): array {
-		return array_values( array_filter( $rows, static fn ( $row ) => empty( $row['unlisted'] ) ) );
+	/**
+	 * The rows a writer's lists show: not those marked __UNLISTED__ (PostData::PROP_UNLISTED), nor
+	 * anything under one: foo unlisted, foo/2 is too (Justin, #interfaces, 3 Dec 2026). A mark over the
+	 * post being read hides nothing beneath it: read from inside an unlisted series, its parts still
+	 * lead from one to the next.
+	 *
+	 * @param string $current the path of the post being read, if any
+	 */
+	public static function listed( array $rows, string $current = '' ): array {
+		$marks = [];
+		foreach ( $rows as $row ) {
+			if ( !empty( $row['unlisted'] ) && !self::under( $current, $row['path'] ) ) {
+				$marks[] = $row['path'];
+			}
+		}
+		return array_values( array_filter( $rows, static function ( $row ) use ( $marks ) {
+			foreach ( $marks as $mark ) {
+				if ( self::under( $row['path'], $mark ) ) {
+					return false;
+				}
+			}
+			return true;
+		} ) );
+	}
+
+	/** Whether a path is another, or beneath it: "foo/2" is under "foo", and "foo" under itself. */
+	private static function under( string $path, string $top ): bool {
+		return $path === $top || str_starts_with( $path, $top . '/' );
 	}
 
 	/**
