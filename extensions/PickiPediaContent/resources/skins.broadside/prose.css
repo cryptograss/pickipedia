@@ -280,14 +280,14 @@ a.bs-chip--magenta {
 .bs-body dl { margin: 0 0 1.25em; }
 .bs-body dd { margin-left: 1.4em; }
 
+/* A quotation: set off by the rule and the softer ink, upright. In italic a long one was hard going
+   (Justin, #interfaces, 3 Dec 2026: "the font is too fancy"); an <i> inside it is still italic. */
 .bs-body blockquote {
 	margin: 1.8em 0;
 	padding: 0.1em 0 0.1em 1.2em;
 	border-left: 3px solid var( --bs-rust );
 	color: var( --bs-soft );
-	font-style: italic;
-	font-size: 1.08em;
-	line-height: 1.5;
+	line-height: 1.6;
 }
 .bs-body blockquote > :last-child { margin-bottom: 0; }
 
