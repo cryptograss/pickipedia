@@ -1279,6 +1279,46 @@ export function routes( G, a, b, want = 3 ) {
 }
 
 /**
+ * A way from a to b by way of a third picker (Justin, #connectome, 3 Dec 2026, 04:20Z: "the middle field acting as a
+ * 'by way of' field"): the first way from a to `via` (routes, so by priority), then the first from there on to b.
+ * `via` and b are each optional: with neither, a alone; with one, the first way to it. Where the two legs would pass
+ * the same picker, the next ways of each are tried; where every pair does (via is up a road the way must come back
+ * down), the way turns at that picker, and `spur` is the road from there up to via: [turning picker, .., via].
+ * Returns { chain, spur, via }; { chain: null, lost: [u, v] } where the graph has no way between u and v; null with
+ * no a.
+ */
+export function byWay( G, a, via, b ) {
+	const known = ( id ) => Number.isInteger( id ) && id >= 0 && !!G.adj[ id ];
+	if ( !known( a ) ) {
+		return null;
+	}
+	b = known( b ) && b !== a ? b : null;
+	via = known( via ) && via !== a && via !== b ? via : null;
+	if ( via === null && b === null ) {
+		return { chain: [ a ], spur: [], via: null };
+	}
+	if ( via === null || b === null ) {
+		const to = via === null ? b : via, r = routes( G, a, to, 1 );
+		return r ? { chain: r.chains[ 0 ], spur: [], via } : { chain: null, lost: [ a, to ] };
+	}
+	const r1 = routes( G, a, via, 4 ), r2 = routes( G, via, b, 4 );
+	if ( !r1 || !r2 ) {
+		return { chain: null, lost: r1 ? [ via, b ] : [ a, via ] };
+	}
+	for ( let sum = 0; sum <= r1.chains.length + r2.chains.length - 2; sum++ ) {
+		for ( let i = 0; i <= sum; i++ ) {
+			const c1 = r1.chains[ i ], c2 = r2.chains[ sum - i ];
+			if ( c1 && c2 && !c1.some( ( x ) => x !== via && c2.includes( x ) ) ) {
+				return { chain: c1.concat( c2.slice( 1 ) ), spur: [], via };
+			}
+		}
+	}
+	// Both are shortest ways, so whoever is on both is as far from via on each: all of the spur is off the way on.
+	const c1 = r1.chains[ 0 ], c2 = r2.chains[ 0 ], i = c1.findIndex( ( x ) => c2.includes( x ) ), j = c2.indexOf( c1[ i ] );
+	return { chain: c1.slice( 0, i + 1 ).concat( c2.slice( j + 1 ) ), spur: c1.slice( i ), via };
+}
+
+/**
  * Ways across by two pickers: a, x, y, b, where a has played with x, x with y and y with b, and neither x nor y is
  * one of `skip` (those who have a tie to both ends are drawn as ways by one picker). Up to `want` of them, the
  * loudest first (a way is as loud as its quietest hop: see loudness), and no picker on two of them: each is its
@@ -3068,7 +3108,7 @@ const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /** The kind of view this is, as a kept graph's letter; null for a view that can't be kept yet (the walk). */
 export function kindOf( v ) {
-	if ( !v || v.walk ) {
+	if ( !v || v.walk || v.x ) {                         // several ways at once (x) are not kept yet: their address is their link
 		return null;
 	}
 	if ( v.m !== undefined || v.s !== undefined || v.cut !== undefined ) {

@@ -393,7 +393,8 @@ body.mini #allbox { display: none; }
 /* While a view slides into place the script sets each line's shade frame by frame: eased by this rule as well, every
    frame started a transition on every line. */
 #g.sliding .ln { transition: none; }
-.ln.quiet { pointer-events: none; }
+/* Every line that can be seen answers a pointer (Justin, 3 Dec 2026); one that waits unseen for its picker's does not. */
+.ln.unseen:not( .hot ) { pointer-events: none; }
 .ln.hot { opacity: 1; }
 
 /* The web among those round the middle, the ways on a step further, the thin lines to the rest of the company:
@@ -1877,6 +1878,18 @@ body.in-rabbithole:not(.steering) #path { display: none; }
 	font: 700 14px var( --ui );
 	cursor: pointer;
 }
+/* "or examine a more complex relationship": the button under the two boxes, and the rows of three it opens. */
+#oracle .complex-row { margin: 10px 0 0; text-align: center; }
+#oracle .complex-row[ hidden ] { display: none; }
+#oracle .complex { padding: 4px 6px; border: 0; background: none; color: var( --link ); font: 14px var( --ui ); text-decoration: underline; cursor: pointer; }
+#oracle .complex:focus-visible { outline: 2px solid var( --link ); outline-offset: 2px; }
+#oracle .triples { flex-direction: column; flex-wrap: nowrap; max-width: 60em; }
+#oracle .triples ol { list-style: none; margin: 0; padding: 0; width: 100%; }
+#oracle .triples li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 8px; }
+#oracle .triples .triple-acts { display: flex; gap: 8px; justify-content: center; margin: 0; }
+#oracle .triples button.another, #oracle .triples button.x { border-color: var( --axis ); background: var( --surface ); color: var( --ink ); font-weight: 600; }
+#oracle .triples button.x { padding: 4px 10px; }
+#oracle .triples li:only-child button.x { visibility: hidden; }
 #oracle .note {
 	margin: 8px 0 0;
 	color: #b3261e;
@@ -1957,3 +1970,10 @@ body.intro #game { display: none; }
 .gems .gem:hover path.cut { stroke-width: 1.6px; }
 .gems text.n { font-size: 10px; font-weight: 600; fill: #1b1b1b; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 #path .gems-inline { margin-left: 4px; vertical-align: middle; flex: none; }
+
+/* The rows of three on a narrow screen: each relationship a box of its own, its boxes one under another, its × at its corner. */
+@media ( max-width: 720px ) {
+	#oracle .triples li { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 8px; border: 1px solid var( --hair ); border-radius: 8px; }
+	#oracle .triples li label { grid-column: 1; }
+	#oracle .triples li button.x { grid-column: 2; grid-row: 1; align-self: start; }
+}

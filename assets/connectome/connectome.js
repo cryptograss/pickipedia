@@ -296,6 +296,9 @@ function rawAddress( v ) {
 }
 
 function rawAddress0( v ) {
+	if ( v.x ) {
+		return '?' + new URLSearchParams( { x: v.x.map( ( t ) => t.map( ( id ) => ( id === null ? '' : first( id ) ) ).join( '~' ) ).join( ';' ) } );
+	}
 	if ( v.way ) {
 		return '?' + new URLSearchParams( { p: first( GAME.to ) } );           // the way found ends where it ended
 	}
@@ -362,7 +365,7 @@ function parse( q ) {
 // 2026, 19:25Z: "'Life Goes On' for example - one can hover to get some metadata, but clicking doesn't give a card").
 const showView = ( v ) => v.m !== undefined && !!M( v.m ) && M( v.m ).kind === 'show';
 const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
-const cardable = ( v ) => !!v && !v.walk && !v.way && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
+const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
 	( v.cut !== undefined || v.a !== undefined || v.m !== undefined );
 /** Is the middle's card out? Asked for; or the view is a soloist's, the music's own, and nobody put it away. */
 // Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
@@ -372,7 +375,33 @@ const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
 
+/**
+ * The relationships an address names (complexScene): "A~V~B;C~~D", each a start, who the way goes by, and an end.
+ * One whose start the graph doesn't know is left out; a middle or an end it doesn't know is as if not named.
+ */
+function xRead( text ) {
+	return String( text || '' ).split( ';' ).map( ( t ) => {
+		const ids = t.split( '~' ).map( ( n ) => ( n.trim() ? K.find( G, n.trim() ) : null ) );
+		return xTidy( [ ids[ 0 ], ids[ 1 ], ids[ 2 ] ] );
+	} ).filter( Boolean ).slice( 0, 12 );
+}
+/** One relationship as K.byWay reads it: an end that is the start, or a middle that is either, says nothing; a middle with no end is the end. null with no start. */
+function xTidy( [ a, via, b ] ) {
+	const id = ( x ) => ( x === null || x === undefined ? null : x );
+	if ( id( a ) === null ) {
+		return null;
+	}
+	const end = id( b ) === a ? null : id( b ), mid = id( via ) === a || id( via ) === end ? null : id( via );
+	return end === null ? [ a, null, mid ] : [ a, mid, end ];         // with no end, the way goes as far as the one in the middle: they are its end
+}
+const xKey = ( v ) => ( v && v.x ? JSON.stringify( v.x ) : '' );
+const xName = ( t ) => t.filter( ( id ) => id !== null ).map( first ).join( ' → ' );
+
 function parse0( q ) {
+	if ( q.has( 'x' ) ) {
+		const x = xRead( q.get( 'x' ) );
+		return x.length ? { a: x[ 0 ][ 0 ], x } : null;
+	}
 	if ( q.has( 'walk' ) ) {
 		return { walk: true };                                       // your rabbithole: the songs heard in Rabbithole, and who was followed
 	}
@@ -1282,6 +1311,111 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
 		} );
 	} );
 	return used.size;
+}
+
+/*
+ * A more complex relationship (Justin, #connectome, 3 Dec 2026, 04:20Z: "allow any number of triples, with the first
+ * and last field behaving as the others currently do (and with the second optional), but with the middle field
+ * acting as a 'by way of' field, showing you the all of the multi-hop rainbows involving that third person. If you
+ * specify more than one triple, they graph independently (ie, follow the relations according to priority) but then
+ * also show lines between each other").
+ *
+ * Each relationship is a way of its own across the frame, one under another: from its start to its end by way of
+ * its middle (K.byWay: the first way to the middle and the first way on, each by priority), drawn as the lit way
+ * of two far pickers is (farScene): its pickers named under it, what each hop's two share said on the hop, and
+ * over each hop its own rainbow, those tied to both its ends. A middle up a road the way comes back down stands
+ * off the way, on that road, under it. Then the lines between the ways: every tie between a picker of one and a picker of
+ * another, thin, and found by a pointer like any other; and a picker who is on two of them is set down on each,
+ * with a thin ink line from the one to the other.
+ */
+const X_WEB = 60;                // the most lines drawn between the ways: the loudest
+function complexScene( v ) {
+	const { W, H } = frame(), sc = newScene();
+	const rows = v.x.map( ( t ) => K.byWay( G, t[ 0 ], t[ 1 ], t[ 2 ] ) ).filter( ( r ) => r && r.chain );
+	const n = Math.max( 1, rows.length ), rowH = H / n, on = [];      // on[i]: picker -> the key they stand by on way i
+	let round = 0;
+	rows.forEach( ( row, i ) => {
+		const sub = newScene(), c = row.chain, a = c[ 0 ], b = c[ c.length - 1 ];
+		if ( c.length > 1 ) {
+			farScene( a, b, W, Math.max( 180, rowH ), sub, { hops: c.length - 1, chains: [ c ], others: [] }, endNames( a, b, W ) );
+		} else {
+			addNode( sub, a, { x: W / 2, y: rowH / 2 }, 'subject', { rabbit: !i, label: K.clip( first( a ), 26 ) } );
+		}
+		// the road to a middle the way doesn't pass: each step under the last, named beside it (over the way are the hops' rainbows)
+		const foot = row.spur.length ? sub.nodes.get( 'p' + row.spur[ 0 ] ) : null;
+		row.spur.slice( 1 ).forEach( ( id, k ) => {
+			const from = row.spur[ k ];
+			addNode( sub, id, { x: foot.x + ( k + 1 ) * 30, y: Math.min( Math.max( 180, rowH ) - 20, foot.y + 16 + ( k + 1 ) * 52 ) }, 'named',
+				{ at: { x: R_OF( id ) + 5, y: 5, anchor: 'start' }, label: cut( first( id ), FONT.named, 170 ), delay: 240 } );
+			addLine( sub, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
+		} );
+		round += [ ...sub.nodes.values() ].filter( ( d ) => d.span ).length;
+		// Set down in the whole drawing: its own height down, and anything already there by that name under one of its own.
+		const dy = i * rowH, named = new Map(), mine = new Map();
+		for ( const [ k, d ] of sub.nodes ) {
+			const nk = sc.nodes.has( k ) ? k + '~' + i : k;
+			named.set( k, nk );
+			d.y += dy;
+			if ( nk !== k ) {
+				d.is = nk;
+				d.rabbit = false;
+				sc.lines.set( 'same' + nk, { a: k, b: nk, same: d.id, stands: 'thread', role: 'web', who: [ d.id ], w: 3.2, o: 0.55, delay: 420 } );
+			}
+			if ( d.stands === 'picker' && !d.span ) {
+				mine.set( d.id, nk );
+			}
+			sc.nodes.set( nk, d );
+		}
+		for ( const [ k, d ] of sub.lines ) {
+			d.a = named.get( d.a ) || d.a;
+			d.b = named.get( d.b ) || d.b;
+			sc.lines.set( sc.lines.has( k ) ? k + '~' + i : k, d );
+		}
+		for ( const [ k, d ] of sub.pills ) {
+			d.y += dy;
+			sc.pills.set( sc.pills.has( k ) ? k + '~' + i : k, d );
+		}
+		on.push( mine );
+	} );
+	// The lines between the ways: who of one has a tie to who of another, the loudest first.
+	const cross = [];
+	on.forEach( ( mine, i ) => on.slice( i + 1 ).forEach( ( theirs, dj ) => {
+		for ( const [ u, ku ] of mine ) {
+			for ( const [ w, kw ] of theirs ) {
+				const tie = u !== w && G.adj[ u ] ? G.adj[ u ].get( w ) : null;
+				if ( tie ) {
+					cross.push( { u, v: w, a: ku, b: kw, tie, key: 'x' + i + '.' + ( i + 1 + dj ) + '.' + lineKey( u, w ) } );
+				}
+			}
+		}
+	} ) );
+	cross.sort( ( p, q ) => K.loudness( q.tie ) - K.loudness( p.tie ) );
+	for ( const t of cross.slice( 0, X_WEB ) ) {
+		sc.lines.set( t.key, { a: t.a, b: t.b, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', w: lineWidth( t.tie ), o: 0.42, delay: 460 } );
+	}
+	sc.web = cross.length > 0;
+	const lost = v.x.length - rows.length;
+	sc.head = rows.length === 1 ? rows[ 0 ].chain.length > 1 || rows[ 0 ].via !== null ?
+		[ nameLink( v.x[ 0 ][ 0 ] ), v.x[ 0 ][ 2 ] !== null ? [ ' and ', nameLink( v.x[ 0 ][ 2 ] ) ] : null, v.x[ 0 ][ 1 ] !== null ? [ ', by way of ', nameLink( v.x[ 0 ][ 1 ] ) ] : null ] :
+		[ nameLink( v.x[ 0 ][ 0 ] ) ] : [ K.plural( rows.length, 'relationship' ) ];
+	sc.head = sc.head.flat().filter( Boolean );
+	sc.sub = [];
+	rows.forEach( ( row, i ) => {
+		sc.sub.push( i ? ' · ' : null, rows.length > 1 ? h( 'b', null, row.chain.concat( row.spur.slice( 1 ) ).length > 1 ? first( row.chain[ 0 ] ) + ' → ' + first( row.chain[ row.chain.length - 1 ] ) : first( row.chain[ 0 ] ) ) : null,
+			rows.length > 1 ? ': ' : null, row.chain.length > 1 ? K.plural( row.chain.length - 1, 'hop' ) : 'alone',
+			row.spur.length ? ', turning at ' + first( row.spur[ 0 ] ) + ' for ' + first( row.via ) : ( row.via !== null && rows.length > 1 ? ' by way of ' + first( row.via ) : '' ) );
+	} );
+	if ( round ) {
+		sc.sub.push( ' · over the hops, ', h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both ends of one' );
+	}
+	if ( cross.length ) {
+		sc.sub.push( ' · ', h( 'b', null, K.plural( Math.min( cross.length, X_WEB ), 'line' ) ), ' between the ways' + ( cross.length > X_WEB ? ', of ' + cross.length : '' ) );
+	}
+	if ( lost ) {
+		sc.sub.push( ' · ', K.plural( lost, 'relationship' ) + ' with no way the graph knows, left out' );
+	}
+	sc.sub = sc.sub.filter( Boolean );
+	return sc;
 }
 
 function ladderScene( a, b, W, H, sc ) {
@@ -3516,13 +3650,11 @@ const draw = {
 	line( g, d ) {
 		if ( d.stands === 'thread' ) {                               // pickers, between two pieces: ink, thicker the more of them
 			g.textContent = '';
-			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.quiet ? 'quiet' : '' ) );
+			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
 			( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 			g.appendChild( s( 'path', { class: 'core th' + ( d.emph ? ' on' : '' ),
 				'stroke-width': ( d.role === 'web' ? Math.max( 1, d.w * 0.28 ) : d.w + ( d.emph ? 1 : 0 ) ).toFixed( 1 ) } ) );
-			if ( !d.quiet ) {
-				g.appendChild( s( 'path', { class: 'hit' } ) );
-			}
+			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
 		}
 		// A strand between two pickers is one thing they share, and is marked as that thing is; any other line, as all of it.
@@ -3537,7 +3669,7 @@ const draw = {
 		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, t0: 0.42 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
-		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( lensed( d ) ? ' inl' : '' ) );
+		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 		if ( fine ) {                                                // the web, the ways on, the rest of the company: the same marks, half as heavy
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
@@ -3556,9 +3688,7 @@ const draw = {
 			const cw = ( cls === 't0' ? 1.6 : Math.max( hue === 'ft' ? 1.7 : 1.4, d.w * ( d.emph ? 0.6 : heft ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': cw }, cls === 't0' ? {} : { style: '--w:' + cw } ) ) );
 		}
-		if ( !d.quiet ) {
-			g.appendChild( s( 'path', { class: 'hit' } ) );
-		}
+		g.appendChild( s( 'path', { class: 'hit' } ) );
 	},
 	pill( g, d ) {
 		if ( d.tag ) {
@@ -3724,8 +3854,8 @@ function playButton( m, song ) {
 const sig = {
 	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.dx, d.sub, d.sdx, d.play, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
-	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role ] :
-		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ) ] ).join( '|' ),
+	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o ] :
+		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
 };
 
@@ -4287,6 +4417,9 @@ function label( v ) {
 	if ( v.walk ) {
 		return 'Your rabbithole';
 	}
+	if ( v.x ) {
+		return v.x.map( xName ).join( ' + ' );
+	}
 	if ( v.pg !== undefined ) {
 		return v.pg;
 	}
@@ -4305,7 +4438,7 @@ function label( v ) {
 }
 
 const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.s === w.s && v.cut === w.cut && v.pg === w.pg &&
-	v.playing === w.playing;
+	v.playing === w.playing && xKey( v ) === xKey( w );
 
 /** Where each thing in sight is now, by what it stands for: a picker ('p' and their number) or a piece ('m' and its). */
 function whereabouts() {
@@ -4369,7 +4502,7 @@ function show( quick, again ) {
 		words( kept.T );
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
-		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : pairScene( view.a, view.b, view.rec ) );
+		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : pairScene( view.a, view.b, view.rec ) );
 		if ( cardOn( view ) ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
@@ -4570,7 +4703,10 @@ function oracleSay( mode, goal, note, again ) {
 		r.checked = r.value === mode;
 	} );
 	box.querySelector( '.ask' ).hidden = mode !== 'challenge';
-	box.querySelector( '.find' ).hidden = mode !== 'explore';
+	const more = mode === 'explore' && $( 'triples' ).dataset.open === '1';
+	box.querySelector( '.find' ).hidden = mode !== 'explore' || more;
+	$( 'triples' ).hidden = !more;
+	box.querySelector( '.complex-row' ).hidden = mode !== 'explore';
 	if ( !again ) {
 		$( 'pa' ).value = $( 'pb' ).value = '';
 	}
@@ -4740,6 +4876,9 @@ const drawnPath = [];            // the steps drawn, in order: { key, li }
 
 /** A view as a step on the way: its key (one place twice in a row is one step), what it's called, the way back. */
 function stepOf( v ) {
+	if ( v.x ) {
+		return { key: 'x' + xKey( v ), kind: 'pair', label: label( v ), to: { a: v.a, x: v.x } };
+	}
 	if ( v.pg !== undefined ) {
 		return { key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
 	}
@@ -4809,6 +4948,8 @@ function wayToPlay( steps ) {
 		if ( st.kind === 'picker' ) {
 			between( last, st.id );
 			last = st.id;
+		} else if ( st.kind === 'pair' && st.to.x ) {
+			last = null;                                             // several ways at once: no one picker to go on from
 		} else if ( st.kind === 'pair' ) {
 			between( last, st.to.a );
 			between( st.to.a, st.to.b );
@@ -5732,10 +5873,13 @@ function comeTo( state ) {
  * The pointer, and the keys
  * --------------------------------------------------------------------------------------------------------- */
 
+let tipBy = null;                // where the pointer was when it came over a mark
 function say( at, ...parts ) {
 	tip.replaceChildren( ...parts.filter( Boolean ) );
 	tip.hidden = false;
-	const box = stage.getBoundingClientRect(), r = at.getBoundingClientRect();
+	// a line is long and its box is wide: its note goes by the pointer that found it
+	const box = stage.getBoundingClientRect(), r = tipBy && at.dataset && at.dataset.kind === 'line' ?
+		{ left: tipBy.x - 2, right: tipBy.x + 2, top: tipBy.y - 4, bottom: tipBy.y + 12, width: 4 } : at.getBoundingClientRect();
 	const w = tip.offsetWidth, ht = tip.offsetHeight;
 	const x = Math.max( 6, Math.min( box.width - w - 6, r.left + r.width / 2 - box.left - w / 2 ) );
 	let y = r.top - box.top - ht - 8;
@@ -5893,6 +6037,17 @@ function aPicker( d ) {
 	const id = d.id, name = first( id );
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name, acts: [] };
 	const goTo = act( 'Go to ' + name, () => go( { a: id } ) );
+	if ( view.x ) {                                                  // on one of several ways: each picker is a way on
+		if ( d.span ) {
+			w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
+			w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
+		} else {
+			w.lines.push( K.plural( K.company( G, id ).length, 'picker' ) + ' played with' );
+			w.acts.push( goTo );
+		}
+		w.acts.push( pageAct( id ) );
+		return w;
+	}
 	if ( view.b === undefined ) {
 		if ( id === view.a ) {
 			w.lines.push( P( id ).page ? '' : 'no page yet' );
@@ -6064,13 +6219,24 @@ function spreadActs( t, a, b ) {
 		.map( ( e ) => act( `All ${ e.songs.length } tracks on ${ K.clip( G.music[ e.m ].title || G.music[ e.m ].key, 26 ) }`, () => go( { a, b, rec: e.m } ) ) );
 }
 
+/** Who says a tie's music happened: its sources by name, three at the most ("as Discogs and archive.org have it"). */
+function saidBy( t ) {
+	const names = [ ...new Set( t.ev.map( ( e ) => G.music[ e.m ] ).filter( ( m ) => m && m.source ).map( ( m ) => K.sourceName( m.source, m ) ).filter( Boolean ) ) ];
+	return names.length ? 'as ' + names.slice( 0, 3 ).join( ', ' ) + ( names.length > 3 ? ` and ${ names.length - 3 } more` : '' ) + ( names.length > 1 ? ' have it' : ' has it' ) : '';
+}
+
 function aTie( d ) {
 	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
 	const w = { kind: 'two pickers', title: `${ first( d.u ) } & ${ first( d.v ) }`,
-		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ) ], hint: '', acts: [] };
-	if ( view.b === undefined ) {
+		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ), saidBy( t ) ], hint: '', acts: [] };
+	const mid = !view.x && view.b === undefined && view.a !== undefined && ( d.u === view.a || d.v === view.a );
+	if ( mid ) {                                                     // a line out of the one in the middle
+		const other = d.u === view.a ? d.v : d.u;
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: view.a, b: d.c } ) ), ...spreadActs( t, view.a, d.c ) );
+		w.acts.push( act( 'Open these two', () => go( { a: view.a, b: other } ) ), ...spreadActs( t, view.a, other ) );
+	} else if ( view.x || view.b === undefined ) {                   // between two of those in sight: their own rainbow
+		w.hint = 'click: open these two';
+		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ), ...spreadActs( t, d.u, d.v ) );
 	} else if ( d.role === 'direct' ) {
 		w.acts.push( act( 'Everything they share', () => {
 			choose( { picker: null } );
@@ -6084,17 +6250,54 @@ function aTie( d ) {
 		// existing rainbow graph. And of course, 'back' needs to take me back to the previous rainbow." Lighting
 		// the way was the click until then; it is the sheet's second button now, and a held finger's.
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ), act( 'Light this way across', () => choose( { picker: d.c } ) ) );
+		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) );
+		if ( d.c !== undefined && !d.quiet ) {
+			w.acts.push( act( 'Light this way across', () => choose( { picker: d.c } ) ) );
+		}
 	}
 	return w;
 }
 
-function what( g ) {
-	const kind = g.dataset.kind, it = live[ kind ].get( g.dataset.k );
-	if ( !it || it.dead ) {
+/**
+ * Every line answers (Justin, #connectome, 3 Dec 2026, 04:20Z: "I'm still seeing occasional dashed lines that don't
+ * seem hoverable. I want _every_ connection to be hoverable and clickable so that the user can clearly see how and
+ * why we've determined a connection"). Until then the thin ones said nothing: the web between those round the
+ * middle, the legs of a bead, the spokes of a show, a song or a page. A line between two pickers says what the two
+ * share and who says so, and opens the two; a line that only joins a thing to what it is part of (a picker to the
+ * song they are on, an act to its show) answers as what stands at its far end does, with why it is drawn first.
+ */
+function aSame( d ) {
+	const name = first( d.same );
+	return { kind: 'the same picker', title: name, lines: [ 'on both of these ways' ], hint: 'click: go to ' + name,
+		acts: [ act( 'Go to ' + name, () => go( { a: d.same } ) ), pageAct( d.same ) ] };
+}
+function aSpoke( d ) {
+	const end = scene.nodes.get( d.b ) || scene.nodes.get( d.a ), w = end ? whatOf( end ) : null;
+	if ( !w ) {
 		return null;
 	}
-	const d = it.d, out = view.m !== undefined;                      // out: the graph is inside out
+	const why = d.role === 'road' ? '' : end.stands === 'piece' || end.stands === 'loose' ? ( d.u >= 0 ? first( d.u ) + ' is on this' : '' ) :
+		d.a === 'song' ? 'on this song' : d.a === 'page' ? 'named on this page' :
+			showView( view ) ? ( end.stands === 'act' ? 'on the bill that night' : end.stands === 'venue' ? 'where it was' : 'on stage that night' ) : '';
+	return Object.assign( {}, w, { lines: [ why, ...w.lines ] } );
+}
+function aLine( d ) {
+	// a step further out from the one in the middle; round a song or a page nobody is in the middle, and it is the two's own tie
+	if ( d.role === 'far' && view.a !== undefined && !view.x && view.m === undefined && view.cut === undefined && view.pg === undefined ) {
+		return aFarLine( d );
+	}
+	return d.tie && d.tie.ev && d.tie.ev.length && d.u >= 0 && d.v >= 0 ? aTie( d ) : aSpoke( d );
+}
+
+function what( g ) {
+	const kind = g.dataset.kind, it = live[ kind ].get( g.dataset.k );
+	return !it || it.dead ? null : whatOf( it.d );
+}
+function whatOf( d ) {
+	const out = view.m !== undefined;                                // out: the graph is inside out
+	if ( d.same !== undefined ) {
+		return aSame( d );
+	}
 	if ( showView( view ) && !d.step ) {                                // a show in the middle: its own marks (showScene)
 		if ( d.stands === 'picker' && !d.tag ) {
 			return aShowPicker( d );
@@ -6103,7 +6306,7 @@ function what( g ) {
 			return aShowMark( d );
 		}
 		if ( d.stands === 'tie' ) {
-			return d.quiet ? null : aShowTie( d );
+			return d.quiet ? aLine( d ) : aShowTie( d );
 		}
 		if ( d.stands === 'piece' && d.strand ) {
 			return aShowStrand( d );
@@ -6120,12 +6323,12 @@ function what( g ) {
 		case 'page':
 			return aPage( d );
 		case 'thread':
-			return d.quiet ? null : ( d.step !== undefined ? aVia( d ) : aPickerBetween( d ) );
+			return d.step !== undefined ? aVia( d ) : ( d.px !== undefined && d.py !== undefined ? aPickerBetween( d ) : aSpoke( d ) );
 		case 'day':
 		case 'roadname':
 			return null;
 		default:
-			return d.quiet ? null : ( d.role === 'far' ? aFarLine( d ) : aTie( d ) );
+			return aLine( d );
 	}
 }
 
@@ -6142,6 +6345,10 @@ function hover( g ) {
 	if ( view.walk ) {                                               // your rabbithole: a song heard says its own note, as it did
 		say( g, h( 'b', null, w.tipTitle || w.title ), ...w.lines.filter( Boolean ).map( ( l ) => h( 'div', null, l ) ),
 			w.hint ? h( 'span', { class: 'do' }, w.hint ) : null );
+		return;
+	}
+	if ( g.dataset.kind === 'line' ) {                               // a connection: what it stands on, and who says so
+		say( g, h( 'b', null, w.title ), ...w.lines.filter( Boolean ).map( ( l ) => h( 'div', null, l ) ), w.hint ? h( 'span', { class: 'do' }, w.hint ) : null );
 		return;
 	}
 	const t = tipFor( g );
@@ -6362,7 +6569,9 @@ svg.addEventListener( 'pointerover', ( e ) => {
 	const g = e.target.closest( '[data-k]' );
 	hush();
 	if ( g ) {
+		tipBy = { x: e.clientX, y: e.clientY };
 		hover( g );
+		tipBy = null;
 	}
 } );
 svg.addEventListener( 'pointerleave', () => {
@@ -6743,6 +6952,83 @@ function typed( ev ) {
 	go( next );
 }
 $( 'oracle' ).querySelector( '.find' ).addEventListener( 'submit', typed );
+
+/*
+ * "or examine a more complex relationship" (Justin, #connectome, 3 Dec 2026, 04:20Z), right under the two boxes: any
+ * number of relationships, each three boxes: a start, who the way goes by, and an end, which is optional as the
+ * second box above is. Sent together, they are one view (complexScene). One relationship with nobody in its
+ * middle is what the two boxes give, and goes where they go.
+ */
+function tripleRow( vals ) {
+	const list = $( 'triples' ).querySelector( 'ol' );
+	const box = ( says, hint, val ) => h( 'label', null, h( 'span', { class: 'vh' }, says ),
+		h( 'input', { list: 'names', autocomplete: 'off', spellcheck: 'false', placeholder: hint, value: val || '', onfocus: ( e ) => e.target.select() } ) );
+	const li = h( 'li', null, box( 'A picker to start with', 'start with', vals && vals[ 0 ] ), box( 'A picker the way goes by', 'by way of', vals && vals[ 1 ] ),
+		box( 'Another picker, to find a path to (optional)', 'find a path to (optional)', vals && vals[ 2 ] ),
+		// every row has its ×, so the rows line up; the only row's is not shown (connectome.css)
+		h( 'button', { type: 'button', class: 'x', title: 'Take this relationship away', 'aria-label': 'Take this relationship away', onclick: () => li.remove() }, '×' ) );
+	list.append( li );
+	return li;
+}
+function complexTurn() {
+	const form = $( 'triples' ), find = $( 'oracle' ).querySelector( '.find' ), button = $( 'oracle' ).querySelector( '.complex' );
+	const open = form.dataset.open !== '1';
+	form.dataset.open = open ? '1' : '0';
+	form.hidden = !open;
+	find.hidden = open;
+	button.setAttribute( 'aria-expanded', String( open ) );
+	button.textContent = open ? 'or just name one or two' : 'or examine a more complex relationship';
+	$( 'oracle' ).querySelector( '.note' ).textContent = '';
+	if ( open ) {
+		if ( !form.querySelector( 'li' ) ) {
+			tripleRow( [ $( 'pa' ).value, '', $( 'pb' ).value ] );   // what the two boxes held comes along
+		}
+		const empty = [ ...form.querySelectorAll( 'input' ) ].find( ( i ) => !i.value );
+		( empty || form.querySelector( 'input' ) ).focus();
+	}
+}
+function typedMore( ev ) {
+	ev.preventDefault();
+	const note = $( 'oracle' ).querySelector( '.note' ), x = [];
+	if ( !G ) {
+		return;
+	}
+	for ( const li of $( 'triples' ).querySelectorAll( 'li' ) ) {
+		const said = [ ...li.querySelectorAll( 'input' ) ].map( ( i ) => i.value.trim() );
+		if ( !said.some( Boolean ) ) {
+			continue;                                                // a row left empty asks nothing
+		}
+		const got = said.map( ( t ) => ( t ? finder.get( t.toLowerCase() ) : null ) );
+		const lost = said.find( ( t, i ) => t && !got[ i ] ), other = said.find( ( t, i ) => t && got[ i ] && got[ i ].view.a === undefined );
+		if ( lost !== undefined || other !== undefined ) {
+			note.textContent = lost !== undefined ? `The connectome doesn't know “${ lost.slice( 0, 80 ) }” yet.` :
+				`“${ other.slice( 0, 80 ) }” isn't a picker: a more complex relationship is between pickers.`;
+			return;
+		}
+		const ids = got.map( ( hit ) => ( hit ? hit.view.a : null ) );
+		// a row with no start starts with whoever it does name
+		const t = xTidy( ids[ 0 ] !== null ? ids : ( ids[ 1 ] !== null ? [ ids[ 1 ], null, ids[ 2 ] ] : [ ids[ 2 ], null, null ] ) );
+		const way = K.byWay( G, t[ 0 ], t[ 1 ], t[ 2 ] );
+		if ( !way.chain ) {
+			note.textContent = `The connectome knows no way from ${ first( way.lost[ 0 ] ) } to ${ first( way.lost[ 1 ] ) } yet.`;
+			return;
+		}
+		x.push( t );
+	}
+	if ( !x.length ) {
+		note.textContent = 'Name a picker to start with.';
+		return;
+	}
+	note.textContent = '';
+	fromOracle = true;
+	document.body.classList.remove( 'challenge' );
+	trail.length = 0;
+	const [ a, via, b ] = x[ 0 ];
+	go( x.length > 1 || via !== null ? { a, x } : ( b !== null ? { a, b } : { a } ) );
+}
+$( 'triples' ).addEventListener( 'submit', typedMore );
+$( 'triples' ).querySelector( '.another' ).addEventListener( 'click', () => tripleRow().querySelector( 'input' ).focus() );
+$( 'oracle' ).querySelector( '.complex' ).addEventListener( 'click', complexTurn );
 [ 'pa', 'pb' ].forEach( ( id ) => $( id ).addEventListener( 'focus', ( e ) => e.target.select() ) );
 
 /** A challenge's own address: /bacon/challenge/<name>, an underscore for a space. */

@@ -246,6 +246,43 @@ test( 'across three hops, a chain of Permanent Releases comes before a stronger 
 	assert.deepEqual( r.chains.map( free ), [ [ 'S', 'M1', 'N1', 'T' ], [ 'S', 'M2', 'N2', 'T' ] ] );
 } );
 
+test( 'by way of a third picker: the first way to them, then the first way on', () => {
+	// S(5) - M1(7) - N1(8) - T(6), and S - M2(9) - N2(10) - T
+	assert.deepEqual( K.byWay( FREE, 5, 8, 6 ), { chain: [ 5, 7, 8, 6 ], spur: [], via: 8 } );
+	assert.deepEqual( K.byWay( FREE, 5, 10, 6 ).chain, [ 5, 9, 10, 6 ] );
+	assert.deepEqual( K.byWay( FREE, 6, 9, 5 ).chain, [ 6, 10, 9, 5 ] );
+	// nobody in the middle: the first way across, as two names give it
+	assert.deepEqual( K.byWay( FREE, 5, null, 6 ).chain, K.routes( FREE, 5, 6 ).chains[ 0 ] );
+	assert.deepEqual( K.byWay( FREE, 5, undefined, 6 ).via, null );
+	// no end: as far as the one in the middle
+	assert.deepEqual( K.byWay( FREE, 5, 8, null ), { chain: [ 5, 7, 8 ], spur: [], via: 8 } );
+	// one picker alone; and a middle or an end that is the start says nothing
+	assert.deepEqual( K.byWay( FREE, 5, null, null ), { chain: [ 5 ], spur: [], via: null } );
+	assert.deepEqual( K.byWay( FREE, 5, 5, 5 ).chain, [ 5 ] );
+	assert.deepEqual( K.byWay( FREE, 5, 6, 6 ).chain, K.routes( FREE, 5, 6 ).chains[ 0 ] );
+	assert.equal( K.byWay( FREE, null, 8, 6 ), null );
+	assert.equal( K.byWay( FREE, 999, 8, 6 ), null );
+} );
+
+test( 'by way of a picker up a road of their own: the way turns where it would come back, and the road is a spur', () => {
+	// from S to M1 by way of M2: M2 is reached from S, and the way on to M1 comes back through S
+	const w = K.byWay( FREE, 5, 9, 7 );
+	assert.deepEqual( w.chain, [ 5, 7 ] );
+	assert.deepEqual( w.spur, [ 5, 9 ] );
+	assert.equal( new Set( w.chain.concat( w.spur.slice( 1 ) ) ).size, 3, 'nobody is set down twice' );
+	// a way that never doubles back has no spur, and nobody twice
+	const clean = K.byWay( FREE, 7, 5, 10 );
+	assert.deepEqual( clean.chain, [ 7, 5, 9, 10 ] );
+	assert.deepEqual( clean.spur, [] );
+} );
+
+test( 'by way of someone the graph has no way to: which two it cannot join', () => {
+	assert.equal( K.kindOf( { a: KYLE, x: [ [ KYLE, null, FAR ] ] } ), null, 'several ways at once are not kept as a graph yet' );
+	assert.deepEqual( K.byWay( G, KYLE, LONE, FAR ), { chain: null, lost: [ KYLE, LONE ] } );
+	assert.deepEqual( K.byWay( G, KYLE, FAR, LONE ), { chain: null, lost: [ FAR, LONE ] } );
+	assert.deepEqual( K.byWay( G, KYLE, null, LONE ), { chain: null, lost: [ KYLE, LONE ] } );
+} );
+
 test( 'hops: a same-record tie is a hop; with no way, -1', () => {
 	assert.equal( K.hops( G, KYLE, JUSTIN ), 1 );
 	assert.equal( K.hops( G, KYLE, VICKIE ), 2 );

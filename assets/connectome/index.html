@@ -142,6 +142,11 @@
 			<label><span class="vh">Another picker, to find a path to (optional)</span><input id="pb" list="names" autocomplete="off" spellcheck="false" placeholder="find a path to (optional)"></label>
 			<button type="submit" title="Go there">go</button>
 		</form>
+		<form class="find triples" id="triples" hidden>
+			<ol></ol>
+			<p class="triple-acts"><button type="button" class="another" title="One more relationship, drawn with these">+ another</button><button type="submit" title="Go there">go</button></p>
+		</form>
+		<p class="complex-row" hidden><button type="button" class="complex" aria-expanded="false" aria-controls="triples">or examine a more complex relationship</button></p>
 		<p class="note" role="status"></p>
 		<p class="pick"></p>
 		<div class="minis"></div>
