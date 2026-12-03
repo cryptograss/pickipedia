@@ -162,6 +162,7 @@
 			"messages": [
 				"pickipediacontent-onstage-name",
 				"pickipediacontent-onstage-name-placeholder",
+				"pickipediacontent-onstage-names-failed",
 				"pickipediacontent-onstage-plays",
 				"pickipediacontent-onstage-other",
 				"pickipediacontent-onstage-other-label",
@@ -204,6 +205,7 @@
 			"messages": [
 				"pickipediacontent-onstage-name",
 				"pickipediacontent-onstage-name-placeholder",
+				"pickipediacontent-onstage-names-failed",
 				"pickipediacontent-onstage-plays",
 				"pickipediacontent-onstage-other",
 				"pickipediacontent-onstage-other-label",

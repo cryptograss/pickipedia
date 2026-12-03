@@ -41,24 +41,53 @@ var NAMES_FILE = '/assets/connectome/names.json';
 
 /** The graph's names once fetched, and the pages the wiki has offered: lineup.knownNames()'s shape. */
 var known = { spelled: {}, list: [] };
-var namesAsked = false;
 
-/** Fetch the graph's names, once, when a name is first about to be typed. With no file, the box is as it was. */
+/** The fetch of the graph's names: true once they're in, false when they couldn't be had (asked again next time). */
+var names = null;
+
+/**
+ * Fetch the graph's names, when a name is first about to be typed. Without them a name goes in as it's typed, so
+ * the form says so when they can't be had (re, #connectome, 3 Dec 2026: "nothing says so").
+ *
+ * @return {Promise<boolean>}
+ */
 function loadNames() {
-	if ( namesAsked || typeof fetch !== 'function' ) {
-		return;
+	if ( names ) {
+		return names;
 	}
-	namesAsked = true;
-	fetch( NAMES_FILE ).then( function ( answer ) {
-		return answer.ok ? answer.json() : {};
-	} ).then( function ( names ) {
-		var graph = lineup.knownNames( names );
+	if ( typeof fetch !== 'function' ) {
+		return Promise.resolve( false );
+	}
+	names = fetch( NAMES_FILE ).then( function ( answer ) {
+		if ( !answer.ok ) {
+			throw new Error( 'names.json: ' + answer.status );
+		}
+		return answer.json();
+	} ).then( function ( json ) {
+		var graph = lineup.knownNames( json );
+		if ( !graph.list.length ) {
+			throw new Error( 'names.json: no names' );
+		}
 		// A page the wiki offered meanwhile keeps its place: its spelling is the page's title.
 		Object.keys( known.spelled ).forEach( function ( key ) {
 			graph.spelled[ key ] = known.spelled[ key ];
 		} );
 		known = graph;
-	} ).catch( function () {} );
+		return true;
+	} ).catch( function () {
+		names = null;
+		return false;
+	} );
+	return names;
+}
+
+/** The graph's names, or a moment's wait for them on a venue's thin signal, and then on without them. */
+function namesOrNot( ms ) {
+	return Promise.race( [ loadNames(), new Promise( function ( done ) {
+		setTimeout( function () {
+			done( false );
+		}, ms );
+	} ) ] );
 }
 
 /**
@@ -166,10 +195,29 @@ function create( options ) {
 		id: id + '-name', class: 'pp-onstage-name', type: 'text', autocomplete: 'off', autocapitalize: 'words',
 		spellcheck: 'false', enterkeyhint: 'next', placeholder: mw.msg( 'pickipediacontent-onstage-name-placeholder' )
 	} );
+	// Said when the graph's names can't be had: a name then goes in as it's typed.
+	var unchecked = el( 'p', { class: 'pp-onstage-unchecked', hidden: true,
+		text: mw.msg( 'pickipediacontent-onstage-names-failed' ) } );
 	var nameField = el( 'div', { class: 'pp-onstage-field' }, [
 		el( 'label', { class: 'pp-onstage-label', for: name.id, text: mw.msg( 'pickipediacontent-onstage-name' ) } ),
-		name
+		name,
+		unchecked
 	] );
+	var checkNames = function ( ms ) {
+		// Names that come after the wait was given up on still take the words back.
+		loadNames().then( function ( ok ) {
+			if ( ok ) {
+				unchecked.hidden = true;
+			}
+		} );
+		return namesOrNot( ms ).then( function ( ok ) {
+			unchecked.hidden = !!ok;
+			return ok;
+		} );
+	};
+	name.addEventListener( 'focus', function () {
+		checkNames( 15000 );
+	} );
 
 	var chips = el( 'div', { class: 'pp-onstage-chips', role: 'group',
 		'aria-label': mw.msg( 'pickipediacontent-onstage-plays' ) } );
@@ -254,8 +302,11 @@ function create( options ) {
 	}
 
 	function current() {
-		// Spelled as the wiki's page or the graph has them, when either does: "ronnie mccoury" is Ronnie McCoury.
-		return { name: lineup.spelledAs( lineup.cleanName( name.value ), known ), instruments: instruments(),
+		// What they play, when it was typed on the name ("Allen Cooke: dobro"), goes with the rest of it; and the name
+		// is spelled as the wiki's page or the graph has it, when either does: "ronnie mccoury" is Ronnie McCoury.
+		var typed = lineup.splitName( name.value );
+		return { name: lineup.spelledAs( lineup.cleanName( typed.name ), known ),
+			instruments: lineup.cleanInstruments( instruments().concat( typed.instruments ) ),
 			sitIn: sitIn.checked, act: sitIn.checked ? '' : chosenAct() };
 	}
 
@@ -264,7 +315,12 @@ function create( options ) {
 		if ( add.disabled ) {
 			return;
 		}
-		options.onAdd( current() );
+		// Tapped before the graph's names came: wait for them a moment, so the name is spelled the graph's way.
+		add.disabled = true;
+		checkNames( 4000 ).then( function () {
+			add.disabled = false;
+			options.onAdd( current() );
+		} );
 	} );
 	// The "next" key on a phone's keyboard, from the name to what they play.
 	name.addEventListener( 'keydown', function ( e ) {
@@ -282,6 +338,10 @@ function create( options ) {
 		element: form,
 		/** What is typed and picked now, whether or not the button has been pressed. */
 		current: current,
+		/** current(), once the graph's names are in, or after a moment without them. */
+		ready: function () {
+			return checkNames( 4000 ).then( current );
+		},
 		focus: function () {
 			name.focus();
 		},

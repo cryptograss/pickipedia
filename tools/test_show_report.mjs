@@ -166,6 +166,9 @@ test( 'a section after the Ensemble ends it, as it does for the store', () => {
 } );
 
 test( 'names as thumbs type them at a show', () => {
+	assert.equal( L.cleanName( "tim o'brien" ), "Tim O'Brien" );
+	assert.equal( L.cleanName( 'del mccoury' ), 'Del McCoury' );
+	assert.equal( L.cleanName( 'Mcintosh Ross' ), 'Mcintosh Ross' );
 	assert.equal( L.cleanName( '  laura   ray ' ), 'Laura Ray' );
 	assert.equal( L.cleanName( 'erinn peet-lukes' ), 'Erinn Peet-Lukes' );
 	assert.equal( L.cleanName( 'Del McCoury' ), 'Del McCoury' );
@@ -287,9 +290,11 @@ const NAMES = {
 
 test( 'a name typed by thumb is spelled as the graph spells it, so the picker is the one it knows', () => {
 	const known = L.knownNames( NAMES );
-	// What the box had made of it: a second Ronnie, with none of the first one's records.
-	assert.equal( L.cleanName( 'ronnie mccoury' ), 'Ronnie Mccoury' );
+	// What the box had made of it: a second Ronnie, with none of the first one's records. (Since re's review, 3 Dec,
+	// cleanName gets a Mc right on its own, for when the graph's names don't load: magent.)
+	assert.equal( L.cleanName( 'ronnie mccoury' ), 'Ronnie McCoury' );
 	assert.equal( L.spelledAs( L.cleanName( 'ronnie mccoury' ), known ), 'Ronnie McCoury' );
+	assert.equal( L.spelledAs( 'Ronnie Mccoury', known ), 'Ronnie McCoury' );
 	assert.equal( L.spelledAs( 'Del Mccoury', known ), 'Del McCoury' );
 	assert.equal( L.spelledAs( 'bela fleck', known ), 'Béla Fleck' );
 	assert.equal( L.spelledAs( 'DOMINICK  LESLIE', known ), 'Dominick Leslie' );
@@ -540,4 +545,135 @@ test( 'a bill in the section form: each sub-heading that is not the sit-ins is a
 		[ 'Sit-ins', { 'Allen Cooke': 'dobro' } ]
 	] );
 	assert.equal( L.addToLineup( bill, 'Laura Ray', [ 'banjo' ], '' ).outcome, 'elsewhere' );
+} );
+
+// re's review of b0cd6c2, #connectome, 3 Dec 2026: what she found, each tried on the page that shows it.
+
+/** A claim turned down: what it wrapped goes, as rejecting a proposal does. */
+function turnDown( text ) {
+	return text.replace( /<proposed\b[^>]*>[\s\S]*?<\/proposed\s*>\n?/g, '' );
+}
+
+test( 'what they play, typed onto the name, is taken off it: no [[Allen Cooke: dobro]]', () => {
+	assert.deepEqual( L.splitName( 'Allen Cooke: dobro' ), { name: 'Allen Cooke', instruments: [ 'dobro' ] } );
+	assert.deepEqual( L.splitName( 'Laura Ray (banjo)' ), { name: 'Laura Ray', instruments: [ 'banjo' ] } );
+	assert.deepEqual( L.splitName( 'David Newbould: vocals and slide guitar' ),
+		{ name: 'David Newbould', instruments: [ 'vocals', 'slide guitar' ] } );
+	assert.deepEqual( L.splitName( 'Allen Cooke' ), { name: 'Allen Cooke', instruments: [] } );
+	assert.deepEqual( L.splitName( 'Allen Cooke:' ), { name: 'Allen Cooke', instruments: [] } );
+	assert.deepEqual( L.splitName( ': dobro' ), { name: ': dobro', instruments: [] } );
+	const r = L.addToLineup( DEES, 'allen cooke: dobro', [ 'vocals' ], true );
+	assert.equal( r.name, 'Allen Cooke' );
+	assert.deepEqual( r.instruments, [ 'vocals', 'dobro' ] );
+	assert.match( r.text, /^\* \[\[Allen Cooke\]\]: vocals, dobro$/m );
+	assert.doesNotMatch( r.text, /\[\[Allen Cooke:/ );
+	assert.deepEqual( readBack( r.text )[ 'Sit-ins' ], { 'Allen Cooke': 'vocals, dobro' } );
+	// In a block, the same.
+	assert.match( L.addToLineup( BAYBORO, 'Fil Pate (banjo)', [], true ).text, /\n\|Fil Pate: banjo\n\|title=Sit-ins\n/ );
+	// And on a page the form makes.
+	const page = L.showPage( { artists: 'Kyle Tuttle', venue: "Dee's", block: 26482267, date: '', user: 'Picker',
+		lineup: [ { name: 'Allen Cooke: dobro', instruments: [], sitIn: true } ] } );
+	assert.match( page, /^\* \[\[Allen Cooke\]\]: dobro$/m );
+} );
+
+test( "a person's line never lands inside an emergent's claim, so turning the claim down keeps it", () => {
+	const claimed = `{{Show
+|artists=Test Band
+}}
+
+== Ensemble ==
+<proposed by="Blu">
+* [[Ann A]]: banjo
+* [[Bob B]]: fiddle
+</proposed>
+
+[[Category:Shows]]`;
+	const r = L.addToLineup( claimed, 'Zed Z', [ 'guitar' ], '' );
+	assert.equal( r.outcome, 'added' );
+	assert.match( r.text, /<\/proposed>\n\* \[\[Zed Z\]\]: guitar\n/ );
+	assert.deepEqual( storeActs( r.text ), [ [ '', { 'Ann A': 'banjo', 'Bob B': 'fiddle', 'Zed Z': 'guitar' } ] ] );
+	assert.deepEqual( storeActs( turnDown( r.text ) ), [ [ '', { 'Zed Z': 'guitar' } ] ] );
+	// The first sit-in, after the claim too.
+	const sat = L.addToLineup( claimed, 'Cy C', [ 'dobro' ], true );
+	assert.match( sat.text, /<\/proposed>\n\n=== Sit-ins ===\n\* \[\[Cy C\]\]: dobro\n/ );
+	assert.deepEqual( storeActs( turnDown( sat.text ) ), [ [ 'Sit-ins', { 'Cy C': 'dobro' } ] ] );
+	// A claimed name is still the emergent's to have verified, not the box's to vouch for.
+	assert.equal( L.addToLineup( claimed, 'Ann A', [ 'vocals' ], '' ).outcome, 'proposed' );
+	// A {{Bot_proposes}} over several lines is a claim the same way.
+	const wrapped = claimed.replace( '<proposed by="Blu">\n', '{{Bot_proposes|\n' ).replace( '</proposed>', '|by=Blu}}' );
+	assert.match( L.addToLineup( wrapped, 'Zed Z', [ 'guitar' ], '' ).text, /\|by=Blu\}\}\n\* \[\[Zed Z\]\]: guitar\n/ );
+} );
+
+test( "a band whose block is all claim gets a block of its own name beside it, and the next name joins that", () => {
+	const claimed = `{{Show
+|artists=Test Band
+}}
+
+<proposed by="Blu">
+{{Ensemble
+|Ann A
+|Bob B
+|title=Test Band
+}}
+</proposed>
+
+Words.`;
+	const r = L.addToLineup( claimed, 'Zed Z', [ 'guitar' ], '' );
+	assert.equal( r.act, 'Test Band' );
+	assert.equal( r.block, 1 );
+	assert.match( r.text, /<\/proposed>\n\n\{\{Ensemble\n\|Zed Z: guitar\n\|title=Test Band\n\}\}\n\nWords\./ );
+	assert.deepEqual( storeActs( turnDown( r.text ) ), [ [ 'Test Band', { 'Zed Z': 'guitar' } ] ] );
+	assert.deepEqual( L.bandsOf( r.text ), [ 'Test Band' ] );
+	const next = L.addToLineup( r.text, 'Yan Y', [ 'bass' ], 'Test Band' );
+	assert.equal( next.block, 1 );
+	assert.deepEqual( storeActs( turnDown( next.text ) ), [ [ 'Test Band', { 'Zed Z': 'guitar', 'Yan Y': 'bass' } ] ] );
+	assert.equal( ( next.text.match( /\{\{Ensemble/g ) || [] ).length, 2 );
+	// Ann is on the claim: hers to have verified.
+	assert.equal( L.addToLineup( next.text, 'Ann A', [ 'banjo' ], '' ).outcome, 'proposed' );
+} );
+
+test( 'a band under a heading of its own is the band, not a second act beside an empty one', () => {
+	const headed = `== Ensemble ==
+=== Test Band ===
+* [[Ann A]]
+* [[Bob B]]
+
+=== Sit-ins ===
+* [[Cy C]]
+
+[[Category:Shows]]`;
+	assert.deepEqual( L.bandsOf( headed ), [ 'Test Band' ] );
+	const r = L.addToLineup( headed, 'Zed Z', [ 'guitar' ], '' );
+	assert.equal( r.act, 'Test Band' );
+	assert.deepEqual( storeActs( r.text ), [
+		[ 'Test Band', { 'Ann A': '', 'Bob B': '', 'Zed Z': 'guitar' } ],
+		[ 'Sit-ins', { 'Cy C': '' } ]
+	] );
+} );
+
+test( 'a name typed without its hyphen, dots or apostrophe is still the one the graph knows', () => {
+	const known = L.knownNames( { 'Erinn Peet-Lukes': [ 'Erinn Peet-Lukes' ], "Tim O'Brien": [ "Tim O'Brien" ],
+		'J.D. Crowe': [ 'J.D. Crowe' ] } );
+	assert.equal( L.spelledAs( L.cleanName( 'erinn peet lukes' ), known ), 'Erinn Peet-Lukes' );
+	assert.equal( L.spelledAs( L.cleanName( 'tim obrien' ), known ), "Tim O'Brien" );
+	assert.equal( L.spelledAs( L.cleanName( 'jd crowe' ), known ), 'J.D. Crowe' );
+	assert.deepEqual( L.namesLike( 'peet-l', known.list, 8 ), [ 'Erinn Peet-Lukes' ] );
+} );
+
+test( 'a line in the middle of a claim over several lines is the claim\'s, not a person\'s to rewrite', () => {
+	const claimed = `== Ensemble ==
+{{Bot_proposes|
+* [[Ann A]]: banjo
+* [[Bob B]]: fiddle
+|by=Blu}}
+
+[[Category:Shows]]`;
+	for ( const who of [ 'Ann A', 'Bob B' ] ) {
+		const r = L.addToLineup( claimed, who, [ 'vocals' ], '' );
+		assert.equal( r.outcome, 'proposed' );
+		assert.equal( r.text, claimed );
+	}
+	const crlf = claimed.replace( /\n/g, '\r\n' );
+	assert.equal( L.addToLineup( crlf, 'Bob B', [ 'vocals' ], '' ).outcome, 'proposed' );
+	assert.match( L.addToLineup( crlf, 'Zed Z', [ 'guitar' ], '' ).text, /\|by=Blu\}\}\r\n\* \[\[Zed Z\]\]: guitar\r\n/ );
 } );

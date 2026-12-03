@@ -122,22 +122,29 @@ function boxTitle( ensemble ) {
 }
 
 /**
- * A change to a block, shown in its box: found by its title (an untitled one is drawn "Ensemble"), or by where
- * its block is on the page; the sit-ins' box made beside the others, when the change made their block.
+ * A change to a block, shown in its box: the box drawn where its block is on the page (by its title, if the count
+ * is off); for a block the change made, a box like the others beside them, where the page will draw it.
  */
 function showInBox( result ) {
 	var boxes = ensembleBoxes();
 	var made = null;
-	var ensemble = boxes.filter( function ( b ) {
+	var titled = function ( b ) {
 		return result.sitIn ? lineup.isSitInAct( boxTitle( b ) ) : lineup.sameTitle( boxTitle( b ), result.act || 'Ensemble' );
-	} )[ 0 ] || boxes[ result.block ];
-	// A block the page didn't have when it was drawn: the sit-ins', just made.
-	if ( !ensemble && result.sitIn && boxes.length ) {
-		var last = boxes[ boxes.length - 1 ];
-		made = last.cloneNode( false );
-		made.appendChild( last.firstElementChild.cloneNode( false ) ).textContent = result.act;
-		made.appendChild( last.lastElementChild.cloneNode( false ) );
-		last.parentNode.insertBefore( made, last.nextSibling );
+	};
+	var ensemble = null;
+	if ( !result.made ) {
+		ensemble = boxes[ result.block ] && titled( boxes[ result.block ] ) ? boxes[ result.block ] :
+			boxes.filter( titled )[ 0 ] || null;
+	} else if ( boxes.length ) {
+		var like = boxes[ Math.min( result.block, boxes.length ) - 1 ] || boxes[ 0 ];
+		made = like.cloneNode( false );
+		made.appendChild( like.firstElementChild.cloneNode( false ) ).textContent = result.act || 'Ensemble';
+		made.appendChild( like.lastElementChild.cloneNode( false ) );
+		if ( result.block > 0 ) {
+			like.parentNode.insertBefore( made, like.nextSibling );
+		} else {
+			like.parentNode.insertBefore( made, like );
+		}
 		ensemble = made;
 	}
 	if ( !ensemble ) {

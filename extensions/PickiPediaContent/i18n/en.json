@@ -103,6 +103,7 @@
 	"pickipediacontent-onstage-open": "+ Who's on stage",
 	"pickipediacontent-onstage-name": "Who",
 	"pickipediacontent-onstage-name-placeholder": "A name, as they'd spell it",
+	"pickipediacontent-onstage-names-failed": "The graph's names didn't load, so a name goes in as it's typed: mind its spelling.",
 	"pickipediacontent-onstage-plays": "Playing",
 	"pickipediacontent-onstage-other": "Or type it: upright bass, 5-string banjo…",
 	"pickipediacontent-onstage-other-label": "Something else they play",

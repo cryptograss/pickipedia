@@ -99,26 +99,28 @@ function build( root ) {
 			] ) );
 		} );
 	}
+	/** One picker onto the list: a second telling of a name adds what they play to the first. */
+	function take( one ) {
+		if ( !one.name ) {
+			who.focus();
+			return;
+		}
+		var dup = said.filter( function ( w ) {
+			return lineup.sameName( w.name, one.name );
+		} )[ 0 ];
+		if ( dup ) {
+			dup.instruments = lineup.cleanInstruments( dup.instruments.concat( one.instruments ) );
+		} else {
+			said.push( one );
+		}
+		drawList();
+		who.reset();
+	}
 	var who = picker.create( {
 		api: api,
 		sitIn: false,
 		addLabel: mw.msg( 'pickipediacontent-reportshow-add' ),
-		onAdd: function ( one ) {
-			if ( !one.name ) {
-				who.focus();
-				return;
-			}
-			var dup = said.filter( function ( w ) {
-				return lineup.sameName( w.name, one.name );
-			} )[ 0 ];
-			if ( dup ) {
-				dup.instruments = lineup.cleanInstruments( dup.instruments.concat( one.instruments ) );
-			} else {
-				said.push( one );
-			}
-			drawList();
-			who.reset();
-		}
+		onAdd: take
 	} );
 
 	var create = el( 'button', { type: 'button', class: 'pp-report-show-create',
@@ -177,11 +179,20 @@ function build( root ) {
 	}
 
 	create.addEventListener( 'click', function () {
-		// A name typed into the lineup and not yet added is meant: it goes on with the rest, not into the bin.
-		var typed = who.current();
-		if ( typed.name ) {
-			who.element.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
-		}
+		create.disabled = true;
+		// A name typed into the lineup and not yet added is meant: it goes on with the rest, not into the bin, spelled
+		// as the graph has it once its names are in.
+		who.ready().then( function ( typed ) {
+			create.disabled = false;
+			if ( typed.name ) {
+				take( typed );
+			}
+			report();
+		} );
+	} );
+
+	/** Make the show's page from the form, once a page for the same act on the same night has been offered. */
+	function report() {
 		var show = {
 			artists: artists.value.trim(),
 			venue: venue.value.trim(),
@@ -226,7 +237,7 @@ function build( root ) {
 			create.disabled = false;
 			make( show );
 		} );
-	} );
+	}
 
 	while ( root.firstChild ) {
 		root.removeChild( root.firstChild );
