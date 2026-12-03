@@ -333,7 +333,7 @@
 .pp-clip {
 	display: inline-flex;
 	flex-direction: column;
-	max-width: min( 100%, 24rem );
+	max-width: min( 100%, 18rem );
 	margin: 0.4em 0;
 	vertical-align: top;
 }

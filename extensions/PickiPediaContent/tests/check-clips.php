@@ -20,7 +20,7 @@ namespace {
 	}
 
 	$known = [ 'huh' => 'HUH', 'separate-incidents' => 'SEP', "goy's" => 'GOY' ];
-	$play = static fn ( string $n ) => $known[$n] ?? null;
+	$play = static fn ( string $n, string $w = '' ) => isset( $known[$n] ) ? $known[$n] . ( $w !== '' ? "@$w" : '' ) : null;
 	$lines = static fn ( string $t ) => Clips::lines( $t, $play );
 
 	check( 'a line of its own plays', $lines( "Before.\n/clips huh\nAfter." ) === "Before.\nHUH\nAfter." );
@@ -35,6 +35,17 @@ namespace {
 	check( 'indented stays words', $lines( ' /clips huh' ) === ' /clips huh' );
 	check( '"/clips save" stays words', $lines( '/clips save huh https://x' ) === '/clips save huh https://x' );
 	check( 'no clip line, untouched', $lines( "plain\ntext" ) === "plain\ntext" );
+
+	check( 'a width after the name', $lines( '/clips huh 200px' ) === 'HUH@200px' );
+	check( 'a bare number of pixels', $lines( '/clip huh 200' ) === 'HUH@200' );
+	check( 'a share of the column', $lines( '/clips huh 50%' ) === 'HUH@50%' );
+	check( 'something else after the name stays words', $lines( '/clips huh big' ) === '/clips huh big' );
+
+	foreach ( [ '200' => '200px', '200px' => '200px', ' 12em ' => '12em', '50%' => '50%', '10rem' => '10rem',
+		'' => '', '0' => '', 'big' => '', '200px; color: red' => '', '-5px' => '', '12345' => '' ] as $asked => $css ) {
+		check( 'width ' . json_encode( $asked ) . ' is ' . json_encode( $css ), Clips::width( (string)$asked ) === $css,
+			Clips::width( (string)$asked ) );
+	}
 
 	$public = 'https://magenta.cryptograss.live';
 	check( "magenta's path, as a browser reaches it",

@@ -178,14 +178,14 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	 * @param \StripState $stripState
 	 */
 	public function onInternalParseBeforeLinks( $parser, &$text, $stripState ) {
-		$text = Clips::lines( $text, static function ( string $name ) use ( $parser ) {
-			$html = self::clipHtml( $parser, $name );
+		$text = Clips::lines( $text, static function ( string $name, string $width = '' ) use ( $parser ) {
+			$html = self::clipHtml( $parser, $name, $width );
 			return $html === null ? null : $parser->insertStripItem( $html );
 		} );
 	}
 
 	/** A clip's HTML for a page being parsed, its stylesheet asked for; null if magenta has no such clip. */
-	private static function clipHtml( $parser, string $name ): ?string {
+	private static function clipHtml( $parser, string $name, string $width = '' ): ?string {
 		$clip = $name === '' ? null : Clips::find( $name );
 		$output = $parser->getOutput();
 		if ( $clip === null ) {
@@ -194,7 +194,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			return null;
 		}
 		$output->addModuleStyles( [ 'ext.pickipediaContent.styles' ] );
-		return Clips::html( mb_strtolower( $name ), $clip['video'], $clip['still'] );
+		return Clips::html( mb_strtolower( $name ), $clip['video'], $clip['still'], $width );
 	}
 
 	/**
@@ -215,8 +215,9 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			return wfEscapeWikiText( self::timeZoneOf( trim( (string)$name ) ) );
 		} );
 		// {{#clip:huh}}: the clip saved as "huh" in magenta (Clips.php); a name it doesn't know, as written.
-		$parser->setFunctionHook( 'clip', static function ( $parser, $name = '' ) {
-			$html = self::clipHtml( $parser, trim( (string)$name ) );
+		// {{#clip:huh|200px}}: no wider than that (Justin, #interfaces, 3 Dec 2026).
+		$parser->setFunctionHook( 'clip', static function ( $parser, $name = '', $width = '' ) {
+			$html = self::clipHtml( $parser, trim( (string)$name ), (string)$width );
 			return $html === null ? wfEscapeWikiText( '/clips ' . trim( (string)$name ) )
 				: [ $html, 'isHTML' => true, 'noparse' => true ];
 		} );
