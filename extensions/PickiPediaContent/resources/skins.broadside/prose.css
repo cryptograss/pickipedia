@@ -191,6 +191,9 @@ a.bs-chip--magenta {
 	overflow: visible;
 }
 .bs-body .mw-heading { margin: 2.1em 0 0.8em; font-size: inherit; }
+/* The page may come with bare headings, no .mw-heading around them (the live wiki serves posts so, 3 Dec
+   2026): they get the same room, or a heading sits flush on the paragraph under it (Justin, #interfaces). */
+.bs-body .mw-parser-output > :is( h2, h3, h4, h5, h6 ) { margin: 2.1em 0 0.8em; }
 .bs-body .mw-heading2, .bs-body h2 { font-size: 1.55em; }
 .bs-body .mw-heading3, .bs-body h3 { font-size: 1.22em; }
 .bs-body .mw-heading4, .bs-body h4,
@@ -204,7 +207,16 @@ a.bs-chip--magenta {
 	display: inline;
 	font-size: inherit;
 }
-.bs-body .mw-heading:first-child { margin-top: 0; }
+.bs-body .mw-heading:first-child,
+.bs-body .mw-parser-output > :is( h2, h3, h4, h5, h6 ):first-child { margin-top: 0; }
+
+/* Italics in the words: a face whose italic reads at length. Palatino's (P052 where Iowan isn't) is narrow
+   and calligraphic, hard going for a whole paragraph (Justin, #interfaces, 3 Dec 2026); Charter's,
+   Georgia's and Century Schoolbook's (C059) are open and steady. Iowan, where it is, keeps its own. */
+.bs-body :is( i, em ) {
+	font-family: "Iowan Old Style", Charter, "Bitstream Charter", Georgia, "Century Schoolbook", "Century Schoolbook L", C059, var( --bs-serif );
+	letter-spacing: 0.01em;
+}
 .bs-body .mw-editsection {
 	margin-left: 0.6em;
 	font: 400 0.75rem/1 var( --bs-sans );
