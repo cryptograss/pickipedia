@@ -365,7 +365,8 @@ Words.
 
 /**
  * The store's reading of a whole show page (tools/connectome_store.py, show_page), restated: its acts in its
- * order, the blocks first, then the section's own list less whoever is in a block, then the section's sub-acts.
+ * order, the blocks first (one act a title), then the section's own list less whoever is in a block, then the
+ * section's sub-acts.
  */
 function storeActs( text ) {
 	const unlink = ( s ) => s.replace( /\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, '$1' );
@@ -395,7 +396,11 @@ function storeActs( text ) {
 				band.title = unlink( entry.slice( eq + 1 ) ).trim();
 			}
 		}
-		if ( band.members.length ) {
+		// Blocks of one title are one act, as the store has them since re's review (3 Dec 2026).
+		const same = bands.find( ( b ) => band.title && b.title.toLowerCase() === band.title.toLowerCase() );
+		if ( same ) {
+			same.members.push( ...band.members.filter( ( n ) => !same.members.includes( n ) ) );
+		} else if ( band.members.length ) {
 			bands.push( band );
 		}
 	}
@@ -554,6 +559,11 @@ function turnDown( text ) {
 	return text.replace( /<proposed\b[^>]*>[\s\S]*?<\/proposed\s*>\n?/g, '' );
 }
 
+/** A claim verified: its wrapper goes, and what it wrapped stays. */
+function verify( text ) {
+	return text.replace( /<proposed\b[^>]*>\n?|<\/proposed\s*>\n?/g, '' );
+}
+
 test( 'what they play, typed onto the name, is taken off it: no [[Allen Cooke: dobro]]', () => {
 	assert.deepEqual( L.splitName( 'Allen Cooke: dobro' ), { name: 'Allen Cooke', instruments: [ 'dobro' ] } );
 	assert.deepEqual( L.splitName( 'Laura Ray (banjo)' ), { name: 'Laura Ray', instruments: [ 'banjo' ] } );
@@ -627,6 +637,11 @@ Words.`;
 	const next = L.addToLineup( r.text, 'Yan Y', [ 'bass' ], 'Test Band' );
 	assert.equal( next.block, 1 );
 	assert.deepEqual( storeActs( turnDown( next.text ) ), [ [ 'Test Band', { 'Zed Z': 'guitar', 'Yan Y': 'bass' } ] ] );
+	// Verified, the claim and the block beside it are one act: two blocks of one title, joined by the store.
+	assert.deepEqual( storeActs( verify( next.text ) ),
+		[ [ 'Test Band', { 'Ann A': '', 'Bob B': '', 'Zed Z': 'guitar', 'Yan Y': 'bass' } ] ] );
+	assert.deepEqual( L.bandsOf( verify( next.text ) ), [ 'Test Band' ] );
+	assert.equal( L.addToLineup( verify( next.text ), 'Ann A', [ 'banjo' ], '' ).outcome, 'joined' );
 	assert.equal( ( next.text.match( /\{\{Ensemble/g ) || [] ).length, 2 );
 	// Ann is on the claim: hers to have verified.
 	assert.equal( L.addToLineup( next.text, 'Ann A', [ 'banjo' ], '' ).outcome, 'proposed' );

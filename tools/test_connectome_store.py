@@ -337,6 +337,36 @@ def test_a_show_page_is_read_with_its_ensemble_however_it_is_written():
     assert [r["show"] for r in got] == ["Show:KyleTuttle-26482267"]        # only pages called Show:
 
 
+def test_blocks_of_one_title_are_one_act():
+    # What the show page's box writes beside a band whose block is an emergent's claim, once the claim is verified:
+    # the claim's wrapper gone, both blocks left (re, #connectome, 3 Dec 2026).
+    text = """{{Show|artists=Test Band}}
+{{Ensemble
+|Ann A
+|Bob B
+|title=Test Band
+}}
+
+{{Ensemble
+|Zed Z: guitar
+|Bob B: vocals
+|title=test band
+}}
+
+{{Ensemble
+|Cy C
+|title=Sit-ins
+}}
+"""
+    got = S.show_page("Show:TestBand-1", text)
+    assert got["bands"] == [{"title": "Test Band", "members": ["Ann A", "Bob B", "Zed Z"]},
+                            {"title": "Sit-ins", "members": ["Cy C"]}]
+    assert got["ensemble"]["Bob B"] == ["vocals"]
+    # Untitled blocks stay apart: nothing says they're one act.
+    two = S.show_page("Show:X-1", "{{Show|artists=X}}\n{{Ensemble|Ann}}\n{{Ensemble|Bob}}")
+    assert two["bands"] == [{"title": "", "members": ["Ann"]}, {"title": "", "members": ["Bob"]}]
+
+
 def test_a_show_pages_sit_ins_under_a_heading_are_an_act_of_their_own():
     text = """{{Show
 |artists=The Tennessee Warblers

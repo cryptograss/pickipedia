@@ -350,7 +350,13 @@ def show_page(title, text):
                 band["title"] = re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", v).strip()
             elif not eq:
                 add(entry, band["members"])
-        if band["members"]:
+        # Blocks of one title are one act. The show page's box puts a person's name in a block of the band's title
+        # beside an emergent's claimed one, and verifying the claim takes the wrapper off and leaves both blocks (re,
+        # #connectome, 3 Dec 2026). Untitled blocks stay apart: nothing says they're one act.
+        same = next((b for b in bands if band["title"] and b["title"].casefold() == band["title"].casefold()), None)
+        if same:
+            same["members"] += [n for n in band["members"] if n not in same["members"]]
+        elif band["members"]:
             bands.append(band)
     # The section runs to the next heading of its own level or above: a "=== Sit-ins ===" under it is still the
     # night's stage (Justin, #connectome, 28 Nov 2026, the Warblers at the Station Inn), and the names under such a
