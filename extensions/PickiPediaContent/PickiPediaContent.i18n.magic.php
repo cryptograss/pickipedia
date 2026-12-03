@@ -1,8 +1,8 @@
 <?php
 /**
  * Magic words of the PickiPediaContent extension: {{#pronouns:Name}} (src/Pronouns.php), {{#timezone:Name}}
- * (src/TimeZone.php), {{#connectome:}} (src/Connectome.php), {{#clip:}} (src/Clips.php), and for posts (src/Posts/) {{#byline:}} and
- * __NOTAPOST__.
+ * (src/TimeZone.php), {{#connectome:}} (src/Connectome.php), {{#clip:}} (src/Clips.php), and for posts (src/Posts/) {{#byline:}},
+ * __NOTAPOST__ and __UNLISTED__.
  *
  * @file
  * @ingroup Extensions
@@ -18,4 +18,5 @@ $magicWords['en'] = [
 	'clip' => [ 0, 'clip' ],
 	'byline' => [ 0, 'byline' ],
 	'notapost' => [ 0, '__NOTAPOST__' ],
+	'unlisted' => [ 0, '__UNLISTED__' ],
 ];

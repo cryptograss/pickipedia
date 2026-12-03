@@ -71,6 +71,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). */
 	public function onGetDoubleUnderscoreIDs( &$doubleUnderscoreIDs ) {
 		$doubleUnderscoreIDs[] = PostData::PROP_NOT;
+		$doubleUnderscoreIDs[] = PostData::PROP_UNLISTED;
 	}
 
 	/** A page under User:Name was saved and its links and properties written: what's kept of Name is read again. */

@@ -92,6 +92,11 @@ same( 'a part of a series is not shown its own series',
 $orphans = [ [ 'path' => 'notes/b', 'created' => '2' ], [ 'path' => 'notes/a', 'created' => '1' ] ];
 same( 'a series with no page of its own opens at its first part',
 	Post::shelf( $orphans, 'Elsewhere', 20 )['items'][0]['path'], 'notes/a' );
+$hidden = array_merge( $rows, [ [ 'path' => 'A Draft For Friends', 'created' => '20261201000000', 'unlisted' => true ],
+	[ 'path' => 'letters-to-emergents/3', 'created' => '20261202000000', 'unlisted' => true ] ] );
+same( 'an __UNLISTED__ post is not on the rail, nor counted in its series',
+	Post::shelf( $hidden, 'My Long Forgotten Dream', 20 )['items'], Post::shelf( $rows, 'My Long Forgotten Dream', 20 )['items'] );
+same( 'what the lists show, unlisted ones left out', array_column( Post::listed( $hidden ), 'path' ), array_column( $rows, 'path' ) );
 $cut = Post::shelf( $rows, 'My Long Forgotten Dream', 1 );
 same( 'cut to size, and says how many there are', [ count( $cut['items'] ), $cut['total'] ], [ 1, 2 ] );
 
