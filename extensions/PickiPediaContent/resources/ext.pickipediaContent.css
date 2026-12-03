@@ -322,3 +322,37 @@
 .pp-moodlinks-foot h2 {
 	font-size: 1.2em;
 }
+
+/* --- clips -------------------------------------------------------------- *
+ *
+ * A clip saved in magenta (Magenta:Clips), played on a page as in a Mood:
+ * "/clips huh" on a line of its own, or {{#clip:huh}} (src/Clips.php). No
+ * ground of its own, so night has nothing to answer.
+ */
+
+.pp-clip {
+	display: inline-flex;
+	flex-direction: column;
+	max-width: min( 100%, 24rem );
+	margin: 0.4em 0;
+	vertical-align: top;
+}
+
+.pp-clip-video {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 6px;
+	background: #000;
+}
+
+.pp-clip-name {
+	margin-top: 0.25em;
+	font-family: monospace;
+	font-size: 0.8em;
+	opacity: 0.75;
+}
+
+.pp-clip-name a {
+	color: inherit;
+}
