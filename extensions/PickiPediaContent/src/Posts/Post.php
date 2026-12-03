@@ -159,7 +159,7 @@ class Post {
 	 *   count: 0 for a post, the number of parts for a series
 	 */
 	public static function shelf( array $rows, string $current, int $limit ): array {
-		$paths = array_column( $rows, 'created', 'path' );
+		$paths = array_column( self::listed( $rows ), 'created', 'path' );
 		$series = [];
 		foreach ( $paths as $path => $created ) {
 			$slash = strpos( $path, '/' );
@@ -193,6 +193,11 @@ class Post {
 		}
 		usort( $items, static fn ( $a, $b ) => strcmp( $b['created'], $a['created'] ) ?: strnatcasecmp( $a['title'], $b['title'] ) );
 		return [ 'items' => array_slice( $items, 0, $limit ), 'total' => count( $items ) ];
+	}
+
+	/** The rows a writer's lists show: not those marked __UNLISTED__ (PostData::PROP_UNLISTED). */
+	public static function listed( array $rows ): array {
+		return array_values( array_filter( $rows, static fn ( $row ) => empty( $row['unlisted'] ) ) );
 	}
 
 	/**

@@ -169,6 +169,8 @@ class SkinBroadside extends \SkinMustache {
 		$user = $parts['user'];
 		$mine = implode( '/', $parts['path'] );
 		$writings = PostData::writings( $user );
+		// What's marked __UNLISTED__ is in none of the lists below; the post being read keeps its own place.
+		$listed = Post::listed( $writings );
 		$url = static fn ( string $path ) => Title::makeTitle( NS_USER, $user . '/' . $path )->getLocalURL();
 
 		// Its series: the path above it, if that is a page or has other posts under it.
@@ -181,6 +183,9 @@ class SkinBroadside extends \SkinMustache {
 			foreach ( $writings as $row ) {
 				if ( $row['path'] === $parts['parent'] ) {
 					$parentIsPost = true;
+				}
+				if ( !empty( $row['unlisted'] ) ) {
+					continue;  // the series' page still heads it; an unlisted part is skipped over
 				}
 				if ( str_starts_with( $row['path'], $prefix ) && !str_contains( substr( $row['path'], strlen( $prefix ) ), '/' ) ) {
 					$leaves[] = substr( $row['path'], strlen( $prefix ) );
@@ -204,7 +209,7 @@ class SkinBroadside extends \SkinMustache {
 		}
 		// Or it is a series' own page: its parts are under it.
 		$partsUnder = [];
-		foreach ( $writings as $row ) {
+		foreach ( $listed as $row ) {
 			if ( str_starts_with( $row['path'], $mine . '/' ) ) {
 				$partsUnder[] = substr( $row['path'], strlen( $mine ) + 1 );
 			}
