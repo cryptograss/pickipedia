@@ -246,6 +246,24 @@ test( 'across three hops, a chain of Permanent Releases comes before a stronger 
 	assert.deepEqual( r.chains.map( free ), [ [ 'S', 'M1', 'N1', 'T' ], [ 'S', 'M2', 'N2', 'T' ] ] );
 } );
 
+test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
+	const A = { x: 200, y: 100 }, B = { x: 200, y: 500 };
+	const spots = K.hopLens( A, B, 9, 400, 12, 30, 108, 122 );
+	assert.equal( spots.length, 4, 'as many as 400px takes at 108 apart, the first 30 out' );
+	assert.deepEqual( spots.map( ( p ) => Math.round( p.y ) ), [ 300, 300, 300, 300 ], 'each at the hop\'s middle' );
+	assert.ok( spots.every( ( p ) => p.x > A.x ), 'all to the right of the line' );
+	assert.equal( Math.round( spots[ 0 ].x - A.x ), 30 );
+	spots.slice( 1 ).forEach( ( p, i ) => assert.ok( p.x - spots[ i ].x >= 108 && p.x - spots[ i ].x <= 122, 'a name\'s width between rows' ) );
+	assert.ok( spots[ 3 ].x - A.x <= 400, 'none past the room' );
+	// its legs follow its arc: from the top end out to the bead, and back in to the bottom end
+	const bow = K.arcBow( A, B, spots[ 1 ].h, 0, spots[ 1 ].t );
+	assert.ok( bow.x > 0 && Math.abs( bow.y ) < 1e-9 );
+	// asked as it always was, it is as it always was
+	assert.deepEqual( K.hopLens( { x: 0, y: 0 }, { x: 300, y: 0 }, 3, 200 ), K.hopLens( { x: 0, y: 0 }, { x: 300, y: 0 }, 3, 200, 10, 30, 26, 30 ) );
+	assert.deepEqual( K.hopLens( A, B, 0, 400, 12, 30, 108, 122 ), [] );
+	assert.deepEqual( K.hopLens( A, B, 5, 20, 12, 30, 108, 122 ), [] );
+} );
+
 test( 'by way of a third picker: the first way to them, then the first way on', () => {
 	// S(5) - M1(7) - N1(8) - T(6), and S - M2(9) - N2(10) - T
 	assert.deepEqual( K.byWay( FREE, 5, 8, 6 ), { chain: [ 5, 7, 8, 6 ], spur: [], via: 8 } );

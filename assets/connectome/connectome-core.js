@@ -2594,14 +2594,16 @@ export function arcBow( A, B, h, t1, t2 ) {
  * `n` pickers tied to both ends of the hop sits. The hop runs from A to B, two neighbours on the way; each such
  * picker is on an arc of their own through both, so no two cross, the first nearest the hop's own line. All of them
  * stand over the line: the way's pickers are named under it, and an arc under it would run through their names.
+ * On a way drawn top to bottom the same arcs stand to its right, and a name is beside its bead, not over it: the
+ * rows are then a name's width apart (FIRST, LEAST, MOST: the first row's distance from the line, and the least and
+ * the most between rows).
  * `room`: how far from the line the outermost may stand at the hop's middle; `most`: how many at most. Rows are
  * 26px apart at the least, which is a bead with its small name over it, and 30 at the most; the first is 30 from the
  * line, clear of what the hop says on it. Returns [{ h, t, row, x, y }], as many as there is room for: h, the arc's
  * height at its middle; t, how far along it the picker sits: the middle, the arc's crown, where the room between
  * one arc and the next is widest, so each name stands over its own picker, one over another up the rainbow.
  */
-export function hopLens( A, B, n, room, most = 10 ) {
-	const FIRST = 30, LEAST = 26, MOST = 30;
+export function hopLens( A, B, n, room, most = 10, FIRST = 30, LEAST = 26, MOST = 30 ) {
 	if ( !( n > 0 ) || room < FIRST ) {
 		return [];
 	}
