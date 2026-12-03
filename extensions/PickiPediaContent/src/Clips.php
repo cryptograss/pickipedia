@@ -15,7 +15,6 @@ namespace MediaWiki\Extension\PickiPediaContent;
 
 use MediaWiki\Html\Html;
 use MediaWiki\MediaWikiServices;
-use MediaWiki\Title\Title;
 
 class Clips {
 	/** A line that plays a clip: magenta's own pattern for an emergent's (services/clips.py, AGENT_PLAY). */
@@ -31,7 +30,8 @@ class Clips {
 	private const TIMEOUT = 3;
 
 	/**
-	 * What one clip is on the page: its video, and its name under it. $video and $still are addresses a
+	 * What one clip is on the page: its video alone, its name said only to a screen reader (Justin, 3 Dec
+	 * 2026: a "/clips …" line under it read as part of the post). $video and $still are addresses a
 	 * reader's browser can reach. What it's for (Magenta:Clips) is advice to us, not words for a reader: left off.
 	 */
 	public static function html( string $name, string $video, ?string $still, string $width = '' ): string {
@@ -41,6 +41,7 @@ class Clips {
 			'controls' => '',
 			'playsinline' => '',
 			'preload' => $still ? 'none' : 'metadata',
+			'aria-label' => $name,
 		];
 		if ( $still ) {
 			$attrs['poster'] = $still;
@@ -51,11 +52,7 @@ class Clips {
 		if ( $width !== '' ) {
 			$box['style'] = "max-width: min( 100%, $width );";
 		}
-		return Html::rawElement( 'span', $box,
-			Html::element( 'video', $attrs )
-			. Html::rawElement( 'span', [ 'class' => "pp-clip-name" ],
-				Html::element( 'a', [ 'href' => Title::newFromText( 'Magenta:Clips' )->getLocalURL() ], "/clips $name" ) )
-		);
+		return Html::rawElement( 'span', $box, Html::element( 'video', $attrs ) );
 	}
 
 	/**
