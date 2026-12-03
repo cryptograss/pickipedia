@@ -4786,7 +4786,7 @@ function pathSteps() {
 const WAY_FROM = 3;              // how many places make a way worth playing: the third click
 
 function wayToPlay( steps ) {
-	const out = [], have = new Set();
+	const out = Object.assign( [], { broken: [] } ), have = new Set();
 	let last = null;                                              // the picker last stood at
 	const via = ( id ) => ( id === null ? null : { name: first( id ), instrument: P( id ).inst || null } );
 	const add = ( to, song, by ) => {
@@ -4797,9 +4797,12 @@ function wayToPlay( steps ) {
 		}
 	};
 	const between = ( u, v ) => {
-		const p = u !== null && u !== v && G.adj[ u ] ? K.stepPlay( G, G.adj[ u ].get( v ), have ) : null;
+		const tie = u !== null && u !== v && G.adj[ u ] ? G.adj[ u ].get( v ) : null;
+		const p = tie ? K.stepPlay( G, tie, have ) : null;
 		if ( p ) {
 			add( p.to, p.song, u );
+		} else if ( tie && !K.stepPlay( G, tie ) ) {
+			out.broken.push( first( u ) + ' → ' + first( v ) );      // a line followed that nothing plays on
 		}
 	};
 	for ( const st of steps ) {
@@ -4813,7 +4816,11 @@ function wayToPlay( steps ) {
 		} else if ( st.kind === 'music' && st.to.cut !== undefined ) {
 			add( /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/.test( st.to.cut ) ? '/rabbithole/?track=' + encodeURIComponent( st.to.cut ) : '', st.to.s, last );
 		} else if ( st.kind === 'music' && st.to.m !== undefined && M( st.to.m ) ) {
-			add( K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song ), M( st.to.m ).song, last );
+			const to = K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song );
+			add( to, M( st.to.m ).song, last );
+			if ( !to ) {
+				out.broken.push( st.label );                             // a record or a show stood at that doesn't play
+			}
 		}
 	}
 	return out;
@@ -4825,7 +4832,17 @@ function wayPlaySay( steps ) {
 	if ( !bar ) {
 		return;
 	}
-	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : [];
+	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : Object.assign( [], { broken: [] } );
+	// A way that went by a line nothing plays on is not a way to play: the bar is gone, and a word in its place
+	// says which step, with the page that says why (Justin, #connectome, 3 Dec 2026, 04:20Z).
+	if ( plays.broken.length ) {
+		const why = plays.broken[ 0 ] + ( plays.broken.length > 1 ? ', and ' + K.plural( plays.broken.length - 1, 'more step' ) : '' ) +
+			': a Defective Release, which nobody can press play on here. Click for why';
+		bar.hidden = false;
+		bar.replaceChildren( h( 'p', { class: 'off' }, 'This rabbithole doesn’t play ',
+			h( 'a', { href: DEFECTIVE_PAGE, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
+		return;
+	}
 	bar.hidden = !plays.length;
 	if ( !plays.length ) {
 		bar.replaceChildren();
@@ -6615,17 +6632,20 @@ document.addEventListener( 'keydown', ( e ) => {
 } );
 
 /*
- * What is shown: before anyone asks, what plays here and cryptograss's own shows (K.shownPart); with the box ticked,
- * all of it, the records and shows a source only lists as well (Justin, #rabbithole, 1 Dec 2026: "I'm inclined to
- * just exclude them entirely from the graph unless someone clicks"). A browser remembers the box. The graph is built
- * again from what was read, and the reader stays where they are, drawn with the lines that are now there.
+ * What is shown: all of it, the records and shows a source only lists as well as what plays here, unless the reader
+ * unticks "Show Defective Releases"; then only what plays here and cryptograss's own shows (K.shownPart). (Justin,
+ * #rabbithole, 1 Dec 2026, had them out "unless someone clicks"; #connectome, 3 Dec 2026, 04:20Z: "rename 'Show what
+ * doesn't play here' to 'Show Defective Releases', and have it on by default".) A browser remembers the box once it
+ * has been touched. The graph is built again from what was read, and the reader stays where they are, drawn with
+ * the lines that are now there.
  */
 const ALL_KEY = 'bacon-show-all';
+const DEFECTIVE_PAGE = '/wiki/PickiPedia:Defective_Releases';      // what a Defective Release is, and why it doesn't play
 function allKept() {
 	try {
-		return window.localStorage.getItem( ALL_KEY ) === '1';
+		return window.localStorage.getItem( ALL_KEY ) !== '0';
 	} catch ( e ) {
-		return false;
+		return true;
 	}
 }
 function raise( all ) {

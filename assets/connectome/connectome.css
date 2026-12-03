@@ -275,7 +275,7 @@ body.mini #allbox { display: none; }
 /* "Play this rabbithole" (connectome.js wayPlaySay): under the way come, the whole width, a thumb's height. */
 #wayplay { flex: none; padding: 0 12px 8px; }
 #wayplay[ hidden ] { display: none; }
-#wayplay button, #wayplay a {
+#wayplay > button, #wayplay > a {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -292,8 +292,12 @@ body.mini #allbox { display: none; }
 	text-decoration: none;
 	cursor: pointer;
 }
-#wayplay button:hover, #wayplay a:hover, #wayplay button:focus-visible, #wayplay a:focus-visible { filter: brightness( 1.1 ); }
+#wayplay > button:hover, #wayplay > a:hover, #wayplay > button:focus-visible, #wayplay > a:focus-visible { filter: brightness( 1.1 ); }
 #wayplay .n { font-weight: 400; opacity: .85; }
+/* A way that went by a Defective Release: no bar, a word and the page that says why (wayPlaySay). */
+#wayplay .off { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; min-height: 24px; font: 12px/1.2 var( --ui ); color: var( --ink2 ); }
+#wayplay .off a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 15px; height: 15px; line-height: 14px; text-align: center; font-size: 11px; }
+#wayplay .off a:hover, #wayplay .off a:focus-visible { color: var( --ink ); border-color: var( --axis ); filter: none; }
 #wayplay .pm { flex: none; }
 #wayplay .pm .rab { fill: #fff; }
 #wayplay .pm .rab .eye { fill: var( --green ); }
@@ -301,7 +305,7 @@ body.mini #allbox { display: none; }
 @media ( min-width: 700px ) {
 	#wayplay { display: flex; justify-content: center; }
 	#wayplay[ hidden ] { display: none; }
-	#wayplay button, #wayplay a { width: auto; min-width: 300px; }
+	#wayplay > button, #wayplay > a { width: auto; min-width: 300px; }
 }
 #legend {
 	position: absolute;
