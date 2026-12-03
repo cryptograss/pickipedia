@@ -104,6 +104,8 @@ pipeline {
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
+                    # Clips saved in magenta, played on a page: which lines play one.
+                    php tests/check-clips.php
 
                     # Lua, if the agent has one. Scribunto ships an interpreter
                     # but MediaWiki is not downloaded yet at this stage, so a

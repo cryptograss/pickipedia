@@ -25,6 +25,7 @@
 		"ChangesListSpecialPageStructuredFilters": "main",
 		"GetDoubleUnderscoreIDs": "main",
 		"GetPreferences": "main",
+		"InternalParseBeforeLinks": "main",
 		"getUserPermissionsErrors": "main",
 		"LinksUpdateComplete": "main",
 		"PageDeleteComplete": "main",
