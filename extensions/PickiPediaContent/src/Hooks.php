@@ -405,6 +405,11 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			|| ( $action === 'view' && $out->getUser()->isRegistered() ) ) {
 			$out->addModules( [ 'ext.pickipediaContent.chartifactButton' ] );
 		}
+		// The editor's [[ menu also offers shows by who played or where (Justin, #interfaces, 3 Dec 2026):
+		// wherever LinkSuggest is (an edit page, for whoever hasn't turned it off in their preferences).
+		if ( in_array( 'ext.LinkSuggest', $out->getModules(), true ) ) {
+			$out->addModules( [ 'ext.pickipediaContent.linkSuggestShows' ] );
+		}
 	}
 
 	/**
