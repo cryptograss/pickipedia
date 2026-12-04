@@ -378,7 +378,8 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( q );
 	}
 	// the two, and the record whose tracks the reader asked to see spread out between them (its "+n")
-	return '?' + new URLSearchParams( Object.assign( { a: first( v.a ), b: first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null ) );
+	return '?' + new URLSearchParams( Object.assign( { a: first( v.a ), b: first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null,
+		v.turn ? { turn: v.turn } : null ) );                        // another turn of those between them (othersButton)
 }
 
 /** The view an address asks for; null when it names nothing the graph knows. (?from= and ?to= are read as a and b.) */
@@ -480,8 +481,8 @@ function parse0( q ) {
 		const via = q.get( 'via' ), turn = parseInt( q.get( 'turn' ) || '', 10 );
 		return { a, keep, by: by === null ? undefined : by, via: via || undefined, turn: turn > 0 ? turn : undefined };
 	}
-	const rec = q.get( 'rec' ) ? K.findPiece( G, q.get( 'rec' ) ) : null;
-	return rec !== null && rec !== undefined ? { a, b, rec: M( rec ).m } : { a, b };
+	const rec = q.get( 'rec' ) ? K.findPiece( G, q.get( 'rec' ) ) : null, round = parseInt( q.get( 'turn' ) || '', 10 );
+	return Object.assign( rec !== null && rec !== undefined ? { a, b, rec: M( rec ).m } : { a, b }, round > 0 ? { turn: round } : null );
 }
 
 /** A plain click on a link to somewhere in the graph goes there without leaving; any other kind of click is the browser's. */
@@ -586,6 +587,41 @@ function lineWidth( tie ) {
 
 function dotRadius( w ) {
 	return Math.max( coarse ? 4.6 : 3.2, Math.min( 8, 3.2 + 2.6 * Math.sqrt( w ) ) );
+}
+
+/*
+ * Another turn of a relationship (Justin, #connectome, 4 Dec 2026, 07:08Z, of Earl Scruggs and Skyler Golden: "the
+ * 'others' button doesn't appear on relationships. But I know there are quite a few options for this one, and I'd
+ * like to be able to peruse them"). A graph of two pickers draws as many of those tied to both, or to both ends of
+ * a hop, as it has room for, the loudest first; the rest had no way into sight. "↻ others" draws the next of them
+ * in the same places, hop by hop, and round to the first again; the address says which turn (&turn=2), and Back
+ * undoes one.
+ *
+ * turnNow: the turn of the view being drawn (show sets it). turnSkips: how far into each hop's list this turn
+ * starts, found by drawing every turn before it out of sight, since how many a hop holds depends on whose names
+ * they are: draw( skips ) lays one turn out and says, for each hop, how many it set down and of how many.
+ */
+let turnNow = 0;
+function turnSkips( draw ) {
+	let skips = [];
+	for ( let i = 0; i < Math.min( turnNow, 60 ); i++ ) {
+		skips = draw( skips ).map( ( hp, k ) => {
+			// `on`: how far down its list a hop got with nobody passed over, where that is fewer than it set down (a
+			// name too long for the room left is passed over for a shorter one: it comes first next turn)
+			const on = hp.on === undefined ? hp.put : hp.on, next = ( skips[ k ] || 0 ) + on;
+			return on && next < hp.of ? next : 0;                    // past the last of them: the first again
+		} );
+	}
+	return skips;
+}
+/** A hop's list, begun `skip` in and come round. */
+const fromSkip = ( list, skip ) => ( skip ? list.slice( skip ).concat( list.slice( 0, skip ) ) : list );
+/** The button, for a view whose hops hold `per` ([{ put, of }]); null where everyone is in sight on the first turn. */
+function othersButton( a, b, rec, per ) {
+	const more = per.reduce( ( sum, hp ) => sum + Math.max( 0, hp.of - hp.put ), 0 ), turn = turnNow;
+	return more || turn ? h( 'button', { type: 'button', class: 'turn',
+		title: more ? `Others tied to both: ${ more } more than are drawn here` : 'Back round to the first of them',
+		onclick: () => go( Object.assign( { a, b, turn: turn + 1 }, rec !== undefined ? { rec } : null ) ) }, '↻ others' ) : null;
 }
 
 function newScene() {
@@ -1096,9 +1132,13 @@ function pairScene( a, b, rec, plain ) {
 	const twos = K.ways( G, a, b, Math.min( 8, Math.max( rows - pool.length, Math.round( rows * 0.3 ) ) ), pool.map( ( m ) => m.id ).concat( [ ...inTrunk ] ) );
 	const onTwo = new Set( twos.flat() );
 	const named = Math.max( 0, Math.min( pool.length, rows - twos.length ) );
+	const turns = [ { put: named, of: pool.length } ];           // another turn names the next of them (othersButton)
+	pool = K.turned( pool, 0, named, turnNow );
 	const beads = pool.slice( named ).concat( rest ).filter( ( m ) => !onTwo.has( m.id ) );
 	const beadRoom = Math.max( 0, Math.min( 60, Math.floor( ( span - 2 * ROW * ( named + twos.length ) ) / 13 ) ) );
-	const ways = pool.slice( 0, named ).map( ( m ) => ( { m } ) ).concat( beads.map( ( m, i ) => ( { m, bead: true, spare: i >= beadRoom } ) ), twos.map( ( chain ) => ( { chain } ) ) );
+	// the beads come round too, a roomful a turn: those only on a record with each are among them, and are never named
+	turns.push( { put: Math.max( 0, Math.min( rest.length, beadRoom - ( pool.length - named ) ) ), of: rest.length } );
+	const ways = pool.slice( 0, named ).map( ( m ) => ( { m } ) ).concat( K.turned( beads, 0, beadRoom, turnNow ).map( ( m, i ) => ( { m, bead: true, spare: i >= beadRoom } ) ), twos.map( ( chain ) => ( { chain } ) ) );
 
 	// The lit way takes the straight line, its pickers named under it and its hops said; with none lit, what the
 	// two share has it. One picked from the list who had no room is lit all the same.
@@ -1212,7 +1252,7 @@ function pairScene( a, b, rec, plain ) {
 	sc.lit = lit;
 	sc.loose = needLoose;
 	sc.ways = twos;
-	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, turns ) ];
 	const both = played.length;
 	if ( spread ) {
 		sc.sub = [ h( 'b', null, K.plural( spread.songs.length, 'track' ) + ' together on ' + K.clip( K.naming( G, spread ).long, 60 ) ), ' · ', K.together( whole ), ' in all' ];
@@ -1324,7 +1364,11 @@ function farScene( a, b, W, H, sc, r, en ) {
 			}
 		}
 	} );
-	const round = lay.strands[ 0 ] ? hopLenses( sc, lay, chains[ 0 ], between, W, H, TOP, BOTTOM ) : 0;
+	// another turn: each hop's rainbow begun further into its list (turnSkips draws the turns before, out of sight)
+	const lens = ( scene, into, skips ) => hopLenses( scene, into, chains[ 0 ], between, W, H, TOP, BOTTOM, skips );
+	const got = lay.strands[ 0 ] ? lens( sc, lay, turnSkips( ( skips ) => lens( newScene(), Object.assign( {}, lay, { taken: lay.taken.slice() } ), skips ).per ) ) : { round: 0, per: [] };
+	const round = got.round;
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, undefined, got.per ) ];
 	sc.chain = shown[ 0 ];
 	sc.routes = r;
 	sc.sub = [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ];
@@ -1345,14 +1389,14 @@ function farScene( a, b, W, H, sc, r, en ) {
  * arc of a hop reaches one. Someone tied to both ends of two hops is drawn once, at the hop that has a place for
  * them first, each hop taking one in turn. Returns how many were set down.
  */
-function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
+function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	const st0 = lay.strands[ 0 ], ts = [ 0, ...st0.marks.map( ( mk ) => mk.t ), 1 ];
 	const outer = lay.strands.slice( 1 ).filter( ( st ) => st && st.h > 0 ).map( ( st ) => st.h );          // the other ways that stand over the line
 	const hops = between.map( ( list, k ) => {
 		const tm = ( ts[ k ] + ts[ k + 1 ] ) / 2;
 		const room = Math.min( lay.A.y - top - 16, 250, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
 		const A = K.onArc( lay.A, lay.B, st0.h, ts[ k ] ), B = K.onArc( lay.A, lay.B, st0.h, ts[ k + 1 ] );
-		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list, most: K.hopLens( A, B, list.length, room ).length, picks: [] };
+		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: K.hopLens( A, B, list.length, room ).length, picks: [] };
 	} );
 	const used = new Set();
 	for ( let more = true; more; ) {                               // each hop one in turn, its loudest left first
@@ -1385,8 +1429,9 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
 			addLine( sc, hp.u, m.id, m.ta, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, 0, p.t ) }, leg ) );
 			addLine( sc, m.id, hp.v, m.tb, Object.assign( { bow: K.arcBow( hp.A, hp.B, p.h, p.t, 1 ) }, leg ) );
 		} );
+		hp.put = Math.min( hp.picks.length, spots.length );
 	} );
-	return used.size;
+	return { round: used.size, per: hops.map( ( hp ) => ( { put: hp.put, of: hp.list.length } ) ) };
 }
 
 /**
@@ -1532,10 +1577,12 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	// bead, so where left to right has an arc every row's height, here two or three arcs go close together (BUNCH
 	// apart), their beads at different heights, each named just past the outermost of the bunch: no name is written
 	// over a line, and the next bunch starts past the longest of these names.
-	const BUNCH = 13;
+	const BUNCH = 13, fixed = new Set( seen ), per = [];              // per: for each hop, how many set down, and of how many (othersButton)
 	let round = 0, left = 0;
 	for ( const hp of hops ) {
-		const list = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !seen.has( m.id ) );
+		// another turn begins further into the hop's own list; whoever an earlier hop set down this turn is passed over
+		const whole = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !fixed.has( m.id ) );
+		const turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
 		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
 		// a bunch's heights: one for every 140 of a long hop, up to six, the middle ones first
 		const high = Math.min( 6, Math.floor( hp.len / 140 ) );
@@ -1579,6 +1626,11 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		}
 		round += put;
 		left += list.length - put;
+		let on = 0;
+		while ( on < turnedList.length && seen.has( turnedList[ on ].id ) ) {
+			on++;                                                    // in sight, down to the first who is not
+		}
+		per[ hp.k ] = { put, of: whole.length, on: put ? Math.max( 1, on ) : 0 };
 	}
 	// the road to a middle the way doesn't pass: down and to the left of where it turns, each step named to its own left
 	const foot = way.spur && way.spur.length ? sc.nodes.get( 'p' + way.spur[ 0 ] ) : null;
@@ -1588,7 +1640,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			{ side: 'left', label: cut( first( id ), FONT.named, Math.max( 50, gutter - 80 - k * 40 ) ), delay: 240 } );
 		addLine( sc, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
 	} );
-	return { round, left, ways };
+	return { round, left, ways, per };
 }
 
 /**
@@ -1622,9 +1674,11 @@ function uprightPair( a, b, rec ) {
 		way = { chain: r.chains[ on ], spur: [], others: r.chains.filter( ( ch, i ) => i !== on ), beads, picked: sel.picker !== null };
 	}
 	// no wider than 1500, or than 1.6 times as wide as the frame is tall where that is more: a tall frame's arcs reach out as far as they rise
-	const cw = Math.min( W, Math.max( 1500, Math.round( H * 1.6 ) ) ), got = uprightWay( sc, way, ( W - cw ) / 2, cw, H, { rabbit: true } );
+	const cw = Math.min( W, Math.max( 1500, Math.round( H * 1.6 ) ) );
+	const draw = ( scene, skips ) => uprightWay( scene, way, ( W - cw ) / 2, cw, H, { rabbit: true, skips } );
+	const got = draw( sc, turnSkips( ( skips ) => draw( newScene(), skips ).per ) );
 	sc.upright = true;
-	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, got.per ) ];
 	sc.sub = far ? [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ] :
 		[ tie ? h( 'b', null, K.together( tie ) ) : 'nothing together, so far as the sources here say' ];
 	if ( far && got.ways > 1 ) {
@@ -4857,7 +4911,9 @@ function show( quick, again ) {
 		words( kept.T );
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
+		turnNow = view.b !== undefined && !view.x && !view.way && !view.walk ? ( view.turn || 0 ) : 0;      // a relationship's turn (othersButton)
 		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
+		turnNow = 0;
 		if ( cardOn( view ) ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
