@@ -4812,14 +4812,15 @@ let lost = '';                   // an address that named nothing the graph know
 /**
  * A headline's buttons, where the graph has no headline. In Rabbithole it has none (body.shell #say: Justin, 21 Nov
  * 2026, "let's nix it"), and what the headline let a reader do went out of sight with it: another turn of a picker's
- * company ("↻ others"), a new game. Justin, #connectome, 4 Dec 2026, 06:30Z: "what happened to the 'others' button
- * with the refresh-like icon?" There they stand in the graph's bottom row, after the key's button and the options'.
+ * company ("↻ others"). Justin, #connectome, 4 Dec 2026, 06:30Z: "what happened to the 'others' button with the
+ * refresh-like icon?" There it stands in the graph's bottom row, after the key's button and the options'. A
+ * challenge's "New game" (.again) stays where it was: the challenge has its own bar, with its own way to start again.
  */
 function headButtons() {
 	if ( !SHELL ) {
 		return;
 	}
-	const buttons = [ ...$( 'say' ).querySelectorAll( 'h1 button.turn' ) ];
+	const buttons = [ ...$( 'say' ).querySelectorAll( 'h1 button.turn:not( .again )' ) ];
 	$( 'more' ).replaceChildren( ...buttons );
 	$( 'more' ).hidden = !buttons.length;
 }

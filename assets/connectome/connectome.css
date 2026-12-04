@@ -246,7 +246,7 @@ main {
 #optbtn:hover, #optbtn[aria-expanded="true"], #optbtn.set { border-color: var( --axis ); color: var( --ink ); }
 /* What a headline's buttons do, where there is no headline: in Rabbithole the graph has none (body.shell #say, below),
    and "↻ others", another turn of a picker's company, went out of sight with it on 21 Nov 2026 (Justin, #connectome,
-   4 Dec 2026, 06:30Z: "what happened to the 'others' button with the refresh-like icon?"). There they stand in this
+   4 Dec 2026, 06:30Z: "what happened to the 'others' button with the refresh-like icon?"). There it stands in this
    row, after the options' button (headButtons, connectome.js). */
 #more {
 	position: absolute;
