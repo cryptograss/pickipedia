@@ -292,6 +292,8 @@ main {
 #opts > *:hover { background: color-mix( in srgb, var( --ink ) 6%, transparent ); }
 #opts label { display: flex; align-items: center; gap: 7px; flex: 1; cursor: pointer; }
 #opts input { margin: 0; width: 14px; height: 14px; accent-color: var( --axis ); cursor: pointer; }
+#opts #shot { border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#opts #shot[ disabled ] { opacity: 0.5; cursor: progress; }
 #opts .off, #opts .off label { color: var( --hair2, var( --ink2 ) ); opacity: 0.6; cursor: default; }
 #opts .off input { cursor: default; }
 #allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 16px; height: 16px; line-height: 15px; text-align: center; font-size: 11px; }

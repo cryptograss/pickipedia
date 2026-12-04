@@ -179,7 +179,7 @@ test( 'the same record without the same track is a tie, but not playing together
 	assert.equal( t.played, false );
 	assert.equal( t.times, 0 );
 	assert.equal( K.times( t ), 'same record' );
-	assert.equal( K.together( t ), 'on 1 record together: no source says whether on the same track' );      // said plainly, wherever the tie is worded
+	assert.equal( K.together( t ), 'on 1 record together, tracks unknown' );      // said plainly, wherever the tie is worded
 } );
 
 test( 'a tie lists Permanent Releases first, then the newest', () => {

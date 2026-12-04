@@ -1858,7 +1858,7 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together: no source says whether on the same track';
+		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown';
 	}
 	const parts = [];
 	if ( tie.shows ) {
