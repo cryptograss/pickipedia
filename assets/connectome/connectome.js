@@ -522,14 +522,22 @@ function glyphBox( kind ) {
  * (own: its height is the walk's own), and a finger's screen keep their own pixels.
  */
 let S = 1;                                                          // how many times smaller the drawing is than the frame's pixels
+let PIC = null;                                                     // the frame of a picture being made (picture), or null
 function words( t ) {
 	T = t;
 	svg.style.setProperty( '--t', String( t ) );
 }
 function frame( own ) {
 	const cw = svg.clientWidth, ch = svg.clientHeight;
-	S = MINI || own || coarse ? 1 : K.shrink( cw, ch, zoomed(), CLOSER[ closer ] );
-	words( MINI || own || coarse ? 1 : TEXT );
+	if ( PIC ) {                                                     // a picture's own frame, whatever the screen's (picture)
+		S = PIC.W / Math.max( 1, cw );
+		words( PIC.T );
+		svg.setAttribute( 'viewBox', `0 0 ${ PIC.W } ${ PIC.H }` );
+		return { W: PIC.W, H: PIC.H };
+	}
+	const far = closer < 0 && !( MINI || own || coarse ) ? FARTHER[ -closer ] : 1;
+	S = MINI || own || coarse ? 1 : K.shrink( cw, ch, zoomed(), CLOSER[ Math.max( 0, closer ) ] ) * far;
+	words( MINI || own || coarse ? 1 : TEXT * Math.pow( far, FAR_WORDS ) );
 	const W = Math.max( MINI ? 200 : 300, Math.round( cw * S ) ), H = Math.max( MINI ? 120 : 240, Math.round( ch * S ) );   // the dock's few steps: its own size
 	svg.setAttribute( 'viewBox', `0 0 ${ W } ${ H }` );
 	return { W, H };
@@ -545,6 +553,15 @@ function frame( own ) {
  */
 const CLOSER = [ 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3 ];
 let closer = 0;
+/*
+ * And further out (Justin, #connectome, 4 Dec 2026, 08:19Z: "I'd still like to be able to zoom out more in top-bottom
+ * mode; I can't get more complex charts without zooming way out on the actual web page, which of course makes the
+ * text too small"; 06:30Z the same day: the wheel only went closer). The wheel the other way from the first step lays
+ * the view out in a frame FARTHER times the screen's each way and draws it that much smaller, so it holds more; and
+ * the words grow by that to the power FAR_WORDS in the frame laid out, so on the screen they shrink about half as
+ * fast as the marks do, where the page's own zoom shrinks both alike. closer under 0: which step out.
+ */
+const FARTHER = [ 1, 1.25, 1.5, 1.8, 2.2, 2.6 ], FAR_WORDS = 0.5;
 
 /**
  * How far the page is zoomed in, as near as a page can tell: the window's size against the page's, the narrower
@@ -1331,7 +1348,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 		const inSight = new Set( [ ...chains.flat(), ...others.map( ( o ) => o.id ) ] );
 		const between = chains[ 0 ].slice( 0, -1 ).map( ( u, k ) => ( lensed ? K.mutuals( G, u, chains[ 0 ][ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
 		if ( between.some( ( list ) => list.length ) ) {
-			strands[ 0 ].over = Math.max( 34, Math.min( 220, 0.55 * ( H / 2 - TOP ) ) );
+			strands[ 0 ].over = Math.max( 34, Math.min( 220 * roomy( W, H ), 0.55 * ( H / 2 - TOP ) ) );
 		}
 		const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 		return { others, between, lay, fit: others.filter( ( o, i ) => lay.strands[ chains.length + i ] ).length };
@@ -1402,6 +1419,9 @@ function farScene( a, b, W, H, sc, r, en ) {
 	return sc;
 }
 
+/** How many times a desktop's frame (1280 by 800) this one is, each way: 1 to 2.6. */
+const roomy = ( W, H ) => Math.max( 1, Math.min( 2.6, Math.sqrt( W * H / ( 1280 * 800 ) ) ) );
+
 /**
  * The rainbows of the lit way's hops (farScene): for each hop, the pickers of `between` tied to both its ends, the
  * loudest nearest the hop's line (K.hopLens), as beads, each named small over itself, between its own arc and the
@@ -1413,11 +1433,13 @@ function farScene( a, b, W, H, sc, r, en ) {
 function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	const st0 = lay.strands[ 0 ], ts = [ 0, ...st0.marks.map( ( mk ) => mk.t ), 1 ];
 	const outer = lay.strands.slice( 1 ).filter( ( st ) => st && st.h > 0 ).map( ( st ) => st.h );          // the other ways that stand over the line
+	// A frame bigger than a desktop's (the wheel out, a picture) holds more rows, and rows as far apart as its words are big.
+	const big = roomy( W, H ), wd = Math.max( 1, T / TEXT ), lens = ( A, B, n, room ) => K.hopLens( A, B, n, room, Math.round( 10 * big ), 30 * wd, 26 * wd, 30 * wd );
 	const hops = between.map( ( list, k ) => {
 		const tm = ( ts[ k ] + ts[ k + 1 ] ) / 2;
-		const room = Math.min( lay.A.y - top - 16, 250, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
+		const room = Math.min( lay.A.y - top - 16, 250 * big, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
 		const A = K.onArc( lay.A, lay.B, st0.h, ts[ k ] ), B = K.onArc( lay.A, lay.B, st0.h, ts[ k + 1 ] );
-		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: K.hopLens( A, B, list.length, room ).length, picks: [] };
+		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: lens( A, B, list.length, room ).length, picks: [] };
 	} );
 	const used = new Set();
 	for ( let more = true; more; ) {                               // each hop one in turn, its loudest left first
@@ -1433,7 +1455,7 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	}
 	const free = ( box ) => box.x1 >= 4 && box.x2 <= W - 4 && !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
 	hops.forEach( ( hp, k ) => {
-		const spots = K.hopLens( hp.A, hp.B, hp.picks.length, hp.room );
+		const spots = lens( hp.A, hp.B, hp.picks.length, hp.room );
 		spots.forEach( ( p ) => lay.taken.push( { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } ) );     // every bead first: no name is set down on one
 		hp.picks.slice( 0, spots.length ).forEach( ( m, i ) => {
 			// their name over them: the whole of it where that is clear, else the longest shorter one their page gives that is
@@ -1508,7 +1530,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	// Its counts were fixed whatever the frame: at 2560x1600 Sam Bush and David Grisman drew 21 of the 45 tied to
 	// both and 4 of what they share, as at 1920x1200, while left to right drew more with every step out. `big`: how
 	// many times a 1280x800 frame this one is, 1 to 3; at 1 the most it draws is as it was.
-	const big = Math.max( 1, Math.min( 3, cw * H / ( 1280 * 800 ) ) );
+	const big = Math.max( 1, Math.min( 6, cw * H / ( 1280 * 800 ) ) );
 	const hops = [];
 	for ( let k = 0; k < L; k++ ) {
 		const u = c[ k ], v = c[ k + 1 ], A = { x: X, y: yAt( k ) }, B = { x: X, y: yAt( k + 1 ) }, len = B.y - A.y, mid = ( A.y + B.y ) / 2;
@@ -1607,8 +1629,8 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		const whole = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !fixed.has( m.id ) );
 		const turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
 		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
-		// a bunch's heights: one for every 140 of a long hop, up to six, the middle ones first
-		const high = Math.min( 6, Math.floor( hp.len / 140 ) );
+		// a bunch's heights: one for every 90 of a long hop, up to eight, the middle ones first
+		const high = Math.min( 8, Math.floor( hp.len / 90 ) );
 		const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
 			( hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
 		const sides = [ { sg: 1, h: first0, room: x0 + cw - X - 10, on: true },
@@ -1618,12 +1640,14 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			const sd = sides[ turn % 2 ].on ? sides[ turn % 2 ] : sides[ ( turn + 1 ) % 2 ];
 			turn++;
 			// as many of the next few as this bunch has heights for and the side has width for
-			const bunch = [];
+			// (each name stands past the bunch's outermost arc, so it is asked whether it fits past the outermost there may be:
+			// asked past its own arc, a name set down early in a bunch of eight ran off the frame's edge)
+			const bunch = [], cap = Math.min( ts.length, most - put, rest.length );
 			for ( const m of rest ) {
-				if ( bunch.length >= Math.min( ts.length, most - put ) ) {
+				if ( bunch.length >= cap ) {
 					break;
 				}
-				const label = cut( first( m.id ), FONT.bead, nameW ), outer = sd.h + bunch.length * BUNCH;
+				const label = cut( first( m.id ), FONT.bead, nameW ), outer = sd.h + Math.max( bunch.length, cap - 1 ) * BUNCH;
 				if ( outer + 12 + wide( label, FONT.bead ) <= sd.room && ( sd.sg > 0 || outer <= sd.room * 0.75 ) ) {
 					bunch.push( { m, label, w: wide( label, FONT.bead ) } );
 				}
@@ -2369,7 +2393,7 @@ function egoScene( v ) {
 		onclick: () => go( { a, turn: ( v.turn || 0 ) + 1 } ) }, '↻ others' ) : null ];
 	sc.sub = comp.length ?
 		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? comp.length : playedWith, 'picker' ) ), ' the sources here know' +
-			( looseOnly ? ', though no source says on the same track' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
+			( looseOnly ? ', tracks unknown' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
 		[ 'Nobody the sources here know has played with them yet.' ];
 	return sc;
 }
@@ -4912,7 +4936,7 @@ function headButtons() {
 
 /** The frame a view is drawn for: its size, and what else sets the drawing's scale. A view is put back as drawn only into the same frame. */
 function fitNow() {
-	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP ].join( ' ' );
+	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP, PIC ? 'picture' : '' ].join( ' ' );
 }
 
 function show( quick, again ) {
@@ -7019,7 +7043,7 @@ svg.addEventListener( 'wheel', ( e ) => {
 	if ( Math.abs( wheelSum ) < 40 ) {
 		return;                                                      // a notch is 100 (Chrome) or 3 lines (Firefox); a trackpad nudges
 	}
-	const to = Math.max( 0, Math.min( CLOSER.length - 1, closer + ( wheelSum < 0 ? 1 : -1 ) ) );
+	const to = Math.max( 1 - FARTHER.length, Math.min( CLOSER.length - 1, closer + ( wheelSum < 0 ? 1 : -1 ) ) );
 	wheelSum = 0;
 	if ( to !== closer ) {
 		closer = to;
@@ -7384,6 +7408,133 @@ if ( $( 'allbox' ) ) {
  * option that does nothing where the reader is stays in its place, greyed, and its title says why; the button's
  * edge is dark while anything is set other than as it comes.
  */
+/*
+ * The graph as a picture (Justin, #connectome, 4 Dec 2026, 08:19Z: "I wonder if there's a better way to get nice
+ * images from these instead of taking screenshots? I'd like to be able to automatically get an instagram-sized image
+ * with a ton of detail, without having to continually prod the graph by zooming and othering"). "picture", among the
+ * options: the view the reader is on is laid out again in PICTURE's frame, four wide by five high and bigger than a
+ * screen's, so it holds more than the screen does; drawn into a PNG of 2160 by 2700 (twice Instagram's portrait, which
+ * it scales down itself; a picker's own graph, drawn round its middle, into a square of 2160), on the page's own paper, with the graph's address under it; and the screen's view comes
+ * back as it was. A way between pickers is drawn top to bottom in it, whichever way the screen has it: the picture
+ * is taller than it is wide. The drawing is the graph's own SVG with each mark's colours and sizes written into it (a picture
+ * made from an SVG reads no stylesheet), and each face or sleeve fetched and written in, or left out where its site
+ * won't hand it to a page (a picture made from an SVG fetches nothing).
+ */
+const PICTURE = { W: 1800, H: 2250, T: 1.7, wide: 2160, high: 2700, foot: 64 };
+const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
+	'display', 'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'paint-order' ];
+async function svgPicture( pic ) {
+	const copy = svg.cloneNode( true ), from = svg.querySelectorAll( '*' ), to = copy.querySelectorAll( '*' );
+	from.forEach( ( el, i ) => {
+		const cs = getComputedStyle( el );
+		to[ i ].setAttribute( 'style', PIC_STYLES.map( ( p ) => `${ p }:${ cs.getPropertyValue( p ) }` ).join( ';' ) );
+		to[ i ].removeAttribute( 'class' );
+	} );
+	await Promise.all( [ ...copy.querySelectorAll( 'image' ) ].map( async ( im ) => {
+		const src = im.getAttribute( 'href' ) || im.getAttributeNS( 'http://www.w3.org/1999/xlink', 'href' );
+		try {
+			const blob = await ( await fetch( src, { mode: 'cors', credentials: 'omit' } ) ).blob();
+			const data = await new Promise( ( done, fail ) => {
+				const fr = new FileReader();
+				fr.onload = () => done( fr.result );
+				fr.onerror = fail;
+				fr.readAsDataURL( blob );
+			} );
+			im.removeAttributeNS( 'http://www.w3.org/1999/xlink', 'href' );
+			im.setAttribute( 'href', data );
+		} catch ( e ) {
+			im.remove();                                             // its site won't hand it to a page: the mark without its picture
+		}
+	} ) );
+	copy.setAttribute( 'xmlns', 'http://www.w3.org/2000/svg' );
+	copy.setAttribute( 'width', pic.W );
+	copy.setAttribute( 'height', pic.H );
+	copy.setAttribute( 'viewBox', `0 0 ${ pic.W } ${ pic.H }` );
+	copy.removeAttribute( 'class' );
+	copy.removeAttribute( 'style' );
+	return new XMLSerializer().serializeToString( copy );
+}
+async function picture() {
+	if ( PIC || !view || view.walk || MINI ) {
+		return null;
+	}
+	// four by five for a way between pickers; square for a picker's or a piece's own graph, which is drawn round its middle
+	const pic = turnable( view ) ? PICTURE : Object.assign( {}, PICTURE, { H: PICTURE.W, high: PICTURE.wide } );
+	const btn = $( 'shot' ), paper = [ document.body, document.documentElement ].map( ( el ) => getComputedStyle( el ).backgroundColor )
+		.find( ( c ) => c && !/rgba\(.*, 0\)|transparent/.test( c ) ) || '#fdfcf8';
+	const ink = getComputedStyle( document.body ).color;
+	if ( btn ) {
+		btn.disabled = true;
+	}
+	PIC = pic;
+	stage.style.opacity = '0';
+	let blob = null;
+	const wasUp = UP;
+	UP = UP || turnable( view );                                     // a way between pickers runs down a picture taller than it is wide
+	try {
+		show( true, true );
+		await new Promise( ( done ) => setTimeout( done, 1600 ) );    // every mark in its place
+		const text = await svgPicture( pic ), img = new Image();
+		const url = URL.createObjectURL( new Blob( [ text ], { type: 'image/svg+xml' } ) );
+		await new Promise( ( done, fail ) => {
+			img.onload = done;
+			img.onerror = fail;
+			img.src = url;
+		} );
+		const cv = document.createElement( 'canvas' ), cx = cv.getContext( '2d' );
+		cv.width = pic.wide;
+		cv.height = pic.high;
+		cx.fillStyle = paper;
+		cx.fillRect( 0, 0, cv.width, cv.height );
+		const high = cv.height - pic.foot, wide = high * pic.W / pic.H;
+		cx.drawImage( img, ( cv.width - wide ) / 2, 0, wide, high );
+		URL.revokeObjectURL( url );
+		cx.fillStyle = ink;
+		cx.globalAlpha = 0.7;
+		cx.font = '30px Georgia, serif';
+		cx.textBaseline = 'middle';
+		cx.fillText( 'The Oracle of Bluegrass Bacon', 40, cv.height - pic.foot / 2 - 4 );
+		cx.textAlign = 'right';
+		cx.fillText( pictureSays( view ), cv.width - 40, cv.height - pic.foot / 2 - 4, cv.width - 560 );
+		blob = await new Promise( ( done ) => cv.toBlob( done, 'image/png' ) );
+	} finally {
+		PIC = null;
+		UP = wasUp;
+		show( true, true );
+		stage.style.opacity = '';
+		if ( btn ) {
+			btn.disabled = false;
+		}
+	}
+	if ( blob ) {
+		const a = h( 'a', { href: URL.createObjectURL( blob ), download: pictureName( view ) } );
+		document.body.appendChild( a );
+		a.click();
+		a.remove();
+		setTimeout( () => URL.revokeObjectURL( a.href ), 20000 );
+	}
+	return blob;
+}
+/** The address a picture carries under it, without its scheme; and the file's name, from who the view is of. */
+function pictureSays( v ) {
+	try {
+		const u = new URL( address( v ), location.href );
+		[ 'host', 'shell', 'bar' ].forEach( ( k ) => u.searchParams.delete( k ) );          // the shell's own, not the reader's
+		return String( u ).replace( /^https?:\/\//, '' );
+	} catch ( e ) {
+		return 'pickipedia.xyz/bacon';
+	}
+}
+function pictureName( v ) {
+	const who = [ v.a, v.b ].filter( ( id ) => id !== undefined && id !== null && G.people[ id ] ).map( ( id ) => G.people[ id ].name );
+	return 'bacon-' + ( who.join( '-and-' ) || 'graph' ).toLowerCase().replace( /[^a-z0-9]+/g, '-' ).replace( /^-|-$/g, '' ) + '.png';
+}
+if ( $( 'shot' ) ) {
+	$( 'shot' ).addEventListener( 'click', () => {
+		picture().catch( ( e ) => console.error( 'picture', e ) );
+	} );
+}
+
 function optsOpen( on ) {
 	if ( $( 'opts' ) ) {
 		$( 'opts' ).hidden = !on;
