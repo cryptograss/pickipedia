@@ -392,6 +392,28 @@ def test_a_song_plays_in_rabbithole_where_its_page_says_which_track(tmp_path):
     assert sorted(g['songs']) == ['August', 'Silver 44']
 
 
+def test_a_song_whose_slug_drops_its_marks_has_its_page_and_plays_from_it(tmp_path):
+    # Justin, #connectome, 4 Dec 2026, 07:06Z: The Place to Which I'll Return, Someday, on Vowel Sounds. arthel's slug
+    # has neither the apostrophe nor the comma, and no redirect stands at the slug's spelling.
+    PLACE = "Song:The Place to Which I'll Return, Someday"
+    slug = 'the-place-to-which-ill-return-someday'
+    pairs = [pair('Cory Walker', 'Justin Holmes', 'track', 'arthel:vowel sounds', [('u', '', slug), ('u', '', 'bank-run')])]
+    whole = {'arthel:vowel sounds': {'kind': 'record', 'title': 'Vowel Sounds', 'date': '', 'artist': '', 'grp': 'arthel:vowel sounds', 'formats': []}}
+    cut = [{'record': 'Vowel Sounds', 'number': '', 'cid': '', 'recorded': '', 'cast': {'Cory Walker': '5-string banjo'}}]
+    targets = dict(TARGETS, **{'arthel:vowel sounds': ('Vowel Sounds', '', '')})
+    groups = {t: t for t in targets}
+    wiki = FakeWiki(pages={'Cory Walker', 'Vowel Sounds', PLACE}, musicians=['Cory Walker'], cuts={PLACE: cut})
+    g = cc.build(pairs, targets, groups, wiki, date(2026, 12, 4), None, whole, [])['graph']
+    title = next(t for t in g['songs'] if t.lower().startswith('the place'))
+    assert g['songs'][title] == '/wiki/Song%3AThe_Place_to_Which_I%27ll_Return%2C_Someday'
+    assert 'Bank Run' not in g['songs']                         # no page has those letters: still none
+    assert g['plays'] == {}                                     # its page names no track yet
+    wiki = FakeWiki(pages={'Cory Walker', 'Vowel Sounds', PLACE}, musicians=['Cory Walker'], cuts={PLACE: cut}, listens={PLACE: 'QmPlaceCid'})
+    g = cc.build(pairs, targets, groups, wiki, date(2026, 12, 4), None, whole, [])['graph']
+    assert g['plays'] == {title: 'QmPlaceCid'}                  # and once it does, the song plays
+    assert cc.song_letters(PLACE) == cc.song_letters('The Place To Which Ill Return Someday') == 'theplacetowhichillreturnsomeday'
+
+
 def test_the_track_a_page_plays_is_read_from_its_listen_template():
     cid = 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a'
 

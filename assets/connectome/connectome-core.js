@@ -143,11 +143,13 @@ export function plays( m ) {
 }
 
 /**
- * Is this in the graph before a reader asks for all of it: what plays, and cryptograss's own shows, which are ours to
- * say happened whether or not a recording of the night is up yet.
+ * Is this in the graph before a reader asks for all of it, which is to say, is it no Defective Release: what plays;
+ * cryptograss's own shows, which are ours to say happened whether or not a recording of the night is up yet; and a
+ * Permanent Release, whose licence lets anyone host it, played here yet or not (Justin, #connectome, 4 Dec 2026,
+ * 07:06Z, of a track of Vowel Sounds called a Defective Release: "it's not - it's straight-to-copyleft!").
  */
 export function shownFirst( m ) {
-	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' );
+	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT );
 }
 
 /**
@@ -157,7 +159,7 @@ export function shownFirst( m ) {
  * (catalogue), and an address that names one asks for the whole graph.
  */
 export function shownPart( g ) {
-	const stays = g.music.map( ( row ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ] } ) );
+	const stays = g.music.map( ( row ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ] } ) );
 	const ties = g.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.filter( ( e ) => stays[ e[ 0 ] ] ) ] ).filter( ( t ) => t[ 2 ].length );
 	const tied = new Set(), was = new Set();
 	ties.forEach( ( [ a, b ] ) => tied.add( a ).add( b ) );

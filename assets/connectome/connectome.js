@@ -5354,7 +5354,8 @@ function wayToPlay( steps ) {
 		if ( p ) {
 			add( p.to, p.song, u );
 		} else if ( tie && !K.stepPlay( G, tie ) ) {
-			out.broken.push( first( u ) + ' → ' + first( v ) );      // a line followed that nothing plays on
+			// a line followed that nothing plays on; `free`: on a Permanent Release, which only wants putting up
+			out.broken.push( { label: first( u ) + ' → ' + first( v ), free: tie.ev.some( ( e ) => G.music[ e.m ].tier >= K.PERMANENT ) } );
 		}
 	};
 	for ( const st of steps ) {
@@ -5373,7 +5374,7 @@ function wayToPlay( steps ) {
 			const to = K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song );
 			add( to, M( st.to.m ).song, last );
 			if ( !to ) {
-				out.broken.push( st.label );                             // a record or a show stood at that doesn't play
+				out.broken.push( { label: st.label, free: G.music[ M( st.to.m ).m ].tier >= K.PERMANENT } );   // a record or a show stood at that doesn't play
 			}
 		}
 	}
@@ -5389,12 +5390,19 @@ function wayPlaySay( steps ) {
 	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : Object.assign( [], { broken: [] } );
 	// A way that went by a line nothing plays on is not a way to play: the bar is gone, and a word in its place
 	// says which step, with the page that says why (Justin, #connectome, 3 Dec 2026, 04:20Z).
+	// A Permanent Release is never called Defective (Justin, #connectome, 4 Dec 2026, 07:06Z, of a way through The
+	// Place to Which I'll Return, Someday, on Vowel Sounds: "it's saying that [it] is a defective release. But it's
+	// not - it's straight-to-copyleft!"). It was called one because every step that doesn't play was. A step on
+	// something whose licence lets anyone host it says that instead: it doesn't play yet, for want of a recording
+	// put on PickiPedia, and the word leads to what a Permanent Release is.
 	if ( plays.broken.length ) {
-		const why = plays.broken[ 0 ] + ( plays.broken.length > 1 ? ', and ' + K.plural( plays.broken.length - 1, 'more step' ) : '' ) +
-			': a Defective Release, which nobody can press play on here. Click for why';
+		const one = plays.broken[ 0 ], rest = plays.broken.length > 1 ? ', and ' + K.plural( plays.broken.length - 1, 'more step' ) : '';
+		const why = one.label + rest + ( one.free ?
+			': a Permanent Release, free for anyone to host, with no recording on PickiPedia yet. Click for what a Permanent Release is' :
+			': a Defective Release, which nobody can press play on here. Click for why' );
 		bar.hidden = false;
-		bar.replaceChildren( h( 'p', { class: 'off' }, 'This rabbithole doesn’t play ',
-			h( 'a', { href: DEFECTIVE_PAGE, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
+		bar.replaceChildren( h( 'p', { class: 'off' }, one.free ? 'This rabbithole doesn’t play yet ' : 'This rabbithole doesn’t play ',
+			h( 'a', { href: one.free ? PERMANENT_PAGE : DEFECTIVE_PAGE, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
 		return;
 	}
 	bar.hidden = !plays.length;
@@ -7269,7 +7277,8 @@ document.addEventListener( 'keydown', ( e ) => {
 
 /*
  * What is shown: all of it, the records and shows a source only lists as well as what plays here, unless the reader
- * unticks "Show Defective Releases"; then only what plays here and cryptograss's own shows (K.shownPart). (Justin,
+ * unticks "Show Defective Releases"; then only what plays here, cryptograss's own shows and Permanent Releases
+ * (K.shownPart; a Permanent Release is no Defective one: 4 Dec 2026, 07:06Z). (Justin,
  * #rabbithole, 1 Dec 2026, had them out "unless someone clicks"; #connectome, 3 Dec 2026, 04:20Z: "rename 'Show what
  * doesn't play here' to 'Show Defective Releases', and have it on by default".) A browser remembers the box once it
  * has been touched. The graph is built again from what was read, and the reader stays where they are, drawn with
@@ -7283,6 +7292,7 @@ document.addEventListener( 'keydown', ( e ) => {
  */
 const ALL_KEY = 'bacon-show-all';
 const DEFECTIVE_PAGE = '/wiki/PickiPedia:Defective_Releases';      // what a Defective Release is, and why it doesn't play
+const PERMANENT_PAGE = '/wiki/PickiPedia:Release_Types#Permanent_Releases';   // what a Permanent Release is: one anyone may host
 function allKept() {
 	try {
 		return window.localStorage.getItem( ALL_KEY ) !== '0';
