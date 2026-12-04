@@ -597,6 +597,12 @@ function dotRadius( w ) {
  * in the same places, hop by hop, and round to the first again; the address says which turn (&turn=2), and Back
  * undoes one.
  *
+ * The ways across come round with it (Justin, #connectome, 4 Dec 2026, 07:48Z: "'others' only cycles the rainbows
+ * across records (ie, the top in the left-right view, or right in the top-bottom view) and doesn't cycle the hops
+ * that live on the bottom / left. But I'd really like to cycle those"): each turn K.routes (two far apart) and
+ * K.ways (a near pair's ways by two pickers) give the next ways, by pickers who have stood on none yet; and where
+ * more are on a shortest way than have a place as beads, the beads come round a roomful a turn.
+ *
  * turnNow: the turn of the view being drawn (show sets it). turnSkips: how far into each hop's list this turn
  * starts, found by drawing every turn before it out of sight, since how many a hop holds depends on whose names
  * they are: draw( skips ) lays one turn out and says, for each hop, how many it set down and of how many.
@@ -616,11 +622,16 @@ function turnSkips( draw ) {
 }
 /** A hop's list, begun `skip` in and come round. */
 const fromSkip = ( list, skip ) => ( skip ? list.slice( skip ).concat( list.slice( 0, skip ) ) : list );
-/** The button, for a view whose hops hold `per` ([{ put, of }]); null where everyone is in sight on the first turn. */
-function othersButton( a, b, rec, per ) {
+/** The button, for a view whose hops hold `per` ([{ put, of }]) and whose ways across come round in `turns` turns
+ *  (K.routes, K.ways), with `beads` more on a shortest way than have a place; null where everyone and every way is
+ *  in sight on the first turn. */
+function othersButton( a, b, rec, per, turns = 1, beads = 0 ) {
 	const more = per.reduce( ( sum, hp ) => sum + Math.max( 0, hp.of - hp.put ), 0 ), turn = turnNow;
-	return more || turn ? h( 'button', { type: 'button', class: 'turn',
-		title: more ? `Others tied to both: ${ more } more than are drawn here` : 'Back round to the first of them',
+	const says = [ turns > 1 ? `Other ways across: turn ${ turn % turns + 1 } of ${ turns }` : null,
+		more ? `Others tied to both: ${ more } more than are drawn here` : null,
+		beads > 0 ? `Others on a shortest way: ${ beads } more than are drawn here` : null ].filter( Boolean );
+	return says.length || turn ? h( 'button', { type: 'button', class: 'turn',
+		title: says.join( ' · ' ) || 'Back round to the first of them',
 		onclick: () => go( Object.assign( { a, b, turn: turn + 1 }, rec !== undefined ? { rec } : null ) ) }, '↻ others' ) : null;
 }
 
@@ -1129,7 +1140,7 @@ function pairScene( a, b, rec, plain ) {
 	// The room left, in strands with names on them: most to those who have played with both, some to the ways by two.
 	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ) ), 0 );
 	const rows = Math.max( trunked.length ? 0 : 1, Math.floor( span / ( 2 * ROW ) ) );
-	const twos = K.ways( G, a, b, Math.min( 8, Math.max( rows - pool.length, Math.round( rows * 0.3 ) ) ), pool.map( ( m ) => m.id ).concat( [ ...inTrunk ] ) );
+	const twos = K.ways( G, a, b, Math.min( 8, Math.max( rows - pool.length, Math.round( rows * 0.3 ) ) ), pool.map( ( m ) => m.id ).concat( [ ...inTrunk ] ), turnNow );
 	const onTwo = new Set( twos.flat() );
 	const named = Math.max( 0, Math.min( pool.length, rows - twos.length ) );
 	const turns = [ { put: named, of: pool.length } ];           // another turn names the next of them (othersButton)
@@ -1252,7 +1263,7 @@ function pairScene( a, b, rec, plain ) {
 	sc.lit = lit;
 	sc.loose = needLoose;
 	sc.ways = twos;
-	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, turns ) ];
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, turns, twos.turns ) ];
 	const both = played.length;
 	if ( spread ) {
 		sc.sub = [ h( 'b', null, K.plural( spread.songs.length, 'track' ) + ' together on ' + K.clip( K.naming( G, spread ).long, 60 ) ), ' · ', K.together( whole ), ' in all' ];
@@ -1295,18 +1306,17 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const picked = sel.picker !== null;
 	// The lit way takes the straight line, its pickers named under it and every hop said; the others, round it.
 	const chains = [ r.chains[ on ], ...r.chains.filter( ( c, i ) => i !== on ) ];
-	const strands = chains.map( ( chain, c ) => ( { half: c ? ROW + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
+	const wayStrands = () => chains.map( ( chain, c ) => ( { half: c ? ROW + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
 		marks: chain.slice( 1, -1 ).map( ( id ) => ( c ? nameMark( id ) : { r: R_OF( id ), w: Math.min( hop - 12, wide( first( id ), FONT.named ) ), under: true } ) ) } ) );
-	const others = [];
+	const every = [];                                                // whoever else is on a shortest way, a few from each hop in turn
 	const most = Math.max( ...r.others.map( ( level ) => level.length ), 0 );
-	for ( let k = 0; k < most && others.length < 40; k++ ) {             // a few from each hop in turn
+	for ( let k = 0; k < most; k++ ) {
 		r.others.forEach( ( level, i ) => {
 			if ( level[ k ] !== undefined ) {
-				others.push( { id: level[ k ], level: i + 1 } );
+				every.push( { id: level[ k ], level: i + 1 } );
 			}
 		} );
 	}
-	others.forEach( ( o ) => strands.push( { half: 6.5, marks: [ beadMark( o.id, 5 ) ], at: [ o.level / L ] } ) );
 	// Each hop of the lit way has a rainbow of its own (Justin, #connectome, 29 Nov 2026, 20:57Z: "let's show a better
 	// rainbow between intermediate pickers. For example, the relationship between Charles Butler and Jerry Garcia goes
 	// through Vickie Vaughn - Darol Anger, but by default only shows their one-degree connection (Drift), but we
@@ -1315,12 +1325,23 @@ function farScene( a, b, W, H, sc, r, en ) {
 	// halves the colour of what ties them to each. Whoever is in sight already stays where they are. The lit way takes
 	// the room for it over itself, and the other ways across stand further out there; under it, where its pickers are
 	// named, all is as it was.
-	const lensed = W >= 560 && hop >= 150, inSight = new Set( [ ...chains.flat(), ...others.map( ( o ) => o.id ) ] );
-	const between = chains[ 0 ].slice( 0, -1 ).map( ( u, k ) => ( lensed ? K.mutuals( G, u, chains[ 0 ][ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
-	if ( between.some( ( list ) => list.length ) ) {
-		strands[ 0 ].over = Math.max( 34, Math.min( 220, 0.55 * ( H / 2 - TOP ) ) );
+	const lensed = W >= 560 && hop >= 150;
+	const laid = ( others ) => {
+		const strands = wayStrands().concat( others.map( ( o ) => ( { half: 6.5, marks: [ beadMark( o.id, 5 ) ], at: [ o.level / L ] } ) ) );
+		const inSight = new Set( [ ...chains.flat(), ...others.map( ( o ) => o.id ) ] );
+		const between = chains[ 0 ].slice( 0, -1 ).map( ( u, k ) => ( lensed ? K.mutuals( G, u, chains[ 0 ][ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
+		if ( between.some( ( list ) => list.length ) ) {
+			strands[ 0 ].over = Math.max( 34, Math.min( 220, 0.55 * ( H / 2 - TOP ) ) );
+		}
+		const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
+		return { others, between, lay, fit: others.filter( ( o, i ) => lay.strands[ chains.length + i ] ).length };
+	};
+	// Where more are on a shortest way than have a place, another turn begins a roomful further into them.
+	let set = laid( every.slice( 0, 40 ) );
+	if ( turnNow && set.fit && set.fit < every.length ) {
+		set = laid( K.turned( every, 0, set.fit, turnNow ).slice( 0, 40 ) );
 	}
-	const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
+	const { others, between, lay } = set;
 	addEnds( sc, a, b, lay, en, W );
 	const level = Array.from( { length: L + 1 }, () => [] );          // who is in sight at each hop
 	level[ 0 ].push( a );
@@ -1368,7 +1389,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const lens = ( scene, into, skips ) => hopLenses( scene, into, chains[ 0 ], between, W, H, TOP, BOTTOM, skips );
 	const got = lay.strands[ 0 ] ? lens( sc, lay, turnSkips( ( skips ) => lens( newScene(), Object.assign( {}, lay, { taken: lay.taken.slice() } ), skips ).per ) ) : { round: 0, per: [] };
 	const round = got.round;
-	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, undefined, got.per ) ];
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, undefined, got.per, r.turns, set.fit ? every.length - set.fit : 0 ) ];
 	sc.chain = shown[ 0 ];
 	sc.routes = r;
 	sc.sub = [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ];
@@ -1458,8 +1479,9 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
  * way: { chain, spur (K.byWay's), tie (for a chain of two: what to say on the line, or null for none: two who
  * share nothing but those tied to both), fan (for a chain of two: who is tied to both, in place of K.mutuals),
  * others, beads ([{ id, level }]), picked (a way was chosen: the others stand back) }.
- * opts.rabbit: the first picker is where the reader starts. Returns { round, left, ways }: how many were set down
- * round the hops, how many more there are that had no room, and how many ways across are drawn.
+ * opts.rabbit: the first picker is where the reader starts. Returns { round, left, ways, per, beads }: how many were
+ * set down round the hops, how many more there are that had no room, how many ways across are drawn, each hop's
+ * count (othersButton), and how many of way.beads have a place.
  */
 function uprightWay( sc, way, x0, cw, H, opts ) {
 	const c = way.chain, n = c.length, L = n - 1, TOP = 44, BOTTOM = coarse || cw < 560 ? 78 : 64;      // under it, the key's button and the options'
@@ -1530,7 +1552,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	for ( let j = 0; byLevel.some( ( list ) => list[ j ] !== undefined ); j++ ) {      // a bead lane: one from each hop's height
 		rowsOf.push( { marks: byLevel.map( ( list, i ) => ( list[ j ] === undefined ? null : { id: list[ j ], i, r: 5, bead: true, label: cut( first( list[ j ] ), FONT.bead, 150 ), font: FONT.bead } ) ).filter( Boolean ) } );
 	}
-	let hLast = 0, ways = 1;
+	let hLast = 0, ways = 1, beadsPut = 0;
 	for ( const row of rowsOf ) {
 		let hh = hLast ? hLast + 26 : Math.max( 40, ...hops.map( ( hp ) => ( hp.half + 12 ) / fAt( ( hp.k + 0.5 ) / L ) ) );
 		row.marks.forEach( ( mk ) => {
@@ -1549,6 +1571,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			const t = mk.i / L, p = K.onArc( A0, B0, -hh, t );
 			edge[ mk.i ] = hh * fAt( t ) + mk.r + 20 + wide( mk.label, mk.font );
 			if ( mk.bead ) {
+				beadsPut++;
 				addNode( sc, mk.id, p, 'dot', { tight: true, r: 5, delay: 360, o: 1, label: mk.label, at: { x: -10, y: 3.5, anchor: 'end' } } );
 				// one a hop from an end hangs from it by this arc; any other tie of theirs to someone in sight lies faint behind
 				for ( const [ near, t1, t2 ] of [ [ level[ mk.i - 1 ], 0, t ], [ level[ mk.i + 1 ], t, 1 ] ] ) {
@@ -1640,7 +1663,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			{ side: 'left', label: cut( first( id ), FONT.named, Math.max( 50, gutter - 80 - k * 40 ) ), delay: 240 } );
 		addLine( sc, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
 	} );
-	return { round, left, ways, per };
+	return { round, left, ways, per, beads: beadsPut };
 }
 
 /**
@@ -1655,11 +1678,15 @@ function uprightPair( a, b, rec ) {
 	const spread = rec !== undefined && whole ? whole.ev.find( ( e ) => e.m === rec && e.how === K.TRACK && e.songs.length > 1 ) : null;
 	const tie = spread ? Object.assign( {}, whole, { ev: spread.songs.map( ( song ) => Object.assign( {}, spread, { songs: [ song ], one: song } ) )
 		.concat( whole.ev.filter( ( e ) => e !== spread ) ) } ) : whole;
-	const far = !tie && !all.length, r = far ? K.routes( G, a, b ) : null;
+	// no wider than 1500, or than 1.6 times as wide as the frame is tall where that is more: a tall frame's arcs reach out as far as they rise
+	const cw = Math.min( W, Math.max( 1500, Math.round( H * 1.6 ) ) );
+	// a narrow column draws one way and no other (uprightWay's `both`): there a turn is the next way down the line
+	const far = !tie && !all.length, r = far ? K.routes( G, a, b, cw >= 620 ? 3 : 1, turnNow ) : null;
 	if ( far && !r ) {
 		return ladderScene( a, b, W, H, sc );                        // no way between them: it says so
 	}
 	let way = { chain: [ a, b ], spur: [], tie, fan: all };
+	const every = [];                                                // whoever else is on a shortest way (far)
 	if ( far ) {
 		// the way chosen takes the line (a click on a picker of another way: choose), as in farScene
 		let on = r.chains.findIndex( ( ch ) => ch.includes( sel.picker ) );
@@ -1667,18 +1694,21 @@ function uprightPair( a, b, rec ) {
 			on = 0;
 			sel.picker = null;
 		}
-		const beads = [], most = Math.max( ...r.others.map( ( lv ) => lv.length ), 0 );
-		for ( let k = 0; k < most && beads.length < 40; k++ ) {            // a few from each hop in turn
-			r.others.forEach( ( lv, i ) => lv[ k ] !== undefined && beads.push( { id: lv[ k ], level: i + 1 } ) );
+		const most = Math.max( ...r.others.map( ( lv ) => lv.length ), 0 );
+		for ( let k = 0; k < most; k++ ) {                                // a few from each hop in turn
+			r.others.forEach( ( lv, i ) => lv[ k ] !== undefined && every.push( { id: lv[ k ], level: i + 1 } ) );
 		}
-		way = { chain: r.chains[ on ], spur: [], others: r.chains.filter( ( ch, i ) => i !== on ), beads, picked: sel.picker !== null };
+		way = { chain: r.chains[ on ], spur: [], others: r.chains.filter( ( ch, i ) => i !== on ), beads: every.slice( 0, 40 ), picked: sel.picker !== null };
 	}
-	// no wider than 1500, or than 1.6 times as wide as the frame is tall where that is more: a tall frame's arcs reach out as far as they rise
-	const cw = Math.min( W, Math.max( 1500, Math.round( H * 1.6 ) ) );
 	const draw = ( scene, skips ) => uprightWay( scene, way, ( W - cw ) / 2, cw, H, { rabbit: true, skips } );
+	// where more are on a shortest way than have a place, another turn begins a roomful further into them (as farScene)
+	const fit = far && turnNow && every.length ? draw( newScene(), [] ).beads : 0;
+	if ( fit && fit < every.length ) {
+		way.beads = K.turned( every, 0, fit, turnNow ).slice( 0, 40 );
+	}
 	const got = draw( sc, turnSkips( ( skips ) => draw( newScene(), skips ).per ) );
 	sc.upright = true;
-	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, got.per ) ];
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, rec, got.per, far ? r.turns : 1, far && got.beads ? every.length - got.beads : 0 ) ];
 	sc.sub = far ? [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ] :
 		[ tie ? h( 'b', null, K.together( tie ) ) : 'nothing together, so far as the sources here say' ];
 	if ( far && got.ways > 1 ) {
@@ -1806,7 +1836,7 @@ function complexScene( v ) {
 
 function ladderScene( a, b, W, H, sc ) {
 	const standing = W < 560 && H > W;                              // a phone: the ladder stands up (K.ladder)
-	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW + 2 ) ) ) );
+	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW + 2 ) ) ), turnNow );
 	const en = endNames( a, b, W );
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
 	if ( r && !standing ) {
@@ -1820,6 +1850,7 @@ function ladderScene( a, b, W, H, sc ) {
 		return sc;
 	}
 	const lay = K.ladder( { W, H, hops: r.hops, chains: r.chains.length, la: en.la, lb: en.lb } );
+	sc.head.push( othersButton( a, b, undefined, [], r.turns ) );    // the ways come round here too
 	let on = r.chains.findIndex( ( c ) => c.includes( sel.picker ) );
 	if ( on < 0 ) {
 		on = 0;
