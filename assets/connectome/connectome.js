@@ -941,14 +941,21 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room ) {
 		lay.taken.push( box );
 		placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, 1, 60, undefined, undefined, undefined, bare, by );
 	};
-	// with whose record it is under its name, where a pill of two lines is clear; else the one line
+	// With whose record it is under its name, where a pill of two lines is clear and still says the name; else the
+	// one line. A pill of two lines is taller, so it clears the names round a hop only where it is narrower: on the
+	// running site, in Rabbithole's pane (4 Dec 2026, Skyler Golden to Earl Scruggs), that left "Dawggy…" over
+	// "David Gri…" on a hop with room for "Dawggy Mountain Bre…". A name cut under twelve letters for the sake of a
+	// second line says less than the name alone: there the second line is given up. The steps between a pill as
+	// wide as the room and one half of it are finer than they were, and so are the places along the hop, so a pill
+	// is no shorter than it has to be.
+	const named = ( p ) => p.label.indexOf( '…' ) < 0 || p.label.indexOf( '…' ) >= 12;
 	for ( const by of [ true, false ] ) {
-		for ( const [ part, bare ] of [ [ 1, false ], [ 0.72, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
+		for ( const [ part, bare ] of [ [ 1, false ], [ 0.86, false ], [ 0.72, false ], [ 0.6, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
 			const fit = pillsFor( tie, room * part, 1, undefined, undefined, bare, by ), w = fit.used, half = pillHalf( fit.shown[ 0 ] ) + ( by ? 4 : 0 );
-			if ( by && half < PILL2 ) {
-				break;                                                   // nothing to say under it: the one line's own tries
+			if ( by && ( half < PILL2 || !named( fit.shown[ 0 ] ) ) ) {
+				break;                                                   // nothing to say under it, or no room to say it: the one line's own tries
 			}
-			for ( const f of [ 0.5, 0.38, 0.62, 0.26, 0.74 ] ) {
+			for ( const f of [ 0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74 ] ) {
 				const p = K.onArc( lay.A, lay.B, h, t1 + ( t2 - t1 ) * f );
 				if ( free( boxAt( p, w, half ) ) ) {
 					put( p, part, boxAt( p, w, half ), bare, by );
