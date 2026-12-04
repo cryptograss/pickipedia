@@ -1355,29 +1355,40 @@ body.mini #g { cursor: pointer; }
 #picbox { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 12px; background: rgba( 20, 16, 22, .55 ); }
 #picbox[ hidden ] { display: none; }
 #picbox .pic-box {
-	position: relative; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min( 560px, 100% ); max-height: 100%; padding: 16px 18px;
-	overflow: auto; border: 2px solid var( --ink2 ); border-radius: 10px; background: var( --surface ); box-shadow: 0 8px 36px rgba( 0, 0, 0, .35 );
+	position: relative; display: grid; grid-template-columns: minmax( 0, 1fr ) 236px; gap: 14px; box-sizing: border-box; width: min( 1500px, 100% ); height: 100%; padding: 14px 16px;
+	overflow: hidden; border: 2px solid var( --ink2 ); border-radius: 10px; background: var( --surface ); box-shadow: 0 8px 36px rgba( 0, 0, 0, .35 );
 	color: var( --ink2 ); font: 14px/1.4 var( --ui );
 }
-#picbox .pic-name { padding-right: 36px; color: var( --ink ); font: 700 18px/1.2 var( --name ); }
-#picbox .pic-view { display: grid; place-items: center; min-height: 160px; }
-#picbox img.pic { max-width: 100%; max-height: min( 52vh, 520px ); border: 1px solid color-mix( in srgb, var( --ink ) 25%, transparent ); }
+/* The picture has all the panel's room but a column for what is asked of it (Justin, #connectome, 4 Dec 2026, 08:56Z: "in
+   the preview pane, I can't see the preview well enough to even see who's in it"); pressed, it is shown at its full
+   size (--full: an Instagram size as Instagram shows it, a poster pixel for pixel) and the view scrolls. */
+#picbox .pic-view { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: auto; }
+#picbox .pic-view.zoom { align-items: flex-start; justify-content: flex-start; }
+#picbox .pic-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-top: 30px; overflow: auto; }
+#picbox .pic-name { color: var( --ink ); font: 700 18px/1.2 var( --name ); }
+#picbox img.pic { box-sizing: border-box; max-width: 100%; max-height: 100%; border: 1px solid color-mix( in srgb, var( --ink ) 25%, transparent ); cursor: zoom-in; }
+#picbox .pic-view.zoom img.pic { flex: none; width: var( --full, 1080px ); max-width: none; max-height: none; cursor: zoom-out; }
 #picbox img.pic[ hidden ], #picbox:not( .busy ) .pic-wait { display: none; }
 #picbox.busy img.pic { opacity: .45; }
-#picbox .pic-wait { grid-area: 1 / 1; font-style: italic; }
-#picbox img.pic { grid-area: 1 / 1; }
+#picbox .pic-wait { position: absolute; font-style: italic; }
+@media ( max-width: 760px ) and ( min-height: 500px ) {
+	#picbox { padding: 6px; }
+	#picbox .pic-box { grid-template-columns: minmax( 0, 1fr ); grid-template-rows: minmax( 0, 1fr ) auto; gap: 8px; padding: 10px 12px; }
+	#picbox .pic-side { max-height: 46vh; padding-top: 0; gap: 7px; }
+	#picbox .pic-name { display: none; }
+}
 #picbox .pic-sizes { display: flex; flex-wrap: wrap; gap: 6px; }
 #picbox button { padding: 5px 10px; border: 1px solid color-mix( in srgb, var( --ink ) 35%, transparent ); border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
 #picbox button[ aria-pressed="true" ] { border-color: var( --ink ); color: var( --ink ); font-weight: 700; }
 #picbox button[ disabled ] { opacity: .45; cursor: default; }
 #picbox button small { opacity: .7; font-weight: 400; }
-#picbox .pic-detail { display: flex; align-items: center; gap: 10px; }
-#picbox .pic-detail input { flex: 1; min-width: 80px; accent-color: var( --axis ); }
+#picbox .pic-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+#picbox .pic-detail input { order: -1; flex: 1 0 100%; min-width: 80px; margin: 0; accent-color: var( --axis ); }
 #picbox .pic-has { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 #picbox .pic-has label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
 #picbox .pic-has input { width: 16px; height: 16px; margin: 0; accent-color: var( --ink ); }
-#picbox .pic-do { display: flex; align-items: center; gap: 10px; }
-#picbox .pic-px { flex: 1; text-align: right; }
+#picbox .pic-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+#picbox .pic-px { order: -1; flex: 1 0 100%; }
 #picbox .pic-save { border-color: var( --ink ); color: var( --ink ); font-weight: 700; }
 #picbox .x { position: absolute; top: 4px; right: 6px; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var( --ink ); font: 28px/1 var( --ui ); }
 #zoom .zoom-box {
