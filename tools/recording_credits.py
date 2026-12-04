@@ -538,10 +538,15 @@ def bandcamp_licence(page):
     "https://creativecommons.org/licenses/by-nc-nd/4.0/"), ("all rights reserved", "").
 
     The page states it in a block of its own, at the foot of its right-hand
-    column; the JSON-LD carries none of it. A record whose tracks are licensed
-    one by one says so in words and links nothing ("Please refer to individual
-    track pages"): that is no licence for the record. ("", "") for a page
-    with no such block, as one that sells only a pressing has none.
+    column, and that block is the only place the licence's own address is
+    (its version with it: by-nc-nd/4.0). The JSON-LD names the licence
+    without one, on the record and on each of its tracks (`license_name`:
+    attribution_non_commercial_no_derivatives, all_rights_reserved; read
+    4 Dec 2026), and nothing here reads that yet. A record whose tracks are
+    licensed one by one says so in words and links nothing ("Please refer to
+    individual track pages"; its `license_name` is "various"): that is no
+    licence for the record. ("", "") for a page with no such block, as one
+    that sells only a pressing has none.
     """
     m = BC_LICENCE.search(page or "")
     if not m:

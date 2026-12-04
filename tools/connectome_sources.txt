@@ -1789,6 +1789,14 @@ bandcamp https://railyardghosts.bandcamp.com/album/medicinal-whiskey discogs:641
 # Cleveland's Lovin' Of The Game (Discogs says "File (AAC, Album)").
 bandcamp https://firesidecollective.bandcamp.com/album/the-seven mb:d53731f0-8c0a-4102-8cbe-bf3460cfd15f
 bandcamp https://michaelcleveland.bandcamp.com/album/lovin-of-the-game discogs:27671994
+# Two more, found on 4 Dec 2026 by listing every record Bandcamp files under its bluegrass tag and reading the page
+# of each whose act the store knows (Justin, #connectome, 4 Dec 2026, 04:19Z: "How can we automate the discover of
+# things like The Steel Wheels releases?"). The Steel Wheels' Lay Down, Lay Low, whose page calls it "Lay Down Low",
+# so a match by title missed it on 1 Dec: the page's UPC, 700261347066, is the barcode MusicBrainz gives "Lay Down,
+# Lay Low" of 5 March 2012, twelve tracks on each. Its page states CC BY-NC-ND 4.0. And Lluís Gómez's Dotze Temps,
+# which Discogs lists as "File (MP3, Album)" and he sells on Bandcamp, all rights reserved: a Full Release.
+bandcamp https://thesteelwheels.bandcamp.com/album/lay-down-low discogs:3496445
+bandcamp https://lluisgomez.bandcamp.com/album/dotze-temps discogs:30793380
 # The Daughters Of Bluegrass, Pickin' Like A Girl (2013): the copy the graph has is a walk's `discogs 13676457`, which
 # Discogs lists as a promo CD-R box and nothing else, so it is no Full Release by that line. MusicBrainz has the four CDs Blue Circle
 # Records sold, with who played on what (blu, 2 Dec 2026).
