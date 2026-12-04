@@ -150,11 +150,18 @@ ABOUT = re.compile(r"\b(?:[Ii]n (?:a|the same) (?:class|league) (?:with|as)|[Cc]
                    r"|[Ii]n the words of|during (?:his|her|their) (?:\w+ )?careers?|sought.after sideman|\d+ (?:albums|records)"
                    r"|(?:has|have) (?:since )?(?:played|performed|toured|recorded) with|to name a few|shared the stage with"
                    r"|appear(?:s|ed)? as guests? on|[Ii] was (?:at|over at) the"
+                   r"|as (?:\w+ )?influences|musicians like|(?:has|have) collaborated with"
+                   r"|(?:sons?|daughters?|grandsons?|granddaughters?|nephews?|nieces?) of"
                    r"|[Ii]n (?:19|20)\d\d,? (?:he|she|they) (?:joined|formed|moved|toured|recorded))\b"
                    r"|[\u201d\"]\s*[\u2014\u2013]\s*[A-Z]")    # a blurb's signature: \u201c...\u201d \u2014 Sam Bush
 # Larry Keel's biography (LKE2019-06-30): "... Bill Monroe, Peter Rowan, and Danny Barnes to name a few"; a taper
 # elsewhere: "(I was at the Peter Rowan show with Mike Marshall & Brynn Bright)" (ymsb2004-10-07); the blurbs
 # on Keel's tape ("...Larry does.\u201d \u2014 Sam Bush"); Tyler Grant's: "In 2004 he joined Casey and Chris Henry".
+# A band's own biography (OldSaltUnion2018-03-22, 2 Dec 2026): "Violinist John Brighton mentions some names familiar
+# to the Compass roster as key influences, musicians like Darol Anger, Edgar Meyer, Mike Marshall and Mark O'Connor,
+# all of whom have collaborated with Brown in the past" put Darol Anger on Old Salt Union's stage. And whose child
+# a picker is (JeffAustinBand2017-02-24, the Travelin' McCourys' biography): "As the sons of bluegrass legend Del
+# McCoury, Ronnie McCoury on mandolin and Rob McCoury on banjo continue their father's work" is not Del on the stage.
 # Lower case, as prose writes it: a setlist's "The Likes Of Me" is a song (Billy Strings, 2021-12-11, where
 # John Mailander is on the fiddle). And a sentence's length: a description with no stops in it reads as one.
 PROSE_LONGEST = 600

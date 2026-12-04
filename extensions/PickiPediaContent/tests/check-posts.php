@@ -92,6 +92,26 @@ same( 'a part of a series is not shown its own series',
 $orphans = [ [ 'path' => 'notes/b', 'created' => '2' ], [ 'path' => 'notes/a', 'created' => '1' ] ];
 same( 'a series with no page of its own opens at its first part',
 	Post::shelf( $orphans, 'Elsewhere', 20 )['items'][0]['path'], 'notes/a' );
+$hidden = array_merge( $rows, [ [ 'path' => 'A Draft For Friends', 'created' => '20261201000000', 'unlisted' => true ],
+	[ 'path' => 'letters-to-emergents/3', 'created' => '20261202000000', 'unlisted' => true ] ] );
+same( 'an __UNLISTED__ post is not on the rail, nor counted in its series',
+	Post::shelf( $hidden, 'My Long Forgotten Dream', 20 )['items'], Post::shelf( $rows, 'My Long Forgotten Dream', 20 )['items'] );
+same( 'what the lists show, unlisted ones left out', array_column( Post::listed( $hidden ), 'path' ), array_column( $rows, 'path' ) );
+$under = array_merge( $rows, [ [ 'path' => 'A Draft For Friends', 'created' => '20261201000000', 'unlisted' => true ],
+	[ 'path' => 'A Draft For Friends/2', 'created' => '20261202000000' ],
+	[ 'path' => 'A Draft For Friends/2/notes', 'created' => '20261203000000' ] ] );
+same( "what's under an unlisted post is unlisted too", array_column( Post::listed( $under ), 'path' ),
+	array_column( $rows, 'path' ) );
+same( 'and is not on the rail', Post::shelf( $under, 'My Long Forgotten Dream', 20 )['items'],
+	Post::shelf( $rows, 'My Long Forgotten Dream', 20 )['items'] );
+same( 'read from inside an unlisted series, its parts still list',
+	array_column( Post::listed( $under, 'A Draft For Friends/2' ), 'path' ),
+	array_merge( array_column( $rows, 'path' ), [ 'A Draft For Friends', 'A Draft For Friends/2', 'A Draft For Friends/2/notes' ] ) );
+same( 'a name that only begins the same is not under it',
+	array_column( Post::listed( [ [ 'path' => 'foo', 'created' => '1', 'unlisted' => true ], [ 'path' => 'foobar', 'created' => '2' ] ] ), 'path' ),
+	[ 'foobar' ] );
+same( 'a part marked on its own is still left out, read from inside its series',
+	array_column( Post::listed( $hidden, 'letters-to-emergents/1' ), 'path' ), array_column( $rows, 'path' ) );
 $cut = Post::shelf( $rows, 'My Long Forgotten Dream', 1 );
 same( 'cut to size, and says how many there are', [ count( $cut['items'] ), $cut['total'] ], [ 1, 2 ] );
 

@@ -22,6 +22,7 @@ use MediaWiki\Extension\PickiPediaContent\Posts\Post;
 use MediaWiki\Extension\PickiPediaContent\Posts\PostData;
 use MediaWiki\Hook\BeforePageDisplayHook;
 use MediaWiki\Hook\GetDoubleUnderscoreIDsHook;
+use MediaWiki\Hook\InternalParseBeforeLinksHook;
 use MediaWiki\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Hook\RequestContextCreateSkinHook;
 use MediaWiki\Page\Hook\PageDeleteCompleteHook;
@@ -47,8 +48,8 @@ use Wikimedia\Rdbms\LikeValue;
 class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPermissionsErrorsHook,
 	ChangesListSpecialPageStructuredFiltersHook, SkinAfterContentHook, GetPreferencesHook, SaveUserOptionsHook,
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
-	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, SkinTemplateNavigation__UniversalHook,
-	LoginFormValidErrorMessagesHook {
+	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
+	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook {
 
 	/**
 	 * A post is read in its own skin, Broadside (Posts/SkinBroadside.php): chosen here, on the server, so the
@@ -74,6 +75,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). */
 	public function onGetDoubleUnderscoreIDs( &$doubleUnderscoreIDs ) {
 		$doubleUnderscoreIDs[] = PostData::PROP_NOT;
+		$doubleUnderscoreIDs[] = PostData::PROP_UNLISTED;
 	}
 
 	/** A page under User:Name was saved and its links and properties written: what's kept of Name is read again. */
@@ -171,6 +173,35 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	}
 
 	/**
+	 * A line of its own, "/clips huh", plays the clip as it does in a Mood (Clips.php). Here, after the
+	 * templates and before the links, <nowiki> and <pre> are already set aside, so a line written inside
+	 * them stays words.
+	 *
+	 * @param \Parser $parser
+	 * @param string &$text
+	 * @param \StripState $stripState
+	 */
+	public function onInternalParseBeforeLinks( $parser, &$text, $stripState ) {
+		$text = Clips::lines( $text, static function ( string $name, string $width = '' ) use ( $parser ) {
+			$html = self::clipHtml( $parser, $name, $width );
+			return $html === null ? null : $parser->insertStripItem( $html );
+		} );
+	}
+
+	/** A clip's HTML for a page being parsed, its stylesheet asked for; null if magenta has no such clip. */
+	private static function clipHtml( $parser, string $name, string $width = '' ): ?string {
+		$clip = $name === '' ? null : Clips::find( $name );
+		$output = $parser->getOutput();
+		if ( $clip === null ) {
+			// Perhaps saved since, or magenta didn't answer: the page is parsed again within the hour.
+			$output->updateCacheExpiry( 3600 );
+			return null;
+		}
+		$output->addModuleStyles( [ 'ext.pickipediaContent.styles' ] );
+		return Clips::html( mb_strtolower( $name ), $clip['video'], $clip['still'], $width );
+	}
+
+	/**
 	 * <todo>: a to-do list kept as YAML, shown as a checklist (Todo.php).
 	 *
 	 * @param \Parser $parser
@@ -186,6 +217,13 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		$parser->setFunctionHook( 'timezone', static function ( $parser, $name = '' ) {
 			$parser->getOutput()->updateCacheExpiry( 3600 );
 			return wfEscapeWikiText( self::timeZoneOf( trim( (string)$name ) ) );
+		} );
+		// {{#clip:huh}}: the clip saved as "huh" in magenta (Clips.php); a name it doesn't know, as written.
+		// {{#clip:huh|200px}}: no wider than that (Justin, #interfaces, 3 Dec 2026).
+		$parser->setFunctionHook( 'clip', static function ( $parser, $name = '', $width = '' ) {
+			$html = self::clipHtml( $parser, trim( (string)$name ), (string)$width );
+			return $html === null ? wfEscapeWikiText( '/clips ' . trim( (string)$name ) )
+				: [ $html, 'isHTML' => true, 'noparse' => true ];
 		} );
 		// {{#connectome:}}: the page's connectome card, or nothing (Connectome.php). The cards are rebuilt at each
 		// deploy, without an edit to the page, so a page takes its new card within a day.
@@ -408,6 +446,11 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		if ( in_array( $action, [ 'edit', 'submit' ], true )
 			|| ( $action === 'view' && $out->getUser()->isRegistered() ) ) {
 			$out->addModules( [ 'ext.pickipediaContent.chartifactButton' ] );
+		}
+		// The editor's [[ menu also offers shows by who played or where (Justin, #interfaces, 3 Dec 2026):
+		// wherever LinkSuggest is (an edit page, for whoever hasn't turned it off in their preferences).
+		if ( in_array( 'ext.LinkSuggest', $out->getModules(), true ) ) {
+			$out->addModules( [ 'ext.pickipediaContent.linkSuggestShows' ] );
 		}
 		self::addShowReport( $out );
 	}

@@ -25,6 +25,7 @@
 		"ChangesListSpecialPageStructuredFilters": "main",
 		"GetDoubleUnderscoreIDs": "main",
 		"GetPreferences": "main",
+		"InternalParseBeforeLinks": "main",
 		"getUserPermissionsErrors": "main",
 		"LinksUpdateComplete": "main",
 		"PageDeleteComplete": "main",
@@ -106,6 +107,15 @@
 			],
 			"styles": [
 				"ext.pickipediaContent.chartifactButton.css"
+			]
+		},
+		"ext.pickipediaContent.linkSuggestShows": {
+			"scripts": [
+				"ext.pickipediaContent.linkSuggestShows.js"
+			],
+			"dependencies": [
+				"ext.LinkSuggest",
+				"mediawiki.api"
 			]
 		},
 		"skins.broadside.styles": {

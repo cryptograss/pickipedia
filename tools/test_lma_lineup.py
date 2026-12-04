@@ -305,3 +305,21 @@ def test_a_cover_in_a_file_title_is_not_a_sit_in():
             "files": [{"name": "t28.flac", "title": "E.M.D.#~ (The David Grisman Quintet cover)"}]}
     assert {r[2] for r in L.read_item(item, ["David Grisman"])["David Grisman"]} == {"none"}
 
+
+
+def test_a_bands_biography_puts_neither_its_influences_nor_a_pickers_father_on_the_stage():
+    """Found 2 Dec 2026, reading the tapes for 59 more names: two biographies the reader took for lineups, because
+    each has an instrument in it."""
+    influences = ("Violinist John Brighton mentions some names familiar to the Compass roster as key influences, "
+                  "musicians like Darol Anger, Edgar Meyer, Mike Marshall and Mark O\u2019Connor, all of whom have "
+                  "collaborated with Brown in the past.")
+    for n in ("Darol Anger", "Edgar Meyer", "Mike Marshall"):
+        assert L.classify([influences], 0, n)[1] == "none", n
+    sons = ("No other band today has the same credentials for playing traditional and progressive music. As the sons "
+            "of bluegrass legend Del McCoury, Ronnie McCoury on mandolin and Rob McCoury on banjo continue their "
+            "father\u2019s work.")
+    assert L.classify([sons], 0, "Del McCoury")[1] == "none"
+    # a lineup is still a lineup, and a band's name is not a sentence about anybody
+    assert L.classify(["Ronnie McCoury on mandolin and Rob McCoury on banjo"], 0, "Ronnie McCoury")[1] == "show"
+    assert L.about_a_player("Sons Of The Pioneers with Sam Bush on mandolin", "Sam Bush") is None
+    assert L.about_a_player("Musicians Like Us (Sam Bush)", "Sam Bush") is None

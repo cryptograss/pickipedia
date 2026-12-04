@@ -24,6 +24,12 @@ class PostData {
 
 	/** __NOTAPOST__ on a user subpage: it is read as an ordinary wiki page. */
 	public const PROP_NOT = 'notapost';
+	/**
+	 * __UNLISTED__ on a post: still a post, read where it's linked, but left out of its writer's lists: the
+	 * rail's "More writings", a series' before-and-after, a series page's parts, the count on their card
+	 * (Justin, #interfaces, 3 Dec 2026).
+	 */
+	public const PROP_UNLISTED = 'unlisted';
 	/** What {{#byline:}} on a user page says of its person. */
 	public const BYLINE = [ 'name' => 'byline_name', 'person' => 'byline_person', 'picture' => 'byline_picture',
 		'says' => 'byline_says' ];
@@ -72,9 +78,10 @@ class PostData {
 	}
 
 	/**
-	 * Every post a user has: [ 'path' => its path under them, 'created' => when it was begun (TS_MW) ].
+	 * Every post a user has: [ 'path' => its path under them, 'created' => when it was begun (TS_MW) ], and
+	 * 'unlisted' => true for one marked __UNLISTED__.
 	 *
-	 * @return array<int,array{path: string, created: string}>
+	 * @return array<int,array{path: string, created: string, unlisted?: bool}>
 	 */
 	public static function writings( string $user ): array {
 		$cache = MediaWikiServices::getInstance()->getMainWANObjectCache();
@@ -118,14 +125,18 @@ class PostData {
 			];
 		}
 		if ( $rows ) {
-			$not = $dbr->newSelectQueryBuilder()
-				->select( 'pp_page' )
+			$marked = $dbr->newSelectQueryBuilder()
+				->select( [ 'pp_page', 'pp_propname' ] )
 				->from( 'page_props' )
-				->where( [ 'pp_propname' => self::PROP_NOT, 'pp_page' => array_keys( $rows ) ] )
+				->where( [ 'pp_propname' => [ self::PROP_NOT, self::PROP_UNLISTED ], 'pp_page' => array_keys( $rows ) ] )
 				->caller( __METHOD__ )
-				->fetchFieldValues();
-			foreach ( $not as $id ) {
-				unset( $rows[(int)$id] );
+				->fetchResultSet();
+			foreach ( $marked as $mark ) {
+				if ( $mark->pp_propname === self::PROP_NOT ) {
+					unset( $rows[(int)$mark->pp_page] );
+				} elseif ( isset( $rows[(int)$mark->pp_page] ) ) {
+					$rows[(int)$mark->pp_page]['unlisted'] = true;
+				}
 			}
 		}
 		return array_values( $rows );

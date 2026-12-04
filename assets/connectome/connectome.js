@@ -292,10 +292,29 @@ function tellAt( step ) {
 function rawAddress( v ) {
 	// the middle's card: asked for by a click on the middle; a soloist's view (playing) has it unless it was put away
 	const card = v.way || v.walk ? '' : ( cardFirst( v ) ? ( v.card === false ? '&card=0' : '' ) : ( v.card ? '&card=1' : '' ) );
-	return rawAddress0( v ) + card + ( v.lens ? '&lens=' + v.lens : '' );
+	return rawAddress0( v ) + card + ( v.lens ? '&lens=' + v.lens : '' ) + ( UP && turnable( v ) ? '&up=1' : '' );
 }
 
+/*
+ * Top to bottom (Justin, #connectome, 3 Dec 2026, 23:14Z: "I'd like to be able to change the orientation of the
+ * relationship graphs, from left-right to top-bottom"). A relationship graph is two pickers and what is between
+ * them, or several such ways (complexScene). The box "top to bottom" stands by the key on those views; a browser
+ * remembers it, and an address that was made with it on says so (&up=1), so a link opens as it was drawn.
+ */
+const UP_KEY = 'bacon-upright';
+let UP = ( () => {
+	try {
+		return new URLSearchParams( location.search ).get( 'up' ) === '1' || window.localStorage.getItem( UP_KEY ) === '1';
+	} catch ( e ) {
+		return false;
+	}
+} )();
+const turnable = ( v ) => !!v && !v.walk && !v.way && ( !!v.x || ( v.b !== undefined && v.a !== undefined ) );
+
 function rawAddress0( v ) {
+	if ( v.x ) {
+		return '?' + new URLSearchParams( { x: v.x.map( ( t ) => t.map( ( id ) => ( id === null ? '' : first( id ) ) ).join( '~' ) ).join( ';' ) } );
+	}
 	if ( v.way ) {
 		return '?' + new URLSearchParams( { p: first( GAME.to ) } );           // the way found ends where it ended
 	}
@@ -362,7 +381,7 @@ function parse( q ) {
 // 2026, 19:25Z: "'Life Goes On' for example - one can hover to get some metadata, but clicking doesn't give a card").
 const showView = ( v ) => v.m !== undefined && !!M( v.m ) && M( v.m ).kind === 'show';
 const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
-const cardable = ( v ) => !!v && !v.walk && !v.way && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
+const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
 	( v.cut !== undefined || v.a !== undefined || v.m !== undefined );
 /** Is the middle's card out? Asked for; or the view is a soloist's, the music's own, and nobody put it away. */
 // Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
@@ -372,7 +391,33 @@ const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
 
+/**
+ * The relationships an address names (complexScene): "A~V~B;C~~D", each a start, who the way goes by, and an end.
+ * One whose start the graph doesn't know is left out; a middle or an end it doesn't know is as if not named.
+ */
+function xRead( text ) {
+	return String( text || '' ).split( ';' ).map( ( t ) => {
+		const ids = t.split( '~' ).map( ( n ) => ( n.trim() ? K.find( G, n.trim() ) : null ) );
+		return xTidy( [ ids[ 0 ], ids[ 1 ], ids[ 2 ] ] );
+	} ).filter( Boolean ).slice( 0, 12 );
+}
+/** One relationship as K.byWay reads it: an end that is the start, or a middle that is either, says nothing; a middle with no end is the end. null with no start. */
+function xTidy( [ a, via, b ] ) {
+	const id = ( x ) => ( x === null || x === undefined ? null : x );
+	if ( id( a ) === null ) {
+		return null;
+	}
+	const end = id( b ) === a ? null : id( b ), mid = id( via ) === a || id( via ) === end ? null : id( via );
+	return end === null ? [ a, null, mid ] : [ a, mid, end ];         // with no end, the way goes as far as the one in the middle: they are its end
+}
+const xKey = ( v ) => ( v && v.x ? JSON.stringify( v.x ) : '' );
+const xName = ( t ) => t.filter( ( id ) => id !== null ).map( first ).join( ' → ' );
+
 function parse0( q ) {
+	if ( q.has( 'x' ) ) {
+		const x = xRead( q.get( 'x' ) );
+		return x.length ? { a: x[ 0 ][ 0 ], x } : null;
+	}
 	if ( q.has( 'walk' ) ) {
 		return { walk: true };                                       // your rabbithole: the songs heard in Rabbithole, and who was followed
 	}
@@ -1284,6 +1329,212 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom ) {
 	return used.size;
 }
 
+/**
+ * One way drawn top to bottom, in the column of the frame from x0, cw wide: its pickers down a line, the first at
+ * the top, each named to the line's left; what a hop's two share said to the left of the hop's middle; and to the
+ * right of each hop its rainbow, those tied to both its ends, each on an arc of their own from the one to the
+ * other with their name beside them. It is the lit way of a far pair (farScene) turned a quarter: words to one
+ * side of the line, the rainbow to the other.
+ *
+ * way: { chain, spur (K.byWay's), tie (for a chain of two: what to say on the line, or null for none: two who
+ * share nothing but those tied to both), fan (for a chain of two: who is tied to both, in place of K.mutuals) }.
+ * opts.rabbit: the first picker is where the reader starts. Returns { round, left }: how many were set down round
+ * the hops, and how many more there are that had no room.
+ */
+function uprightWay( sc, way, x0, cw, H, opts ) {
+	const c = way.chain, n = c.length, TOP = 44, BOTTOM = coarse || cw < 560 ? 116 : 70;      // under it, the key's row of boxes: two rows on a phone
+	const gutter = Math.max( 118, Math.min( 250, cw * 0.46 ) ), X = x0 + gutter;
+	const yAt = ( i ) => ( n > 1 ? TOP + i * ( H - TOP - BOTTOM ) / ( n - 1 ) : H / 2 );
+	const one = n === 2 && way.tie !== undefined;                    // a pair's own view: the whole frame is their one hop
+	c.forEach( ( id, i ) => {
+		const end = i === 0 || i === n - 1;
+		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120,
+			label: cut( first( id ), end ? FONT.subject : FONT.named, gutter - ( end ? 44 : 34 ) ) }, end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
+	} );
+	const seen = new Set( c.concat( way.spur || [] ) ), nameW = cw - gutter < 300 ? 70 : 92, pitch = nameW + 16;
+	let round = 0, left = 0;
+	for ( let k = 0; k < n - 1; k++ ) {
+		const u = c[ k ], v = c[ k + 1 ], A = { x: X, y: yAt( k ) }, B = { x: X, y: yAt( k + 1 ) }, len = B.y - A.y, mid = ( A.y + B.y ) / 2;
+		const tie = one ? way.tie : G.adj[ u ].get( v );
+		if ( tie ) {
+			addLine( sc, u, v, tie, { role: one ? 'direct' : 'hop', emph: true, c: v, delay: 160 } );
+			// what the two share, to the left of the line: one thing on a hop of several, the first few where the hop is the whole view
+			const room = gutter - 24, rows = Math.max( 1, Math.min( tie.ev.length, one ? Math.min( 4, Math.floor( ( len - 150 ) / 30 ) ) : 1 ) );
+			const more = one ? tie.ev.length - rows : 0, all = rows + ( more > 0 ? 1 : 0 );
+			for ( let j = 0; j < rows; j++ ) {
+				// in a narrow column a pill gives up its extras to fit; one that still can't keeps inside the column, over the line if it must
+				const e = one ? tie.ev[ j ] : undefined, bare = pillsFor( tie, room, 1, undefined, e ).used > room;
+				const w = pillsFor( tie, room, 1, undefined, e, bare ).used, cx = Math.max( x0 + 4 + w / 2, X - 14 - w / 2 );
+				placePills( sc, u, v, tie, cx - room / 2, cx + room / 2, mid + ( j - ( all - 1 ) / 2 ) * 27, 1, 1, 200 + j * 30, undefined, undefined, e, bare );
+			}
+			if ( more > 0 ) {
+				const label = '+' + more + ' more', w = 16 + wide( label, FONT.pill );
+				sc.pills.set( 'm' + lineKey( u, v ) + '.more', { stands: 'piece', x: X - 14 - w / 2, y: mid + ( rows - ( all - 1 ) / 2 ) * 27, w, label, more: true, u, v, o: 1, delay: 320 } );
+			}
+		}
+		// the hop's rainbow, to the right: the loudest nearest the line, each bead named beside itself
+		const list = ( one && way.fan ? way.fan : K.mutuals( G, u, v ) ).filter( ( m ) => !seen.has( m.id ) );
+		const spots = K.hopLens( A, B, list.length, Math.min( x0 + cw - X - nameW - 14, Math.max( 60, len * 2.4 ) ), one ? 12 : 8, 30, pitch, pitch + 14 );
+		spots.forEach( ( p, i ) => {
+			const m = list[ i ], delay = 380 + k * 40 + i * 25;
+			seen.add( m.id );
+			addNode( sc, m.id, p, 'dot', Object.assign( { tight: true, r: 4, delay, o: 1, label: cut( first( m.id ), FONT.bead, nameW ), at: { x: 9, y: 3.5, anchor: 'start' } },
+				one ? null : { span: [ u, v ] } ) );
+			const leg = { o: 0.85, fine: true, role: 'leg', c: m.id, delay: delay + 30 };
+			addLine( sc, u, m.id, m.ta, Object.assign( { bow: K.arcBow( A, B, p.h, 0, p.t ) }, leg ) );
+			addLine( sc, m.id, v, m.tb, Object.assign( { bow: K.arcBow( A, B, p.h, p.t, 1 ) }, leg ) );
+		} );
+		round += spots.length;
+		left += list.length - spots.length;
+	}
+	// the road to a middle the way doesn't pass: down and to the left of where it turns, each step named to its own left
+	const foot = way.spur && way.spur.length ? sc.nodes.get( 'p' + way.spur[ 0 ] ) : null;
+	( foot ? way.spur.slice( 1 ) : [] ).forEach( ( id, k ) => {
+		const from = way.spur[ k ];
+		addNode( sc, id, { x: Math.max( x0 + 60, foot.x - ( k + 1 ) * 40 ), y: Math.min( H - 16, foot.y + ( k + 1 ) * 36 ) }, 'named',
+			{ side: 'left', label: cut( first( id ), FONT.named, Math.max( 50, gutter - 80 - k * 40 ) ), delay: 240 } );
+		addLine( sc, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
+	} );
+	return { round, left };
+}
+
+/** Two pickers, top to bottom (uprightWay): what they share beside the line between them, and those tied to both on arcs to its right; three hops apart or more, the first way between them, each hop with its own. */
+function uprightPair( a, b, rec ) {
+	const { W, H } = frame(), sc = newScene();
+	const whole = G.adj[ a ].get( b ) || null, all = K.mutuals( G, a, b );
+	// a record asked for by its "+n": each of its tracks said, before the rest (as pairScene)
+	const spread = rec !== undefined && whole ? whole.ev.find( ( e ) => e.m === rec && e.how === K.TRACK && e.songs.length > 1 ) : null;
+	const tie = spread ? Object.assign( {}, whole, { ev: spread.songs.map( ( song ) => Object.assign( {}, spread, { songs: [ song ], one: song } ) )
+		.concat( whole.ev.filter( ( e ) => e !== spread ) ) } ) : whole;
+	const far = !tie && !all.length, r = far ? K.routes( G, a, b, 1 ) : null;
+	if ( far && !r ) {
+		return ladderScene( a, b, W, H, sc );                        // no way between them: it says so
+	}
+	const cw = Math.min( W, far ? 900 : 1500 ), got = uprightWay( sc, far ? { chain: r.chains[ 0 ], spur: [] } : { chain: [ a, b ], spur: [], tie, fan: all }, ( W - cw ) / 2, cw, H, { rabbit: true } );
+	sc.upright = true;
+	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
+	sc.sub = far ? [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ] :
+		[ tie ? h( 'b', null, K.together( tie ) ) : 'nothing together, so far as the sources here say' ];
+	if ( got.round ) {
+		sc.sub.push( ' · ', h( 'b', null, K.plural( got.round, 'picker' ) ), far ? ' tied to both ends of a hop' : ' tied to both' + ( got.left ? ', of ' + ( got.round + got.left ) : '' ) );
+	}
+	if ( far ) {
+		sc.chain = r.chains[ 0 ];
+		sc.routes = r;
+	}
+	return sc;
+}
+
+/*
+ * A more complex relationship (Justin, #connectome, 3 Dec 2026, 04:20Z: "allow any number of triples, with the first
+ * and last field behaving as the others currently do (and with the second optional), but with the middle field
+ * acting as a 'by way of' field, showing you the all of the multi-hop rainbows involving that third person. If you
+ * specify more than one triple, they graph independently (ie, follow the relations according to priority) but then
+ * also show lines between each other").
+ *
+ * Each relationship is a way of its own across the frame, one under another: from its start to its end by way of
+ * its middle (K.byWay: the first way to the middle and the first way on, each by priority), drawn as the lit way
+ * of two far pickers is (farScene): its pickers named under it, what each hop's two share said on the hop, and
+ * over each hop its own rainbow, those tied to both its ends. A middle up a road the way comes back down stands
+ * off the way, on that road, under it. Then the lines between the ways: every tie between a picker of one and a picker of
+ * another, thin, and found by a pointer like any other; and a picker who is on two of them is set down on each,
+ * with a thin ink line from the one to the other. Top to bottom (UP), each way is a column (uprightWay), side by
+ * side, and the lines between them run across.
+ */
+const X_WEB = 60;                // the most lines drawn between the ways: the loudest
+function complexScene( v ) {
+	const { W, H } = frame(), sc = newScene();
+	const rows = v.x.map( ( t ) => K.byWay( G, t[ 0 ], t[ 1 ], t[ 2 ] ) ).filter( ( r ) => r && r.chain );
+	const n = Math.max( 1, rows.length ), rowH = H / n, on = [];      // on[i]: picker -> the key they stand by on way i
+	let round = 0;
+	rows.forEach( ( row, i ) => {
+		const sub = newScene(), c = row.chain, a = c[ 0 ], b = c[ c.length - 1 ];
+		if ( UP ) {
+			round += uprightWay( sub, row, i * W / n, W / n, H, { rabbit: !i } ).round;
+		} else if ( c.length > 1 ) {
+			farScene( a, b, W, Math.max( 180, rowH ), sub, { hops: c.length - 1, chains: [ c ], others: [] }, endNames( a, b, W ) );
+		} else {
+			addNode( sub, a, { x: W / 2, y: rowH / 2 }, 'subject', { rabbit: !i, label: K.clip( first( a ), 26 ) } );
+		}
+		// the road to a middle the way doesn't pass: each step under the last, named beside it (over the way are the hops' rainbows)
+		const foot = row.spur.length && !UP ? sub.nodes.get( 'p' + row.spur[ 0 ] ) : null;
+		( foot ? row.spur.slice( 1 ) : [] ).forEach( ( id, k ) => {
+			const from = row.spur[ k ];
+			addNode( sub, id, { x: foot.x + ( k + 1 ) * 30, y: Math.min( Math.max( 180, rowH ) - 20, foot.y + 16 + ( k + 1 ) * 52 ) }, 'named',
+				{ at: { x: R_OF( id ) + 5, y: 5, anchor: 'start' }, label: cut( first( id ), FONT.named, 170 ), delay: 240 } );
+			addLine( sub, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
+		} );
+		round += UP ? 0 : [ ...sub.nodes.values() ].filter( ( d ) => d.span ).length;
+		// Set down in the whole drawing: its own height down (a column is set down where it stands), and anything already
+		// there by that name under one of its own.
+		const dy = UP ? 0 : i * rowH, named = new Map(), mine = new Map();
+		for ( const [ k, d ] of sub.nodes ) {
+			const nk = sc.nodes.has( k ) ? k + '~' + i : k;
+			named.set( k, nk );
+			d.y += dy;
+			if ( nk !== k ) {
+				d.is = nk;
+				d.rabbit = false;
+				sc.lines.set( 'same' + nk, { a: k, b: nk, same: d.id, stands: 'thread', role: 'web', who: [ d.id ], w: 3.2, o: 0.55, delay: 420 } );
+			}
+			if ( d.stands === 'picker' && !d.span ) {
+				mine.set( d.id, nk );
+			}
+			sc.nodes.set( nk, d );
+		}
+		for ( const [ k, d ] of sub.lines ) {
+			d.a = named.get( d.a ) || d.a;
+			d.b = named.get( d.b ) || d.b;
+			sc.lines.set( sc.lines.has( k ) ? k + '~' + i : k, d );
+		}
+		for ( const [ k, d ] of sub.pills ) {
+			d.y += dy;
+			sc.pills.set( sc.pills.has( k ) ? k + '~' + i : k, d );
+		}
+		on.push( mine );
+	} );
+	// The lines between the ways: who of one has a tie to who of another, the loudest first.
+	const cross = [];
+	on.forEach( ( mine, i ) => on.slice( i + 1 ).forEach( ( theirs, dj ) => {
+		for ( const [ u, ku ] of mine ) {
+			for ( const [ w, kw ] of theirs ) {
+				const tie = u !== w && G.adj[ u ] ? G.adj[ u ].get( w ) : null;
+				if ( tie ) {
+					cross.push( { u, v: w, a: ku, b: kw, tie, key: 'x' + i + '.' + ( i + 1 + dj ) + '.' + lineKey( u, w ) } );
+				}
+			}
+		}
+	} ) );
+	cross.sort( ( p, q ) => K.loudness( q.tie ) - K.loudness( p.tie ) );
+	for ( const t of cross.slice( 0, X_WEB ) ) {
+		sc.lines.set( t.key, { a: t.a, b: t.b, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', w: lineWidth( t.tie ), o: 0.42, delay: 460 } );
+	}
+	sc.web = cross.length > 0;
+	sc.upright = UP;
+	const lost = v.x.length - rows.length;
+	sc.head = rows.length === 1 ? rows[ 0 ].chain.length > 1 || rows[ 0 ].via !== null ?
+		[ nameLink( v.x[ 0 ][ 0 ] ), v.x[ 0 ][ 2 ] !== null ? [ ' and ', nameLink( v.x[ 0 ][ 2 ] ) ] : null, v.x[ 0 ][ 1 ] !== null ? [ ', by way of ', nameLink( v.x[ 0 ][ 1 ] ) ] : null ] :
+		[ nameLink( v.x[ 0 ][ 0 ] ) ] : [ K.plural( rows.length, 'relationship' ) ];
+	sc.head = sc.head.flat().filter( Boolean );
+	sc.sub = [];
+	rows.forEach( ( row, i ) => {
+		sc.sub.push( i ? ' · ' : null, rows.length > 1 ? h( 'b', null, row.chain.concat( row.spur.slice( 1 ) ).length > 1 ? first( row.chain[ 0 ] ) + ' → ' + first( row.chain[ row.chain.length - 1 ] ) : first( row.chain[ 0 ] ) ) : null,
+			rows.length > 1 ? ': ' : null, row.chain.length > 1 ? K.plural( row.chain.length - 1, 'hop' ) : 'alone',
+			row.spur.length ? ', turning at ' + first( row.spur[ 0 ] ) + ' for ' + first( row.via ) : ( row.via !== null && rows.length > 1 ? ' by way of ' + first( row.via ) : '' ) );
+	} );
+	if ( round ) {
+		sc.sub.push( UP ? ' · beside the hops, ' : ' · over the hops, ', h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both ends of one' );
+	}
+	if ( cross.length ) {
+		sc.sub.push( ' · ', h( 'b', null, K.plural( Math.min( cross.length, X_WEB ), 'line' ) ), ' between the ways' + ( cross.length > X_WEB ? ', of ' + cross.length : '' ) );
+	}
+	if ( lost ) {
+		sc.sub.push( ' · ', K.plural( lost, 'relationship' ) + ' with no way the graph knows, left out' );
+	}
+	sc.sub = sc.sub.filter( Boolean );
+	return sc;
+}
+
 function ladderScene( a, b, W, H, sc ) {
 	const standing = W < 560 && H > W;                              // a phone: the ladder stands up (K.ladder)
 	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW + 2 ) ) ) );
@@ -1441,11 +1692,13 @@ function egoScene( v ) {
 	const a = v.a;
 	const { W, H } = frame();
 	const sc = newScene();
-	let comp = K.company( G, a );
-	const looseOnly = !comp.length;
-	if ( looseOnly ) {
-		comp = K.company( G, a, true );
-	}
+	// Those they have played with, the loudest first; and after every one of them, those they are only on a record
+	// with, no source saying on which track (Justin, #connectome, 2 Dec 2026, 20:52Z: "it's mostly OK to show a
+	// connection between pickers across a record ... of course we'll want it to be a lower priority than confirmed
+	// track co-apperaance"). K.loudness keeps that order, and the line to each is dashed (K.tieShade).
+	const playedWith = K.company( G, a ).length;
+	const comp = K.company( G, a, true );
+	const looseOnly = !playedWith;
 	// Those the reader came by stay, whatever their rank, and the line to each says what it is; then the closest,
 	// two at most by any one record or show while there are others to name (Justin, #connectome, 15 Nov 2026).
 	// In a challenge, the goal one step away stays named among them too, never left for "others" (Justin,
@@ -1812,11 +2065,11 @@ function egoScene( v ) {
 	sc.company = comp;
 	sc.shown = shown;
 	sc.head = [ first( a ), pageMark( a, true ), ring.length > n ? h( 'button', { type: 'button', class: 'turn',
-		title: `Others ${ first( a ) } has played with: ${ n - stay } more of the ${ ring.length - stay }`,
+		title: `Others ${ first( a ) } has played with${ comp.length > playedWith ? ', or is on a record with' : '' }: ${ n - stay } more of the ${ ring.length - stay }`,
 		onclick: () => go( { a, turn: ( v.turn || 0 ) + 1 } ) }, '↻ others' ) : null ];
 	sc.sub = comp.length ?
-		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( comp.length, 'picker' ) ), ' the sources here know' +
-			( looseOnly ? ', though none on the same track' : '' ) ] :
+		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? comp.length : playedWith, 'picker' ) ), ' the sources here know' +
+			( looseOnly ? ', though no source says on the same track' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
 		[ 'Nobody the sources here know has played with them yet.' ];
 	return sc;
 }
@@ -3514,13 +3767,11 @@ const draw = {
 	line( g, d ) {
 		if ( d.stands === 'thread' ) {                               // pickers, between two pieces: ink, thicker the more of them
 			g.textContent = '';
-			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.quiet ? 'quiet' : '' ) );
+			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
 			( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 			g.appendChild( s( 'path', { class: 'core th' + ( d.emph ? ' on' : '' ),
 				'stroke-width': ( d.role === 'web' ? Math.max( 1, d.w * 0.28 ) : d.w + ( d.emph ? 1 : 0 ) ).toFixed( 1 ) } ) );
-			if ( !d.quiet ) {
-				g.appendChild( s( 'path', { class: 'hit' } ) );
-			}
+			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
 		}
 		// A strand between two pickers is one thing they share, and is marked as that thing is; any other line, as all of it.
@@ -3530,17 +3781,18 @@ const draw = {
 		// 00:52Z: "make the gold lines a little bolder"): a quarter heavier, thick and thin
 		const hue = d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
+		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
-		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, t0: 0.42 }[ hue ];
+		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, t0: 0.42 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
-		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( lensed( d ) ? ' inl' : '' ) );
+		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 		if ( fine ) {                                                // the web, the ways on, the rest of the company: the same marks, half as heavy
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
-			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1 }[ hue ];
+			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1 }[ hue ];
 			const fw = ( cls === 't0' ? 1.3 : lean * Math.max( far ? 1.5 : 1.1, d.w * ( far ? 0.42 : 0.32 ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: gold ? 'thread ' + hue : 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': fw },
 				gold || cls === 't0' ? {} : { style: '--w:' + fw } ) ) );
@@ -3553,9 +3805,7 @@ const draw = {
 			const cw = ( cls === 't0' ? 1.6 : Math.max( hue === 'ft' ? 1.7 : 1.4, d.w * ( d.emph ? 0.6 : heft ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': cw }, cls === 't0' ? {} : { style: '--w:' + cw } ) ) );
 		}
-		if ( !d.quiet ) {
-			g.appendChild( s( 'path', { class: 'hit' } ) );
-		}
+		g.appendChild( s( 'path', { class: 'hit' } ) );
 	},
 	pill( g, d ) {
 		if ( d.tag ) {
@@ -3721,8 +3971,8 @@ function playButton( m, song ) {
 const sig = {
 	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.dx, d.sub, d.sdx, d.play, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
-	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role ] :
-		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ) ] ).join( '|' ),
+	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o ] :
+		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
 };
 
@@ -3940,6 +4190,15 @@ function checkAt( id ) {
 	return 'Check it at ' + s.name + ( s.host ? ' (' + s.host + ')' : '' ) + ' ↗';
 }
 
+/**
+ * The way out to where a record's licence is stated, for the music that has one stated ([] for the rest): the page
+ * that says it, which is the record's own on Bandcamp. Gold is a claim, and this is where a reader checks it.
+ */
+function licenceOut( id ) {
+	const l = G.music[ id ].licence;
+	return l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [];
+}
+
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
 function nameLink( id ) {
 	const p = P( id );
@@ -3978,6 +4237,7 @@ function waysOut( pc ) {
 		if ( G.music[ t ].source ) {
 			out.push( link( checkAt( t ), G.music[ t ].source, 'source' ) );
 		}
+		out.push( ...licenceOut( t ) );
 	}
 	return out;
 }
@@ -4274,6 +4534,9 @@ function label( v ) {
 	if ( v.walk ) {
 		return 'Your rabbithole';
 	}
+	if ( v.x ) {
+		return v.x.map( xName ).join( ' + ' );
+	}
 	if ( v.pg !== undefined ) {
 		return v.pg;
 	}
@@ -4292,7 +4555,7 @@ function label( v ) {
 }
 
 const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.s === w.s && v.cut === w.cut && v.pg === w.pg &&
-	v.playing === w.playing;
+	v.playing === w.playing && xKey( v ) === xKey( w );
 
 /** Where each thing in sight is now, by what it stands for: a picker ('p' and their number) or a piece ('m' and its). */
 function whereabouts() {
@@ -4326,7 +4589,7 @@ let lost = '';                   // an address that named nothing the graph know
 /** Show the view. again: the same view, laid out afresh because the frame changed; everyone keeps the seat they had. */
 /** The frame a view is drawn for: its size, and what else sets the drawing's scale. A view is put back as drawn only into the same frame. */
 function fitNow() {
-	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse ].join( ' ' );
+	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP ].join( ' ' );
 }
 
 function show( quick, again ) {
@@ -4356,7 +4619,7 @@ function show( quick, again ) {
 		words( kept.T );
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
-		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : pairScene( view.a, view.b, view.rec ) );
+		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		if ( cardOn( view ) ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
@@ -4365,6 +4628,7 @@ function show( quick, again ) {
 		drawn.set( view, { scene, fit: fitNow(), box: svg.getAttribute( 'viewBox' ), S, T, sel: Object.assign( {}, sel ) } );
 	}
 	stage.classList.toggle( 'carded', cardOn( view ) );
+	turnBox();
 	stage.classList.toggle( 'webbed', !!scene.web );
 	stage.classList.toggle( 'deep', !!scene.deep );
 	$( 'say' ).firstElementChild.replaceChildren( ...scene.head.filter( Boolean ) );
@@ -4557,7 +4821,10 @@ function oracleSay( mode, goal, note, again ) {
 		r.checked = r.value === mode;
 	} );
 	box.querySelector( '.ask' ).hidden = mode !== 'challenge';
-	box.querySelector( '.find' ).hidden = mode !== 'explore';
+	const more = mode === 'explore' && $( 'triples' ).dataset.open === '1';
+	box.querySelector( '.find' ).hidden = mode !== 'explore' || more;
+	$( 'triples' ).hidden = !more;
+	box.querySelector( '.complex-row' ).hidden = mode !== 'explore';
 	if ( !again ) {
 		$( 'pa' ).value = $( 'pb' ).value = '';
 	}
@@ -4727,6 +4994,9 @@ const drawnPath = [];            // the steps drawn, in order: { key, li }
 
 /** A view as a step on the way: its key (one place twice in a row is one step), what it's called, the way back. */
 function stepOf( v ) {
+	if ( v.x ) {
+		return { key: 'x' + xKey( v ), kind: 'pair', label: label( v ), to: { a: v.a, x: v.x } };
+	}
 	if ( v.pg !== undefined ) {
 		return { key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
 	}
@@ -4773,7 +5043,7 @@ function pathSteps() {
 const WAY_FROM = 3;              // how many places make a way worth playing: the third click
 
 function wayToPlay( steps ) {
-	const out = [], have = new Set();
+	const out = Object.assign( [], { broken: [] } ), have = new Set();
 	let last = null;                                              // the picker last stood at
 	const via = ( id ) => ( id === null ? null : { name: first( id ), instrument: P( id ).inst || null } );
 	const add = ( to, song, by ) => {
@@ -4784,15 +5054,20 @@ function wayToPlay( steps ) {
 		}
 	};
 	const between = ( u, v ) => {
-		const p = u !== null && u !== v && G.adj[ u ] ? K.stepPlay( G, G.adj[ u ].get( v ), have ) : null;
+		const tie = u !== null && u !== v && G.adj[ u ] ? G.adj[ u ].get( v ) : null;
+		const p = tie ? K.stepPlay( G, tie, have ) : null;
 		if ( p ) {
 			add( p.to, p.song, u );
+		} else if ( tie && !K.stepPlay( G, tie ) ) {
+			out.broken.push( first( u ) + ' → ' + first( v ) );      // a line followed that nothing plays on
 		}
 	};
 	for ( const st of steps ) {
 		if ( st.kind === 'picker' ) {
 			between( last, st.id );
 			last = st.id;
+		} else if ( st.kind === 'pair' && st.to.x ) {
+			last = null;                                             // several ways at once: no one picker to go on from
 		} else if ( st.kind === 'pair' ) {
 			between( last, st.to.a );
 			between( st.to.a, st.to.b );
@@ -4800,7 +5075,11 @@ function wayToPlay( steps ) {
 		} else if ( st.kind === 'music' && st.to.cut !== undefined ) {
 			add( /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/.test( st.to.cut ) ? '/rabbithole/?track=' + encodeURIComponent( st.to.cut ) : '', st.to.s, last );
 		} else if ( st.kind === 'music' && st.to.m !== undefined && M( st.to.m ) ) {
-			add( K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song ), M( st.to.m ).song, last );
+			const to = K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song );
+			add( to, M( st.to.m ).song, last );
+			if ( !to ) {
+				out.broken.push( st.label );                             // a record or a show stood at that doesn't play
+			}
 		}
 	}
 	return out;
@@ -4812,7 +5091,17 @@ function wayPlaySay( steps ) {
 	if ( !bar ) {
 		return;
 	}
-	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : [];
+	const plays = steps.length >= WAY_FROM ? wayToPlay( steps ) : Object.assign( [], { broken: [] } );
+	// A way that went by a line nothing plays on is not a way to play: the bar is gone, and a word in its place
+	// says which step, with the page that says why (Justin, #connectome, 3 Dec 2026, 04:20Z).
+	if ( plays.broken.length ) {
+		const why = plays.broken[ 0 ] + ( plays.broken.length > 1 ? ', and ' + K.plural( plays.broken.length - 1, 'more step' ) : '' ) +
+			': a Defective Release, which nobody can press play on here. Click for why';
+		bar.hidden = false;
+		bar.replaceChildren( h( 'p', { class: 'off' }, 'This rabbithole doesn’t play ',
+			h( 'a', { href: DEFECTIVE_PAGE, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
+		return;
+	}
 	bar.hidden = !plays.length;
 	if ( !plays.length ) {
 		bar.replaceChildren();
@@ -5408,8 +5697,22 @@ function sourceLine( piece ) {
 		return null;
 	}
 	const s = all[ 0 ], pc = M( piece ), notes = pc ? sleeveLink( G.music[ pc.m ], "Folkways' liner notes" ) : null;
+	const stated = pc ? licenceAt( G.music[ pc.m ] ) : null;          // the line above names the licence; this is where it's stated
 	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
-		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ) );
+		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ),
+		...( stated ? [ ' · its licence, as stated at ', stated ] : [] ) );
+}
+
+/**
+ * The page that states a record's licence, as a way to it: its own page on Bandcamp. null for music no source states
+ * a licence for. Gold by a licence is a claim, and this is where a reader checks it (Justin, #connectome, 2 Dec 2026).
+ */
+function licenceAt( m ) {
+	const l = m && m.licence;
+	if ( !l || !l.at ) {
+		return null;
+	}
+	return h( 'span', { class: 'src' }, h( 'a', { href: l.at, title: l.at, target: '_blank', rel: 'noopener' }, K.sourceName( l.at ) ) );
 }
 
 function sourceLink( s ) {
@@ -5463,7 +5766,9 @@ function pieceZoom( id ) {
 				zoomClose();
 				go( { a: p } );
 			} }, P( p ).name ), role ? ' (' + role + ')' : '' ] ), '.' ) : null,
-		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ) ) : null ),
+		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ),
+			...( m.licence && m.licence.at ? [ h( 'li', null, 'Licence: ', h( 'a', { href: m.licence.url, title: m.licence.url, target: '_blank', rel: 'noopener' }, K.licenceName( m.licence.url ) ),
+				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ) ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
 	el.onclick = ( ev ) => {
@@ -5686,10 +5991,13 @@ function comeTo( state ) {
  * The pointer, and the keys
  * --------------------------------------------------------------------------------------------------------- */
 
+let tipBy = null;                // where the pointer was when it came over a mark
 function say( at, ...parts ) {
 	tip.replaceChildren( ...parts.filter( Boolean ) );
 	tip.hidden = false;
-	const box = stage.getBoundingClientRect(), r = at.getBoundingClientRect();
+	// a line is long and its box is wide: its note goes by the pointer that found it
+	const box = stage.getBoundingClientRect(), r = tipBy && at.dataset && at.dataset.kind === 'line' ?
+		{ left: tipBy.x - 2, right: tipBy.x + 2, top: tipBy.y - 4, bottom: tipBy.y + 12, width: 4 } : at.getBoundingClientRect();
 	const w = tip.offsetWidth, ht = tip.offsetHeight;
 	const x = Math.max( 6, Math.min( box.width - w - 6, r.left + r.width / 2 - box.left - w / 2 ) );
 	let y = r.top - box.top - ht - 8;
@@ -5847,6 +6155,17 @@ function aPicker( d ) {
 	const id = d.id, name = first( id );
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name, acts: [] };
 	const goTo = act( 'Go to ' + name, () => go( { a: id } ) );
+	if ( view.x ) {                                                  // on one of several ways: each picker is a way on
+		if ( d.span ) {
+			w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
+			w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
+		} else {
+			w.lines.push( K.plural( K.company( G, id ).length, 'picker' ) + ' played with' );
+			w.acts.push( goTo );
+		}
+		w.acts.push( pageAct( id ) );
+		return w;
+	}
 	if ( view.b === undefined ) {
 		if ( id === view.a ) {
 			w.lines.push( P( id ).page ? '' : 'no page yet' );
@@ -5869,6 +6188,10 @@ function aPicker( d ) {
 	} else if ( d.span ) {                                           // round a hop of the way across: tied to both its ends
 		w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
 		w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
+	} else if ( scene.upright ) {                                    // top to bottom: tied to both, and a way on to each
+		w.lines.push( ...tieLines( view.a, id ), ...tieLines( view.b, id ) );
+		w.acts.push( goTo, act( `${ name } & ${ first( view.a ) }: what they share`, () => go( { a: view.a, b: id } ) ),
+			act( `${ name } & ${ first( view.b ) }: what they share`, () => go( { a: id, b: view.b } ) ) );
 	} else {
 		const on = sel.picker === id;
 		w.lines.push( ...tieLines( view.a, id ), ...tieLines( view.b, id ) );
@@ -5951,7 +6274,7 @@ function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
 	const w = { kind: m.kind === 'show' ? 'a show' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
-			stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
+			stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
 	if ( spreads( d ) ) {
 		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
@@ -5972,6 +6295,7 @@ function aPiece( d ) {
 	if ( m.source ) {
 		w.acts.push( link( checkAt( d.e.m ), m.source, 'source' ) );
 	}
+	w.acts.push( ...licenceOut( d.e.m ) );
 	return w;
 }
 
@@ -5992,7 +6316,7 @@ function aPieceAmong( d ) {
 		w.lines.push( 'by way of ' + listNames( d.who ), web.length ? `shares pickers with ${ K.plural( web.length, 'other' ) } here` : '' );
 		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
 	}
-	w.lines.push( stonesLine( d.piece ), K.TIER_NAME[ m.tier ] + ' · ' + sourceSays( pc.m ) );
+	w.lines.push( stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
 	if ( videoOf( m ) ) {                                             // a video of it: watched here
 		w.acts.push( act( 'Watch it', () => watchOpen( videoOf( m ), c.name ) ) );
 	}
@@ -6017,13 +6341,24 @@ function spreadActs( t, a, b ) {
 		.map( ( e ) => act( `All ${ e.songs.length } tracks on ${ K.clip( G.music[ e.m ].title || G.music[ e.m ].key, 26 ) }`, () => go( { a, b, rec: e.m } ) ) );
 }
 
+/** Who says a tie's music happened: its sources by name, three at the most ("as Discogs and archive.org have it"). */
+function saidBy( t ) {
+	const names = [ ...new Set( t.ev.map( ( e ) => G.music[ e.m ] ).filter( ( m ) => m && m.source ).map( ( m ) => K.sourceName( m.source, m ) ).filter( Boolean ) ) ];
+	return names.length ? 'as ' + names.slice( 0, 3 ).join( ', ' ) + ( names.length > 3 ? ` and ${ names.length - 3 } more` : '' ) + ( names.length > 1 ? ' have it' : ' has it' ) : '';
+}
+
 function aTie( d ) {
 	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
 	const w = { kind: 'two pickers', title: `${ first( d.u ) } & ${ first( d.v ) }`,
-		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ) ], hint: '', acts: [] };
-	if ( view.b === undefined ) {
+		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ), saidBy( t ) ], hint: '', acts: [] };
+	const mid = !view.x && view.b === undefined && view.a !== undefined && ( d.u === view.a || d.v === view.a );
+	if ( mid ) {                                                     // a line out of the one in the middle
+		const other = d.u === view.a ? d.v : d.u;
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: view.a, b: d.c } ) ), ...spreadActs( t, view.a, d.c ) );
+		w.acts.push( act( 'Open these two', () => go( { a: view.a, b: other } ) ), ...spreadActs( t, view.a, other ) );
+	} else if ( view.x || view.b === undefined ) {                   // between two of those in sight: their own rainbow
+		w.hint = 'click: open these two';
+		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ), ...spreadActs( t, d.u, d.v ) );
 	} else if ( d.role === 'direct' ) {
 		w.acts.push( act( 'Everything they share', () => {
 			choose( { picker: null } );
@@ -6037,17 +6372,54 @@ function aTie( d ) {
 		// existing rainbow graph. And of course, 'back' needs to take me back to the previous rainbow." Lighting
 		// the way was the click until then; it is the sheet's second button now, and a held finger's.
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ), act( 'Light this way across', () => choose( { picker: d.c } ) ) );
+		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) );
+		if ( d.c !== undefined && !d.quiet ) {
+			w.acts.push( act( 'Light this way across', () => choose( { picker: d.c } ) ) );
+		}
 	}
 	return w;
 }
 
-function what( g ) {
-	const kind = g.dataset.kind, it = live[ kind ].get( g.dataset.k );
-	if ( !it || it.dead ) {
+/**
+ * Every line answers (Justin, #connectome, 3 Dec 2026, 04:20Z: "I'm still seeing occasional dashed lines that don't
+ * seem hoverable. I want _every_ connection to be hoverable and clickable so that the user can clearly see how and
+ * why we've determined a connection"). Until then the thin ones said nothing: the web between those round the
+ * middle, the legs of a bead, the spokes of a show, a song or a page. A line between two pickers says what the two
+ * share and who says so, and opens the two; a line that only joins a thing to what it is part of (a picker to the
+ * song they are on, an act to its show) answers as what stands at its far end does, with why it is drawn first.
+ */
+function aSame( d ) {
+	const name = first( d.same );
+	return { kind: 'the same picker', title: name, lines: [ 'on both of these ways' ], hint: 'click: go to ' + name,
+		acts: [ act( 'Go to ' + name, () => go( { a: d.same } ) ), pageAct( d.same ) ] };
+}
+function aSpoke( d ) {
+	const end = scene.nodes.get( d.b ) || scene.nodes.get( d.a ), w = end ? whatOf( end ) : null;
+	if ( !w ) {
 		return null;
 	}
-	const d = it.d, out = view.m !== undefined;                      // out: the graph is inside out
+	const why = d.role === 'road' ? '' : end.stands === 'piece' || end.stands === 'loose' ? ( d.u >= 0 ? first( d.u ) + ' is on this' : '' ) :
+		d.a === 'song' ? 'on this song' : d.a === 'page' ? 'named on this page' :
+			showView( view ) ? ( end.stands === 'act' ? 'on the bill that night' : end.stands === 'venue' ? 'where it was' : 'on stage that night' ) : '';
+	return Object.assign( {}, w, { lines: [ why, ...w.lines ] } );
+}
+function aLine( d ) {
+	// a step further out from the one in the middle; round a song or a page nobody is in the middle, and it is the two's own tie
+	if ( d.role === 'far' && view.a !== undefined && !view.x && view.m === undefined && view.cut === undefined && view.pg === undefined ) {
+		return aFarLine( d );
+	}
+	return d.tie && d.tie.ev && d.tie.ev.length && d.u >= 0 && d.v >= 0 ? aTie( d ) : aSpoke( d );
+}
+
+function what( g ) {
+	const kind = g.dataset.kind, it = live[ kind ].get( g.dataset.k );
+	return !it || it.dead ? null : whatOf( it.d );
+}
+function whatOf( d ) {
+	const out = view.m !== undefined;                                // out: the graph is inside out
+	if ( d.same !== undefined ) {
+		return aSame( d );
+	}
 	if ( showView( view ) && !d.step ) {                                // a show in the middle: its own marks (showScene)
 		if ( d.stands === 'picker' && !d.tag ) {
 			return aShowPicker( d );
@@ -6056,7 +6428,7 @@ function what( g ) {
 			return aShowMark( d );
 		}
 		if ( d.stands === 'tie' ) {
-			return d.quiet ? null : aShowTie( d );
+			return d.quiet ? aLine( d ) : aShowTie( d );
 		}
 		if ( d.stands === 'piece' && d.strand ) {
 			return aShowStrand( d );
@@ -6073,12 +6445,12 @@ function what( g ) {
 		case 'page':
 			return aPage( d );
 		case 'thread':
-			return d.quiet ? null : ( d.step !== undefined ? aVia( d ) : aPickerBetween( d ) );
+			return d.step !== undefined ? aVia( d ) : ( d.px !== undefined && d.py !== undefined ? aPickerBetween( d ) : aSpoke( d ) );
 		case 'day':
 		case 'roadname':
 			return null;
 		default:
-			return d.quiet ? null : ( d.role === 'far' ? aFarLine( d ) : aTie( d ) );
+			return aLine( d );
 	}
 }
 
@@ -6095,6 +6467,10 @@ function hover( g ) {
 	if ( view.walk ) {                                               // your rabbithole: a song heard says its own note, as it did
 		say( g, h( 'b', null, w.tipTitle || w.title ), ...w.lines.filter( Boolean ).map( ( l ) => h( 'div', null, l ) ),
 			w.hint ? h( 'span', { class: 'do' }, w.hint ) : null );
+		return;
+	}
+	if ( g.dataset.kind === 'line' ) {                               // a connection: what it stands on, and who says so
+		say( g, h( 'b', null, w.title ), ...w.lines.filter( Boolean ).map( ( l ) => h( 'div', null, l ) ), w.hint ? h( 'span', { class: 'do' }, w.hint ) : null );
 		return;
 	}
 	const t = tipFor( g );
@@ -6315,7 +6691,9 @@ svg.addEventListener( 'pointerover', ( e ) => {
 	const g = e.target.closest( '[data-k]' );
 	hush();
 	if ( g ) {
+		tipBy = { x: e.clientX, y: e.clientY };
 		hover( g );
+		tipBy = null;
 	}
 } );
 svg.addEventListener( 'pointerleave', () => {
@@ -6585,17 +6963,20 @@ document.addEventListener( 'keydown', ( e ) => {
 } );
 
 /*
- * What is shown: before anyone asks, what plays here and cryptograss's own shows (K.shownPart); with the box ticked,
- * all of it, the records and shows a source only lists as well (Justin, #rabbithole, 1 Dec 2026: "I'm inclined to
- * just exclude them entirely from the graph unless someone clicks"). A browser remembers the box. The graph is built
- * again from what was read, and the reader stays where they are, drawn with the lines that are now there.
+ * What is shown: all of it, the records and shows a source only lists as well as what plays here, unless the reader
+ * unticks "Show Defective Releases"; then only what plays here and cryptograss's own shows (K.shownPart). (Justin,
+ * #rabbithole, 1 Dec 2026, had them out "unless someone clicks"; #connectome, 3 Dec 2026, 04:20Z: "rename 'Show what
+ * doesn't play here' to 'Show Defective Releases', and have it on by default".) A browser remembers the box once it
+ * has been touched. The graph is built again from what was read, and the reader stays where they are, drawn with
+ * the lines that are now there.
  */
 const ALL_KEY = 'bacon-show-all';
+const DEFECTIVE_PAGE = '/wiki/PickiPedia:Defective_Releases';      // what a Defective Release is, and why it doesn't play
 function allKept() {
 	try {
-		return window.localStorage.getItem( ALL_KEY ) === '1';
+		return window.localStorage.getItem( ALL_KEY ) !== '0';
 	} catch ( e ) {
-		return false;
+		return true;
 	}
 }
 function raise( all ) {
@@ -6632,6 +7013,30 @@ if ( $( 'allbox' ) ) {
 			const v = parse( new URLSearchParams( at ) );
 			trail.length = 0;                                        // the way come was through a graph that is not this one
 			go( v || { a: K.landing( G ) } );
+		}
+	} );
+}
+
+// "top to bottom": only where the view is a relationship; turning it lays the view out again where the reader is.
+function turnBox() {
+	const box = $( 'turn' );
+	if ( box ) {
+		box.hidden = !turnable( view ) || MINI;
+		box.querySelector( 'input' ).checked = UP;
+	}
+}
+if ( $( 'turn' ) ) {
+	$( 'turn' ).querySelector( 'input' ).addEventListener( 'change', ( e ) => {
+		UP = e.target.checked;
+		try {
+			window.localStorage.setItem( UP_KEY, UP ? '1' : '0' );
+		} catch ( err ) {
+			// a browser that keeps nothing still turns it, for this visit
+		}
+		if ( view && turnable( view ) ) {
+			sel = { picker: null };
+			show( false, true );
+			stamp( false );                                          // the same step, its address saying how it is drawn now
 		}
 	} );
 }
@@ -6693,6 +7098,83 @@ function typed( ev ) {
 	go( next );
 }
 $( 'oracle' ).querySelector( '.find' ).addEventListener( 'submit', typed );
+
+/*
+ * "or examine a more complex relationship" (Justin, #connectome, 3 Dec 2026, 04:20Z), right under the two boxes: any
+ * number of relationships, each three boxes: a start, who the way goes by, and an end, which is optional as the
+ * second box above is. Sent together, they are one view (complexScene). One relationship with nobody in its
+ * middle is what the two boxes give, and goes where they go.
+ */
+function tripleRow( vals ) {
+	const list = $( 'triples' ).querySelector( 'ol' );
+	const box = ( says, hint, val ) => h( 'label', null, h( 'span', { class: 'vh' }, says ),
+		h( 'input', { list: 'names', autocomplete: 'off', spellcheck: 'false', placeholder: hint, value: val || '', onfocus: ( e ) => e.target.select() } ) );
+	const li = h( 'li', null, box( 'A picker to start with', 'start with', vals && vals[ 0 ] ), box( 'A picker the way goes by', 'by way of', vals && vals[ 1 ] ),
+		box( 'Another picker, to find a path to (optional)', 'find a path to (optional)', vals && vals[ 2 ] ),
+		// every row has its ×, so the rows line up; the only row's is not shown (connectome.css)
+		h( 'button', { type: 'button', class: 'x', title: 'Take this relationship away', 'aria-label': 'Take this relationship away', onclick: () => li.remove() }, '×' ) );
+	list.append( li );
+	return li;
+}
+function complexTurn() {
+	const form = $( 'triples' ), find = $( 'oracle' ).querySelector( '.find' ), button = $( 'oracle' ).querySelector( '.complex' );
+	const open = form.dataset.open !== '1';
+	form.dataset.open = open ? '1' : '0';
+	form.hidden = !open;
+	find.hidden = open;
+	button.setAttribute( 'aria-expanded', String( open ) );
+	button.textContent = open ? 'or just name one or two' : 'or examine a more complex relationship';
+	$( 'oracle' ).querySelector( '.note' ).textContent = '';
+	if ( open ) {
+		if ( !form.querySelector( 'li' ) ) {
+			tripleRow( [ $( 'pa' ).value, '', $( 'pb' ).value ] );   // what the two boxes held comes along
+		}
+		const empty = [ ...form.querySelectorAll( 'input' ) ].find( ( i ) => !i.value );
+		( empty || form.querySelector( 'input' ) ).focus();
+	}
+}
+function typedMore( ev ) {
+	ev.preventDefault();
+	const note = $( 'oracle' ).querySelector( '.note' ), x = [];
+	if ( !G ) {
+		return;
+	}
+	for ( const li of $( 'triples' ).querySelectorAll( 'li' ) ) {
+		const said = [ ...li.querySelectorAll( 'input' ) ].map( ( i ) => i.value.trim() );
+		if ( !said.some( Boolean ) ) {
+			continue;                                                // a row left empty asks nothing
+		}
+		const got = said.map( ( t ) => ( t ? finder.get( t.toLowerCase() ) : null ) );
+		const lost = said.find( ( t, i ) => t && !got[ i ] ), other = said.find( ( t, i ) => t && got[ i ] && got[ i ].view.a === undefined );
+		if ( lost !== undefined || other !== undefined ) {
+			note.textContent = lost !== undefined ? `The connectome doesn't know “${ lost.slice( 0, 80 ) }” yet.` :
+				`“${ other.slice( 0, 80 ) }” isn't a picker: a more complex relationship is between pickers.`;
+			return;
+		}
+		const ids = got.map( ( hit ) => ( hit ? hit.view.a : null ) );
+		// a row with no start starts with whoever it does name
+		const t = xTidy( ids[ 0 ] !== null ? ids : ( ids[ 1 ] !== null ? [ ids[ 1 ], null, ids[ 2 ] ] : [ ids[ 2 ], null, null ] ) );
+		const way = K.byWay( G, t[ 0 ], t[ 1 ], t[ 2 ] );
+		if ( !way.chain ) {
+			note.textContent = `The connectome knows no way from ${ first( way.lost[ 0 ] ) } to ${ first( way.lost[ 1 ] ) } yet.`;
+			return;
+		}
+		x.push( t );
+	}
+	if ( !x.length ) {
+		note.textContent = 'Name a picker to start with.';
+		return;
+	}
+	note.textContent = '';
+	fromOracle = true;
+	document.body.classList.remove( 'challenge' );
+	trail.length = 0;
+	const [ a, via, b ] = x[ 0 ];
+	go( x.length > 1 || via !== null ? { a, x } : ( b !== null ? { a, b } : { a } ) );
+}
+$( 'triples' ).addEventListener( 'submit', typedMore );
+$( 'triples' ).querySelector( '.another' ).addEventListener( 'click', () => tripleRow().querySelector( 'input' ).focus() );
+$( 'oracle' ).querySelector( '.complex' ).addEventListener( 'click', complexTurn );
 [ 'pa', 'pb' ].forEach( ( id ) => $( id ).addEventListener( 'focus', ( e ) => e.target.select() ) );
 
 /** A challenge's own address: /bacon/challenge/<name>, an underscore for a space. */

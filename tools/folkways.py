@@ -249,7 +249,10 @@ def mb_by_catno(code, get=http_get):
         return ""
     number = digits(code)
     forms = []
-    for prefix in PREFIXES[code[:3]]:
+    # the letters the number starts with are its label's: "FW" of FW02366, "COOK" of COOK01234. Its first three
+    # characters are not ("FW0"): asked for that way, every Folkways number was a KeyError, and its record's
+    # pictures failed (Jenkins, 2 Dec 2026, in each of the 20 builds it keeps: "folkways siris_arc_324703: 'FW0'").
+    for prefix in PREFIXES.get(re.match(r"[A-Z]*", code).group(0), ()):
         for say in {number, number.zfill(5)}:
             forms += [f'catno:"{prefix} {say}"', f'catno:"{prefix}{say}"']
     best = None

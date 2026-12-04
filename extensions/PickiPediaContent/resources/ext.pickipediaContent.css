@@ -343,3 +343,26 @@
 	background: #eaf3ff;
 	text-decoration: none;
 }
+
+/* --- clips -------------------------------------------------------------- *
+ *
+ * A clip saved in magenta (Magenta:Clips), played on a page as in a Mood:
+ * "/clips huh" on a line of its own, or {{#clip:huh}} (src/Clips.php). No
+ * ground of its own, so night has nothing to answer.
+ */
+
+.pp-clip {
+	display: inline-flex;
+	flex-direction: column;
+	max-width: min( 100%, 18rem );
+	margin: 0.4em 0;
+	vertical-align: top;
+}
+
+.pp-clip-video {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 6px;
+	background: #000;
+}

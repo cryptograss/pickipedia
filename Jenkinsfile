@@ -104,6 +104,8 @@ pipeline {
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
+                    # Clips saved in magenta, played on a page: which lines play one.
+                    php tests/check-clips.php
                     # Reporting a show: which pages get the box, what a link may fill in, and that the
                     # box's modules carry every message and file their scripts ask for (a missing one is a
                     # ⧼key⧽ on the button, or no box at all, with nothing to say so).
@@ -389,6 +391,10 @@ REQS
                         # A `folkways` source is a record of the Smithsonian's Folklife catalog (folkways.py; Justin,
                         # #connectome, 29 Nov 2026): one of 256 files on the Smithsonian's own S3 bucket, about 1.5 MB,
                         # fetched in the same 20 seconds as the rest and kept as the record alone.
+                        # A `bandcamp` source is a record's own page on Bandcamp, with the record of the store it is
+                        # (Justin, #connectome, 2 Dec 2026): read with curl, a page every 1.5 seconds, in the same 20
+                        # seconds, and kept. It says the record's rights and puts nobody on it. Bandcamp's challenge
+                        # page counts as a failure, and the page is asked for again at the next build.
                         cd "${WORKSPACE}/tools"
 
                         # Walk requests (Justin, #connectome, 18 Nov 2026: Category:Walk Requested triggers Artificial

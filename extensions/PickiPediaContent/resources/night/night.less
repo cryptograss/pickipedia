@@ -149,6 +149,23 @@
 	/* The line under the pointer or the arrow keys. Day's deep blue is dark enough that night's ink
 	   would be read on it, but it sits oddly on the dark; night's own line does the same work. */
 	.suggestions-result-current { background: var( --night-line ); color: var( --night-ink ); }
+	/* What the editor offers as you type [[ or {{ (LinkSuggest, a jQuery UI menu). Its box kept jQuery UI's
+	   white while each title in it is a link, so took night's link blue: pale blue on white, unreadable
+	   (Justin, 3 Dec 2026). Night's panel and ink, and night's line under the arrow keys, as the search box. */
+	.ui-autocomplete.ui-menu {
+		border-color: var( --night-line );
+		background: var( --night-panel ) none;
+		color: var( --night-ink );
+	}
+	.ui-autocomplete .ui-menu-item a,
+	.ui-autocomplete .ui-menu-item-wrapper { color: var( --night-ink ); }
+	.ui-autocomplete .ui-state-focus,
+	.ui-autocomplete .ui-state-hover,
+	.ui-autocomplete .ui-state-active {
+		border-color: var( --night-line );
+		background: var( --night-line ) none;
+		color: var( --night-ink );
+	}
 	.suggestions-result-current a.mw-searchSuggest-link,
 	.suggestions-result-current .special-label,
 	.suggestions-result-current .special-query { color: var( --night-ink ); }
