@@ -1385,7 +1385,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 			addLine( sc, u, v, tie, { bow: K.arcBow( lay.A, lay.B, st.h, ts[ k ], ts[ k + 1 ] ), o: lit ? 1 : ( picked ? 0.3 : 0.75 ), emph: lit, role: 'hop',
 				c: k === 0 ? v : u, delay: 160 + c * 40 } );
 			if ( lit && W >= 560 ) {
-				sayHop( sc, lay, st.h, ts[ k ], ts[ k + 1 ], u, v, tie, Math.min( 220, hop - 44 ) );
+				sayHop( sc, lay, st.h, ts[ k ], ts[ k + 1 ], u, v, tie, Math.min( 220 * Math.max( 1, T / TEXT ), hop - 44 ) );
 			}
 		}
 	} );
@@ -1418,7 +1418,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 		for ( const w of aside ) {
 			for ( let k = 0; k < L; k++ ) {
 				const u = w.chain[ k ], v = w.chain[ k + 1 ];
-				sayHop( sc, lay, w.st.h, w.ts[ k ], w.ts[ k + 1 ], u, v, G.adj[ u ].get( v ), Math.min( 190, hop - 44 ), { plain: true, o: picked ? 0.45 : 1, delay: 300 } );
+				sayHop( sc, lay, w.st.h, w.ts[ k ], w.ts[ k + 1 ], u, v, G.adj[ u ].get( v ), Math.min( 190 * Math.max( 1, T / TEXT ), hop - 44 ), { plain: true, o: picked ? 0.45 : 1, delay: 300 } );
 			}
 		}
 	}
@@ -1539,7 +1539,10 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
-	const nameW = both ? 150 : ( cw - gutter < 200 ? 80 : 110 ), pillRoom = Math.max( 150, Math.min( 280, cw * 0.26 ) );
+	// (wd: how many times a screen's size the words are, in a frame laid out for a picture or with the wheel out: what
+	// is cut to a width, a name or a pill, is given that many times the width)
+	const wd = Math.max( 1, T / TEXT );
+	const nameW = wd * ( both ? 150 : ( cw - gutter < 200 ? 80 : 110 ) ), pillRoom = Math.min( cw * 0.42, wd * Math.max( 150, Math.min( 280, cw * 0.26 ) ) );
 	// A frame bigger than a desktop's at 100% (the page zoomed out, or a big screen) shows that much more: more of what
 	// a pair shares, more of those tied to both, more of them on each bunch of arcs. Justin, #connectome, 4 Dec 2026,
 	// 06:30Z: "It still feels like I can't quite zoom out as far as I'd like in top-bottom mode, to get more detail."
@@ -1714,7 +1717,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			taken.push( { x1: q.x - q.w / 2 - 4, y1: q.y - pillHalf( q ) - 3, x2: q.x + q.w / 2 + 4, y2: q.y + pillHalf( q ) + 3 } );
 		}
 		const free = ( box ) => box.x1 >= x0 + 4 && !taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
-		const room = Math.max( 110, Math.min( 190, leftRoom * 0.4 ) );
+		const room = wd * Math.max( 110, Math.min( 190, leftRoom * 0.4 ) );
 		for ( const ln of lanesDrawn ) {
 			for ( let k = 0; k < L; k++ ) {
 				const u = ln.chain[ k ], v = ln.chain[ k + 1 ], tie = G.adj[ u ].get( v );
@@ -7469,16 +7472,42 @@ if ( $( 'allbox' ) ) {
 /*
  * The graph as a picture (Justin, #connectome, 4 Dec 2026, 08:19Z: "I wonder if there's a better way to get nice
  * images from these instead of taking screenshots? I'd like to be able to automatically get an instagram-sized image
- * with a ton of detail, without having to continually prod the graph by zooming and othering"). "picture", among the
- * options: the view the reader is on is laid out again in PICTURE's frame, four wide by five high and bigger than a
- * screen's, so it holds more than the screen does; drawn into a PNG of 2160 by 2700 (twice Instagram's portrait, which
- * it scales down itself; a picker's own graph, drawn round its middle, into a square of 2160), on the page's own paper, with the graph's address under it; and the screen's view comes
- * back as it was. A way between pickers is drawn top to bottom in it, whichever way the screen has it: the picture
- * is taller than it is wide. The drawing is the graph's own SVG with each mark's colours and sizes written into it (a picture
- * made from an SVG reads no stylesheet), and each face or sleeve fetched and written in, or left out where its site
- * won't hand it to a page (a picture made from an SVG fetches nothing).
+ * with a ton of detail, without having to continually prod the graph by zooming and othering"; and 08:39Z, of the
+ * first one, a single button that saved 2160 by 2700 laid out 1800 across: "it probably needs to be its own menu,
+ * and allow the user to select a zoom level and do 'others' if desired. The pictures it produces - at least by
+ * default - has text that is too small. And the default size, while amazing and probably useful for many things, is
+ * too big (in terms of detail) for insta. Also, other standard sizes are a good idea").
+ *
+ * "picture…", among the options, opens the picture's own panel (#picbox): the picture as it will be saved, and under
+ * it its size (PIC_SIZES: the standard ones), how much it takes in (PIC_DETAIL), "↻ others" and "save". The view the
+ * reader is on is laid out again in the picture's own frame and drawn into a PNG twice the size's pixels each way
+ * (Instagram scales it down itself), on the page's own paper, with the graph's address under it; and the screen's
+ * view comes back as it was.
+ *
+ * How much it takes in is how many of the frame's own units go across 1080 pixels of picture: the fewer, the bigger
+ * everything is drawn and the less there is room for. The words are PIC_WORDS times their size on a screen whatever
+ * the step, so a small name is set at 31 pixels in a 1080-wide picture at the first step, 25 at the second (where it
+ * starts: about what a phone showing Instagram keeps readable), and 11 at the last, which is the first picture's.
+ * A way between pickers runs down a picture taller than it is wide and across one wider than it is tall, whichever
+ * way the screen has it; a square keeps the screen's.
+ *
+ * The drawing is the graph's own SVG with each mark's colours and sizes written into it (a picture made from an SVG
+ * reads no stylesheet), and each face or sleeve fetched and written in, or left out where its site won't hand it to
+ * a page (a picture made from an SVG fetches nothing).
  */
-const PICTURE = { W: 1800, H: 2250, T: 1.7, wide: 2160, high: 2700, foot: 64 };
+const PIC_SIZES = [
+	{ key: 'portrait', name: 'Instagram portrait', w: 1080, h: 1350, up: true },
+	{ key: 'square', name: 'Square', w: 1080, h: 1080 },
+	{ key: 'story', name: 'Story', w: 1080, h: 1920, up: true },
+	{ key: 'wide', name: 'Wide', w: 1920, h: 1080, up: false }
+];
+const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_WORDS = 1.7, PIC_FOOT = 32;
+/** The frame and the pixels of a picture of this size at this step of detail. */
+function pictureFrame( size, detail ) {
+	const z = PIC_SIZES.find( ( x ) => x.key === size ) || PIC_SIZES[ 0 ], across = PIC_DETAIL[ Math.max( 0, Math.min( PIC_DETAIL.length - 1, detail ) ) ];
+	const W = Math.round( across * z.w / 1080 );
+	return { W, H: Math.round( W * ( z.h - PIC_FOOT ) / z.w ), T: PIC_WORDS, wide: 2 * z.w, high: 2 * z.h, foot: 2 * PIC_FOOT, up: z.up };
+}
 const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
 	'display', 'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'paint-order' ];
 async function svgPicture( pic ) {
@@ -7512,26 +7541,29 @@ async function svgPicture( pic ) {
 	copy.removeAttribute( 'style' );
 	return new XMLSerializer().serializeToString( copy );
 }
-async function picture() {
+/** The view as a PNG, in the frame `pic` (pictureFrame); turn: press the picture's own "↻ others" first. Returns { blob, more }: more, whether there are others to turn to. */
+async function pictureBlob( pic, turn ) {
 	if ( PIC || !view || view.walk || MINI ) {
 		return null;
 	}
-	// four by five for a way between pickers; square for a picker's or a piece's own graph, which is drawn round its middle
-	const pic = turnable( view ) ? PICTURE : Object.assign( {}, PICTURE, { H: PICTURE.W, high: PICTURE.wide } );
-	const btn = $( 'shot' ), paper = [ document.body, document.documentElement ].map( ( el ) => getComputedStyle( el ).backgroundColor )
+	const paper = [ document.body, document.documentElement ].map( ( el ) => getComputedStyle( el ).backgroundColor )
 		.find( ( c ) => c && !/rgba\(.*, 0\)|transparent/.test( c ) ) || '#fdfcf8';
-	const ink = getComputedStyle( document.body ).color;
-	if ( btn ) {
-		btn.disabled = true;
-	}
+	const ink = getComputedStyle( document.body ).color, wasUp = UP, others = () => document.querySelector( '#say h1 button.turn:not(.again), #more button.turn:not(.again)' );
+	const wait = ( ms ) => new Promise( ( done ) => setTimeout( done, ms ) );
 	PIC = pic;
-	stage.style.opacity = '0';
-	let blob = null;
-	const wasUp = UP;
-	UP = UP || turnable( view );                                     // a way between pickers runs down a picture taller than it is wide
+	svg.style.opacity = '0';
+	let blob = null, more = false;
 	try {
+		if ( turnable( view ) && pic.up !== undefined ) {
+			UP = pic.up;                                             // down a tall picture, across a wide one
+		}
 		show( true, true );
-		await new Promise( ( done ) => setTimeout( done, 1600 ) );    // every mark in its place
+		await wait( 900 );
+		if ( turn && others() ) {
+			others().click();                                        // the next of them, as this frame holds them
+			await wait( 1700 );
+		}
+		more = !!others();
 		const text = await svgPicture( pic ), img = new Image();
 		const url = URL.createObjectURL( new Blob( [ text ], { type: 'image/svg+xml' } ) );
 		await new Promise( ( done, fail ) => {
@@ -7544,8 +7576,7 @@ async function picture() {
 		cv.height = pic.high;
 		cx.fillStyle = paper;
 		cx.fillRect( 0, 0, cv.width, cv.height );
-		const high = cv.height - pic.foot, wide = high * pic.W / pic.H;
-		cx.drawImage( img, ( cv.width - wide ) / 2, 0, wide, high );
+		cx.drawImage( img, 0, 0, cv.width, cv.height - pic.foot );
 		URL.revokeObjectURL( url );
 		cx.fillStyle = ink;
 		cx.globalAlpha = 0.7;
@@ -7559,19 +7590,106 @@ async function picture() {
 		PIC = null;
 		UP = wasUp;
 		show( true, true );
-		stage.style.opacity = '';
-		if ( btn ) {
-			btn.disabled = false;
+		svg.style.opacity = '';
+	}
+	return { blob, more };
+}
+
+/*
+ * The picture's panel. picAsk: the size and step asked for, kept from one opening to the next; it starts at
+ * Instagram's portrait for a way between pickers and a square for a graph drawn round its middle. One picture is
+ * drawn at a time: a control pressed while one is being drawn asks for another when it is done.
+ */
+const picAsk = { size: null, detail: 1 };
+let picGot = null, picBusy = false, picAgain = false;
+function picClose() {
+	const el = $( 'picbox' );
+	if ( el && !el.hidden ) {
+		el.hidden = true;
+		el.replaceChildren();
+		if ( picGot ) {
+			URL.revokeObjectURL( picGot.url );
+			picGot = null;
 		}
 	}
-	if ( blob ) {
-		const a = h( 'a', { href: URL.createObjectURL( blob ), download: pictureName( view ) } );
-		document.body.appendChild( a );
-		a.click();
-		a.remove();
-		setTimeout( () => URL.revokeObjectURL( a.href ), 20000 );
+}
+async function picDraw( turn ) {
+	const el = $( 'picbox' );
+	if ( picBusy ) {
+		picAgain = true;
+		return;
 	}
-	return blob;
+	picBusy = true;
+	el.classList.add( 'busy' );
+	try {
+		const pic = pictureFrame( picAsk.size, picAsk.detail ), got = await pictureBlob( pic, turn );
+		if ( got && got.blob && !el.hidden ) {
+			if ( picGot ) {
+				URL.revokeObjectURL( picGot.url );
+			}
+			picGot = { blob: got.blob, url: URL.createObjectURL( got.blob ), name: pictureName( view ) };
+			const img = el.querySelector( 'img.pic' );
+			img.src = picGot.url;
+			img.hidden = false;
+			el.querySelector( '.pic-px' ).textContent = `${ pic.wide } × ${ pic.high } pixels`;
+			el.querySelector( '.pic-turn' ).disabled = !got.more;
+			el.querySelector( '.pic-save' ).disabled = false;
+		}
+	} catch ( e ) {
+		console.error( 'picture', e );
+	} finally {
+		picBusy = false;
+		el.classList.remove( 'busy' );
+		if ( picAgain && !el.hidden ) {
+			picAgain = false;
+			picDraw();
+		}
+	}
+}
+function picOpen() {
+	const el = $( 'picbox' );
+	if ( !el || !view || view.walk || MINI ) {
+		return;
+	}
+	optsOpen( false );
+	picAsk.size = picAsk.size || ( turnable( view ) ? 'portrait' : 'square' );
+	const sizes = h( 'div', { class: 'pic-sizes', role: 'group', 'aria-label': 'Size' }, ...PIC_SIZES.map( ( z ) => h( 'button', { type: 'button',
+		'aria-pressed': String( z.key === picAsk.size ), title: `${ 2 * z.w } × ${ 2 * z.h } pixels`, onclick: ( ev ) => {
+			picAsk.size = z.key;
+			sizes.querySelectorAll( 'button' ).forEach( ( b ) => b.setAttribute( 'aria-pressed', String( b === ev.currentTarget ) ) );
+			picDraw();
+		} }, z.name, h( 'small', null, ` ${ z.w }×${ z.h }` ) ) ) );
+	const range = h( 'input', { type: 'range', min: '0', max: String( PIC_DETAIL.length - 1 ), step: '1', value: String( picAsk.detail ), 'aria-label': 'How much the picture takes in' } );
+	range.addEventListener( 'change', () => {
+		picAsk.detail = Number( range.value );
+		picDraw();
+	} );
+	const box = h( 'div', { class: 'pic-box' },
+		h( 'b', { class: 'pic-name' }, 'A picture of this graph' ),
+		h( 'div', { class: 'pic-view' }, h( 'img', { class: 'pic', alt: 'The picture as it will be saved', hidden: '' } ), h( 'span', { class: 'pic-wait' }, 'drawing…' ) ),
+		sizes,
+		h( 'label', { class: 'pic-detail' }, h( 'span', null, 'bigger words' ), range, h( 'span', null, 'more pickers' ) ),
+		h( 'div', { class: 'pic-do' },
+			h( 'button', { type: 'button', class: 'turn pic-turn', disabled: '', title: 'The next of those who had no room in this picture', onclick: () => picDraw( true ) }, '↻ others' ),
+			h( 'span', { class: 'pic-px' }, '' ),
+			h( 'button', { type: 'button', class: 'pic-save', disabled: '', onclick: () => {
+				if ( picGot ) {
+					const a = h( 'a', { href: picGot.url, download: picGot.name } );
+					document.body.appendChild( a );
+					a.click();
+					a.remove();
+				}
+			} }, 'save' ) ),
+		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: picClose }, '\u00d7' ) );
+	el.replaceChildren( box );
+	el.onclick = ( ev ) => {
+		if ( ev.target === el ) {
+			picClose();                                              // a press outside the box
+		}
+	};
+	el.hidden = false;
+	box.querySelector( '.x' ).focus( { preventScroll: true } );
+	picDraw();
 }
 /** The address a picture carries under it, without its scheme; and the file's name, from who the view is of. */
 function pictureSays( v ) {
@@ -7588,8 +7706,11 @@ function pictureName( v ) {
 	return 'bacon-' + ( who.join( '-and-' ) || 'graph' ).toLowerCase().replace( /[^a-z0-9]+/g, '-' ).replace( /^-|-$/g, '' ) + '.png';
 }
 if ( $( 'shot' ) ) {
-	$( 'shot' ).addEventListener( 'click', () => {
-		picture().catch( ( e ) => console.error( 'picture', e ) );
+	$( 'shot' ).addEventListener( 'click', picOpen );
+	document.addEventListener( 'keydown', ( e ) => {
+		if ( e.key === 'Escape' && $( 'picbox' ) && !$( 'picbox' ).hidden ) {
+			picClose();
+		}
 	} );
 }
 
