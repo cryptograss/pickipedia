@@ -1373,6 +1373,9 @@ body.mini #g { cursor: pointer; }
 #picbox button small { opacity: .7; font-weight: 400; }
 #picbox .pic-detail { display: flex; align-items: center; gap: 10px; }
 #picbox .pic-detail input { flex: 1; min-width: 80px; accent-color: var( --axis ); }
+#picbox .pic-has { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+#picbox .pic-has label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+#picbox .pic-has input { width: 16px; height: 16px; margin: 0; accent-color: var( --ink ); }
 #picbox .pic-do { display: flex; align-items: center; gap: 10px; }
 #picbox .pic-px { flex: 1; text-align: right; }
 #picbox .pic-save { border-color: var( --ink ); color: var( --ink ); font-weight: 700; }

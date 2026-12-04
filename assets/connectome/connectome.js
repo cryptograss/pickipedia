@@ -5838,14 +5838,18 @@ async function openKept( id ) {
  * lives in the browser it was walked in.
  */
 let qrFor = '';
+/** The view in sight as a reader would open it: what its QR code says, on the screen and on a picture. */
+function viewUrl() {
+	const here = /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname.replace( /[^/]*$/, '' );
+	return location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + rawAddress( view ) );
+}
 function qrSay() {
 	const box = $( 'qr' );
 	box.hidden = MINI || !view || !!view.walk || !!view.way;            // the way found is a moment, not a place to pick up
 	if ( box.hidden ) {
 		return;
 	}
-	const here = /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname.replace( /[^/]*$/, '' );
-	const url = location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + rawAddress( view ) );
+	const url = viewUrl();
 	if ( url === qrFor ) {
 		return;
 	}
@@ -7494,6 +7498,18 @@ if ( $( 'allbox' ) ) {
  * The drawing is the graph's own SVG with each mark's colours and sizes written into it (a picture made from an SVG
  * reads no stylesheet), and each face or sleeve fetched and written in, or left out where its site won't hand it to
  * a page (a picture made from an SVG fetches nothing).
+ *
+ * What a picture carries besides the graph (Justin, #connectome, 4 Dec 2026, 08:40Z: "let's include the QR code of
+ * the graph state from which the picture was made, on the picture, in the corner"; "make the QR code an option in
+ * the picture dialogue, defaulting to true. Also, defaulting to true, a very regal 'The Oracle of Bluegrass Bacon'
+ * across the top (currently with a beta 2 badge)"). Two boxes in the panel, both ticked to begin with (picAsk).
+ * The name stands in a band of its own over the graph (PIC_HEAD), which is laid out in what is left. The code says
+ * the picture's own state, not the screen's: its turn of others and the way it runs (viewUrl while the picture's
+ * frame is on), and the same address is written under the picture. It goes in the first corner of the drawing
+ * where nothing is drawn (picFree: low right, low left, top right, top left), over the foot's band when low; where
+ * all four are taken, the graph is laid out again a band shorter and the code stands under its right end. It is
+ * black on a white plate whatever the paper, a whole number of pixels to a module (PIC_QR: about 150 of a
+ * 1080-wide picture's pixels across, quiet zone PIC_QUIET modules: the plate's own white, with the paper beyond).
  */
 const PIC_SIZES = [
 	{ key: 'portrait', name: 'Instagram portrait', w: 1080, h: 1350, up: true },
@@ -7501,12 +7517,20 @@ const PIC_SIZES = [
 	{ key: 'story', name: 'Story', w: 1080, h: 1920, up: true },
 	{ key: 'wide', name: 'Wide', w: 1920, h: 1080, up: false }
 ];
-const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_WORDS = 1.7, PIC_FOOT = 32;
-/** The frame and the pixels of a picture of this size at this step of detail. */
-function pictureFrame( size, detail ) {
+const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_WORDS = 1.7, PIC_FOOT = 32, PIC_HEAD = 88, PIC_QR = 150, PIC_QUIET = 3;
+/*
+ * The Oracle's name as it stands across the top of a picture: Cinzel Decorative Bold (Natanael Gama; SIL Open Font
+ * Licence), set once and kept as its outline, so a picture needs no font fetched and reads the same in every
+ * browser. Its units are the font's: 1000 to the em, the baseline at 0, y down; w, the line's width; cap, a
+ * capital's height. Made by shaping the line with HarfBuzz and writing each glyph's outline where it fell.
+ */
+const ORACLE_MARK = { w: 19497, cap: 700, d: 'M-25 -467Q-74 -514 -74 -568Q-74 -610 -47 -641Q4 -701 96 -701H567Q611 -702 644 -708Q677 -715 686 -719V-545H676V-557Q676 -602 649 -630Q622 -658 576 -659H441V-72Q443 -36 474 -18Q488 -10 505 -10H518V0H214V-10H227Q253 -10 272 -28Q290 -46 291 -71V-659H96Q55 -659 24 -644Q-39 -614 -39 -550Q-39 -512 -15 -472ZM1257 -10Q1283 -10 1297 -23Q1320 -46 1321 -72V-327H997V-73Q997 -47 1016 -28Q1035 -10 1061 -10H1073L1074 0H770V-10H783Q809 -10 828 -28Q846 -47 847 -73V-628Q846 -654 828 -672Q809 -690 783 -690H770V-700H1074L1073 -690H1061Q1035 -690 1016 -672Q997 -654 997 -628V-370H1321V-628Q1320 -654 1302 -672Q1283 -690 1257 -690H1244V-700H1548V-690H1535Q1509 -690 1490 -672Q1471 -653 1471 -627V-73Q1471 -47 1490 -28Q1509 -10 1535 -10H1548V0H1244V-10ZM1290 -10Q1316 -10 1334 -28Q1353 -47 1354 -73V-630Q1351 -665 1321 -682Q1306 -690 1290 -690H1277V-700H1660Q1691 -700 1728 -706Q1765 -712 1780 -718V-543H1770V-555Q1770 -600 1744 -628Q1717 -655 1672 -657H1504V-366H1636Q1673 -367 1697 -392Q1721 -416 1721 -452V-461H1731V-230H1721V-238Q1721 -288 1681 -312Q1661 -323 1637 -324H1504V-43H1635Q1708 -43 1758 -85Q1807 -127 1831 -204H1841L1795 0H1277V-10ZM2508 -447Q2490 -485 2490 -520Q2490 -554 2499 -584Q2508 -613 2529 -642Q2550 -670 2588 -689Q2640 -716 2713 -716Q2809 -716 2895 -667Q3008 -603 3052 -490Q3077 -428 3077 -357Q3077 -190 2956 -88Q2836 14 2642 14Q2449 14 2328 -88Q2206 -190 2206 -356Q2206 -480 2276 -572Q2347 -663 2467 -696L2473 -687Q2422 -644 2396 -561Q2370 -478 2370 -382Q2370 -220 2445 -124Q2520 -28 2642 -28Q2763 -28 2838 -118Q2912 -209 2912 -358Q2912 -448 2884 -520Q2857 -593 2805 -632Q2753 -672 2689 -672Q2618 -672 2574 -635Q2512 -582 2512 -500Q2512 -474 2519 -447ZM3446 -656H3403Q3401 -656 3400 -656V-73Q3401 -36 3432 -18Q3447 -10 3464 -10H3477V0H3173V-10H3186Q3222 -10 3241 -41Q3249 -55 3250 -72V-627Q3249 -653 3230 -672Q3212 -690 3186 -690H3173V-700H3516Q3613 -700 3680 -658Q3714 -637 3734 -600Q3754 -562 3754 -514Q3754 -467 3738 -427Q3721 -387 3682 -357Q3644 -327 3590 -321Q3648 -302 3692 -233Q3800 -60 3852 -27Q3878 -11 3917 -10V0H3819Q3734 0 3677 -24Q3620 -47 3584 -104Q3566 -133 3538 -192Q3510 -250 3501 -275Q3474 -335 3433 -342V-352H3464Q3509 -352 3544 -379Q3578 -406 3590 -467Q3594 -488 3594 -500Q3594 -582 3561 -618Q3528 -655 3476 -656Q3466 -656 3446 -656ZM4630 -10H4639V0H4320V-10H4329Q4351 -10 4362 -24Q4372 -37 4372 -49Q4372 -61 4367 -73L4318 -196H4084L4032 -73Q4027 -60 4027 -48Q4027 -37 4038 -24Q4048 -10 4071 -10H4079V0H3865V-10H3874Q3897 -10 3920 -24Q3943 -38 3958 -66L4189 -589Q4236 -688 4239 -720H4248L4545 -68Q4560 -39 4583 -24Q4606 -10 4630 -10ZM4101 -238H4301L4204 -484ZM5059 -714Q5204 -714 5308 -660L5310 -488H5302Q5251 -672 5069 -672Q4951 -672 4882 -586Q4814 -501 4814 -353Q4814 -205 4880 -118Q4945 -31 5057 -28Q5173 -28 5234 -86Q5296 -146 5320 -292H5328L5338 -120Q5257 14 5064 14Q4871 13 4761 -84Q4651 -181 4651 -350Q4651 -519 4760 -616Q4869 -714 5059 -714ZM5468 -10Q5494 -10 5512 -28Q5531 -47 5532 -73V-627Q5531 -653 5512 -672Q5494 -690 5468 -690H5455V-700H5759L5758 -690H5746Q5720 -690 5701 -672Q5682 -653 5682 -627V-43H5813Q5886 -43 5936 -85Q5985 -127 6009 -204H6019L5973 0H5455V-10ZM6108 -10Q6134 -10 6152 -28Q6171 -47 6172 -73V-630Q6169 -665 6139 -682Q6124 -690 6108 -690H6095V-700H6478Q6509 -700 6546 -706Q6583 -712 6598 -718V-543H6588V-555Q6588 -600 6562 -628Q6535 -655 6490 -657H6322V-366H6454Q6491 -367 6515 -392Q6539 -416 6539 -452V-461H6549V-230H6539V-238Q6539 -288 6499 -312Q6479 -323 6455 -324H6322V-43H6453Q6526 -43 6576 -85Q6625 -127 6649 -204H6659L6613 0H6095V-10ZM7434 -714Q7619 -714 7728 -616Q7837 -518 7837 -350Q7837 -182 7728 -84Q7619 14 7434 14Q7249 14 7140 -84Q7031 -182 7031 -350Q7031 -461 7080 -544Q7130 -626 7221 -670Q7312 -714 7434 -714ZM7673 -350Q7673 -448 7644 -521Q7615 -594 7561 -633Q7507 -672 7434 -672Q7324 -672 7260 -586Q7195 -499 7195 -350Q7195 -201 7260 -114Q7324 -28 7434 -28Q7544 -28 7608 -114Q7673 -201 7673 -350ZM8152 -657V-366H8284Q8321 -367 8345 -391Q8369 -415 8369 -452V-461H8379V-230H8369V-238Q8369 -275 8346 -299Q8322 -323 8285 -324H8152V-73Q8152 -36 8184 -18Q8199 -10 8216 -10H8228L8229 0H7925V-10H7938Q7964 -10 7982 -28Q8001 -47 8002 -73V-630Q8000 -655 7982 -672Q7963 -690 7938 -690H7925V-700H8308Q8357 -700 8389 -708Q8421 -715 8428 -718V-549H8418V-559Q8418 -603 8392 -630Q8367 -656 8323 -657ZM9354 -528Q9354 -481 9330 -444Q9307 -407 9270 -393Q9386 -387 9439 -302Q9466 -259 9466 -196Q9466 -133 9418 -81Q9369 -29 9294 -7Q9219 15 9136 15Q8929 15 8840 -95Q8783 -165 8783 -284Q8783 -304 8785 -324L8795 -325Q8802 -153 8918 -79V-628Q8917 -665 8885 -682Q8871 -690 8854 -690H8841V-700H9095Q9206 -700 9280 -656Q9354 -611 9354 -528ZM9096 -32Q9189 -32 9242 -81Q9294 -130 9294 -210Q9294 -260 9276 -294Q9257 -329 9227 -346Q9172 -379 9102 -379V-388Q9134 -388 9156 -411Q9194 -451 9194 -520Q9194 -589 9164 -622Q9133 -655 9068 -657V-33Q9082 -32 9096 -32ZM9560 -10Q9586 -10 9604 -28Q9623 -47 9624 -73V-627Q9623 -653 9604 -672Q9586 -690 9560 -690H9547V-700H9851L9850 -690H9838Q9812 -690 9793 -672Q9774 -653 9774 -627V-43H9905Q9978 -43 10028 -85Q10077 -127 10101 -204H10111L10065 0H9547V-10ZM10935 -690H10918Q10897 -690 10882 -676Q10866 -663 10866 -643V-253Q10866 -130 10789 -58Q10712 14 10578 14Q10420 14 10336 -56Q10252 -127 10252 -252V-640Q10252 -662 10236 -676Q10221 -690 10199 -690H10183V-700H10471V-690H10455Q10433 -690 10418 -676Q10403 -663 10402 -642V-260Q10402 -154 10454 -92Q10506 -30 10597 -30Q10688 -30 10741 -88Q10794 -147 10795 -247V-642Q10795 -663 10780 -676Q10764 -690 10742 -690H10726V-700H10935ZM11042 -10Q11068 -10 11086 -28Q11105 -47 11106 -73V-630Q11103 -665 11073 -682Q11058 -690 11042 -690H11029V-700H11412Q11443 -700 11480 -706Q11517 -712 11532 -718V-543H11522V-555Q11522 -600 11496 -628Q11469 -655 11424 -657H11256V-366H11388Q11425 -367 11449 -392Q11473 -416 11473 -452V-461H11483V-230H11473V-238Q11473 -288 11433 -312Q11413 -323 11389 -324H11256V-43H11387Q11460 -43 11510 -85Q11559 -127 11583 -204H11593L11547 0H11029V-10ZM12459 -325H12444Q12420 -325 12407 -314Q12394 -302 12394 -280V-115Q12355 -64 12265 -25Q12175 14 12063 14Q11892 14 11788 -84Q11685 -183 11685 -350Q11685 -518 11788 -616Q11892 -714 12069 -714Q12149 -714 12224 -698Q12299 -683 12345 -660L12347 -488H12338Q12312 -585 12249 -628Q12186 -672 12099 -672Q11978 -672 11913 -586Q11848 -499 11848 -348Q11848 -198 11908 -113Q11967 -28 12076 -28Q12155 -28 12208 -73Q12234 -96 12246 -127V-280Q12246 -302 12232 -314Q12219 -325 12194 -325H12178V-335H12459ZM12799 -656H12756Q12754 -656 12753 -656V-73Q12754 -36 12785 -18Q12800 -10 12817 -10H12830V0H12526V-10H12539Q12575 -10 12594 -41Q12602 -55 12603 -72V-627Q12602 -653 12584 -672Q12565 -690 12539 -690H12526V-700H12869Q12966 -700 13033 -658Q13067 -637 13087 -600Q13107 -562 13107 -514Q13107 -467 13090 -427Q13074 -387 13036 -357Q12997 -327 12943 -321Q13001 -302 13045 -233Q13153 -60 13205 -27Q13231 -11 13270 -10V0H13172Q13087 0 13030 -24Q12973 -47 12937 -104Q12919 -133 12891 -192Q12863 -250 12854 -275Q12827 -335 12786 -342V-352H12817Q12862 -352 12896 -379Q12931 -406 12943 -467Q12947 -488 12947 -500Q12947 -582 12914 -618Q12881 -655 12829 -656Q12819 -656 12799 -656ZM13983 -10H13992V0H13673V-10H13682Q13704 -10 13714 -24Q13725 -37 13725 -49Q13725 -61 13720 -73L13671 -196H13437L13385 -73Q13380 -60 13380 -48Q13380 -37 13390 -24Q13401 -10 13424 -10H13432V0H13218V-10H13227Q13250 -10 13273 -24Q13296 -38 13311 -66L13542 -589Q13589 -688 13592 -720H13601L13898 -68Q13913 -39 13936 -24Q13959 -10 13983 -10ZM13454 -238H13654L13557 -484ZM14041 -93Q14041 -165 14072 -216H14081Q14080 -208 14080 -200Q14080 -131 14130 -80Q14179 -28 14265 -28Q14332 -28 14370 -60Q14407 -92 14407 -141Q14407 -200 14327 -244L14153 -359Q14101 -389 14078 -432Q14056 -474 14056 -518Q14056 -612 14116 -663Q14175 -714 14268 -714Q14323 -714 14404 -704H14467L14454 -557H14444Q14444 -609 14406 -640Q14367 -672 14303 -672Q14225 -672 14190 -624Q14172 -601 14172 -572Q14172 -524 14242 -483L14433 -359Q14523 -307 14523 -206Q14523 -99 14450 -42Q14378 14 14258 14Q14190 14 14132 -2Q14075 -19 14048 -47Q14041 -66 14041 -93ZM14649 -93Q14649 -165 14680 -216H14689Q14688 -208 14688 -200Q14688 -131 14738 -80Q14787 -28 14873 -28Q14940 -28 14978 -60Q15015 -92 15015 -141Q15015 -200 14935 -244L14761 -359Q14709 -389 14686 -432Q14664 -474 14664 -518Q14664 -612 14724 -663Q14783 -714 14876 -714Q14931 -714 15012 -704H15075L15062 -557H15052Q15052 -609 15014 -640Q14975 -672 14911 -672Q14833 -672 14798 -624Q14780 -601 14780 -572Q14780 -524 14850 -483L15041 -359Q15131 -307 15131 -206Q15131 -99 15058 -42Q14986 14 14866 14Q14798 14 14740 -2Q14683 -19 14656 -47Q14649 -66 14649 -93ZM16053 -528Q16053 -481 16030 -444Q16006 -407 15969 -393Q16085 -387 16138 -302Q16165 -259 16165 -196Q16165 -133 16116 -81Q16068 -29 15993 -7Q15918 15 15835 15Q15628 15 15539 -95Q15482 -165 15482 -284Q15482 -304 15484 -324L15494 -325Q15501 -153 15617 -79V-628Q15616 -665 15584 -682Q15570 -690 15553 -690H15540V-700H15794Q15905 -700 15979 -656Q16053 -611 16053 -528ZM15795 -32Q15888 -32 15940 -81Q15993 -130 15993 -210Q15993 -260 15974 -294Q15956 -329 15926 -346Q15871 -379 15801 -379V-388Q15833 -388 15855 -411Q15893 -451 15893 -520Q15893 -589 15862 -622Q15832 -655 15767 -657V-33Q15781 -32 15795 -32ZM16946 -10H16955V0H16636V-10H16645Q16667 -10 16678 -24Q16688 -37 16688 -49Q16688 -61 16683 -73L16634 -196H16400L16348 -73Q16343 -60 16343 -48Q16343 -37 16354 -24Q16364 -10 16387 -10H16395V0H16181V-10H16190Q16213 -10 16236 -24Q16259 -38 16274 -66L16505 -589Q16552 -688 16555 -720H16564L16861 -68Q16876 -39 16899 -24Q16922 -10 16946 -10ZM16417 -238H16617L16520 -484ZM17375 -714Q17520 -714 17624 -660L17626 -488H17618Q17567 -672 17385 -672Q17267 -672 17198 -586Q17130 -501 17130 -353Q17130 -205 17196 -118Q17261 -31 17373 -28Q17489 -28 17550 -86Q17612 -146 17636 -292H17644L17654 -120Q17573 14 17380 14Q17187 13 17077 -84Q16967 -181 16967 -350Q16967 -519 17076 -616Q17185 -714 17375 -714ZM18172 -714Q18357 -714 18466 -616Q18575 -518 18575 -350Q18575 -182 18466 -84Q18357 14 18172 14Q17987 14 17878 -84Q17769 -182 17769 -350Q17769 -461 17818 -544Q17868 -626 17959 -670Q18050 -714 18172 -714ZM18411 -350Q18411 -448 18382 -521Q18353 -594 18299 -633Q18245 -672 18172 -672Q18062 -672 17998 -586Q17933 -499 17933 -350Q17933 -201 17998 -114Q18062 -28 18172 -28Q18282 -28 18346 -114Q18411 -201 18411 -350ZM19449 -690Q19424 -690 19406 -672Q19388 -655 19387 -630V-114Q19387 -47 19396 -1L19399 14H19390L18885 -467V-70Q18885 -45 18903 -28Q18921 -10 18946 -10H18965V0H18662V-10H18680Q18706 -10 18724 -28Q18742 -45 18742 -71V-590Q18742 -656 18733 -700L18731 -715H18740L19245 -234V-629Q19244 -655 19226 -672Q19208 -690 19183 -690H19165V-700H19468V-690Z' };
+/** The frame and the pixels of a picture of this size at this step of detail; has: { title, qr }, what it carries. */
+function pictureFrame( size, detail, has ) {
 	const z = PIC_SIZES.find( ( x ) => x.key === size ) || PIC_SIZES[ 0 ], across = PIC_DETAIL[ Math.max( 0, Math.min( PIC_DETAIL.length - 1, detail ) ) ];
-	const W = Math.round( across * z.w / 1080 );
-	return { W, H: Math.round( W * ( z.h - PIC_FOOT ) / z.w ), T: PIC_WORDS, wide: 2 * z.w, high: 2 * z.h, foot: 2 * PIC_FOOT, up: z.up };
+	const W = Math.round( across * z.w / 1080 ), head = has && has.title ? PIC_HEAD : 0;
+	return { W, H: Math.round( W * ( z.h - PIC_FOOT - head ) / z.w ), T: PIC_WORDS, wide: 2 * z.w, high: 2 * z.h, foot: 2 * PIC_FOOT, head: 2 * head,
+		title: !!( has && has.title ), qr: !!( has && has.qr ), up: z.up };
 }
 const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
 	'display', 'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'paint-order' ];
@@ -7541,6 +7565,112 @@ async function svgPicture( pic ) {
 	copy.removeAttribute( 'style' );
 	return new XMLSerializer().serializeToString( copy );
 }
+/**
+ * Whether nothing drawn stands in each of these boxes of the frame ({ x, y, w, h } in its units): a corner the
+ * picture's QR code can have. A line counts where it runs, not by the box round it, which a long arc makes most of
+ * the frame; whatever is filled counts by its box.
+ */
+function picFree( boxes ) {
+	const m = svg.getScreenCTM();
+	if ( !m ) {
+		return boxes.map( () => false );
+	}
+	const on = boxes.map( ( b ) => {
+		const p = new DOMPoint( b.x, b.y ).matrixTransform( m ), q = new DOMPoint( b.x + b.w, b.y + b.h ).matrixTransform( m );
+		return { l: p.x, t: p.y, r: q.x, b: q.y };
+	} );
+	const gone = new WeakMap();
+	const unseen = ( el ) => {
+		if ( !el || el === svg ) {
+			return false;
+		}
+		if ( !gone.has( el ) ) {
+			const cs = getComputedStyle( el );
+			gone.set( el, cs.display === 'none' || cs.visibility === 'hidden' || Number( cs.opacity ) < 0.05 || unseen( el.parentElement ) );
+		}
+		return gone.get( el );
+	};
+	const shows = ( c, o ) => !!c && c !== 'none' && !/rgba\([^)]*,\s*0\)|transparent/.test( c ) && Number( o ) > 0.02;
+	const hit = boxes.map( () => false );
+	for ( const el of svg.querySelectorAll( 'text, circle, ellipse, image, rect, path, line, polyline, polygon' ) ) {
+		if ( el.classList.contains( 'reach' ) ) {
+			continue;                                                // a touch's box, not a mark
+		}
+		const r = el.getBoundingClientRect();
+		const at = on.map( ( s, i ) => !hit[ i ] && ( r.width > 0 || r.height > 0 ) && r.right > s.l && r.left < s.r && r.bottom > s.t && r.top < s.b );
+		if ( !at.some( Boolean ) || unseen( el ) ) {
+			continue;
+		}
+		const cs = getComputedStyle( el ), tag = el.tagName.toLowerCase(), filled = tag === 'image' || shows( cs.fill, cs.fillOpacity );
+		const stroked = shows( cs.stroke, cs.strokeOpacity ) && parseFloat( cs.strokeWidth ) > 0;
+		if ( !filled && !stroked ) {
+			continue;
+		}
+		let pts = null;
+		if ( !filled && /^(path|line|polyline)$/.test( tag ) && el.getTotalLength && el.getScreenCTM() ) {
+			const em = el.getScreenCTM(), len = el.getTotalLength(), n = Math.min( 600, Math.max( 2, Math.ceil( len / 10 ) ) );
+			pts = [];
+			for ( let i = 0; i <= n; i++ ) {
+				pts.push( el.getPointAtLength( len * i / n ).matrixTransform( em ) );
+			}
+		}
+		const half = pts ? parseFloat( cs.strokeWidth ) * m.a / 2 : 0;
+		at.forEach( ( near, i ) => {
+			const s = on[ i ];
+			if ( near && ( !pts || pts.some( ( p ) => p.x > s.l - half && p.x < s.r + half && p.y > s.t - half && p.y < s.b + half ) ) ) {
+				hit[ i ] = true;
+			}
+		} );
+	}
+	return hit.map( ( x ) => !x );
+}
+/** A box with round corners, as a canvas's path (roundRect itself is newer than some browsers still in use). */
+function roundBox( cx, x, y, w, h, r ) {
+	cx.beginPath();
+	cx.moveTo( x + r, y );
+	cx.arcTo( x + w, y, x + w, y + h, r );
+	cx.arcTo( x + w, y + h, x, y + h, r );
+	cx.arcTo( x, y + h, x, y, r );
+	cx.arcTo( x, y, x + w, y, r );
+	cx.closePath();
+}
+/** The Oracle's name across the top of a picture, "beta 2" after it as wherever it stands, and a rule under both. */
+function pictureTitle( cx, pic, ink, soft, edge ) {
+	const across = 0.74 * Math.min( pic.wide, 2160 ), k = across / ORACLE_MARK.w, cap = ORACLE_MARK.cap * k, label = 'BETA 2';
+	cx.save();
+	cx.font = '600 24px system-ui, -apple-system, "Segoe UI", sans-serif';
+	if ( 'letterSpacing' in cx ) {
+		cx.letterSpacing = '2px';
+	}
+	const bw = cx.measureText( label ).width + 30, bh = 40, gap = 26;
+	const x0 = ( pic.wide - across - gap - bw ) / 2, base = 46 + cap, ry = base + 34, mid = pic.wide / 2, out = Math.min( 80, x0 );
+	cx.strokeStyle = edge;
+	cx.lineWidth = 2;
+	roundBox( cx, x0 + across + gap, base - cap / 2 - bh / 2, bw, bh, bh / 2 );
+	cx.stroke();
+	cx.fillStyle = soft;
+	cx.textAlign = 'center';
+	cx.textBaseline = 'middle';
+	cx.fillText( label, x0 + across + gap + bw / 2 + 1, base - cap / 2 + 1 );
+	cx.fillStyle = ink;
+	cx.globalAlpha = 0.55;
+	cx.fillRect( out, ry, mid - out - 24, 3 );                       // a thick rule over a thin one, a lozenge where they part
+	cx.fillRect( mid + 24, ry, mid - out - 24, 3 );
+	cx.fillRect( out, ry + 8, mid - out - 24, 1 );
+	cx.fillRect( mid + 24, ry + 8, mid - out - 24, 1 );
+	cx.beginPath();
+	cx.moveTo( mid, ry - 6 );
+	cx.lineTo( mid + 14, ry + 4.5 );
+	cx.lineTo( mid, ry + 15 );
+	cx.lineTo( mid - 14, ry + 4.5 );
+	cx.closePath();
+	cx.fill();
+	cx.globalAlpha = 1;
+	cx.translate( x0, base );
+	cx.scale( k, k );
+	cx.fill( new Path2D( ORACLE_MARK.d ) );
+	cx.restore();
+}
 /** The view as a PNG, in the frame `pic` (pictureFrame); turn: press the picture's own "↻ others" first. Returns { blob, more }: more, whether there are others to turn to. */
 async function pictureBlob( pic, turn ) {
 	if ( PIC || !view || view.walk || MINI ) {
@@ -7552,7 +7682,7 @@ async function pictureBlob( pic, turn ) {
 	const wait = ( ms ) => new Promise( ( done ) => setTimeout( done, ms ) );
 	PIC = pic;
 	svg.style.opacity = '0';
-	let blob = null, more = false;
+	let blob = null, more = false, at = '';                          // at: where the code went, for whoever checks
 	try {
 		if ( turnable( view ) && pic.up !== undefined ) {
 			UP = pic.up;                                             // down a tall picture, across a wide one
@@ -7564,7 +7694,31 @@ async function pictureBlob( pic, turn ) {
 			await wait( 1700 );
 		}
 		more = !!others();
-		const text = await svgPicture( pic ), img = new Image();
+		// The QR code of the picture's own state (its turn of others, the way it runs): in the first corner where
+		// nothing is drawn; and where every corner is taken, the graph is laid out again a band shorter, the
+		// code under its right end.
+		let code = null, mod = 0, side = 0, spot = null, band = 0;
+		at = '';
+		const edge = 28, said = viewUrl();
+		if ( pic.qr ) {
+			code = K.qrCode( said, 'L' );
+			mod = Math.max( 3, Math.floor( 2 * PIC_QR / ( code.size + 2 * PIC_QUIET ) ) );
+			side = mod * ( code.size + 2 * PIC_QUIET );
+			const low = pic.high - edge - side, top = pic.head + 12, far = pic.wide - edge - side, u = pic.W / pic.wide, pad = 10;
+			const corners = [ { x: far, y: low, low: true }, { x: edge, y: low, low: true }, { x: far, y: top }, { x: edge, y: top } ];
+			const free = picFree( corners.map( ( c ) => ( { x: ( c.x - pad ) * u, y: ( c.y - pad - pic.head ) * u, w: ( side + 2 * pad ) * u, h: ( side + 2 * pad ) * u } ) ) );
+			spot = corners.find( ( c, i ) => free[ i ] ) || null;
+			at = spot ? [ 'low right', 'low left', 'top right', 'top left' ][ corners.indexOf( spot ) ] : 'band';
+			if ( !spot ) {
+				band = side + edge - pic.foot + 16;
+				PIC = Object.assign( {}, pic, { H: Math.round( pic.H - band * u ) } );
+				show( true, true );
+				await wait( 900 );
+				more = !!others();
+				spot = corners[ 0 ];
+			}
+		}
+		const text = await svgPicture( PIC ), img = new Image();
 		const url = URL.createObjectURL( new Blob( [ text ], { type: 'image/svg+xml' } ) );
 		await new Promise( ( done, fail ) => {
 			img.onload = done;
@@ -7576,15 +7730,37 @@ async function pictureBlob( pic, turn ) {
 		cv.height = pic.high;
 		cx.fillStyle = paper;
 		cx.fillRect( 0, 0, cv.width, cv.height );
-		cx.drawImage( img, 0, 0, cv.width, cv.height - pic.foot );
+		cx.drawImage( img, 0, pic.head, cv.width, cv.height - pic.head - pic.foot - band );
 		URL.revokeObjectURL( url );
+		if ( pic.title ) {
+			const probe = h( 'i', { style: 'color: var( --ink2 ); border: 0 solid var( --axis )' } );
+			document.body.appendChild( probe );
+			const cs = getComputedStyle( probe ), soft = cs.color, line = cs.borderTopColor;
+			probe.remove();
+			pictureTitle( cx, pic, ink, soft, line );
+		}
+		if ( code ) {
+			cx.fillStyle = '#fff';                                   // dark on light whatever the paper: what a phone's camera reads
+			roundBox( cx, spot.x, spot.y, side, side, 2 * mod );
+			cx.fill();
+			cx.fillStyle = '#000';
+			code.rows.forEach( ( row, y ) => row.forEach( ( on, x ) => {
+				if ( on ) {
+					cx.fillRect( spot.x + ( x + PIC_QUIET ) * mod, spot.y + ( y + PIC_QUIET ) * mod, mod, mod );
+				}
+			} ) );
+		}
+		// Under it: the Oracle's name where it isn't across the top, and the address, clear of a code in a low corner.
+		const left = ( code && spot.low && spot.x < cv.width / 2 ? spot.x + side + 24 : 40 ), right = ( code && spot.low && spot.x > cv.width / 2 ? spot.x - 24 : cv.width - 40 );
 		cx.fillStyle = ink;
 		cx.globalAlpha = 0.7;
 		cx.font = '30px Georgia, serif';
 		cx.textBaseline = 'middle';
-		cx.fillText( 'The Oracle of Bluegrass Bacon', 40, cv.height - pic.foot / 2 - 4 );
+		if ( !pic.title ) {
+			cx.fillText( 'The Oracle of Bluegrass Bacon', left, cv.height - pic.foot / 2 - 4 );
+		}
 		cx.textAlign = 'right';
-		cx.fillText( pictureSays( view ), cv.width - 40, cv.height - pic.foot / 2 - 4, cv.width - 560 );
+		cx.fillText( said.replace( /^https?:\/\//, '' ), right, cv.height - pic.foot / 2 - 4, right - left - ( pic.title ? 0 : 480 ) );
 		blob = await new Promise( ( done ) => cv.toBlob( done, 'image/png' ) );
 	} finally {
 		PIC = null;
@@ -7592,7 +7768,7 @@ async function pictureBlob( pic, turn ) {
 		show( true, true );
 		svg.style.opacity = '';
 	}
-	return { blob, more };
+	return { blob, more, at };
 }
 
 /*
@@ -7600,7 +7776,7 @@ async function pictureBlob( pic, turn ) {
  * Instagram's portrait for a way between pickers and a square for a graph drawn round its middle. One picture is
  * drawn at a time: a control pressed while one is being drawn asks for another when it is done.
  */
-const picAsk = { size: null, detail: 1 };
+const picAsk = { size: null, detail: 1, title: true, qr: true };
 let picGot = null, picBusy = false, picAgain = false;
 function picClose() {
 	const el = $( 'picbox' );
@@ -7622,7 +7798,7 @@ async function picDraw( turn ) {
 	picBusy = true;
 	el.classList.add( 'busy' );
 	try {
-		const pic = pictureFrame( picAsk.size, picAsk.detail ), got = await pictureBlob( pic, turn );
+		const pic = pictureFrame( picAsk.size, picAsk.detail, picAsk ), got = await pictureBlob( pic, turn );
 		if ( got && got.blob && !el.hidden ) {
 			if ( picGot ) {
 				URL.revokeObjectURL( picGot.url );
@@ -7632,6 +7808,7 @@ async function picDraw( turn ) {
 			img.src = picGot.url;
 			img.hidden = false;
 			el.querySelector( '.pic-px' ).textContent = `${ pic.wide } × ${ pic.high } pixels`;
+			el.dataset.code = got.at;
 			el.querySelector( '.pic-turn' ).disabled = !got.more;
 			el.querySelector( '.pic-save' ).disabled = false;
 		}
@@ -7664,11 +7841,23 @@ function picOpen() {
 		picAsk.detail = Number( range.value );
 		picDraw();
 	} );
+	const tick = ( key, says, title ) => {
+		const box = h( 'input', { type: 'checkbox' } );
+		box.checked = picAsk[ key ];
+		box.addEventListener( 'change', () => {
+			picAsk[ key ] = box.checked;
+			picDraw();
+		} );
+		return h( 'label', { title }, box, says );
+	};
 	const box = h( 'div', { class: 'pic-box' },
 		h( 'b', { class: 'pic-name' }, 'A picture of this graph' ),
 		h( 'div', { class: 'pic-view' }, h( 'img', { class: 'pic', alt: 'The picture as it will be saved', hidden: '' } ), h( 'span', { class: 'pic-wait' }, 'drawing…' ) ),
 		sizes,
 		h( 'label', { class: 'pic-detail' }, h( 'span', null, 'bigger words' ), range, h( 'span', null, 'more pickers' ) ),
+		h( 'div', { class: 'pic-has' },
+			tick( 'title', 'the Oracle\u2019s name across the top', 'The Oracle of Bluegrass Bacon, across the top of the picture' ),
+			tick( 'qr', 'QR code', 'A QR code of this graph as the picture shows it, in a corner where nothing is drawn: scan it to open the graph' ) ),
 		h( 'div', { class: 'pic-do' },
 			h( 'button', { type: 'button', class: 'turn pic-turn', disabled: '', title: 'The next of those who had no room in this picture', onclick: () => picDraw( true ) }, '↻ others' ),
 			h( 'span', { class: 'pic-px' }, '' ),
@@ -7691,16 +7880,7 @@ function picOpen() {
 	box.querySelector( '.x' ).focus( { preventScroll: true } );
 	picDraw();
 }
-/** The address a picture carries under it, without its scheme; and the file's name, from who the view is of. */
-function pictureSays( v ) {
-	try {
-		const u = new URL( address( v ), location.href );
-		[ 'host', 'shell', 'bar' ].forEach( ( k ) => u.searchParams.delete( k ) );          // the shell's own, not the reader's
-		return String( u ).replace( /^https?:\/\//, '' );
-	} catch ( e ) {
-		return 'pickipedia.xyz/bacon';
-	}
-}
+/** A picture's file name, from who the view is of. */
 function pictureName( v ) {
 	const who = [ v.a, v.b ].filter( ( id ) => id !== undefined && id !== null && G.people[ id ] ).map( ( id ) => G.people[ id ].name );
 	return 'bacon-' + ( who.join( '-and-' ) || 'graph' ).toLowerCase().replace( /[^a-z0-9]+/g, '-' ).replace( /^-|-$/g, '' ) + '.png';
