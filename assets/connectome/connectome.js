@@ -992,18 +992,20 @@ function endsNamed( a, b, en ) {
  * What a hop of a lit way is, said on it: where a pill is clear of the pickers, names and pills already set down, a
  * briefer one where the full one finds nowhere, and then the least it can say (a show its night alone). A hop with
  * no room even for that says nothing here: the line is still the tie, and a click on it opens its two pickers.
+ * opts, for a hop of another way across (farScene): plain, one line only; o, how strongly it is drawn; delay.
  *
  * It used to end by lapping a show's pill 17px onto the hop's own two pickers, so a show kept its night however
  * short the hop: on the running site that put a label's body into a face on 3 of 60 pairs (21 Nov 2026), up to
  * 9.6px in. A face is never under a label (re and Justin, #connectome, 20 Nov 2026): now the last try touches the
  * rim of a picker's ground and no more.
  */
-function sayHop( sc, lay, h, t1, t2, u, v, tie, room ) {
+function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	const free = ( box ) => !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
-	const boxAt = ( p, w, half ) => ( { x1: p.x - w / 2 - 3, y1: p.y - half, x2: p.x + w / 2 + 3, y2: p.y + half } );
+	const pad = opts.plain ? 6 : 3;                                  // another way's pill keeps further off: its hop is not the one being read
+	const boxAt = ( p, w, half ) => ( { x1: p.x - w / 2 - pad, y1: p.y - half - ( pad - 3 ), x2: p.x + w / 2 + pad, y2: p.y + half + ( pad - 3 ) } );
 	const put = ( p, part, box, bare, by ) => {
 		lay.taken.push( box );
-		placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, 1, 60, undefined, undefined, undefined, bare, by );
+		placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, opts.o || 1, opts.delay || 60, undefined, undefined, undefined, bare, by );
 	};
 	// With whose record it is under its name, where a pill of two lines is clear and still says the name; else the
 	// one line. A pill of two lines is taller, so it clears the names round a hop only where it is narrower: on the
@@ -1013,7 +1015,7 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room ) {
 	// wide as the room and one half of it are finer than they were, and so are the places along the hop, so a pill
 	// is no shorter than it has to be.
 	const named = ( p ) => p.label.indexOf( '…' ) < 0 || p.label.indexOf( '…' ) >= 12;
-	for ( const by of [ true, false ] ) {
+	for ( const by of ( opts.plain ? [ false ] : [ true, false ] ) ) {
 		for ( const [ part, bare ] of [ [ 1, false ], [ 0.86, false ], [ 0.72, false ], [ 0.6, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
 			const fit = pillsFor( tie, room * part, 1, undefined, undefined, bare, by ), w = fit.used, half = pillHalf( fit.shown[ 0 ] ) + ( by ? 4 : 0 );
 			if ( by && ( half < PILL2 || !named( fit.shown[ 0 ] ) ) ) {
@@ -1363,7 +1365,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const level = Array.from( { length: L + 1 }, () => [] );          // who is in sight at each hop
 	level[ 0 ].push( a );
 	level[ L ].push( b );
-	const shown = [];
+	const shown = [], aside = [];                                    // aside: the other ways drawn, for what their hops say
 	chains.forEach( ( chain, c ) => {
 		const st = lay.strands[ c ];
 		if ( !st ) {
@@ -1371,6 +1373,9 @@ function farScene( a, b, W, H, sc, r, en ) {
 		}
 		shown.push( chain );
 		const lit = c === 0, ts = [ 0, ...st.marks.map( ( mk ) => mk.t ), 1 ];
+		if ( !lit ) {
+			aside.push( { chain, st, ts } );
+		}
 		chain.slice( 1, -1 ).forEach( ( id, k ) => {
 			addOnStrand( sc, id, st.marks[ k ], { lit, o: lit || !picked ? 1 : 0.6, delay: 120 + c * 40, chain: c, room: hop - 12 } );
 			level[ k + 1 ].push( id );
@@ -1406,6 +1411,17 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const lens = ( scene, into, skips ) => hopLenses( scene, into, chains[ 0 ], between, W, H, TOP, BOTTOM, skips );
 	const got = lay.strands[ 0 ] ? lens( sc, lay, turnSkips( ( skips ) => lens( newScene(), Object.assign( {}, lay, { taken: lay.taken.slice() } ), skips ).per ) ) : { round: 0, per: [] };
 	const round = got.round;
+	// The other ways say what their hops are too, where a pill is clear of everything set down (Justin, #connectome,
+	// 4 Dec 2026, 08:20Z: "I wish some of the hop lines (ie, those on the left or bottom) had pills naming the
+	// show/record/track"): one line each, after the lit way's and its rainbows have their places.
+	if ( W >= 560 ) {
+		for ( const w of aside ) {
+			for ( let k = 0; k < L; k++ ) {
+				const u = w.chain[ k ], v = w.chain[ k + 1 ];
+				sayHop( sc, lay, w.st.h, w.ts[ k ], w.ts[ k + 1 ], u, v, G.adj[ u ].get( v ), Math.min( 190, hop - 44 ), { plain: true, o: picked ? 0.45 : 1, delay: 300 } );
+			}
+		}
+	}
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, undefined, got.per, r.turns, set.fit ? every.length - set.fit : 0 ) ];
 	sc.chain = shown[ 0 ];
 	sc.routes = r;
@@ -1575,6 +1591,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		rowsOf.push( { marks: byLevel.map( ( list, i ) => ( list[ j ] === undefined ? null : { id: list[ j ], i, r: 5, bead: true, label: cut( first( list[ j ] ), FONT.bead, 150 ), font: FONT.bead } ) ).filter( Boolean ) } );
 	}
 	let hLast = 0, ways = 1, beadsPut = 0;
+	const lanesDrawn = [];
 	for ( const row of rowsOf ) {
 		let hh = hLast ? hLast + 26 : Math.max( 40, ...hops.map( ( hp ) => ( hp.half + 12 ) / fAt( ( hp.k + 0.5 ) / L ) ) );
 		row.marks.forEach( ( mk ) => {
@@ -1609,6 +1626,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			}
 		} );
 		if ( row.chain ) {
+			lanesDrawn.push( { chain: row.chain, hh, lane } );
 			row.chain.slice( 1, -1 ).forEach( ( id, i ) => level[ i + 1 ].push( id ) );
 			for ( let k = 0; k < L; k++ ) {
 				const u = row.chain[ k ], v = row.chain[ k + 1 ];
@@ -1678,6 +1696,46 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			on++;                                                    // in sight, down to the first who is not
 		}
 		per[ hp.k ] = { put, of: whole.length, on: put ? Math.max( 1, on ) : 0 };
+	}
+	// The other ways say what their hops are too (Justin, #connectome, 4 Dec 2026, 08:20Z: "I wish some of the hop lines
+	// (ie, those on the left or bottom) had pills naming the show/record/track"): a pill of one line on the hop's own
+	// arc, where it is clear of every circle, name and pill set down by now; a hop with no such place says nothing.
+	if ( lanesDrawn.length ) {
+		const taken = [];
+		for ( const d of sc.nodes.values() ) {
+			const R = d.kind === 'dot' ? d.r : ( d.kind === 'subject' ? 24 : R_OF( d.id ) ), font = d.kind === 'subject' ? FONT.subject : ( d.kind === 'named' ? FONT.named : FONT.bead );
+			const w = d.label ? wide( d.label, font ) : 0, th = tx( d.kind === 'dot' ? 8 : 12 ), ax = d.at ? d.at.x : -R - 12, end = d.at ? d.at.anchor === 'end' : true;
+			taken.push( { x1: d.x - R - 3, y1: d.y - R - 3, x2: d.x + R + 3, y2: d.y + R + 3 } );
+			if ( w ) {
+				taken.push( { x1: d.x + ax - ( end ? w : 0 ) - 4, y1: d.y - th, x2: d.x + ax + ( end ? 0 : w ) + 4, y2: d.y + th } );
+			}
+		}
+		for ( const q of sc.pills.values() ) {
+			taken.push( { x1: q.x - q.w / 2 - 4, y1: q.y - pillHalf( q ) - 3, x2: q.x + q.w / 2 + 4, y2: q.y + pillHalf( q ) + 3 } );
+		}
+		const free = ( box ) => box.x1 >= x0 + 4 && !taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+		const room = Math.max( 110, Math.min( 190, leftRoom * 0.4 ) );
+		for ( const ln of lanesDrawn ) {
+			for ( let k = 0; k < L; k++ ) {
+				const u = ln.chain[ k ], v = ln.chain[ k + 1 ], tie = G.adj[ u ].get( v );
+				let done = false;
+				for ( const part of [ 1, 0.75, 0.55 ] ) {
+					const fit = pillsFor( tie, room * part, 1, undefined, undefined, part < 0.6, false );
+					for ( const f of ( fit.shown.length ? [ 0.5, 0.4, 0.6, 0.32, 0.68 ] : [] ) ) {
+						const p = K.onArc( A0, B0, -ln.hh, ( k + f ) / L ), box = { x1: p.x - fit.used / 2 - 3, y1: p.y - 12, x2: p.x + fit.used / 2 + 3, y2: p.y + 12 };
+						if ( free( box ) ) {
+							taken.push( box );
+							placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, way.picked ? 0.45 : 1, 300 + ln.lane * 40, undefined, undefined, undefined, part < 0.6, false );
+							done = true;
+							break;
+						}
+					}
+					if ( done ) {
+						break;
+					}
+				}
+			}
+		}
 	}
 	// the road to a middle the way doesn't pass: down and to the left of where it turns, each step named to its own left
 	const foot = way.spur && way.spur.length ? sc.nodes.get( 'p' + way.spur[ 0 ] ) : null;
