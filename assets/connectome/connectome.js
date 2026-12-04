@@ -4471,8 +4471,9 @@ function checkAt( id ) {
  * that says it, which is the record's own on Bandcamp. Gold is a claim, and this is where a reader checks it.
  */
 function licenceOut( id ) {
-	const l = G.music[ id ].licence;
-	return l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [];
+	const l = G.music[ id ].licence, at = onBandcamp( G.music[ id ] );
+	return ( at ? [ link( SUPPORT + ' ↗', at, 'source' ) ] : [] ).concat(
+		l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [] );
 }
 
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
@@ -6001,9 +6002,12 @@ function sourceLine( piece ) {
 	}
 	const s = all[ 0 ], pc = M( piece ), notes = pc ? sleeveLink( G.music[ pc.m ], "Folkways' liner notes" ) : null;
 	const stated = pc ? licenceAt( G.music[ pc.m ] ) : null;          // the line above names the licence; this is where it's stated
+	const support = pc ? supportAt( G.music[ pc.m ] ) : null;
 	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
 		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ),
-		...( stated ? [ ' · its licence, as stated at ', stated ] : [] ) );
+		// the line has two rows and no more: where the page that states the licence is the record's own on Bandcamp, the
+		// way to it is said as what a reader can do there
+		...( support ? [ ' · ', support ] : ( stated ? [ ' · its licence, as stated at ', stated ] : [] ) ) );
 }
 
 /**
@@ -6016,6 +6020,19 @@ function licenceAt( m ) {
 		return null;
 	}
 	return h( 'span', { class: 'src' }, h( 'a', { href: l.at, title: l.at, target: '_blank', rel: 'noopener' }, K.sourceName( l.at ) ) );
+}
+
+/**
+ * "Support this artist on Bandcamp", for a record whose licence its own Bandcamp page states (Justin, #connectome,
+ * 4 Dec 2026, 07:26Z: "In the card in bacon graphs, show these CC bandcamp records as 'Support this artist on
+ * bandcamp'"): the way to that page, where the record is given away or sold. A licence that lets anyone copy a
+ * record is no reason not to pay for it. null for music whose licence is stated somewhere else, or nowhere.
+ */
+const SUPPORT = 'Support this artist on Bandcamp';
+const onBandcamp = ( m ) => ( m && m.licence && m.licence.at && K.sourceName( m.licence.at ) === 'Bandcamp' ? m.licence.at : null );
+function supportAt( m ) {
+	const at = onBandcamp( m );
+	return at ? h( 'span', { class: 'src support' }, h( 'a', { href: at, title: at, target: '_blank', rel: 'noopener' }, SUPPORT ) ) : null;
 }
 
 function sourceLink( s ) {
@@ -6071,7 +6088,8 @@ function pieceZoom( id ) {
 			} }, P( p ).name ), role ? ' (' + role + ')' : '' ] ), '.' ) : null,
 		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ),
 			...( m.licence && m.licence.at ? [ h( 'li', null, 'Licence: ', h( 'a', { href: m.licence.url, title: m.licence.url, target: '_blank', rel: 'noopener' }, K.licenceName( m.licence.url ) ),
-				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ) ) : null ),
+				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ),
+			...( supportAt( m ) ? [ h( 'li', null, supportAt( m ) ) ] : [] ) ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
 	el.onclick = ( ev ) => {

@@ -693,7 +693,11 @@ def from_lma(item, names):
 # ---------------------------------------------------------------------------
 
 MBID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID + r")$")
+# The record it is: a Discogs or a MusicBrainz one, or one of cryptograss's own as arthel has it ("arthel:vowel
+# sounds": Justin, #connectome, 4 Dec 2026, 07:26Z, of Vowel Sounds as the test: "preserve the link to the bandcamp
+# page"), whose name may have spaces in it.
+BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID +
+                           r"|arthel:[a-z0-9]+(?: [a-z0-9]+)*)$")
 SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb " + MBID +
                          r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+|bandcamp " + BANDCAMP_LINE.pattern[1:-1] + r")$")
 
@@ -752,7 +756,7 @@ def bandcamp_page(lines):
     """How fetch gets a `bandcamp` source: the record's own page, read by Sideman (recording_credits.bandcamp_reading:
     with curl, a page every 1.5 seconds, under the name it has always given), kept with the record its line says it
     is. Bandcamp's challenge page, or a page that is no record, is a failure, and waits for the next run."""
-    said = {bandcamp_ident(l): l.split(" ") for l in lines}
+    said = {bandcamp_ident(l): l.split(" ", 1) for l in lines}
 
     def get(ident):
         url, is_ = said[ident]
@@ -767,8 +771,8 @@ def bandcamp_named(raw, lines):
         path = os.path.join(raw, "bandcamp", bandcamp_ident(line) + ".json")
         if os.path.exists(path):
             doc = json.load(open(path))
-            if doc.get("is") != line.split(" ")[1]:
-                doc["is"] = line.split(" ")[1]
+            if doc.get("is") != line.split(" ", 1)[1]:
+                doc["is"] = line.split(" ", 1)[1]
                 with open(path + ".part", "w") as out:
                     json.dump(doc, out)
                 os.replace(path + ".part", path)
