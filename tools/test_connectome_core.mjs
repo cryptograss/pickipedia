@@ -329,6 +329,29 @@ test( 'routes across three hops are chains from one end to the other, the strong
 	}
 } );
 
+// Another turn of the ways (Justin, #connectome, 4 Dec 2026, 07:48Z: "'others' ... doesn't cycle the hops that live on
+// the bottom / left. But I'd really like to cycle those"). A to B, three hops: X1-Y1 the loudest, X2 by Y2 or Y3, and
+// X3 only by Y1, who is on the first way.
+test( 'another turn of the ways across: the first stays while the rest come round, then whoever it shut out takes the line', () => {
+	const names = [ 'A', 'X1', 'X2', 'X3', 'Y1', 'Y2', 'Y3', 'B' ], m = [ 'lma:t', 'show', 'Band', '2020-01-01', 'A tape', 2, 'https://archive.org/details/t', '' ];
+	const t = ( u, v, w ) => [ u, v, [ [ 0, 2, w, [] ] ] ];
+	const g = K.build( { v: 1, built: '2026-12-04', month: '2026-12', featured: [], people: names.map( ( n ) => [ n, 0, '' ] ), music: [ m ], cast: [ [] ],
+		ties: [ t( 0, 1, 9 ), t( 0, 2, 9 ), t( 0, 3, 9 ), t( 1, 4, 5 ), t( 2, 5, 3 ), t( 2, 6, 2 ), t( 3, 4, 2 ), t( 4, 7, 9 ), t( 5, 7, 9 ), t( 6, 7, 9 ) ], songs: {}, plays: {} } );
+	const says = ( turn, want = 3 ) => K.routes( g, 0, 7, want, turn ).chains.map( ( c ) => c.slice( 1, -1 ).map( ( id ) => names[ id ] ).join( '>' ) );
+	const r = K.routes( g, 0, 7 );
+	assert.equal( r.turns, 3 );
+	assert.deepEqual( says( 0 ), [ 'X1>Y1', 'X2>Y2' ], 'turn 0 is as it always was' );
+	assert.deepEqual( r.others, [ [ 3 ], [ 6 ] ] );
+	assert.deepEqual( says( 1 ), [ 'X1>Y1', 'X2>Y3' ], 'the first way stays; the next has someone new on it' );
+	assert.deepEqual( K.routes( g, 0, 7, 3, 1 ).others, [ [ 3 ], [ 5 ] ], 'and whoever stepped off a way is a bead' );
+	assert.deepEqual( says( 2 ), [ 'X3>Y1', 'X2>Y2' ], 'X3 is reached only through Y1: the first way gives up the line' );
+	assert.deepEqual( says( 3 ), says( 0 ), 'and round to the first again' );
+	// a column that draws one way: each turn is the next way down the line
+	assert.deepEqual( [ 0, 1, 2, 3 ].map( ( i ) => says( i, 1 )[ 0 ] ), [ 'X1>Y1', 'X2>Y2', 'X3>Y1', 'X2>Y3' ] );
+	assert.equal( K.routes( g, 0, 7, 1 ).turns, 4 );
+	assert.equal( K.routes( g, 0, 1 ).turns, 1, 'one hop apart: nothing to turn' );
+} );
+
 test( 'names are found whatever their case, and not found when they are not there', () => {
 	assert.equal( K.find( G, ' kyle ' ), KYLE );
 	assert.equal( K.find( G, 'Nobody' ), null );
@@ -431,6 +454,12 @@ test( 'ways across by two pickers: every hop played, no picker on two ways, none
 	assert.deepEqual( K.ways( G, SAM, VICKIE, 4, [ MOLLY ] ), [] );
 	assert.deepEqual( K.ways( G, SAM, FAR ), [] );                // Vickie and Far only share a record: not a hop of a way
 	assert.deepEqual( K.ways( G, SAM, VICKIE, 0 ), [] );
+	// another turn (Justin, 4 Dec 2026): Sam's other way to Molly comes round, then the first again
+	assert.equal( got.turns, 2 );
+	const next = K.ways( G, SAM, VICKIE, 4, [], 1 );
+	assert.deepEqual( [ got[ 0 ][ 1 ], next[ 0 ][ 1 ] ].sort(), [ KYLE, JUSTIN ].sort() );
+	assert.deepEqual( K.ways( G, SAM, VICKIE, 4, [], 2 ), got );
+	assert.equal( K.ways( G, SAM, FAR ).turns, 1 );
 } );
 
 test( 'an arc between two pickers: it starts at one, ends at the other, and stands as high as asked at its middle', () => {

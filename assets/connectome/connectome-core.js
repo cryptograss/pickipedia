@@ -1219,9 +1219,18 @@ export function distances( G, src ) {
  * The shortest routes between two pickers who are three or more hops apart: up to `want` chains, each the
  * loudest left (a chain is as loud as its quietest hop: see loudness), and the other pickers who sit on a
  * shortest route.
- * Returns { hops, chains: [[a, .., b]], others: [[ids at hop 1], .., [ids at hop L-1]] }, or null with no way.
+ *
+ * `turn`: another turn of the ways (Justin, #connectome, 4 Dec 2026, 07:48Z: "'others' only cycles the rainbows
+ * across records ... and doesn't cycle the hops that live on the bottom / left. But I'd really like to cycle
+ * those"). The first way stays, turn after turn: it is the loudest, and the line the rest stand round. The others
+ * come round: each turn's are the ways by the most pickers who have stood on no way in a turn before it, the
+ * loudest of those, sharing no picker with each other or with the first. When no such way is left with someone
+ * new on it, whoever has still stood on none is reached only by a way through one of the first way's own pickers:
+ * the turns after that let the first way go, and the way with the most new pickers takes its place. When nobody
+ * is left at all, the turn after is the first again. Turn 0 is as it always was. `turns`: how many turns there are.
+ * Returns { hops, chains: [[a, .., b]], others: [[ids at hop 1], .., [ids at hop L-1]], turns }, or null with no way.
  */
-export function routes( G, a, b, want = 3 ) {
+export function routes( G, a, b, want = 3, turn = 0 ) {
 	const da = distances( G, a );
 	const L = da[ b ];
 	if ( L < 0 ) {
@@ -1237,17 +1246,17 @@ export function routes( G, a, b, want = 3 ) {
 			on[ da[ v ] ].push( v );
 		}
 	}
-	const chains = [];
-	const used = new Set();
-	for ( let n = 0; n < want; n++ ) {
-		// The loudest chain through pickers not yet used: widest-path, level by level.
-		// (with a lens on, the chain with more hops it takes in first, then the loudest: see LENSES)
-		const best = new Map( [ [ a, { s: Infinity, n: 0, prev: null } ] ] );
+	// The loudest chain through pickers not yet used: widest-path, level by level.
+	// (with a lens on, the chain with more hops it takes in first, then the loudest: see LENSES; and on a turn after
+	// the first, before either, the chain with more pickers on it who are not in `stale`)
+	const loudest = ( used, stale ) => {
+		const best = new Map( [ [ a, { s: Infinity, n: 0, f: 0, prev: null } ] ] );
 		for ( let i = 1; i <= L; i++ ) {
 			for ( const v of on[ i ] ) {
 				if ( used.has( v ) ) {
 					continue;
 				}
+				const fresh = stale && i < L && !stale.has( v ) ? 1 : 0;
 				let pick = null;
 				for ( const u of on[ i - 1 ] ) {
 					const from = best.get( u );
@@ -1255,9 +1264,9 @@ export function routes( G, a, b, want = 3 ) {
 					if ( !from || !tie ) {
 						continue;
 					}
-					const s = Math.min( from.s, loudness( tie ) ), n = from.n + ( inTie( tie ) ? 1 : 0 );
-					if ( !pick || n > pick.n || ( n === pick.n && s > pick.s ) ) {
-						pick = { s, n, prev: u };
+					const s = Math.min( from.s, loudness( tie ) ), n = from.n + ( inTie( tie ) ? 1 : 0 ), f = from.f + fresh;
+					if ( !pick || f > pick.f || ( f === pick.f && ( n > pick.n || ( n === pick.n && s > pick.s ) ) ) ) {
+						pick = { s, n, f, prev: u };
 					}
 				}
 				if ( pick ) {
@@ -1266,20 +1275,49 @@ export function routes( G, a, b, want = 3 ) {
 			}
 		}
 		if ( !best.has( b ) ) {
-			break;
+			return null;
 		}
 		const chain = [];
 		for ( let v = b; v !== null; v = best.get( v ).prev ) {
 			chain.unshift( v );
 		}
-		chains.push( chain );
-		chain.slice( 1, -1 ).forEach( ( v ) => used.add( v ) );
-		if ( L === 1 ) {
-			break;
+		return { chain, fresh: best.get( b ).f };
+	};
+	// one turn's ways: `kept` (the first way, on a turn after the first) and the loudest left, one after another
+	const ways = ( kept, stale ) => {
+		const set = kept.slice(), used = new Set( kept.flatMap( ( c ) => c.slice( 1, -1 ) ) );
+		let fresh = 0;
+		while ( set.length < want ) {
+			const got = loudest( used, stale );
+			if ( !got ) {
+				break;
+			}
+			fresh += got.fresh;
+			set.push( got.chain );
+			got.chain.slice( 1, -1 ).forEach( ( v ) => used.add( v ) );
+			if ( L === 1 ) {
+				break;
+			}
+		}
+		return { set, used, fresh };
+	};
+	const sets = [ ways( [], null ) ];
+	if ( L > 1 && sets[ 0 ].set.length ) {
+		const stale = new Set( sets[ 0 ].used );
+		for ( const kept of [ [ sets[ 0 ].set[ 0 ] ], [] ] ) {     // round the first way; then whoever only a way through one of its pickers reaches
+			while ( sets.length < 60 ) {
+				const next = ways( kept, stale );
+				if ( !next.fresh ) {
+					break;                                  // nobody left who has not stood on a way
+				}
+				sets.push( next );
+				next.used.forEach( ( v ) => stale.add( v ) );
+			}
 		}
 	}
+	const { set: chains, used } = sets[ ( ( turn % sets.length ) + sets.length ) % sets.length ];
 	const others = on.slice( 1, L ).map( ( level ) => level.filter( ( v ) => !used.has( v ) ) );
-	return { hops: L, chains, others };
+	return { hops: L, chains, others, turns: sets.length };
 }
 
 /**
@@ -1327,9 +1365,11 @@ export function byWay( G, a, via, b ) {
  * one of `skip` (those who have a tie to both ends are drawn as ways by one picker). Up to `want` of them, the
  * loudest first (a way is as loud as its quietest hop: see loudness), and no picker on two of them: each is its
  * own arc of the rainbow between the two (Justin, #connectome, 19 Nov 2026: "a multi-hop rainbow for their two hops").
- * Returns [[a, x, y, b]].
+ * `turn`: another turn of them, as routes has: each turn's are the ways with the most pickers who have stood on none
+ * in a turn before it, the loudest of those; with nobody new left, the first again.
+ * Returns [[a, x, y, b]], with `turns` on it: how many turns there are.
  */
-export function ways( G, a, b, want = 4, skip = [] ) {
+export function ways( G, a, b, want = 4, skip = [], turn = 0 ) {
 	const out = new Set( [ a, b, ...skip ] );
 	const found = [];
 	for ( const [ x, t1 ] of G.adj[ a ] ) {
@@ -1347,17 +1387,30 @@ export function ways( G, a, b, want = 4, skip = [] ) {
 	}
 	found.sort( ( p, q ) => ( q.n - p.n ) || ( q.s - p.s ) || ( q.sum - p.sum ) || G.people[ p.x ].name.localeCompare( G.people[ q.x ].name ) ||
 		G.people[ p.y ].name.localeCompare( G.people[ q.y ].name ) );
-	const chains = [], used = new Set();
-	for ( const f of found ) {
-		if ( chains.length >= want ) {
+	const stale = new Set(), sets = [];
+	while ( sets.length < 60 ) {
+		const chains = [], used = new Set(), fresh = ( f ) => ( stale.has( f.x ) ? 0 : 1 ) + ( stale.has( f.y ) ? 0 : 1 );
+		// (a sort keeps the order of those as fresh as each other: the loudest first)
+		for ( const f of ( sets.length ? found.slice().sort( ( p, q ) => fresh( q ) - fresh( p ) ) : found ) ) {
+			if ( chains.length >= want ) {
+				break;
+			}
+			if ( !used.has( f.x ) && !used.has( f.y ) ) {
+				chains.push( [ a, f.x, f.y, b ] );
+				used.add( f.x ).add( f.y );
+			}
+		}
+		if ( sets.length && ( !chains.length || chains[ 0 ].slice( 1, -1 ).every( ( v ) => stale.has( v ) ) ) ) {
+			break;                                          // nobody left who has not stood on a way
+		}
+		sets.push( chains );
+		used.forEach( ( v ) => stale.add( v ) );
+		if ( !chains.length ) {
 			break;
 		}
-		if ( !used.has( f.x ) && !used.has( f.y ) ) {
-			chains.push( [ a, f.x, f.y, b ] );
-			used.add( f.x ).add( f.y );
-		}
 	}
-	return chains;
+	const out2 = sets[ ( ( turn % sets.length ) + sets.length ) % sets.length ];
+	return Object.defineProperty( out2, 'turns', { value: sets.length } );      // beside the list, not one of it
 }
 
 /** The Bacon number: hops from one picker to another, or -1. */
