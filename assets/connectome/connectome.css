@@ -224,7 +224,7 @@ main {
 #key:hover, #key[aria-expanded="true"] { border-color: var( --axis ); color: var( --ink ); }
 /* The lens box, beside the key (Justin, #connectome, 29 Nov 2026, 23:28Z). It changes what comes first, and fades
    nothing (30 Nov 2026, 00:29Z: "Let's not _blur_ anything, just, as you said, give those connection priority") */
-#lens {
+#lens, #turn {
 	position: absolute;
 	left: 58px;
 	bottom: calc( var( --path, 0px ) + 6px );
@@ -241,8 +241,8 @@ main {
 	cursor: pointer;
 	user-select: none;
 }
-#lens input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
-#lens:hover, #lens:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
+#lens input, #turn input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
+#lens:hover, #lens:has( input:checked ), #turn:hover, #turn:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
 
 /* What is shown (connectome.js raise): the box that asks for all of it, where the lens box was; the lens box, which
    takes in records that only all of it has, beside it once it is ticked. The ? says why some music plays and some
@@ -270,12 +270,16 @@ main {
 #allbox:hover, #allbox:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
 #lens { left: 262px; }
 body:not( .all ) #lens { display: none; }
+/* "top to bottom" (turnBox): on a relationship's view, after the lens box, or where it would be when it isn't there. */
+#turn { left: 414px; }
+body:not( .all ) #turn { left: 262px; }
+#turn[ hidden ], body.mini #turn { display: none; }
 body.mini #allbox { display: none; }
 
 /* "Play this rabbithole" (connectome.js wayPlaySay): under the way come, the whole width, a thumb's height. */
 #wayplay { flex: none; padding: 0 12px 8px; }
 #wayplay[ hidden ] { display: none; }
-#wayplay button, #wayplay a {
+#wayplay > button, #wayplay > a {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -292,8 +296,12 @@ body.mini #allbox { display: none; }
 	text-decoration: none;
 	cursor: pointer;
 }
-#wayplay button:hover, #wayplay a:hover, #wayplay button:focus-visible, #wayplay a:focus-visible { filter: brightness( 1.1 ); }
+#wayplay > button:hover, #wayplay > a:hover, #wayplay > button:focus-visible, #wayplay > a:focus-visible { filter: brightness( 1.1 ); }
 #wayplay .n { font-weight: 400; opacity: .85; }
+/* A way that went by a Defective Release: no bar, a word and the page that says why (wayPlaySay). */
+#wayplay .off { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; min-height: 24px; font: 12px/1.2 var( --ui ); color: var( --ink2 ); }
+#wayplay .off a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 15px; height: 15px; line-height: 14px; text-align: center; font-size: 11px; }
+#wayplay .off a:hover, #wayplay .off a:focus-visible { color: var( --ink ); border-color: var( --axis ); filter: none; }
 #wayplay .pm { flex: none; }
 #wayplay .pm .rab { fill: #fff; }
 #wayplay .pm .rab .eye { fill: var( --green ); }
@@ -301,7 +309,7 @@ body.mini #allbox { display: none; }
 @media ( min-width: 700px ) {
 	#wayplay { display: flex; justify-content: center; }
 	#wayplay[ hidden ] { display: none; }
-	#wayplay button, #wayplay a { width: auto; min-width: 300px; }
+	#wayplay > button, #wayplay > a { width: auto; min-width: 300px; }
 }
 #legend {
 	position: absolute;
@@ -355,6 +363,15 @@ body.mini #allbox { display: none; }
 	stroke-dasharray: 1 5;
 }
 
+/* On a record together, no source saying on which track (Justin, 2 Dec 2026): the record's colour, gold for a
+   Permanent Release and blue for a Full one, in dashes. A dash is not a dot: dotted is still "not known to be free". */
+.core.pr { stroke: var( --gold ); }
+.core.fr { stroke: var( --blue ); }
+.core.pr, .core.fr {
+	stroke-dasharray: 7 6;
+	stroke-linecap: butt;
+}
+
 .thread {
 	fill: none;
 	stroke: var( --gold );
@@ -380,7 +397,8 @@ body.mini #allbox { display: none; }
 /* While a view slides into place the script sets each line's shade frame by frame: eased by this rule as well, every
    frame started a transition on every line. */
 #g.sliding .ln { transition: none; }
-.ln.quiet { pointer-events: none; }
+/* Every line that can be seen answers a pointer (Justin, 3 Dec 2026); one that waits unseen for its picker's does not. */
+.ln.unseen:not( .hot ) { pointer-events: none; }
 .ln.hot { opacity: 1; }
 
 /* The web among those round the middle, the ways on a step further, the thin lines to the rest of the company:
@@ -938,6 +956,9 @@ a.out:focus { text-decoration: underline; }
 	#allbox input { width: 16px; height: 16px; }
 	#allbox a { width: 20px; height: 20px; line-height: 19px; font-size: 13px; }
 	#lens { bottom: calc( var( --path, 0px ) + 48px ); }
+	#turn { left: 250px; bottom: calc( var( --path, 0px ) + 48px ); padding: 8px 14px 9px 10px; border-radius: 18px; font-size: 13px; }
+	body:not( .all ) #turn { left: 76px; }
+	#turn input { width: 16px; height: 16px; }
 	#legend { bottom: calc( var( --path, 0px ) + 48px ); max-height: calc( 100% - var( --path, 0px ) - 58px ); }
 }
 @media ( pointer: coarse ) and ( min-width: 761px ) {
@@ -1864,6 +1885,18 @@ body.in-rabbithole:not(.steering) #path { display: none; }
 	font: 700 14px var( --ui );
 	cursor: pointer;
 }
+/* "or examine a more complex relationship": the button under the two boxes, and the rows of three it opens. */
+#oracle .complex-row { margin: 10px 0 0; text-align: center; }
+#oracle .complex-row[ hidden ] { display: none; }
+#oracle .complex { padding: 4px 6px; border: 0; background: none; color: var( --link ); font: 14px var( --ui ); text-decoration: underline; cursor: pointer; }
+#oracle .complex:focus-visible { outline: 2px solid var( --link ); outline-offset: 2px; }
+#oracle .triples { flex-direction: column; flex-wrap: nowrap; max-width: 60em; }
+#oracle .triples ol { list-style: none; margin: 0; padding: 0; width: 100%; }
+#oracle .triples li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 8px; }
+#oracle .triples .triple-acts { display: flex; gap: 8px; justify-content: center; margin: 0; }
+#oracle .triples button.another, #oracle .triples button.x { border-color: var( --axis ); background: var( --surface ); color: var( --ink ); font-weight: 600; }
+#oracle .triples button.x { padding: 4px 10px; }
+#oracle .triples li:only-child button.x { visibility: hidden; }
 #oracle .note {
 	margin: 8px 0 0;
 	color: #b3261e;
@@ -1944,3 +1977,10 @@ body.intro #game { display: none; }
 .gems .gem:hover path.cut { stroke-width: 1.6px; }
 .gems text.n { font-size: 10px; font-weight: 600; fill: #1b1b1b; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 #path .gems-inline { margin-left: 4px; vertical-align: middle; flex: none; }
+
+/* The rows of three on a narrow screen: each relationship a box of its own, its boxes one under another, its × at its corner. */
+@media ( max-width: 720px ) {
+	#oracle .triples li { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 8px; border: 1px solid var( --hair ); border-radius: 8px; }
+	#oracle .triples li label { grid-column: 1; }
+	#oracle .triples li button.x { grid-column: 2; grid-row: 1; align-self: start; }
+}

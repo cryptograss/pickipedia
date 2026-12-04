@@ -524,6 +524,17 @@ export function standing( m, how ) {
  *   't0'  the rest: a track or a show not known to be free, or a record two are only both on: dotted, as before
  *
  * Gold still means Permanent and nothing else; green is the Permanent Release that is a night and not a cut.
+ *
+ * And two for a tie that is a record and no more (tieShade), since Justin, #connectome, 2 Dec 2026, 20:52Z: "it's
+ * mostly OK to show a connection between pickers across a record, even if we don't know whether they appeared
+ * together on any given track. We just need to make sure that we are transparent about that, and of course we'll
+ * want it to be a lower priority than confirmed track co-apperaance":
+ *
+ *   'pr'  on a Permanent record together, no source saying on which track    gold, dashed
+ *   'fr'  on a Full record together, the same                               blue, dashed
+ *
+ * Dashed is the transparency: the record's colour says how free it is, and the dashes that nobody has said the two
+ * are on one track of it. Such a tie comes after every tie of playing together, whatever its colour (loudness).
  */
 export function shade( m, how ) {
 	if ( how < STAGE || m.tier < FULL ) {
@@ -540,8 +551,11 @@ export function shade( m, how ) {
  * drawn as a track was.
  */
 export function tieShade( tie, music ) {
-	if ( !tie || !tie.played ) {
+	if ( !tie ) {
 		return 't0';
+	}
+	if ( !tie.played ) {                                           // a record shared and no more: its colour, dashed
+		return tie.tier === PERMANENT ? 'pr' : tie.tier === FULL ? 'fr' : 't0';
 	}
 	const of = ( tie.ev || [] ).filter( ( e ) => e.how >= STAGE ).map( ( e ) => shade( music[ e.m ], e.how ) );
 	if ( of.length ) {
@@ -1265,6 +1279,46 @@ export function routes( G, a, b, want = 3 ) {
 }
 
 /**
+ * A way from a to b by way of a third picker (Justin, #connectome, 3 Dec 2026, 04:20Z: "the middle field acting as a
+ * 'by way of' field"): the first way from a to `via` (routes, so by priority), then the first from there on to b.
+ * `via` and b are each optional: with neither, a alone; with one, the first way to it. Where the two legs would pass
+ * the same picker, the next ways of each are tried; where every pair does (via is up a road the way must come back
+ * down), the way turns at that picker, and `spur` is the road from there up to via: [turning picker, .., via].
+ * Returns { chain, spur, via }; { chain: null, lost: [u, v] } where the graph has no way between u and v; null with
+ * no a.
+ */
+export function byWay( G, a, via, b ) {
+	const known = ( id ) => Number.isInteger( id ) && id >= 0 && !!G.adj[ id ];
+	if ( !known( a ) ) {
+		return null;
+	}
+	b = known( b ) && b !== a ? b : null;
+	via = known( via ) && via !== a && via !== b ? via : null;
+	if ( via === null && b === null ) {
+		return { chain: [ a ], spur: [], via: null };
+	}
+	if ( via === null || b === null ) {
+		const to = via === null ? b : via, r = routes( G, a, to, 1 );
+		return r ? { chain: r.chains[ 0 ], spur: [], via } : { chain: null, lost: [ a, to ] };
+	}
+	const r1 = routes( G, a, via, 4 ), r2 = routes( G, via, b, 4 );
+	if ( !r1 || !r2 ) {
+		return { chain: null, lost: r1 ? [ via, b ] : [ a, via ] };
+	}
+	for ( let sum = 0; sum <= r1.chains.length + r2.chains.length - 2; sum++ ) {
+		for ( let i = 0; i <= sum; i++ ) {
+			const c1 = r1.chains[ i ], c2 = r2.chains[ sum - i ];
+			if ( c1 && c2 && !c1.some( ( x ) => x !== via && c2.includes( x ) ) ) {
+				return { chain: c1.concat( c2.slice( 1 ) ), spur: [], via };
+			}
+		}
+	}
+	// Both are shortest ways, so whoever is on both is as far from via on each: all of the spur is off the way on.
+	const c1 = r1.chains[ 0 ], c2 = r2.chains[ 0 ], i = c1.findIndex( ( x ) => c2.includes( x ) ), j = c2.indexOf( c1[ i ] );
+	return { chain: c1.slice( 0, i + 1 ).concat( c2.slice( j + 1 ) ), spur: c1.slice( i ), via };
+}
+
+/**
  * Ways across by two pickers: a, x, y, b, where a has played with x, x with y and y with b, and neither x nor y is
  * one of `skip` (those who have a tie to both ends are drawn as ways by one picker). Up to `want` of them, the
  * loudest first (a way is as loud as its quietest hop: see loudness), and no picker on two of them: each is its
@@ -1747,7 +1801,7 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' apart: no source puts them on the same track';
+		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together: no source says whether on the same track';
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -2540,14 +2594,16 @@ export function arcBow( A, B, h, t1, t2 ) {
  * `n` pickers tied to both ends of the hop sits. The hop runs from A to B, two neighbours on the way; each such
  * picker is on an arc of their own through both, so no two cross, the first nearest the hop's own line. All of them
  * stand over the line: the way's pickers are named under it, and an arc under it would run through their names.
+ * On a way drawn top to bottom the same arcs stand to its right, and a name is beside its bead, not over it: the
+ * rows are then a name's width apart (FIRST, LEAST, MOST: the first row's distance from the line, and the least and
+ * the most between rows).
  * `room`: how far from the line the outermost may stand at the hop's middle; `most`: how many at most. Rows are
  * 26px apart at the least, which is a bead with its small name over it, and 30 at the most; the first is 30 from the
  * line, clear of what the hop says on it. Returns [{ h, t, row, x, y }], as many as there is room for: h, the arc's
  * height at its middle; t, how far along it the picker sits: the middle, the arc's crown, where the room between
  * one arc and the next is widest, so each name stands over its own picker, one over another up the rainbow.
  */
-export function hopLens( A, B, n, room, most = 10 ) {
-	const FIRST = 30, LEAST = 26, MOST = 30;
+export function hopLens( A, B, n, room, most = 10, FIRST = 30, LEAST = 26, MOST = 30 ) {
 	if ( !( n > 0 ) || room < FIRST ) {
 		return [];
 	}
@@ -3054,7 +3110,7 @@ const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /** The kind of view this is, as a kept graph's letter; null for a view that can't be kept yet (the walk). */
 export function kindOf( v ) {
-	if ( !v || v.walk ) {
+	if ( !v || v.walk || v.x ) {                         // several ways at once (x) are not kept yet: their address is their link
 		return null;
 	}
 	if ( v.m !== undefined || v.s !== undefined || v.cut !== undefined ) {

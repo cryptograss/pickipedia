@@ -170,7 +170,7 @@ test( 'the same record without the same track is a tie, but not playing together
 	assert.equal( t.played, false );
 	assert.equal( t.times, 0 );
 	assert.equal( K.times( t ), 'same record' );
-	assert.match( K.together( t ), /no source puts them on the same track/ );
+	assert.equal( K.together( t ), 'on 1 record together: no source says whether on the same track' );      // said plainly, wherever the tie is worded
 } );
 
 test( 'a tie lists Permanent Releases first, then the newest', () => {
@@ -244,6 +244,61 @@ test( 'across three hops, a chain of Permanent Releases comes before a stronger 
 	const r = K.routes( FREE, 5, 6 );
 	assert.equal( r.hops, 3 );
 	assert.deepEqual( r.chains.map( free ), [ [ 'S', 'M1', 'N1', 'T' ], [ 'S', 'M2', 'N2', 'T' ] ] );
+} );
+
+test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
+	const A = { x: 200, y: 100 }, B = { x: 200, y: 500 };
+	const spots = K.hopLens( A, B, 9, 400, 12, 30, 108, 122 );
+	assert.equal( spots.length, 4, 'as many as 400px takes at 108 apart, the first 30 out' );
+	assert.deepEqual( spots.map( ( p ) => Math.round( p.y ) ), [ 300, 300, 300, 300 ], 'each at the hop\'s middle' );
+	assert.ok( spots.every( ( p ) => p.x > A.x ), 'all to the right of the line' );
+	assert.equal( Math.round( spots[ 0 ].x - A.x ), 30 );
+	spots.slice( 1 ).forEach( ( p, i ) => assert.ok( p.x - spots[ i ].x >= 108 && p.x - spots[ i ].x <= 122, 'a name\'s width between rows' ) );
+	assert.ok( spots[ 3 ].x - A.x <= 400, 'none past the room' );
+	// its legs follow its arc: from the top end out to the bead, and back in to the bottom end
+	const bow = K.arcBow( A, B, spots[ 1 ].h, 0, spots[ 1 ].t );
+	assert.ok( bow.x > 0 && Math.abs( bow.y ) < 1e-9 );
+	// asked as it always was, it is as it always was
+	assert.deepEqual( K.hopLens( { x: 0, y: 0 }, { x: 300, y: 0 }, 3, 200 ), K.hopLens( { x: 0, y: 0 }, { x: 300, y: 0 }, 3, 200, 10, 30, 26, 30 ) );
+	assert.deepEqual( K.hopLens( A, B, 0, 400, 12, 30, 108, 122 ), [] );
+	assert.deepEqual( K.hopLens( A, B, 5, 20, 12, 30, 108, 122 ), [] );
+} );
+
+test( 'by way of a third picker: the first way to them, then the first way on', () => {
+	// S(5) - M1(7) - N1(8) - T(6), and S - M2(9) - N2(10) - T
+	assert.deepEqual( K.byWay( FREE, 5, 8, 6 ), { chain: [ 5, 7, 8, 6 ], spur: [], via: 8 } );
+	assert.deepEqual( K.byWay( FREE, 5, 10, 6 ).chain, [ 5, 9, 10, 6 ] );
+	assert.deepEqual( K.byWay( FREE, 6, 9, 5 ).chain, [ 6, 10, 9, 5 ] );
+	// nobody in the middle: the first way across, as two names give it
+	assert.deepEqual( K.byWay( FREE, 5, null, 6 ).chain, K.routes( FREE, 5, 6 ).chains[ 0 ] );
+	assert.deepEqual( K.byWay( FREE, 5, undefined, 6 ).via, null );
+	// no end: as far as the one in the middle
+	assert.deepEqual( K.byWay( FREE, 5, 8, null ), { chain: [ 5, 7, 8 ], spur: [], via: 8 } );
+	// one picker alone; and a middle or an end that is the start says nothing
+	assert.deepEqual( K.byWay( FREE, 5, null, null ), { chain: [ 5 ], spur: [], via: null } );
+	assert.deepEqual( K.byWay( FREE, 5, 5, 5 ).chain, [ 5 ] );
+	assert.deepEqual( K.byWay( FREE, 5, 6, 6 ).chain, K.routes( FREE, 5, 6 ).chains[ 0 ] );
+	assert.equal( K.byWay( FREE, null, 8, 6 ), null );
+	assert.equal( K.byWay( FREE, 999, 8, 6 ), null );
+} );
+
+test( 'by way of a picker up a road of their own: the way turns where it would come back, and the road is a spur', () => {
+	// from S to M1 by way of M2: M2 is reached from S, and the way on to M1 comes back through S
+	const w = K.byWay( FREE, 5, 9, 7 );
+	assert.deepEqual( w.chain, [ 5, 7 ] );
+	assert.deepEqual( w.spur, [ 5, 9 ] );
+	assert.equal( new Set( w.chain.concat( w.spur.slice( 1 ) ) ).size, 3, 'nobody is set down twice' );
+	// a way that never doubles back has no spur, and nobody twice
+	const clean = K.byWay( FREE, 7, 5, 10 );
+	assert.deepEqual( clean.chain, [ 7, 5, 9, 10 ] );
+	assert.deepEqual( clean.spur, [] );
+} );
+
+test( 'by way of someone the graph has no way to: which two it cannot join', () => {
+	assert.equal( K.kindOf( { a: KYLE, x: [ [ KYLE, null, FAR ] ] } ), null, 'several ways at once are not kept as a graph yet' );
+	assert.deepEqual( K.byWay( G, KYLE, LONE, FAR ), { chain: null, lost: [ KYLE, LONE ] } );
+	assert.deepEqual( K.byWay( G, KYLE, FAR, LONE ), { chain: null, lost: [ FAR, LONE ] } );
+	assert.deepEqual( K.byWay( G, KYLE, null, LONE ), { chain: null, lost: [ KYLE, LONE ] } );
 } );
 
 test( 'hops: a same-record tie is a hop; with no way, -1', () => {
@@ -1435,10 +1490,18 @@ test( 'each kind of connection has its colour, and a tie wears that of the frees
 	assert.equal( K.tieShade( tieOf( [ 1, K.STAGE, 1 ], [ 2, K.TRACK, 9 ] ), music ), 'ps' );       // a Permanent night over any Full cut
 	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ], [ 4, K.STAGE, 1 ] ), music ), 'fs' );       // the Full night, not the one nothing vouches for
 	assert.equal( K.tieShade( tieOf( [ 3, K.STAGE, 9 ] ), music ), 't0' );
-	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ] ), music ), 't0' );                         // only a record shared: dotted, however free
+	// only a record shared: the record's colour, dashed, and never the colour of playing together (Justin, 2 Dec 2026)
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ] ), music ), 'pr' );
+	assert.equal( K.tieShade( tieOf( [ 2, K.RECORD, 9 ] ), music ), 'fr' );
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ], [ 4, K.STAGE, 1 ] ), music ), 'fs' );      // one night played together outranks any record shared
+	assert.equal( K.tieShade( tieOf( [ 0, K.RECORD, 9 ], [ 3, K.STAGE, 1 ] ), music ), 't0' );      // even a night nothing vouches for
+	// and wherever it is decided who is named, playing together comes before a record shared, however free the record
+	assert.ok( K.loudness( tieOf( [ 3, K.STAGE, 1 ] ) ) > K.loudness( tieOf( [ 0, K.RECORD, 9 ] ) ) );
+	assert.ok( K.loudness( tieOf( [ 0, K.RECORD, 1 ] ) ) > K.loudness( tieOf( [ 2, K.RECORD, 9 ] ) ) );      // of two records shared, the freer
 	// a line a view makes with only a tier behind it says whether it is a show's; unsaid, it is drawn as a cut was
 	assert.deepEqual( [ { played: true, tier: 2, show: true }, { played: true, tier: 2 }, { played: true, tier: 1, show: true }, { played: true, tier: 1 },
-		{ played: true, tier: 0, show: true }, { played: false, tier: 2 } ].map( ( t ) => K.tieShade( t, music ) ), [ 'ps', 'pt', 'fs', 'ft', 't0', 't0' ] );
+		{ played: true, tier: 0, show: true }, { played: false, tier: 2 } ].map( ( t ) => K.tieShade( t, music ) ), [ 'ps', 'pt', 'fs', 'ft', 't0', 'pr' ] );
+	assert.deepEqual( [ { played: false, tier: 1 }, { played: false, tier: 0 }, { played: false }, null ].map( ( t ) => K.tieShade( t, music ) ), [ 'fr', 't0', 't0', 't0' ] );
 } );
 
 test( 'a piece stands as its kind does; a record whole, where no source says who is on which track, after them', () => {
