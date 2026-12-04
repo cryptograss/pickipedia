@@ -536,6 +536,15 @@ def apart(a, b):
     return min(abs(a - b) % 360, 360 - abs(a - b) % 360)
 
 
+def song_letters(title):
+    """A song's name as its letters and figures alone, for telling a slug's spelling of it from its page's:
+    "Song:The Place to Which I'll Return, Someday" and "The Place To Which Ill Return Someday" are both
+    theplacetowhichillreturnsomeday."""
+    title = title[len('Song:'):] if title.startswith('Song:') else title
+    plain = unicodedata.normalize('NFKD', title).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]', '', plain)
+
+
 def page_url(name):
     return '/wiki/' + urllib.parse.quote(name.replace(' ', '_'))
 
@@ -1698,10 +1707,26 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         stale = ['Song:' + s for s in cutmap if 'Song:' + s not in found]
         if stale:
             found.update(wiki.resolve(stale))
+        # And a slug that drops a page's marks has no page by its own name and, unless someone wrote one, no redirect:
+        # arthel's "The Place To Which Ill Return Someday" is Song:The Place to Which I'll Return, Someday, the page
+        # its cut on Vowel Sounds is written on. The song then had no page on the graph, and could not have played
+        # whatever its page said (Justin, #connectome, 4 Dec 2026, 07:06Z, found it unplayable). The same letters in
+        # the same order are the same song: a name with no page of its own takes the page of one found that has them.
+        by_letters = {}
+        for n, (t, ok) in found.items():
+            if ok and n.startswith('Song:'):
+                by_letters.setdefault(song_letters(t), (t, ok))
+        for n in asked:
+            if n.startswith('Song:') and not found.get(n, ('', False))[1] and song_letters(n) in by_letters:
+                found[n] = by_letters[song_letters(n)]
         pages = {n: page_url(t) for n, (t, ok) in found.items() if ok}
-        song_page = {t: n[len('Song:'):] for n, (t, ok) in found.items() if ok and n.startswith('Song:')}
-        heard = wiki.listens(song_page) if song_page else {}
-        plays = {song_page[t]: cid for t, cid in heard.items() if t in song_page}
+        # a page may be asked for by two names, the slug's and its own: what it plays is said under each
+        song_names = {}
+        for n, (t, ok) in found.items():
+            if ok and n.startswith('Song:'):
+                song_names.setdefault(t, []).append(n[len('Song:'):])
+        heard = wiki.listens(song_names) if song_names else {}
+        plays = {name: cid for t, cid in heard.items() for name in song_names.get(t, [])}
         # cryptograss's own records, as their Record pages give them (Justin, #connectome, 15 Nov 2026): the
         # artist, so a cut says whose it is; and the art, drawn in the record's circle and its cuts'.
         own = sorted({d['title'] for t, d in whole.items() if t.startswith('arthel:') and d.get('kind') == 'record'

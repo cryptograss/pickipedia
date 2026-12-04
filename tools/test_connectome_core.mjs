@@ -2095,6 +2095,15 @@ test( 'what plays is ours and the tapes; what is shown first is that and our own
 	assert.equal( K.plays( { key: 'folkways:siris_arc_1', kind: 'record' } ), false );
 	assert.equal( K.plays( { key: 'wiki:Show:Dees', kind: 'show' } ), false );
 	assert.equal( K.plays( null ), false );
+	// A Permanent Release is no Defective one, played here yet or not (Justin, #connectome, 4 Dec 2026, 07:06Z):
+	// a Creative Commons record a source lists is shown first; a Full Release nobody hosts is not.
+	assert.equal( K.shownFirst( { key: 'discogs:29959405', kind: 'record', tier: K.PERMANENT } ), true );
+	assert.equal( K.plays( { key: 'discogs:29959405', kind: 'record', tier: K.PERMANENT } ), false );
+	assert.equal( K.shownFirst( { key: 'discogs:7', kind: 'record', tier: K.FULL } ), false );
+	assert.equal( K.shownFirst( null ), false );
+	const cc = { music: [ [ 'discogs:1', 'record', 'A Band', '2024', 'Sideways', 2, '' ], [ 'discogs:2', 'record', 'A Band', '2012', 'Sold', 1, '' ] ],
+		people: [ [ 'One' ], [ 'Two' ] ], cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 1, 0.1, [] ], [ 1, 1, 0.1, [] ] ] ] ] };
+	assert.deepEqual( K.shownPart( cc ).ties, [ [ 0, 1, [ [ 0, 1, 0.1, [] ] ] ] ] );   // the licensed record stays, the sold one goes
 } );
 
 test( 'the part shown first: nothing a source only lists, nobody left with no line, and every number still means what it meant', () => {
