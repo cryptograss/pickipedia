@@ -31,12 +31,15 @@ use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\Hook\UploadCompleteHook;
 use MediaWiki\Storage\Hook\PageSaveCompleteHook;
 use MediaWiki\Hook\SkinAfterContentHook;
+use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
+use MediaWiki\Hook\LoginFormValidErrorMessagesHook;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Permissions\Hook\GetUserPermissionsErrorsHook;
 use MediaWiki\Preferences\Hook\GetPreferencesHook;
 use MediaWiki\User\Options\Hook\SaveUserOptionsHook;
 use MediaWiki\SpecialPage\Hook\ChangesListSpecialPageStructuredFiltersHook;
+use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\IReadableDatabase;
@@ -45,7 +48,8 @@ use Wikimedia\Rdbms\LikeValue;
 class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPermissionsErrorsHook,
 	ChangesListSpecialPageStructuredFiltersHook, SkinAfterContentHook, GetPreferencesHook, SaveUserOptionsHook,
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
-	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook {
+	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
+	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook {
 
 	/**
 	 * A post is read in its own skin, Broadside (Posts/SkinBroadside.php): chosen here, on the server, so the
@@ -448,6 +452,69 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		if ( in_array( 'ext.LinkSuggest', $out->getModules(), true ) ) {
 			$out->addModules( [ 'ext.pickipediaContent.linkSuggestShows' ] );
 		}
+		self::addShowReport( $out );
+	}
+
+	/**
+	 * Reporting a show, where a reader signed in is likely to want to (Justin, #connectome, 2 Dec 2026: "make
+	 * the experience of reporting a show more seamless"): on a show page, the "who's on stage" box
+	 * (resources/showReport/onStage.js); under a venue's, a band's or a picker's title, a link to
+	 * Special:ReportShow with that name already filled in. Only on the page as it is, read by someone with a
+	 * name of their own, since what either makes is an edit in that name.
+	 *
+	 * @param \OutputPage $out
+	 */
+	private static function addShowReport( $out ): void {
+		$title = $out->getTitle();
+		$request = $out->getRequest();
+		if ( !$title || $title->getNamespace() !== NS_MAIN || !$title->exists() || !$out->getUser()->isNamed()
+			|| $request->getVal( 'action', 'view' ) !== 'view'
+			|| $request->getVal( 'oldid' ) !== null || $request->getVal( 'diff' ) !== null ) {
+			return;
+		}
+		if ( ShowReport::isShowPage( $title->getText() ) ) {
+			$out->addModuleStyles( [ 'ext.pickipediaContent.showReport.styles' ] );
+			$out->addModules( [ 'ext.pickipediaContent.onStage' ] );
+			return;
+		}
+		$prefill = ShowReport::prefillFrom( $title->getText(), $out->getCategories() );
+		if ( $prefill ) {
+			$words = isset( $prefill['venue'] )
+				? $out->msg( 'pickipediacontent-reportshow-here' )->text()
+				: $out->msg( 'pickipediacontent-reportshow-with', $title->getText() )->text();
+			$out->addSubtitle( '<a class="pp-report-show-link" href="'
+				. htmlspecialchars( SpecialPage::getTitleFor( 'ReportShow' )->getLocalURL( $prefill ) ) . '">'
+				. htmlspecialchars( $words ) . '</a>' );
+		}
+	}
+
+	/**
+	 * Special:ReportShow, opened signed out (a link kept on a phone, say): the login form, saying why, and then
+	 * back to the form with what the link filled in. A message is only shown there if it's named here.
+	 *
+	 * @param string[] &$messages
+	 */
+	public function onLoginFormValidErrorMessages( array &$messages ) {
+		$messages[] = 'pickipediacontent-reportshow-login';
+	}
+
+	/**
+	 * "Report a show" among a signed-in reader's own links, which a phone keeps one tap from the top of every
+	 * page (MonoBook puts the sidebar under the article there).
+	 *
+	 * @param \SkinTemplate $sktemplate
+	 * @param array &$links
+	 */
+	public function onSkinTemplateNavigation__Universal( $sktemplate, &$links ): void {
+		if ( !$sktemplate->getUser()->isNamed() ) {
+			return;
+		}
+		$page = SpecialPage::getTitleFor( 'ReportShow' );
+		$links['user-menu'] = [ 'reportshow' => [
+			'text' => $sktemplate->msg( 'pickipediacontent-reportshow-menu' )->text(),
+			'href' => $page->getLocalURL(),
+			'active' => $sktemplate->getTitle() && $sktemplate->getTitle()->isSpecial( 'ReportShow' ),
+		] ] + ( $links['user-menu'] ?? [] );
 	}
 
 	/**

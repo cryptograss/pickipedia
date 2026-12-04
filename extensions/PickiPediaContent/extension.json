@@ -36,7 +36,9 @@
 		"SaveUserOptions": "main",
 		"ScribuntoExternalLibraryPaths": "main",
 		"SkinAfterContent": "main",
-		"UploadComplete": "main"
+		"UploadComplete": "main",
+		"SkinTemplateNavigation::Universal": "main",
+		"LoginFormValidErrorMessages": "main"
 	},
 	"MessagesDirs": {
 		"PickiPediaContent": [
@@ -155,6 +157,98 @@
 			"dependencies": [
 				"mediawiki.util"
 			]
+		},
+		"ext.pickipediaContent.showReport.styles": {
+			"styles": [
+				"showReport/showReport.css"
+			]
+		},
+		"ext.pickipediaContent.onStage": {
+			"packageFiles": [
+				"showReport/onStage.js",
+				"showReport/lineup.js",
+				"showReport/picker.js"
+			],
+			"messages": [
+				"pickipediacontent-onstage-name",
+				"pickipediacontent-onstage-name-placeholder",
+				"pickipediacontent-onstage-names-failed",
+				"pickipediacontent-onstage-plays",
+				"pickipediacontent-onstage-other",
+				"pickipediacontent-onstage-other-label",
+				"pickipediacontent-onstage-act",
+				"pickipediacontent-onstage-band",
+				"pickipediacontent-onstage-with",
+				"pickipediacontent-onstage-sitin",
+				"pickipediacontent-onstage-error",
+				"pickipediacontent-onstage-heading",
+				"pickipediacontent-onstage-open",
+				"pickipediacontent-onstage-add",
+				"pickipediacontent-onstage-need-name",
+				"pickipediacontent-onstage-adding",
+				"pickipediacontent-onstage-the-band",
+				"pickipediacontent-onstage-already",
+				"pickipediacontent-onstage-elsewhere",
+				"pickipediacontent-onstage-proposed",
+				"pickipediacontent-onstage-joined",
+				"pickipediacontent-onstage-added",
+				"pickipediacontent-onstage-added-sitin",
+				"pickipediacontent-onstage-graph",
+				"pickipediacontent-onstage-undo",
+				"pickipediacontent-onstage-undone",
+				"pickipediacontent-onstage-make-page",
+				"pickipediacontent-onstage-made-page",
+				"pickipediacontent-onstage-offline"
+			],
+			"dependencies": [
+				"mediawiki.api",
+				"mediawiki.util",
+				"mediawiki.user"
+			]
+		},
+		"ext.pickipediaContent.reportShow": {
+			"packageFiles": [
+				"showReport/reportShow.js",
+				"showReport/lineup.js",
+				"showReport/picker.js"
+			],
+			"messages": [
+				"pickipediacontent-onstage-name",
+				"pickipediacontent-onstage-name-placeholder",
+				"pickipediacontent-onstage-names-failed",
+				"pickipediacontent-onstage-plays",
+				"pickipediacontent-onstage-other",
+				"pickipediacontent-onstage-other-label",
+				"pickipediacontent-onstage-act",
+				"pickipediacontent-onstage-band",
+				"pickipediacontent-onstage-with",
+				"pickipediacontent-onstage-sitin",
+				"pickipediacontent-onstage-error",
+				"pickipediacontent-reportshow-intro",
+				"pickipediacontent-reportshow-artists",
+				"pickipediacontent-reportshow-artists-placeholder",
+				"pickipediacontent-reportshow-venue",
+				"pickipediacontent-reportshow-venue-placeholder",
+				"pickipediacontent-reportshow-when",
+				"pickipediacontent-reportshow-now",
+				"pickipediacontent-reportshow-other-time",
+				"pickipediacontent-reportshow-lineup",
+				"pickipediacontent-reportshow-add",
+				"pickipediacontent-reportshow-remove",
+				"pickipediacontent-reportshow-create",
+				"pickipediacontent-reportshow-creating",
+				"pickipediacontent-reportshow-need",
+				"pickipediacontent-reportshow-need-time",
+				"pickipediacontent-reportshow-same-night",
+				"pickipediacontent-reportshow-open",
+				"pickipediacontent-reportshow-anyway",
+				"pickipediacontent-reportshow-exists"
+			],
+			"dependencies": [
+				"mediawiki.api",
+				"mediawiki.util",
+				"mediawiki.user"
+			]
 		}
 	},
 	"ResourceFileModulePaths": {
@@ -163,7 +257,8 @@
 	},
 	"SpecialPages": {
 		"EmergentBundles": "MediaWiki\\Extension\\PickiPediaContent\\SpecialEmergentBundles",
-		"Rabbithole": "MediaWiki\\Extension\\PickiPediaContent\\SpecialRabbithole"
+		"Rabbithole": "MediaWiki\\Extension\\PickiPediaContent\\SpecialRabbithole",
+		"ReportShow": "MediaWiki\\Extension\\PickiPediaContent\\SpecialReportShow"
 	},
 	"ExtensionMessagesFiles": {
 		"PickiPediaContentAlias": "PickiPediaContent.alias.php",
