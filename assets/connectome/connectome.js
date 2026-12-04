@@ -1435,6 +1435,13 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
 	const nameW = both ? 150 : ( cw - gutter < 200 ? 80 : 110 ), pillRoom = Math.max( 150, Math.min( 280, cw * 0.26 ) );
+	// A frame bigger than a desktop's at 100% (the page zoomed out, or a big screen) shows that much more: more of what
+	// a pair shares, more of those tied to both, more of them on each bunch of arcs. Justin, #connectome, 4 Dec 2026,
+	// 06:30Z: "It still feels like I can't quite zoom out as far as I'd like in top-bottom mode, to get more detail."
+	// Its counts were fixed whatever the frame: at 2560x1600 Sam Bush and David Grisman drew 21 of the 45 tied to
+	// both and 4 of what they share, as at 1920x1200, while left to right drew more with every step out. `big`: how
+	// many times a 1280x800 frame this one is, 1 to 3; at 1 the most it draws is as it was.
+	const big = Math.max( 1, Math.min( 3, cw * H / ( 1280 * 800 ) ) );
 	const hops = [];
 	for ( let k = 0; k < L; k++ ) {
 		const u = c[ k ], v = c[ k + 1 ], A = { x: X, y: yAt( k ) }, B = { x: X, y: yAt( k + 1 ) }, len = B.y - A.y, mid = ( A.y + B.y ) / 2;
@@ -1444,7 +1451,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			addLine( sc, u, v, tie, { role: one ? 'direct' : 'hop', emph: true, c: v, delay: 160 } );
 			// what the two share: one thing on a hop of several, the first few where the hop is the whole view
 			const room = both ? pillRoom : gutter - 24;
-			const rows = Math.max( 1, Math.min( tie.ev.length, one ? Math.min( 4, Math.floor( ( len - 150 ) / ( both ? 46 : 30 ) ) ) : 1 ) );
+			const rows = Math.max( 1, Math.min( tie.ev.length, one ? Math.min( Math.round( 4 * big ), Math.floor( ( len - 150 ) / ( both ? 46 : 30 ) ) ) : 1 ) );
 			const more = one ? tie.ev.length - rows : 0;
 			const fits = Array.from( { length: rows }, ( x, j ) => {
 				// in a narrow column a pill gives up its extras to fit; one that still can't keeps inside the column, over the line if it must
@@ -1529,8 +1536,11 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	let round = 0, left = 0;
 	for ( const hp of hops ) {
 		const list = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !seen.has( m.id ) );
-		const first0 = Math.max( 30, hp.half + 18 ), most = one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 );
-		const ts = hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] );
+		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
+		// a bunch's heights: one for every 140 of a long hop, up to six, the middle ones first
+		const high = Math.min( 6, Math.floor( hp.len / 140 ) );
+		const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
+			( hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
 		const sides = [ { sg: 1, h: first0, room: x0 + cw - X - 10, on: true },
 			{ sg: -1, h: first0, room: Math.min( leftRoom - 4, hp.len * ( one ? 0.8 : 0.5 ) ), on: both && !walled } ];
 		let put = 0, turn = 0, rest = list.slice();
@@ -1611,7 +1621,8 @@ function uprightPair( a, b, rec ) {
 		}
 		way = { chain: r.chains[ on ], spur: [], others: r.chains.filter( ( ch, i ) => i !== on ), beads, picked: sel.picker !== null };
 	}
-	const cw = Math.min( W, 1500 ), got = uprightWay( sc, way, ( W - cw ) / 2, cw, H, { rabbit: true } );
+	// no wider than 1500, or than 1.6 times as wide as the frame is tall where that is more: a tall frame's arcs reach out as far as they rise
+	const cw = Math.min( W, Math.max( 1500, Math.round( H * 1.6 ) ) ), got = uprightWay( sc, way, ( W - cw ) / 2, cw, H, { rabbit: true } );
 	sc.upright = true;
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
 	sc.sub = far ? [ h( 'b', null, K.plural( r.hops, 'hop' ) + ' apart' ), ': never on one stage or one track, so far as the sources here say' ] :
@@ -4798,6 +4809,21 @@ let turned = 0;                  // when the view last changed
 let lost = '';                   // an address that named nothing the graph knows: said under the headline until the reader moves on
 
 /** Show the view. again: the same view, laid out afresh because the frame changed; everyone keeps the seat they had. */
+/**
+ * A headline's buttons, where the graph has no headline. In Rabbithole it has none (body.shell #say: Justin, 21 Nov
+ * 2026, "let's nix it"), and what the headline let a reader do went out of sight with it: another turn of a picker's
+ * company ("↻ others"), a new game. Justin, #connectome, 4 Dec 2026, 06:30Z: "what happened to the 'others' button
+ * with the refresh-like icon?" There they stand in the graph's bottom row, after the key's button and the options'.
+ */
+function headButtons() {
+	if ( !SHELL ) {
+		return;
+	}
+	const buttons = [ ...$( 'say' ).querySelectorAll( 'h1 button.turn' ) ];
+	$( 'more' ).replaceChildren( ...buttons );
+	$( 'more' ).hidden = !buttons.length;
+}
+
 /** The frame a view is drawn for: its size, and what else sets the drawing's scale. A view is put back as drawn only into the same frame. */
 function fitNow() {
 	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP ].join( ' ' );
@@ -4844,6 +4870,7 @@ function show( quick, again ) {
 	stage.classList.toggle( 'deep', !!scene.deep );
 	$( 'say' ).firstElementChild.replaceChildren( ...scene.head.filter( Boolean ) );
 	$( 'say' ).lastElementChild.replaceChildren( ...( lost && trail.length < 2 ? [ lost ] : scene.sub ) );
+	headButtons();
 	put( scene, quick );
 	// with a lens on and something it takes in drawn, the rest steps back; with nothing of it in sight, nothing does
 	stage.classList.toggle( 'lensed', !!K.lens() && !!svg.querySelector( '.inl' ) );
