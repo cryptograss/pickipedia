@@ -705,6 +705,33 @@ def test_the_graph_carries_a_picture_only_for_those_whose_page_gives_one(tmp_pat
     assert len(people) > 2 and all(len(p) == 3 for n, p in people.items() if n != 'Kyle Tuttle')    # nobody else gets one
 
 
+def test_short_names_are_what_the_page_gives_and_nothing_made_up():
+    # Justin, #connectome, 4 Dec 2026, 02:54Z: "a system for determining short names, defined on the picker's page"
+    page = '{{MusicianInfo\n|name=Justin Myles Holmes\n|does1=plays with {{musician|Jake Stargel}}\n|short_names=Justin Holmes; JM Holmes; JMH\n|scene=St. Pete\n}}'
+    assert cc.short_names(page, 'Justin Myles Holmes') == ['Justin Holmes', 'JM Holmes', 'JMH']
+    assert cc.short_names('{{MusicianInfo|short_names=Doc, Doc W.}}') == ['Doc', 'Doc W.']                # commas, where no semicolon
+    assert cc.short_names('{{MusicianInfo|short_names=Watson, Doc; Doc}}') == ['Watson, Doc', 'Doc']      # a comma inside a name
+    assert cc.short_names('{{MusicianInfo|short_names= Doc ;; Doc ; Doc Watson}}', 'Doc Watson') == ['Doc']   # none twice, not the page's own
+    assert cc.short_names('{{MusicianInfo\n|name=Mary Chapin Carpenter\n}}') == []                       # nobody guessed
+    assert cc.short_names('') == [] and cc.short_names(None) == []
+
+
+def test_a_pickers_short_names_reach_the_graph_after_their_picture():
+    pairs = [pair('Kyle Tuttle', 'Justin Holmes', 'track', 'arthel:4masks', [('u', '', 'silver-44')]),
+             pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:show1')]
+    whole = {'arthel:4masks': {'kind': 'record', 'title': '4masks', 'date': '', 'artist': '', 'grp': 'arthel:4masks', 'formats': []},
+             'lma:show1': {'kind': 'show', 'title': 'Kyle Live', 'date': '2025-07-05', 'artist': 'Sam Grisman Project',
+                           'grp': 'lma:show1', 'formats': []}}
+    wiki = FakeWiki(redirects={'Justin Holmes': 'Justin Myles Holmes'}, pages={'Justin Myles Holmes', 'Kyle Tuttle', 'Molly Tuttle'},
+                    musicians=['Kyle Tuttle', 'Justin Myles Holmes', 'Molly Tuttle'], inst={'Kyle Tuttle': 'banjo'})
+    wiki.pics = {'Kyle Tuttle': 'Kyle.jpg', 'Molly Tuttle': 'Molly.jpg'}
+    wiki.short_names = lambda titles: {'Justin Myles Holmes': ['Justin Holmes', 'JMH'], 'Molly Tuttle': ['Molly']}
+    people = {p[0]: p for p in cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 4), None, whole, [])['graph']['people']}
+    assert people['Justin Myles Holmes'] == ['Justin Myles Holmes', 1, '', '', ['Justin Holmes', 'JMH']]   # no picture: its place kept
+    assert people['Molly Tuttle'] == ['Molly Tuttle', 1, '', 'Molly.jpg', ['Molly']]
+    assert people['Kyle Tuttle'] == ['Kyle Tuttle', 1, 'banjo', 'Kyle.jpg']                                # none given: as before
+
+
 def test_a_song_pages_writers_are_its_composer_as_written():
     assert cc.writers_from('{{Song\n|status=proposed\n|composer=Justin Holmes\n}}') == ['Justin Holmes']
     assert cc.writers_from('{{Song|composer=[[Bill Monroe|Monroe]] and Lester Flatt, Earl Scruggs}}') == \
