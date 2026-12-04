@@ -167,7 +167,9 @@ export function shownPart( g ) {
 }
 
 export function build( g ) {
-	const people = g.people.map( ( [ name, page, inst, img ], id ) => ( { id, name, page: !!page, inst: inst || '', img: img || '' } ) );
+	// short: what to call them where the whole name won't go, as their page says (MusicianInfo's short_names), longest first
+	const people = g.people.map( ( [ name, page, inst, img, short ], id ) => ( { id, name, page: !!page, inst: inst || '', img: img || '',
+		short: Array.isArray( short ) ? short.map( String ).filter( Boolean ) : [] } ) );
 	// A show's tenth item, where it has one: its own name, its venue and its town (tools/connectome_graph.py show_place).
 	const music = g.music.map( ( [ key, kind, artist, date, title, tier, source, page, art, place ], id ) =>
 		( { id, key, kind, artist, date, title, tier, source, page: page || '', art: art || '', cast: ( g.cast && g.cast[ id ] ) || [],

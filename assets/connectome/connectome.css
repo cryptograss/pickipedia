@@ -222,59 +222,57 @@ main {
 	cursor: help;
 }
 #key:hover, #key[aria-expanded="true"] { border-color: var( --axis ); color: var( --ink ); }
-/* The lens box, beside the key (Justin, #connectome, 29 Nov 2026, 23:28Z). It changes what comes first, and fades
-   nothing (30 Nov 2026, 00:29Z: "Let's not _blur_ anything, just, as you said, give those connection priority") */
-#lens, #turn {
+/* The options, behind a button beside the key's (Justin, #connectome, 4 Dec 2026, 02:54Z: "We're gonna have more
+   and more options - let's start to tuck them into a menu somewhere, including the three that we have"). They were
+   three boxes in a row along the graph's bottom edge, two rows on a phone. The menu opens over the corner at a
+   press of the button and stays open while its boxes are ticked, so the graph is seen changing behind it; a press
+   anywhere else, or Escape, closes it. The button's edge is dark while anything is set other than as it comes.
+   Each option's own words are in connectome.js: what is shown (raise), the lens (lensBox: it changes what comes
+   first, and fades nothing), top to bottom (turnBox). One that does nothing where the reader is stays in its
+   place, greyed, and says why. */
+#optbtn {
 	position: absolute;
 	left: 58px;
 	bottom: calc( var( --path, 0px ) + 6px );
 	z-index: 6;
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	padding: 2px 10px 3px 6px;
+	padding: 2px 10px 3px;
 	border: 1px solid var( --hair );
 	border-radius: 11px;
 	background: var( --surface );
 	color: var( --ink2 );
 	font: 12px/1.3 var( --ui );
 	cursor: pointer;
-	user-select: none;
 }
-#lens input, #turn input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
-#lens:hover, #lens:has( input:checked ), #turn:hover, #turn:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
-
-/* What is shown (connectome.js raise): the box that asks for all of it, where the lens box was; the lens box, which
-   takes in records that only all of it has, beside it once it is ticked. The ? says why some music plays and some
-   doesn't. */
-#allbox {
+#optbtn:hover, #optbtn[aria-expanded="true"], #optbtn.set { border-color: var( --axis ); color: var( --ink ); }
+#opts {
 	position: absolute;
-	left: 58px;
-	bottom: calc( var( --path, 0px ) + 6px );
-	z-index: 6;
+	left: 8px;
+	bottom: calc( var( --path, 0px ) + 34px );
+	z-index: 8;
 	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 2px 9px 3px 6px;
-	border: 1px solid var( --hair );
-	border-radius: 11px;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 208px;
+	padding: 6px;
+	border: 1px solid var( --axis );
+	border-radius: 10px;
 	background: var( --surface );
+	box-shadow: 0 4px 18px rgba( 0, 0, 0, 0.16 );
 	color: var( --ink2 );
-	font: 12px/1.3 var( --ui );
+	font: 13px/1.3 var( --ui );
 	user-select: none;
 }
-#allbox label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-#allbox input { margin: 0; width: 13px; height: 13px; accent-color: var( --axis ); cursor: pointer; }
-#allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 15px; height: 15px; line-height: 14px; text-align: center; font-size: 11px; }
+#opts[ hidden ] { display: none; }
+#opts > * { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; }
+#opts > *:hover, #opts > *:has( input:checked ) { color: var( --ink ); }
+#opts > *:hover { background: color-mix( in srgb, var( --ink ) 6%, transparent ); }
+#opts label { display: flex; align-items: center; gap: 7px; flex: 1; cursor: pointer; }
+#opts input { margin: 0; width: 14px; height: 14px; accent-color: var( --axis ); cursor: pointer; }
+#opts .off, #opts .off label { color: var( --hair2, var( --ink2 ) ); opacity: 0.6; cursor: default; }
+#opts .off input { cursor: default; }
+#allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 16px; height: 16px; line-height: 15px; text-align: center; font-size: 11px; }
 #allbox a:hover { color: var( --ink ); border-color: var( --axis ); }
-#allbox:hover, #allbox:has( input:checked ) { border-color: var( --axis ); color: var( --ink ); }
-#lens { left: 262px; }
-body:not( .all ) #lens { display: none; }
-/* "top to bottom" (turnBox): on a relationship's view, after the lens box, or where it would be when it isn't there. */
-#turn { left: 414px; }
-body:not( .all ) #turn { left: 262px; }
-#turn[ hidden ], body.mini #turn { display: none; }
-body.mini #allbox { display: none; }
+body.mini #optbtn, body.mini #opts { display: none; }
 
 /* "Play this rabbithole" (connectome.js wayPlaySay): under the way come, the whole width, a thumb's height. */
 #wayplay { flex: none; padding: 0 12px 8px; }
@@ -524,6 +522,8 @@ body.mini #allbox { display: none; }
 	fill: var( --ink );
 }
 
+/* whose record it is, under its name (connectome.js pillsFor: byline) */
+.pill text.by { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
 .pill.more text { font-weight: 400; fill: var( --ink2 ); }
 .pill.more rect { fill: var( --surface ); stroke: var( --axis ); stroke-width: 1; }
 .pill.hot rect, .pill.lit rect { stroke: var( --ink ); stroke-width: 2; }
@@ -949,16 +949,11 @@ a.out:focus { text-decoration: underline; }
 	.ln.fine .hit { stroke-width: 12; }
 	#say h1 button.turn { padding: 5px 12px; font-size: 13px; }
 	#key { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
-	#lens { left: 76px; padding: 8px 14px 9px 10px; border-radius: 18px; font-size: 13px; }
-	#lens input { width: 16px; height: 16px; }
-	/* the box that asks for all of it where the lens box was, and the lens box above it once it is ticked */
-	#allbox { left: 76px; padding: 8px 12px 9px 10px; border-radius: 18px; font-size: 13px; }
-	#allbox input { width: 16px; height: 16px; }
-	#allbox a { width: 20px; height: 20px; line-height: 19px; font-size: 13px; }
-	#lens { bottom: calc( var( --path, 0px ) + 48px ); }
-	#turn { left: 250px; bottom: calc( var( --path, 0px ) + 48px ); padding: 8px 14px 9px 10px; border-radius: 18px; font-size: 13px; }
-	body:not( .all ) #turn { left: 76px; }
-	#turn input { width: 16px; height: 16px; }
+	#optbtn { left: 68px; padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
+	#opts { bottom: calc( var( --path, 0px ) + 50px ); font-size: 15px; }
+	#opts > * { padding: 9px 10px; }
+	#opts input { width: 18px; height: 18px; }
+	#allbox a { width: 22px; height: 22px; line-height: 21px; font-size: 13px; }
 	#legend { bottom: calc( var( --path, 0px ) + 48px ); max-height: calc( 100% - var( --path, 0px ) - 58px ); }
 }
 @media ( pointer: coarse ) and ( min-width: 761px ) {
@@ -993,7 +988,7 @@ body.barless header.bar { display: none !important; }
 a.play.on-now { display: none; }
 
 /* In the player's dock: the few steps there's room for, and nothing else. */
-body.mini .bar, body.mini #say, body.mini #legend, body.mini #key, body.mini #lens { display: none; }
+body.mini .bar, body.mini #say, body.mini #legend, body.mini #key { display: none; }
 body.mini, body.mini main, body.mini #stage { background: transparent; }
 body.mini #g { cursor: pointer; }
 

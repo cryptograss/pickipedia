@@ -52,6 +52,15 @@ test( 'a tie adds up what two pickers share, shows and records apart', () => {
 	assert.equal( K.times( t ), '1 show, 1 record' );
 } );
 
+test( 'a picker\'s short names are what the graph gives them, and none where it gives none (Justin, 4 Dec 2026)', () => {
+	const g = K.build( { people: [ [ 'Justin Myles Holmes', 1, 'guitar', '', [ 'Justin Holmes', 'JM Holmes', 'JMH' ] ], [ 'B', 1, '', 'B.jpg' ], [ 'C', 0, '' ] ], music: [], ties: [] } );
+	assert.deepEqual( g.people[ 0 ].short, [ 'Justin Holmes', 'JM Holmes', 'JMH' ] );
+	assert.equal( g.people[ 0 ].img, '' );
+	assert.deepEqual( g.people[ 1 ].short, [] );
+	assert.equal( g.people[ 1 ].img, 'B.jpg' );
+	assert.deepEqual( g.people[ 2 ].short, [] );
+} );
+
 test( 'a sleeve keeps its own shape, and says where Folkways\' notes are (Justin, 29 Nov 2026)', () => {
 	const ours = 'https://pickipedia.xyz/assets/connectome/covers/siris_arc_353148.jpg';
 	const g = { sleeves: { 3: [ 270, 238, 'https://folkways-media.si.edu/docs/folkways/artwork/SFW40127.pdf' ], 4: [ 270, 270, '' ],

@@ -315,7 +315,7 @@ def icon_for(roles, icons):
 
 
 def export(pairs, targets, credits, has_page, inst, featured, month, song_title, pages, built, plays=None, songcuts=None, icons=(),
-           pics=None, bands=()):
+           pics=None, bands=(), shorts=None):
     """
     pairs     the store's pairs, each name already as the wiki knows it
     targets   id -> {kind, title, date, artist, grp, formats: [..]}
@@ -459,7 +459,11 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     out = {
         'v': 1, 'built': built, 'month': month, 'featured': [pid[f] for f in featured if f in pid],
         # name, has a page, instrument; and, only where their page gives one, the file that is their picture
-        'people': [[n, 1 if has_page(n) else 0, inst.get(n, '')] + ([pics[n]] if pics and pics.get(n) else []) for n in names],
+        # a picker: name, has a page, instrument; then their picture, where their page has one; then the short names
+        # their page gives (short_names), which need the picture's place kept ('' for none)
+        'people': [[n, 1 if has_page(n) else 0, inst.get(n, '')]
+                   + ([(pics or {}).get(n) or '', list(shorts[n])] if shorts and shorts.get(n)
+                      else [pics[n]] if pics and pics.get(n) else []) for n in names],
         'music': music,
         'made': made,
         'cast': [[[pid[n], '; '.join(r)] for n, r in sorted(cast[t].items())] for t in used],

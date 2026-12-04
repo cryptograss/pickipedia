@@ -62,6 +62,25 @@ FEATURED_PAGE = 'Cryptograss:Connectome/Featured'
 TEMPLATE = 'Template:MusicianInfo'
 # The picture a musician's page gives for them: {{MusicianInfo|image=Some file.jpg|...}}, with or without "File:".
 PORTRAIT = re.compile(r'\{\{\s*MusicianInfo\b[^{}]*?\|\s*image\s*=\s*(?:File:|Image:)?\s*([^|{}\[\]<>\n]+)', re.S | re.I)
+# What to call a picker where the whole name won't go, as their page says: {{MusicianInfo|short_names=Justin Holmes; JM
+# Holmes; JMH}} (Justin, #connectome, 4 Dec 2026, 02:54Z: "a system for determining short names, defined on the
+# picker's page on the wiki"). Nothing here makes one up: a page that gives none has none.
+SHORT_NAMES = re.compile(r'\{\{\s*MusicianInfo\b.*?\|\s*short_names\s*=\s*([^|{}\[\]<>\n]+)', re.S | re.I)
+
+
+def short_names(text, title=''):
+    """The short names a musician page's wikitext gives, as written, in the page's order: split at semicolons (at
+    commas where there is no semicolon), none of them the page's own name, none twice, six at most."""
+    m = SHORT_NAMES.search(text or '')
+    if not m:
+        return []
+    said = m.group(1)
+    out = []
+    for name in (said.split(';') if ';' in said else said.split(',')):
+        name = ' '.join(name.split())
+        if name and name != title and name not in out and len(name) <= 40:
+            out.append(name)
+    return out[:6]
 VIEWER = '/bacon'                      # the big graph's page (Justin, 16 Nov 2026); its files: assets/connectome/
 ICON = '/index.php?title=Special:Redirect/file/Instrument-icon-{}.png'
 UA = 'PickiPedia-connectome-card/1.0'
@@ -180,19 +199,39 @@ class Wiki:
             out[t] = got
         return out
 
-    def portraits(self, titles):
-        """title -> the file its {{MusicianInfo}} gives as image=, for the pages that give one. The page says which
-        picture is the picker's; nothing here chooses one."""
-        out = {}
+    def musician_texts(self, titles):
+        """title -> its wikitext, for the musician pages: read once, for their pictures and their short names."""
         titles = sorted(set(titles))
+        kept = getattr(self, '_musician_texts', None)
+        if kept is not None and kept[0] == titles:
+            return kept[1]
+        out = {}
         for i in range(0, len(titles), 50):
             q = self.api(action='query', titles='|'.join(titles[i:i + 50]), prop='revisions', rvprop='content',
                          rvslots='main', formatversion=2)['query']
             for page in q.get('pages', []):
                 revs = page.get('revisions') or []
-                m = PORTRAIT.search(revs[0]['slots']['main'].get('content', '') if revs else '')
-                if m and m.group(1).strip():
-                    out[page['title']] = m.group(1).strip()
+                out[page['title']] = revs[0]['slots']['main'].get('content', '') if revs else ''
+        self._musician_texts = (titles, out)
+        return out
+
+    def portraits(self, titles):
+        """title -> the file its {{MusicianInfo}} gives as image=, for the pages that give one. The page says which
+        picture is the picker's; nothing here chooses one."""
+        out = {}
+        for title, text in self.musician_texts(titles).items():
+            m = PORTRAIT.search(text)
+            if m and m.group(1).strip():
+                out[title] = m.group(1).strip()
+        return out
+
+    def short_names(self, titles):
+        """title -> the short names its {{MusicianInfo}} gives as short_names=, for the pages that give any."""
+        out = {}
+        for title, text in self.musician_texts(titles).items():
+            names = short_names(text, title)
+            if names:
+                out[title] = names
         return out
 
     def instruments(self):
@@ -1621,6 +1660,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
 
     musicians = [only] if only and not only.startswith('Song:') else ([] if only else wiki.musician_pages())
     pics = wiki.portraits(musicians) if musicians else {}   # each musician page's own picture, for the big graph
+    shorts = wiki.short_names(musicians) if musicians and hasattr(wiki, 'short_names') else {}   # and what to call them in a tight spot
     graph = None
     song_cards = {}
     cut_cards = {}
@@ -1695,7 +1735,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         graph = connectome_graph.export(
             store.pairs, whole, [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits],
             has_page, inst, featured, month, song, pages, today.isoformat(), plays, cutmap, icons,
-            pics=pics,
+            pics=pics, shorts=shorts,
             bands=[dict(b, leader=alias.get(b.get('leader'), b.get('leader') or ''),
                         stints=[dict(s, name=alias.get(s['name'], s['name'])) for s in b.get('stints', [])],
                         on=sorted(named_on.get(b['band'], ()))) for b in bands])
