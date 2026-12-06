@@ -4978,6 +4978,20 @@ function settled( sc ) {
 let turned = 0;                  // when the view last changed
 let lost = '';                   // an address that named nothing the graph knows: said under the headline until the reader moves on
 
+/**
+ * The same, where there is no headline to say it under. In Rabbithole's shell the graph has none (body.shell #say),
+ * so a link to something the graph doesn't hold drew someone else and said nothing: a show page's "This show on a
+ * bacon graph", pressed before a build had read the page, looked like a link to a picker picked at random (Justin,
+ * #connectome, 6 Dec 2026, 03:26Z: "doesn't work; it seems to redirect to a random picker"). There it is said in
+ * #astray, a strip over the graph, until the reader moves on. Set before a view is laid out: the strip takes the
+ * graph's room, and a layout made for the frame without it is made twice.
+ */
+function astraySay() {
+	const on = SHELL && !MINI && !!lost && trail.length < 2;
+	$( 'astray' ).hidden = !on;
+	$( 'astray' ).textContent = on ? lost : '';
+}
+
 /** Show the view. again: the same view, laid out afresh because the frame changed; everyone keeps the seat they had. */
 /**
  * A headline's buttons, where the graph has no headline. In Rabbithole it has none (body.shell #say: Justin, 21 Nov
@@ -5001,6 +5015,7 @@ function fitNow() {
 }
 
 function show( quick, again ) {
+	astraySay();
 	K.lens( view.lens || null );                                     // the view's own lens: a step back is as it was
 	lensBox();
 	const kept = asDrawn;
@@ -8295,7 +8310,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 			tell( { missing: location.search } );                    // Rabbithole's traverse asked for a song the graph doesn't hold
 		}
 		const start = K.landing( G );
-		lost = asked ? `The connectome doesn't know “${ asked }” yet. Here is ${ first( start ) } instead.` : '';
+		lost = asked ? K.astray( asked, first( start ) ) : '';
 		go( { a: start } );
 	}
 	booted = true;

@@ -2207,3 +2207,14 @@ test( 'a record a source states a licence for says which, and where it is stated
 	assert.equal( K.licenceName( 'https://creativecommons.org/' ), 'Creative Commons' );
 	assert.equal( K.licenceName( '' ), 'Creative Commons' );
 } );
+
+test( "an address the graph doesn't hold: a show page is said to be unread, anything else unknown", () => {
+	// Template:Show's link, pressed before a build had read the page (Justin, #connectome, 6 Dec 2026, 03:26Z)
+	const show = K.astray( 'wiki:Show:NeverComeDown-26568323', 'Jay Lapp' );
+	assert.match( show, /show page “Show:NeverComeDown-26568323”/ );
+	assert.match( show, /next build after a person has verified/ );
+	assert.match( show, /Here is Jay Lapp instead\.$/ );
+	assert.match( K.astray( 'wiki:show:Some_Band-1', 'Jay Lapp' ), /“show:Some Band-1”/ );
+	assert.equal( K.astray( 'Nobody Atall', 'Jay Lapp' ), "The connectome doesn't know “Nobody Atall” yet. Here is Jay Lapp instead." );
+	assert.equal( K.astray( 'discogs:1', 'Jay Lapp' ), "The connectome doesn't know “discogs:1” yet. Here is Jay Lapp instead." );
+} );
