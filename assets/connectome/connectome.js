@@ -191,6 +191,27 @@ function cut( name, font, room ) {
 	return label;
 }
 
+/**
+ * A name on two lines, where one line won't hold it and the line under it is free (Justin, #connectome, 6 Dec 2026,
+ * 20:10Z: "there are some situations where a person's name is truncated, but there is room underneath to just have
+ * their name a a second line"). Broken at a space, the break that leaves the narrower pair, each line within `room`:
+ * { a, b, w } (w the wider line's width), or null where no break fits. Asked only after cut() has had to write "…":
+ * the whole name on one line comes first, then a short name its page gives, then this, and the cut name last. The
+ * scene that asks is the one that knows the line under is free.
+ */
+const NAME_LH = { subject: 20, named: 16 };
+function twoLines( name, font, room ) {
+	const ws = K.clip( name, 2 * NAME_MOST ).split( ' ' );
+	let best = null;
+	for ( let i = 1; i < ws.length; i++ ) {
+		const a = ws.slice( 0, i ).join( ' ' ), b = ws.slice( i ).join( ' ' ), w = Math.max( wide( a, font ), wide( b, font ) );
+		if ( w <= room && ( !best || w < best.w ) ) {
+			best = { a, b, w };
+		}
+	}
+	return best;
+}
+
 /** A name centred on x, kept between lo and hi: what to write, and how far off centre to write it. */
 function fitName( name, x, lo, hi, font ) {
 	const label = cut( name, font, hi - lo );
@@ -230,7 +251,8 @@ function playsAs( name, role, pos, W, font ) {
 const INST_LH = 15;
 function instLine( text, inst ) {
 	let span = text.querySelector( 'tspan.inst' );
-	const y = parseFloat( text.dataset.y ) || 0, up = parseFloat( text.dataset.up ) || 0;
+	// (rise: a name of two lines beside its mark sits half a line up, the pair level with the mark, whatever is under it)
+	const y = ( parseFloat( text.dataset.y ) || 0 ) - tx( parseFloat( text.dataset.rise ) || 0 ), up = parseFloat( text.dataset.up ) || 0;
 	if ( !inst ) {
 		if ( span ) {
 			span.remove();
@@ -1544,9 +1566,12 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	const wd = Math.max( 1, T / TEXT );
 	c.forEach( ( id, i ) => {
 		const end = i === 0 || i === n - 1, font = end ? FONT.subject : FONT.named;
-		const label = cut( first( id ), font, both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 ) );
-		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + wide( label, font ) );
-		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label },
+		const room = both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 );
+		const said = cut( first( id ), font, room );
+		// a name that would be cut goes on two lines: left of the line, at a picker's own height, nothing else is written
+		const two = said.indexOf( '…' ) >= 0 ? twoLines( first( id ), font, room ) : null, label = two ? two.a : said;
+		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + ( two ? two.w : wide( label, font ) ) );
+		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label, label2: two ? two.b : '' },
 			end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
@@ -4183,6 +4208,11 @@ const draw = {
 		const text = s( 'text', at, label );
 		// what they play, on a line under the name: the song on now may change it (fxApply). A name over its mark goes up a
 		// line for it, one beside its mark half a line, one under it stays.
+		if ( d.label2 ) {                                            // the rest of a name one line won't hold (twoLines)
+			const lh = NAME_LH[ big ? 'subject' : 'named' ];
+			text.appendChild( s( 'tspan', { class: 'l2', x: at.x, dy: tx( lh ) }, d.label2 ) );
+			text.dataset.rise = d.at ? 0 : ( d.side ? lh / 2 : ( d.below ? 0 : lh ) );
+		}
 		text.dataset.y = at.y;
 		text.dataset.up = d.at || d.below ? 0 : ( d.side ? INST_LH / 2 : INST_LH );
 		instLine( text, d.inst || '' );
