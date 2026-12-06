@@ -126,6 +126,7 @@ SITES = {"Discogs": ("discogs", "https://www.discogs.com/artist/", re.compile(r"
 WHICH_BOX = re.compile(r"\{\{\s*Which[ _]picker\b", re.I)
 BOT_USER, BOT_PASSWORD = "CONNECTOME_WALK_BOT_USER", "CONNECTOME_WALK_BOT_PASSWORD"
 RETRY_AFTER = 3600                # seconds before a save the wiki refused is tried again: the build runs every five minutes
+TOO_FAST = "ratelimited"          # the wiki's word for a save refused only for coming too fast (the_wiki_is_full, too_soon)
 SETTLED = 2                       # seconds old a revision must be before the walk saves a page's text against it (wiki_editor)
 DISCOGS_ROLES = {"Main", "Appearance", "TrackAppearance"}
 IA_QUERY = ('("{name}" AND (mediatype:etree OR (mediatype:audio AND collection:taperssection)))'
@@ -813,6 +814,8 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves.
     talk: the editor's .talk, writing each walk's note on its page's talk page; None, and nothing is written, and the
     walks wait for a run that has it."""
+    full = {"now": False}
+    prepend, swap, talk = (the_wiki_is_full(write, full) for write in (prepend, swap, talk))
     path = os.path.join(cache, "walked.json")
     walked = json.load(open(path)) if os.path.exists(path) else {}
     todo = due(asked, walked)
@@ -851,10 +854,9 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     for title in sorted(t for t, w in walked.items() if (w.get("box") or {}).get("state") == "wanted"):
         if by != "category":
             break                                            # a walk by hand settles only what it walked
-        if prepend is None or (budget is not None and clock() - start >= budget):
+        if prepend is None or full["now"] or (budget is not None and clock() - start >= budget):
             break
-        tried = walked[title]["box"].get("tried")
-        if tried and since(tried, stamp()) < RETRY_AFTER:
+        if too_soon(walked[title]["box"], stamp()):
             continue                                         # the wiki said no not long ago (or in this very run)
         try:
             names, links, boxed, cats = four(facts(title))
@@ -871,10 +873,9 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     # oldest first. Only the newest walk of a page is kept, so that is the one written.
     for title in sorted((t for t, w in walked.items() if (w.get("talk") or {}).get("state") != "written"),
                         key=lambda t: (walked[t]["walked"], t)):
-        if by != "category" or talk is None or (budget is not None and clock() - start >= budget):
+        if by != "category" or talk is None or full["now"] or (budget is not None and clock() - start >= budget):
             break
-        tried = (walked[title].get("talk") or {}).get("tried")
-        if tried and since(tried, stamp()) < RETRY_AFTER:
+        if too_soon(walked[title].get("talk"), stamp()):
             continue
         settle_talk(title, walked[title], talk, stamp)
         write_files(cache, walked)
@@ -883,12 +884,11 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     # pages at all, or the wiki refused the move. Out of the queue now, one by one.
     for title, requested in sorted(asked):
         w = walked.get(title)
-        if by != "category" or swap is None or (budget is not None and clock() - start >= budget):
+        if by != "category" or swap is None or full["now"] or (budget is not None and clock() - start >= budget):
             break
         if not w or requested > w.get("requested", "") or (w.get("category") or {}).get("at", "") >= w["walked"]:
             continue                                         # never walked, or due a walk, or moved since this walk
-        tried = (w.get("category") or {}).get("tried")
-        if tried and since(tried, stamp()) < RETRY_AFTER:
+        if too_soon(w.get("category"), stamp()):
             continue
         settle_category(title, w, swap, stamp)
         write_files(cache, walked)
@@ -903,6 +903,36 @@ def four(facts):
     set of the walk's categories it is in (None, if unsaid: then nothing is concluded from it)."""
     facts = tuple(facts)
     return facts[0], facts[1], facts[2] if len(facts) > 2 else False, facts[3] if len(facts) > 3 else None
+
+
+def the_wiki_is_full(write, full):
+    """One of the editor's writes, stopped for the rest of this run once the wiki has said TOO_FAST to any of them.
+
+    The wiki lets an account save so many times a minute and no more (MediaWiki's own limit: a bot is under it
+    unless its group has noratelimit, and PickiPedia's has not). The first run with a login had 40 walks' notes to
+    write: 45 saves went in over eight seconds, the wiki said ratelimited to the 46th, and the run asked it 37 times
+    more, each refused, each then waiting RETRY_AFTER (6 Dec 2026, build 100855). So: after the first such word
+    nothing more is asked of the wiki in this run, what is left says why, and it is all tried at the next run
+    (too_soon), five minutes on, when the minute has long passed."""
+    if write is None:
+        return None
+
+    def paced(*a):
+        if full["now"]:
+            raise RuntimeError("the wiki said " + TOO_FAST + " earlier in this run; not asked")
+        try:
+            return write(*a)
+        except Exception as e:
+            full["now"] = full["now"] or TOO_FAST in str(e)
+            raise
+    return paced
+
+
+def too_soon(entry, now):
+    """Whether a save the wiki refused was refused too lately to try again: within RETRY_AFTER, unless the wiki only
+    said it came too fast (TOO_FAST). That one is tried at the next run."""
+    tried = (entry or {}).get("tried")
+    return bool(tried) and TOO_FAST not in (entry.get("note") or "") and since(tried, now) < RETRY_AFTER
 
 
 def settle_category(title, w, swap, stamp):
