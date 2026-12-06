@@ -69,6 +69,37 @@ namespace {
 		str_contains( $css, 'color-scheme: light dark;' ) && str_contains( $css, ':root.pp-dark { color-scheme: dark; }' )
 		&& str_contains( $css, ':root.pp-light { color-scheme: light; }' ) );
 
+	// The connectome card is drawn by tools/connectome_card.py with each colour written into the SVG as an attribute,
+	// by its hex; night answers each with a rule on that attribute. Nothing else ties the two files together, so a
+	// colour changed or added there would be day's colour on night's ground, with every other check passing.
+	echo "\nThe connectome card's colours\n";
+	$card = (string)file_get_contents( dirname( $root, 2 ) . '/tools/connectome_card.py' );
+	preg_match_all( '/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/', $card, $found );
+	$written = array_values( array_unique( array_map( 'strtolower', $found[0] ) ) );
+	preg_match( "/^GOLD = '(#[0-9a-fA-F]{6})'/m", $card, $gold );
+	check( 'the card names its colours by hex, gold among them', count( $written ) >= 2 && isset( $gold[1] ), implode( ' ', $written ) );
+	$inNight = '';
+	if ( preg_match( '/\.night\(\) \{.*?\n\}\n/s', $bare, $m ) ) {
+		$inNight = strtolower( $m[0] );
+	}
+	$unanswered = [];
+	foreach ( $written as $hex ) {
+		if ( isset( $gold[1] ) && $hex === strtolower( $gold[1] ) ) {
+			continue;                                   // gold stays gold by night
+		}
+		foreach ( [ 'fill', 'stroke' ] as $paint ) {
+			if ( !preg_match( '/svg\.cc \[' . $paint . '="' . preg_quote( $hex, '/' ) . '"\] \{ ' . $paint . ': [^;}]+; \}/', $inNight ) ) {
+				$unanswered[] = "$paint $hex";
+			}
+		}
+	}
+	check( 'each one but gold has a night colour, as a fill and as a stroke', !$unanswered,
+		'no rule in night.less for: ' . implode( ', ', $unanswered ) );
+	// A colour written any other way (a name, rgb()) would slip past the list above.
+	preg_match_all( '/\b(?:fill|stroke|stop-color|color)=\\\\?"([^"{%]+)"/', $card, $literal );
+	$odd = array_values( array_diff( array_unique( $literal[1] ), [ 'none', 'transparent' ], $found[0] ) );
+	check( 'and none is written as a name or a function', !$odd && !preg_match( '/\b(?:rgb|hsl)a?\(/', $card ), implode( ', ', $odd ) );
+
 	echo $failures ? "\ncheck-night.php: $failures FAILED\n" : "\ncheck-night.php: all ok\n";
 	exit( $failures ? 1 : 0 );
 }
