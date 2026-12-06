@@ -728,6 +728,17 @@ export function landable( G ) {
 }
 
 /**
+ * What to say of an address that named nothing the graph knows, with `name` drawn in its place. A wiki page's own
+ * key (m=wiki:Show:…, as Template:Show's link writes it) names a page, and a show page is new to the graph more often
+ * than it is wrong: the store reads one at the next build after a person has verified who was on its stage.
+ */
+export function astray( asked, name ) {
+	const show = /^wiki:Show:/i.test( asked ) ? asked.slice( 5 ).replace( /_/g, ' ' ) : '';
+	return show ? `The graph hasn't read the show page “${ show }” yet. It reads one at the next build after a person has verified who was on stage: a few minutes. Here is ${ name } instead.` :
+		`The connectome doesn't know “${ asked }” yet. Here is ${ name } instead.`;
+}
+
+/**
  * Where the graph opens when the address names nothing: one of landable()'s, picked at random each time. Where there
  * is nobody such (a small kept graph), whoever with a page has played with the most, as it was until 18 Nov 2026.
  * The featured pickers are set aside (Justin, #connectome, 15 Nov 2026). rand: Math.random, but for the tests.
