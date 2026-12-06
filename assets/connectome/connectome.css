@@ -549,7 +549,8 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 }
 
 /* whose record it is, under its name (connectome.js pillsFor: byline) */
-.pill text.by { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
+/* (not a show's name gone on to a second line, .wrap: the same words, written as the first line is; showLines) */
+.pill text.by:not( .wrap ) { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
 .pill.more text { font-weight: 400; fill: var( --ink2 ); }
 .pill.more rect { fill: var( --surface ); stroke: var( --axis ); stroke-width: 1; }
 .pill.hot rect, .pill.lit rect { stroke: var( --ink ); stroke-width: 2; }
