@@ -336,16 +336,59 @@
 	}
 	/* A box of ours that stays pale by night keeps day's ink and day's links on it. */
 	.pv-proposed, .bot-proposal, .claim-unverified, .pp-record-box, .pp-record-box .pp-record-meta,
-	.pp-song-card, .pp-connectome-card, .connectome-card { color: #261c15; }
+	.pp-song-card, .pp-connectome-card { color: #261c15; }
 	.pv-proposed a:not( .new ), .bot-proposal a:not( .new ), .claim-unverified a:not( .new ),
-	.pp-record-box a:not( .new ), .pp-song-card a:not( .new ), .pp-connectome-card a:not( .new ),
-	.connectome-card a:not( .new ) { color: #2c5cb5; }
-	/* The connectome card ({{#connectome:}}) is a picture drawn for day, ink on paper, so the card around it
-	   stays pale too. Its class is connectome-card: under night's pale ink its heading was 1.07:1 and its
-	   legend 1.2:1 (measured on Song:August, 15 Nov 2026). */
+	.pp-record-box a:not( .new ), .pp-song-card a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
 	/* A red link on a pale box: darker than day's (#c2372d is 4.1:1 on the grey of an unverified claim). */
 	.pv-proposed a.new, .bot-proposal a.new, .claim-unverified a.new,
-	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new, .connectome-card a.new { color: #a82a22; }
+	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new { color: #a82a22; }
+
+	/* ---- The connectome card ({{#connectome:}}), drawn for night ----
+	   It stayed pale by night, as a picture drawn for day: ink on paper, so the card round it kept day's
+	   ground and day's words (15 Nov 2026). On a picker's page that is a pale box the width of the infobox.
+	   On a show page the card is the page's whole column, and by night it was a white wall 1,200 wide
+	   (Justin, #connectome, 6 Dec 2026, 05:21Z: "dark mode show pages are a nightmare"). So the card is
+	   night's now, everywhere it is drawn. tools/connectome_card.py writes each colour as an attribute, by
+	   its hex, and a rule here beats an attribute: each of the card's day colours has the night colour the
+	   big graph gives the same thing (assets/connectome/connectome.css, light-dark()). Gold stays gold. */
+	.connectome-card {
+		border-color: var( --night-line );
+		background: var( --night-wash );
+		color: var( --night-ink );
+	}
+	.connectome-card .cc-head { background: var( --night-line ); }
+	.connectome-card .cc-foot { color: var( --night-muted ); }
+	.connectome-card a:not( .new ) { color: var( --night-link ); }
+	.connectome-card a:not( .new ):visited { color: var( --night-link-seen ); }
+	.connectome-card a.new { color: var( --night-link-new ); }
+	.connectome-card .cc-green { border-top-color: #259a52; }
+	.connectome-card .cc-blue { border-top-color: #4f94d4; }
+	.connectome-card .cc-ink { border-top-color: var( --night-soft ); }
+	.connectome-card .cc-rest { border-top-color: var( --night-muted ); }
+	svg.cc { fill: var( --night-ink ); }                    /* a mark with no fill of its own is ink */
+	svg.cc [fill="#fcfcfb"] { fill: var( --night-wash ); }
+	svg.cc [fill="#0b0b0b"] { fill: var( --night-ink ); }
+	svg.cc [fill="#52514e"] { fill: var( --night-soft ); }
+	svg.cc [fill="#898781"] { fill: var( --night-muted ); }
+	svg.cc [stroke="#0b0b0b"] { stroke: var( --night-ink ); }
+	svg.cc [stroke="#52514e"] { stroke: var( --night-soft ); }
+	svg.cc [stroke="#898781"] { stroke: var( --night-muted ); }
+	svg.cc [stroke="#a2a9b1"] { stroke: #5a4f5c; }
+	svg.cc [stroke="#2a9441"] { stroke: #259a52; }
+	svg.cc [fill="#2a9441"] { fill: #259a52; }
+	svg.cc [stroke="#2f6fb3"] { stroke: #4f94d4; }
+	svg.cc [fill="#2f6fb3"] { fill: #4f94d4; }
+	svg.cc .cc-lab { stroke: var( --night-wash ); }        /* the halo that keeps a name off a line */
+	/* An instrument's icon is drawn for day, some in black line: the disc under one stays pale, the ground
+	   night gives any drawing (img[src$=".svg"], below). */
+	svg.cc circle[fill="#fcfcfb"]:has( + image ) { fill: #f1e9db; }
+
+	/* Template:Show's box sets a pale ground and, for its words, one of the inks below; night made that ink
+	   pale too, so the box read pale on pale, 1.1:1 (the same message of Justin's). A pale box keeps day's
+	   ink and day's links. */
+	.show-infobox { color: #261c15 !important; }
+	.show-infobox a:not( .new ), .show-infobox a:not( .new ):visited { color: #2c5cb5 !important; }
+	.show-infobox a.new { color: #a82a22 !important; }
 	.pp-listen-rh, .pp-listen-rh a, .pp-listen-rh span, .plainlinks [style*="background"] span { color: #fff; }
 
 	/* Reporting a show (resources/showReport): the box on a show page, Special:ReportShow, and the link to it
