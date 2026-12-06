@@ -587,6 +587,46 @@ def test_a_move_the_wiki_refuses_keeps_the_walk_and_is_tried_again_after_an_hour
     assert tries == ["Jack Schneider"] and moved(tmp_path)["state"] == "moved to Walked"
 
 
+def test_a_wiki_that_says_too_fast_is_asked_no_more_this_run_and_again_at_the_next(tmp_path):
+    # The first build with a login, 6 Dec 2026: 45 saves in eight seconds, then "ratelimited" to each of 38 moves,
+    # every one asked for, and none tried again for an hour.
+    asked = [(f"Picker {n}", "2026-11-20T03:00:00Z") for n in "ABCD"]
+    one, tries = ask_look(discogs=SIX[:1]), []
+
+    def two_then_full(title, summary):
+        tries.append(title)
+        if len(tries) > 2:
+            raise RuntimeError("the wiki said ratelimited")
+        return 9
+    run = lambda when, swap: walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], look=one, stamp=lambda: when, swap=swap)
+    done, _, report = run("2026-11-20T04:00:00Z", two_then_full)
+    state = lambda: {t: (w.get("category") or {}).get("state") for t, w in json.load(open(tmp_path / "walked.json")).items()}
+    assert done == 4                                             # every walk is kept: only the moves wait
+    assert tries == ["Picker A", "Picker B", "Picker C"]         # D's move was not asked of a wiki that had just said no
+    assert state() == {"Picker A": "moved to Walked", "Picker B": "moved to Walked", "Picker C": "wanted", "Picker D": "wanted"}
+    assert "not asked" in json.load(open(tmp_path / "walked.json"))["Picker D"]["category"]["note"]
+    again = []
+    run("2026-11-20T04:05:00Z", lambda t, s: again.append(t) or 10)     # the next build, not an hour on
+    assert again == ["Picker C", "Picker D"] and set(state().values()) == {"moved to Walked"}
+
+
+def test_too_fast_stops_the_notes_and_the_questions_as_well(tmp_path):
+    asked = [(f"Picker {n}", "2026-11-20T03:00:00Z") for n in "AB"]
+    one, wrote = ask_look(discogs=SIX[:1]), []
+    walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], look=one, stamp=lambda: "2026-11-20T04:00:00Z")   # walked with no login
+
+    def full(*a):
+        wrote.append(a[0])
+        raise RuntimeError("the wiki said ratelimited")
+    walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], look=one, stamp=lambda: "2026-11-20T04:05:00Z",
+             talk=full, swap=lambda t, s: wrote.append("move " + t) or 9)
+    assert wrote == ["Picker A"]                                 # one note refused; no second note, and no move, is asked for
+    later = []
+    walk.run(str(tmp_path), asked, lambda t: ([t], {}), [], look=one, stamp=lambda: "2026-11-20T04:10:00Z",
+             talk=lambda t, h, x, s: later.append("note " + t) or 11, swap=lambda t, s: later.append("move " + t) or 12)
+    assert later == ["note Picker A", "note Picker B", "move Picker A", "move Picker B"]
+
+
 def test_a_page_in_the_category_by_a_template_is_left_and_said_so_once_an_hour(tmp_path):
     asked, one, tries = [("Jack Schneider", "2026-11-20T03:11:18Z")], ask_look(discogs=SIX[:1]), []
     swap = lambda title, summary: tries.append(title) or walk.NOT_IN_TEXT   # a reason, not a revision: nothing was saved
