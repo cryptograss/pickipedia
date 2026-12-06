@@ -6204,6 +6204,15 @@ function saidEls( line ) {
 	if ( typeof line === 'string' ) {
 		return [ line ];
 	}
+	if ( line.on !== undefined ) {                                   // a track's record: its name goes to the record's own graph
+		const rec = M( line.on ), n = rec ? rec.cast.length : 0;
+		return rec ? [ 'a track on ', h( 'a', { class: 'to-record', href: address( { m: line.on } ),
+			title: `The bacon graph of ${ line.title }: ${ K.plural( n, 'picker' ) } on it, of those the sources name`,
+			onclick: ( ev ) => inApp( ev, () => {
+				zoomClose();
+				go( { m: line.on } );
+			} ) }, line.title ), line.whose ] : [ K.saidText( line ) ];
+	}
 	const st = line.stone, p = K.stoneParts( st ), contract = G.stonesRead && G.stonesRead.contract;
 	const id = st.bearer ? G.byName.get( st.bearer.toLowerCase() ) : undefined;
 	const by = id !== undefined ? nameLink( id ) : h( 'a', { href: contract ? `https://arbiscan.io/token/${ contract }?a=${ st.holder }` :
