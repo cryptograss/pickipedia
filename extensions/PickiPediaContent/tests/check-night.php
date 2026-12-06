@@ -74,17 +74,21 @@ namespace {
 	// colour changed or added there would be day's colour on night's ground, with every other check passing.
 	echo "\nThe connectome card's colours\n";
 	$card = (string)file_get_contents( dirname( $root, 2 ) . '/tools/connectome_card.py' );
-	preg_match_all( '/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/', $card, $found );
-	$written = array_values( array_unique( array_map( 'strtolower', $found[0] ) ) );
+	// Case for case, as a browser matches an attribute's value: "#0B0B0B" in the card is not "#0b0b0b" in a rule
+	// (magent, #connectome, 6 Dec 2026, 14:29Z). A hex of any length CSS takes, so one with an alpha is seen too.
+	// What the cards are drawn in, whatever names them (a keyword, a helper's dict), is tools/test_connectome_card.py's
+	// to check: test_every_colour_a_card_is_drawn_in_has_its_night_colour.
+	preg_match_all( '/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/', $card, $found );
+	$written = array_values( array_unique( $found[0] ) );
 	preg_match( "/^GOLD = '(#[0-9a-fA-F]{6})'/m", $card, $gold );
 	check( 'the card names its colours by hex, gold among them', count( $written ) >= 2 && isset( $gold[1] ), implode( ' ', $written ) );
 	$inNight = '';
 	if ( preg_match( '/\.night\(\) \{.*?\n\}\n/s', $bare, $m ) ) {
-		$inNight = strtolower( $m[0] );
+		$inNight = $m[0];
 	}
 	$unanswered = [];
 	foreach ( $written as $hex ) {
-		if ( isset( $gold[1] ) && $hex === strtolower( $gold[1] ) ) {
+		if ( isset( $gold[1] ) && $hex === $gold[1] ) {
 			continue;                                   // gold stays gold by night
 		}
 		foreach ( [ 'fill', 'stroke' ] as $paint ) {
@@ -96,7 +100,7 @@ namespace {
 	check( 'each one but gold has a night colour, as a fill and as a stroke', !$unanswered,
 		'no rule in night.less for: ' . implode( ', ', $unanswered ) );
 	// A colour written any other way (a name, rgb()) would slip past the list above.
-	preg_match_all( '/\b(?:fill|stroke|stop-color|color)=\\\\?"([^"{%]+)"/', $card, $literal );
+	preg_match_all( '/\b(?:fill|stroke|stop-color|color)=\\\\?["\']([^"\'{%]+)["\']/', $card, $literal );
 	$odd = array_values( array_diff( array_unique( $literal[1] ), [ 'none', 'transparent' ], $found[0] ) );
 	check( 'and none is written as a name or a function', !$odd && !preg_match( '/\b(?:rgb|hsl)a?\(/', $card ), implode( ', ', $odd ) );
 
