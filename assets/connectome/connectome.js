@@ -531,7 +531,7 @@ function frame( own ) {
 	const cw = svg.clientWidth, ch = svg.clientHeight;
 	if ( PIC ) {                                                     // a picture's own frame, whatever the screen's (picture)
 		S = PIC.W / Math.max( 1, cw );
-		words( PIC.T );
+		words( PIC.T * ( UP && view && turnable( view ) ? PIC_TALL : 1 ) );   // a way drawn top to bottom: a quarter bigger again (PIC_TALL)
 		svg.setAttribute( 'viewBox', `0 0 ${ PIC.W } ${ PIC.H }` );
 		return { W: PIC.W, H: PIC.H };
 	}
@@ -719,8 +719,8 @@ function addLine( sc, u, v, tie, more ) {
  * in its first line already, and one with no artist said has one line, as before. PILL2: half the height of a pill
  * of two lines (one line: 12).
  */
-const PILL2 = 20;
-const pillHalf = ( p ) => ( p && p.byline ? PILL2 : 12 );
+const PILL2 = () => Math.max( 20, tx( 15 ) ), PILL1 = () => Math.max( 12, tx( 7.6 ) );
+const pillHalf = ( p ) => ( p && p.byline ? PILL2() : PILL1() );
 /** Is this the one who wrote the song: by the same name, or by one of the short names their page gives. */
 const sameWho = ( author, artist ) => author === artist || ( SHORT.get( artist ) || [] ).includes( author );
 
@@ -951,8 +951,8 @@ function clearCard( sc, W ) {
  * those only on a record with each, as beads; and the ways across by two pickers, outermost.
  * --------------------------------------------------------------------------------------------------------- */
 
-const ROW = 15;                  // half the room a strand with names on it takes
-const rowOf = ( fit ) => ( fit && fit.byline ? PILL2 + 3 : ROW );     // and one whose pill has two lines
+const ROW = () => Math.max( 15, tx( 8.5 ) );   // half the room a strand with names on it takes: 15, and more where the words are bigger than a screen's (a picture, the wheel far out)
+const rowOf = ( fit ) => ( fit && fit.byline ? PILL2() + 3 : ROW() );     // and one whose pill has two lines
 const TURN = 0.4;                // how much of its length a branch of a trunk takes to reach its own picker's arc: it runs level for the rest
 const R_OF = ( id ) => ( P( id ).img ? 16 : ( P( id ).inst ? 14 : 9 ) );      // a named picker's circle, as draw.node draws it
 const nameMark = ( id ) => ( { r: R_OF( id ), w: wide( K.clip( first( id ), NAME_MOST ), FONT.named ) + 4 } );
@@ -1018,7 +1018,7 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	for ( const by of ( opts.plain ? [ false ] : [ true, false ] ) ) {
 		for ( const [ part, bare ] of [ [ 1, false ], [ 0.86, false ], [ 0.72, false ], [ 0.6, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
 			const fit = pillsFor( tie, room * part, 1, undefined, undefined, bare, by ), w = fit.used, half = pillHalf( fit.shown[ 0 ] ) + ( by ? 4 : 0 );
-			if ( by && ( half < PILL2 || !named( fit.shown[ 0 ] ) ) ) {
+			if ( by && ( half < PILL2() || !named( fit.shown[ 0 ] ) ) ) {
 				break;                                                   // nothing to say under it, or no room to say it: the one line's own tries
 			}
 			for ( const f of [ 0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74 ] ) {
@@ -1070,7 +1070,7 @@ function pairScene( a, b, rec, plain ) {
 	const pillRoom = Math.max( 96, Math.min( 300, W * 0.36, W - 2 * 76 - ( en.sa ? 0 : en.la + en.lb ) ) );
 	const sharing = ( evs ) => {
 		// the record spread out: every track of it named, as far as the frame's height goes with three rows left for the ways round
-		const said = Math.min( evs.length, spread ? Math.max( usual, Math.min( spread.songs.length, Math.floor( ( H - TOP - BOTTOM ) / ( 2 * ROW ) ) - 3 ) ) : usual );
+		const said = Math.min( evs.length, spread ? Math.max( usual, Math.min( spread.songs.length, Math.floor( ( H - TOP - BOTTOM ) / ( 2 * ROW() ) ) - 3 ) ) : usual );
 		const thin = Math.min( evs.length - said, H > 460 ? 12 : 6 );
 		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, true ).shown[ 0 ] : null } ) );
 	};
@@ -1119,7 +1119,7 @@ function pairScene( a, b, rec, plain ) {
 		if ( sel.picker !== null || !tie ) {
 			seat( 34, true );                                          // a lit way on the straight line
 		}
-		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW : 3, true ) );
+		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
 		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: 6 } ).groups ) {
 			const says = ( e, room ) => pillsFor( { ev: [ e ] }, room, 1, undefined, e, true ).shown[ 0 ];
 			const each = Math.max( 92, Math.min( 240, ( across - 24 ) / 2 ) );
@@ -1158,14 +1158,14 @@ function pairScene( a, b, rec, plain ) {
 
 	// The room left, in strands with names on them: most to those who have played with both, some to the ways by two.
 	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ) ), 0 );
-	const rows = Math.max( trunked.length ? 0 : 1, Math.floor( span / ( 2 * ROW ) ) );
+	const rows = Math.max( trunked.length ? 0 : 1, Math.floor( span / ( 2 * ROW() ) ) );
 	const twos = K.ways( G, a, b, Math.min( 8, Math.max( rows - pool.length, Math.round( rows * 0.3 ) ) ), pool.map( ( m ) => m.id ).concat( [ ...inTrunk ] ), turnNow );
 	const onTwo = new Set( twos.flat() );
 	const named = Math.max( 0, Math.min( pool.length, rows - twos.length ) );
 	const turns = [ { put: named, of: pool.length } ];           // another turn names the next of them (othersButton)
 	pool = K.turned( pool, 0, named, turnNow );
 	const beads = pool.slice( named ).concat( rest ).filter( ( m ) => !onTwo.has( m.id ) );
-	const beadRoom = Math.max( 0, Math.min( 60, Math.floor( ( span - 2 * ROW * ( named + twos.length ) ) / 13 ) ) );
+	const beadRoom = Math.max( 0, Math.min( 60, Math.floor( ( span - 2 * ROW() * ( named + twos.length ) ) / 13 ) ) );
 	// the beads come round too, a roomful a turn: those only on a record with each are among them, and are never named
 	turns.push( { put: Math.max( 0, Math.min( rest.length, beadRoom - ( pool.length - named ) ) ), of: rest.length } );
 	const ways = pool.slice( 0, named ).map( ( m ) => ( { m } ) ).concat( K.turned( beads, 0, beadRoom, turnNow ).map( ( m, i ) => ( { m, bead: true, spare: i >= beadRoom } ) ), twos.map( ( chain ) => ( { chain } ) ) );
@@ -1186,8 +1186,8 @@ function pairScene( a, b, rec, plain ) {
 	const pillAt = ( x, end ) => ( ( x.g.side === end ? x.key : x.far ) || { w: 0 } ).w;      // how wide what a trunk says at this end is
 	const strands = is.map( ( x ) => ( x.g ? { half: 0, marks: [], group: { marks: x.marks, wa: pillAt( x, 'a' ), wb: pillAt( x, 'b' ) } } : x.e ? ( x.fit ? { half: rowOf( x.fit ), marks: [ { pill: true, w: x.fit.w } ] } : { half: 3, marks: [] } ) :
 		x === litWay ? { half: 34, marks: x.m ? [ under( x.m.id, 200 ) ] : x.chain.slice( 1, -1 ).map( ( id ) => under( id, hop - 12 ) ) } :
-			x.m ? { half: x.bead ? 6.5 : ROW, marks: [ x.bead ? beadMark( x.m.id, dotRadius( x.m.w ) ) : nameMark( x.m.id ) ] } :
-				{ half: ROW, marks: x.chain.slice( 1, -1 ).map( nameMark ) } ) );
+			x.m ? { half: x.bead ? 6.5 : ROW(), marks: [ x.bead ? beadMark( x.m.id, dotRadius( x.m.w ) ) : nameMark( x.m.id ) ] } :
+				{ half: ROW(), marks: x.chain.slice( 1, -1 ).map( nameMark ) } ) );
 
 	const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 	if ( is.some( ( x, i ) => x.g && !lay.strands[ i ] ) ) {      // a trunk the frame turned out to have no room for: none of its pickers is left out for it
@@ -1325,7 +1325,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const picked = sel.picker !== null;
 	// The lit way takes the straight line, its pickers named under it and every hop said; the others, round it.
 	const chains = [ r.chains[ on ], ...r.chains.filter( ( c, i ) => i !== on ) ];
-	const wayStrands = () => chains.map( ( chain, c ) => ( { half: c ? ROW + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
+	const wayStrands = () => chains.map( ( chain, c ) => ( { half: c ? ROW() + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
 		marks: chain.slice( 1, -1 ).map( ( id ) => ( c ? nameMark( id ) : { r: R_OF( id ), w: Math.min( hop - 12, wide( first( id ), FONT.named ) ), under: true } ) ) } ) );
 	const every = [];                                                // whoever else is on a shortest way, a few from each hop in turn
 	const most = Math.max( ...r.others.map( ( level ) => level.length ), 0 );
@@ -1522,27 +1522,39 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
  * count (othersButton), and how many of way.beads have a place.
  */
 function uprightWay( sc, way, x0, cw, H, opts ) {
+	// Where not one of the other ways has the width to stand to the left of a line down the middle (bigger words; a
+	// narrow frame), the line stands as far right of the middle as the first of them is short of room, up to 62 parts
+	// in 100 of the way across: a way across says more than the names its width would have held on the right.
+	const dry = uprightWayAt( newScene(), way, x0, cw, H, opts );
+	const slide = dry.short > 0 && dry.ways === 1 && dry.short + 2 <= cw * 0.12 ? dry.short + 2 : 0;
+	return uprightWayAt( sc, way, x0, cw, H, slide ? Object.assign( {}, opts, { slide } ) : opts );
+}
+function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	const c = way.chain, n = c.length, L = n - 1, TOP = 44, BOTTOM = coarse || cw < 560 ? 78 : 64;      // under it, the key's button and the options'
 	const both = cw >= 620 && !( way.spur && way.spur.length ) && n > 1;
 	const lanes = both ? ( way.others || [] ) : [], beads = both ? ( way.beads || [] ) : [];
 	const walled = lanes.length + beads.length > 0;                  // the left is the other ways'
-	const gutter = Math.max( 118, Math.min( 250, cw * 0.46 ) ), X = x0 + ( both ? cw * ( walled || n === 2 ? 0.5 : 0.4 ) : gutter );
+	const gutter = Math.max( 118, Math.min( 250, cw * 0.46 ) ), X = x0 + ( both ? cw * ( walled || n === 2 ? 0.5 : 0.4 ) + ( walled ? opts.slide || 0 : 0 ) : gutter );
 	const yAt = ( i ) => ( n > 1 ? TOP + i * ( H - TOP - BOTTOM ) / L : H / 2 );
 	const one = n === 2 && way.tie !== undefined;                    // a pair's own view: the whole frame is their one hop
 	const A0 = { x: X, y: yAt( 0 ) }, B0 = { x: X, y: yAt( L ) }, fAt = ( t ) => 4 * t * ( 1 - t );
 	const edge = [];                                                 // at each picker's height, how far left of the line is taken
+	// (wd: how many times a screen's size the words are, in a frame laid out for a picture or with the wheel out: what
+	// is cut to a width, a name or a pill, is given that many times the width)
+	const wd = Math.max( 1, T / TEXT );
 	c.forEach( ( id, i ) => {
 		const end = i === 0 || i === n - 1, font = end ? FONT.subject : FONT.named;
-		const label = cut( first( id ), font, both ? Math.max( 110, Math.min( 230, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 ) );
+		const label = cut( first( id ), font, both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 ) );
 		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + wide( label, font ) );
 		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label },
 			end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
-	// (wd: how many times a screen's size the words are, in a frame laid out for a picture or with the wheel out: what
-	// is cut to a width, a name or a pill, is given that many times the width)
-	const wd = Math.max( 1, T / TEXT );
-	const nameW = wd * ( both ? 150 : ( cw - gutter < 200 ? 80 : 110 ) ), pillRoom = Math.min( cw * 0.42, wd * Math.max( 150, Math.min( 280, cw * 0.26 ) ) );
+	// (what a hop says is no wider than 42 parts in 100 of the frame; 36 where other ways stand to the left: their arc has
+	// to clear it, and the wider it is the further out they go, off the paper in the end. A way across says more than
+	// the last letters of a record's name.)
+	const nameW = wd * ( both ? 150 : ( cw - gutter < 200 ? 80 : 110 ) ), pillRoom = Math.max( 110, Math.min( cw * ( walled ? 0.36 : 0.42 ), wd * Math.max( 150, Math.min( 280, cw * 0.26 ) ),
+		one && both ? cw - 2 * ( 66 + 0.6 * wd * 150 ) : Infinity ) );   // a pair's own view: and each side keeps the width of a name past what they share
 	// A frame bigger than a desktop's at 100% (the page zoomed out, or a big screen) shows that much more: more of what
 	// a pair shares, more of those tied to both, more of them on each bunch of arcs. Justin, #connectome, 4 Dec 2026,
 	// 06:30Z: "It still feels like I can't quite zoom out as far as I'd like in top-bottom mode, to get more detail."
@@ -1593,7 +1605,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	for ( let j = 0; byLevel.some( ( list ) => list[ j ] !== undefined ); j++ ) {      // a bead lane: one from each hop's height
 		rowsOf.push( { marks: byLevel.map( ( list, i ) => ( list[ j ] === undefined ? null : { id: list[ j ], i, r: 5, bead: true, label: cut( first( list[ j ] ), FONT.bead, 150 ), font: FONT.bead } ) ).filter( Boolean ) } );
 	}
-	let hLast = 0, ways = 1, beadsPut = 0;
+	let hLast = 0, ways = 1, beadsPut = 0, short = 0;                // short: by how much the first way that had no room was short of it
 	const lanesDrawn = [];
 	for ( const row of rowsOf ) {
 		let hh = hLast ? hLast + 26 : Math.max( 40, ...hops.map( ( hp ) => ( hp.half + 12 ) / fAt( ( hp.k + 0.5 ) / L ) ) );
@@ -1603,6 +1615,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		const reach = Math.max( ...row.marks.map( ( mk ) => hh * fAt( mk.i / L ) + mk.r + 12 + wide( mk.label, mk.font ) ) );
 		if ( reach > leftRoom ) {
 			if ( row.chain ) {
+				short = short || reach - leftRoom;
 				continue;                                                // a way with a long name on it; a bead may still go
 			}
 			break;
@@ -1650,8 +1663,12 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		const whole = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !fixed.has( m.id ) );
 		const turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
 		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
-		// a bunch's heights: one for every 90 of a long hop, up to eight, the middle ones first
-		const high = Math.min( 8, Math.floor( hp.len / 90 ) );
+		// a bunch's heights: one for every 90 of a long hop, up to eight (8 * wd), the middle ones first. Where the words are bigger
+		// than a screen's (a picture; the wheel far out) the frame was asked to hold more: one for every 90 / wd, and
+		// never more than one for every tx( 24 ), which keeps a name clear of the next (Justin, #connectome, 4 Dec 2026, 18:30Z: "for picture
+		// mode, I think we can still make the text about 25% bigger per zoom level": at 90 a hop named two where its
+		// length had room for five, and the names it could not stack went to a second bunch the paper had no width for)
+		const high = Math.min( Math.round( 8 * wd ), Math.floor( hp.len / Math.max( tx( 24 ), 90 / wd ) ) );
 		const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
 			( hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
 		const sides = [ { sg: 1, h: first0, room: x0 + cw - X - 10, on: true },
@@ -1663,14 +1680,36 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			// as many of the next few as this bunch has heights for and the side has width for
 			// (each name stands past the bunch's outermost arc, so it is asked whether it fits past the outermost there may be:
 			// asked past its own arc, a name set down early in a bunch of eight ran off the frame's edge)
-			const bunch = [], cap = Math.min( ts.length, most - put, rest.length );
-			for ( const m of rest ) {
-				if ( bunch.length >= cap ) {
-					break;
+			// A bunch of fewer leaves its names more width: where the side is too narrow for a bunch of all its heights
+			// (bigger words on a narrow paper), the bunch that names the most is the one drawn; and a name the room is
+			// short for by a few letters is cut to it, down to twelve letters, where it was left out whole.
+			let bunch = [];
+			const cap = Math.min( ts.length, most - put, rest.length ), said = ( label, room ) => label.indexOf( '…' ) < 0 || label.indexOf( '…' ) >= 12 || room >= nameW;
+			for ( let tries = cap; tries >= 1 && bunch.length < tries; tries-- ) {
+				// (a name's room is what is left past the bunch's outermost arc at its own height, where the arc is nearer the
+				// line than at its middle. Each takes, of the heights still free, the one with the least room that holds its
+				// name whole, so the loudest are not passed over for want of the widest place; else the roomiest, cut to it.)
+				const outer = sd.h + ( tries - 1 ) * BUNCH, free = ( tries === 1 ? [ 0.5 ] : ts.slice( 0, tries ) ).map( ( t ) => ( { t, room: sd.room - outer * fAt( t ) - 12 } ) );
+				const got = [];
+				for ( const m of ( sd.sg > 0 || outer <= sd.room * 0.75 ? rest : [] ) ) {
+					if ( !free.length ) {
+						break;
+					}
+					const whole = cut( first( m.id ), FONT.bead, nameW ), w = wide( whole, FONT.bead );
+					free.sort( ( p, q ) => p.room - q.room );
+					let at = free.findIndex( ( f ) => f.room >= w ), label = whole;
+					if ( at < 0 ) {
+						at = free.length - 1;
+						label = free[ at ].room > 30 ? cut( first( m.id ), FONT.bead, free[ at ].room ) : '';
+						if ( !label || !said( label, free[ at ].room ) || wide( label, FONT.bead ) > free[ at ].room ) {
+							continue;
+						}
+					}
+					got.push( { m, label, w: wide( label, FONT.bead ), t: free[ at ].t } );
+					free.splice( at, 1 );
 				}
-				const label = cut( first( m.id ), FONT.bead, nameW ), outer = sd.h + Math.max( bunch.length, cap - 1 ) * BUNCH;
-				if ( outer + 12 + wide( label, FONT.bead ) <= sd.room && ( sd.sg > 0 || outer <= sd.room * 0.75 ) ) {
-					bunch.push( { m, label, w: wide( label, FONT.bead ) } );
+				if ( got.length > bunch.length ) {
+					bunch = got;
 				}
 			}
 			if ( !bunch.length ) {
@@ -1679,7 +1718,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			}
 			const outer = sd.h + ( bunch.length - 1 ) * BUNCH;
 			bunch.forEach( ( x, j ) => {
-				const hh = sd.h + j * BUNCH, t = bunch.length === 1 ? 0.5 : ts[ j ], p = K.onArc( hp.A, hp.B, sd.sg * hh, t ), delay = 380 + hp.k * 40 + put * 25;
+				const hh = sd.h + j * BUNCH, t = x.t, p = K.onArc( hp.A, hp.B, sd.sg * hh, t ), delay = 380 + hp.k * 40 + put * 25;
 				seen.add( x.m.id );
 				addNode( sc, x.m.id, p, 'dot', Object.assign( { tight: true, r: 4, delay, o: 1, label: x.label,
 					at: { x: sd.sg * ( ( outer - hh ) * fAt( t ) + 9 ), y: 3.5, anchor: sd.sg > 0 ? 'start' : 'end' } }, one ? null : { span: [ hp.u, hp.v ] } ) );
@@ -1690,7 +1729,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			} );
 			rest = rest.filter( ( m ) => !seen.has( m.id ) );
 			// the next bunch: clear of each of these names at its own height
-			sd.h = outer + Math.max( ...bunch.map( ( x, j ) => ( x.w + 21 ) / fAt( bunch.length === 1 ? 0.5 : ts[ j ] ) ) );
+			sd.h = outer + Math.max( ...bunch.map( ( x ) => ( x.w + 21 ) / fAt( x.t ) ) );
 		}
 		round += put;
 		left += list.length - put;
@@ -1725,7 +1764,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 				for ( const part of [ 1, 0.75, 0.55 ] ) {
 					const fit = pillsFor( tie, room * part, 1, undefined, undefined, part < 0.6, false );
 					for ( const f of ( fit.shown.length ? [ 0.5, 0.4, 0.6, 0.32, 0.68 ] : [] ) ) {
-						const p = K.onArc( A0, B0, -ln.hh, ( k + f ) / L ), box = { x1: p.x - fit.used / 2 - 3, y1: p.y - 12, x2: p.x + fit.used / 2 + 3, y2: p.y + 12 };
+						const p = K.onArc( A0, B0, -ln.hh, ( k + f ) / L ), box = { x1: p.x - fit.used / 2 - 3, y1: p.y - PILL1(), x2: p.x + fit.used / 2 + 3, y2: p.y + PILL1() };
 						if ( free( box ) ) {
 							taken.push( box );
 							placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, way.picked ? 0.45 : 1, 300 + ln.lane * 40, undefined, undefined, undefined, part < 0.6, false );
@@ -1748,7 +1787,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			{ side: 'left', label: cut( first( id ), FONT.named, Math.max( 50, gutter - 80 - k * 40 ) ), delay: 240 } );
 		addLine( sc, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
 	} );
-	return { round, left, ways, per, beads: beadsPut };
+	return { round, left, ways, per, beads: beadsPut, short };
 }
 
 /**
@@ -1921,7 +1960,7 @@ function complexScene( v ) {
 
 function ladderScene( a, b, W, H, sc ) {
 	const standing = W < 560 && H > W;                              // a phone: the ladder stands up (K.ladder)
-	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW + 2 ) ) ), turnNow );
+	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW() + 2 ) ) ), turnNow );
 	const en = endNames( a, b, W );
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
 	if ( r && !standing ) {
@@ -2283,7 +2322,7 @@ function egoScene( v ) {
 	if ( songAt ) {                                                  // the song's mark and its name over it
 		settled.push( { x1: songAt.x + songDx - songHalf, y1: songAt.y - 40 - tx( 17 ), x2: songAt.x + Math.max( songDx + songHalf, 34 ), y2: songAt.y + 34 } );
 	}
-	const labelled = () => [ ...sc.pills.values() ].map( ( p ) => ( { x1: p.x - p.w / 2, y1: p.y - 12, x2: p.x + p.w / 2, y2: p.y + 12 } ) );
+	const labelled = () => [ ...sc.pills.values() ].map( ( p ) => ( { x1: p.x - p.w / 2, y1: p.y - pillHalf( p ), x2: p.x + p.w / 2, y2: p.y + pillHalf( p ) } ) );
 	/**
 	 * The line the reader came down, saying what it is: a little past halfway out, or wherever along it the label
 	 * lies clear of every face, every name and the labels already down. A label lies across its line, so on a line
@@ -4215,7 +4254,7 @@ const draw = {
 		g.setAttribute( 'class', 'pill ' + ( d.more ? 'more' : 't' + d.tier ) + ( d.piece !== undefined && M( d.piece ) && M( d.piece ).kind === 'show' ? ' sh' : '' )
 			+ ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) + ( d.piece !== undefined && M( d.piece ) && K.inLens( G.music[ M( d.piece ).m ] ) ? ' inl' : '' ) );
 		layers.pills.appendChild( g );
-		const half = pillHalf( d ), up = d.byline ? 8 : 0;           // two lines: its name moves up, whose it is goes under
+		const half = pillHalf( d ), up = d.byline ? 0.4 * half : 0;  // two lines: its name moves up, whose it is goes under
 		if ( d.byline ) {
 			g.classList.add( 'two' );
 		}
@@ -4246,7 +4285,7 @@ const draw = {
 		}
 		g.appendChild( t );
 		if ( d.byline ) {
-			g.appendChild( s( 'text', { class: 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 9 }, d.byline ) );
+			g.appendChild( s( 'text', { class: 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
 			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song ) );
@@ -7492,6 +7531,13 @@ if ( $( 'allbox' ) ) {
  * everything is drawn and the less there is room for. The words are PIC_WORDS times their size on a screen whatever
  * the step, so a small name is set at 31 pixels in a 1080-wide picture at the first step, 25 at the second (where it
  * starts: about what a phone showing Instagram keeps readable), and 11 at the last, which is the first picture's.
+ * Where a way between pickers runs top to bottom they are PIC_TALL times that again: 39, 31 and 14 (Justin,
+ * #connectome, 4 Dec 2026, 18:30Z: "for picture mode, I think we can still make the text about 25% bigger per zoom
+ * level"). That drawing stacks its names up a hop (uprightWay's bunches), so it holds as many pickers with the
+ * bigger words as it held with the smaller, or more: measured on Earl Scruggs to Skyler Golden and on Sam Bush and
+ * David Grisman, at every size and step, with no name or pill on another. A way drawn left to right and one
+ * picker's own graph keep PIC_WORDS: with words a quarter bigger they named a tenth to a fifth fewer and set
+ * names on names (their rows are not stacked so), so they wait for their own layout to be gone through.
  * A way between pickers runs down a picture taller than it is wide and across one wider than it is tall, whichever
  * way the screen has it; a square keeps the screen's.
  *
@@ -7519,7 +7565,7 @@ const PIC_SIZES = [
 	{ key: 'poster', name: 'Poster', w: 2160, h: 2700, px: 1, far: true, up: true },
 	{ key: 'poster-wide', name: 'Poster, wide', w: 2700, h: 2160, px: 1, far: true, up: false }
 ];
-const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_FAR = [ 600, 900, 1000, 1100, 1200 ], PIC_WORDS = 1.7, PIC_FOOT = 32, PIC_HEAD = 88, PIC_QR = 150, PIC_QUIET = 3;
+const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_FAR = [ 600, 900, 1000, 1100, 1200 ], PIC_WORDS = 1.7, PIC_TALL = 1.25, PIC_FOOT = 32, PIC_HEAD = 88, PIC_QR = 150, PIC_QUIET = 3;
 /*
  * The Oracle's name as it stands across the top of a picture: Cinzel Decorative Bold (Natanael Gama; SIL Open Font
  * Licence), set once and kept as its outline, so a picture needs no font fetched and reads the same in every
