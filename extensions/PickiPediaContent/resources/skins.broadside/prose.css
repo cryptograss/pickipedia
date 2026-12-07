@@ -470,6 +470,17 @@ a.bs-chip--magenta {
 	}
 }
 
+/* Too wide to stand beside the words (Post::widen): on a line of its own, on its side, at its size. After the
+   rules above, and as specific as the most specific of them, so it holds on a phone too. */
+.bs-body figure.bs-wide[class] {
+	float: none;
+	clear: both;
+	max-width: 100%;
+	margin: 1.8em 0;
+}
+.bs-body figure.bs-wide.mw-halign-right,
+.bs-body figure.bs-wide[typeof]:not( [class*="mw-halign-"] ) { margin-left: auto; }
+
 .bs-body ul.gallery {
 	display: grid;
 	grid-template-columns: repeat( auto-fill, minmax( 9.5rem, 1fr ) );
