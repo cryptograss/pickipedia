@@ -61,10 +61,10 @@ class SkinBroadside extends \SkinMustache {
 		$title = $this->getTitle();
 		$html = $out->getHTML();
 
-		$data['html-body-content'] = Post::capped( Post::shapeVideos(
+		$data['html-body-content'] = Post::capped( Post::widen( Post::shapeVideos(
 			$data['html-body-content'],
 			PostData::videoShapes( Post::videoCids( $html ) )
-		) );
+		) ) );
 
 		$toc = $data['data-toc'] ?? [];
 		$hasToc = ( $toc['number-section-count'] ?? 0 ) >= 2;

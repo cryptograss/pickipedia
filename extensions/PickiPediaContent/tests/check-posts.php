@@ -115,6 +115,20 @@ same( 'a part marked on its own is still left out, read from inside its series',
 $cut = Post::shelf( $rows, 'My Long Forgotten Dream', 1 );
 same( 'cut to size, and says how many there are', [ count( $cut['items'] ), $cut['total'] ], [ 1, 2 ] );
 
+echo "\nA picture too wide to stand beside the words\n";
+$fig = static fn ( string $class, int $w, string $type = 'mw:File/Thumb' ) => '<figure class="' . $class . '" typeof="' . $type
+	. '"><a href="/wiki/File:X.png" class="mw-file-description"><img src="/x.png" width="' . $w . '" height="83" class="mw-file-element"></a>'
+	. '<figcaption>A caption</figcaption></figure>';
+same( 'put left at 600px: on its own line', str_contains( Post::widen( $fig( 'mw-halign-left', 600 ) ), 'class="bs-wide mw-halign-left"' ), true );
+same( 'put right at 400px: the same', str_contains( Post::widen( $fig( 'mw-halign-right', 400, 'mw:File/Frame' ) ), 'class="bs-wide ' ), true );
+same( 'a thumb with no side given, 600px: the same', str_contains( Post::widen( $fig( 'mw-default-size', 600 ) ), 'bs-wide' ), true );
+same( 'left at 300px: still beside the words', Post::widen( $fig( 'mw-halign-left', 300 ) ), $fig( 'mw-halign-left', 300 ) );
+same( 'centred, however wide: already alone', Post::widen( $fig( 'mw-halign-center', 900 ) ), $fig( 'mw-halign-center', 900 ) );
+same( 'none, however wide: already alone', Post::widen( $fig( 'mw-halign-none', 900 ) ), $fig( 'mw-halign-none', 900 ) );
+same( 'a frameless picture with no side: in line, left alone', Post::widen( $fig( 'mw-default-size', 600, 'mw:File/Frameless' ) ),
+	$fig( 'mw-default-size', 600, 'mw:File/Frameless' ) );
+same( 'two figures: each on its own', substr_count( Post::widen( $fig( 'mw-halign-left', 600 ) . '<p>Words.</p>' . $fig( 'mw-halign-left', 200 ) ), 'bs-wide' ), 1 );
+
 echo "\nWhat a post hands its masthead\n";
 same( 'the line under the headline, its markup kept',
 	Post::sourced( '<p>Before.</p><p class="pp-dek-source">A <i>line</i> under it.</p>', 'pp-dek-source' ), 'A <i>line</i> under it.' );
