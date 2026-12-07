@@ -335,13 +335,38 @@
 		color: var( --night-ink );
 	}
 	/* A box of ours that stays pale by night keeps day's ink and day's links on it. */
-	.pv-proposed, .bot-proposal, .claim-unverified, .pp-record-box, .pp-record-box .pp-record-meta,
+	.bot-proposal, .claim-unverified, .pp-record-box, .pp-record-box .pp-record-meta,
 	.pp-song-card, .pp-connectome-card { color: #261c15; }
-	.pv-proposed a:not( .new ), .bot-proposal a:not( .new ), .claim-unverified a:not( .new ),
+	.bot-proposal a:not( .new ), .claim-unverified a:not( .new ),
 	.pp-record-box a:not( .new ), .pp-song-card a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
 	/* A red link on a pale box: darker than day's (#c2372d is 4.1:1 on the grey of an unverified claim). */
-	.pv-proposed a.new, .bot-proposal a.new, .claim-unverified a.new,
+	.bot-proposal a.new, .claim-unverified a.new,
 	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new { color: #a82a22; }
+
+	/* ---- A proposal (<proposed>, PickiPediaVerification), drawn for night ----
+	   It was one of the pale boxes above (magent, 15 Nov 2026). But a proposal is often a whole block: a new
+	   picker's page comes proposed as one, so by night such a page was a pale yellow wall, 91% of Fred Kosak's
+	   article and 76% of Stillhouse Junkies' (6 Dec 2026), with the infobox and the connectome card dark in it. The
+	   extension had drawn a night for proposals already, under body.pickipedia-dark, a class nothing sets any
+	   more: its amber is used here, with night's ink and night's links on it. */
+	.pv-proposed { background-color: #3a2f10; color: var( --night-ink ); }
+	.pv-proposed--block { border-left-color: #d9a406; }
+	.pv-proposed--inline { border-bottom-color: #d9a406; }
+	/* A proposed removal: the extension's dark red, and a strike and an edge that show on it (day's #b02a37 is
+	   2.3:1 there). Its edge stays red, not the amber above. */
+	.pv-proposed--removal { background-color: #3b1d20; text-decoration-color: #f1aeb5; }
+	.pv-proposed--block.pv-proposed--removal { border-left-color: #e06c75; }
+	.pv-proposed--inline.pv-proposed--removal { border-bottom-color: #e06c75; }
+	/* A proposal inside a pale box, or in a template's pale patch ("What a page brought", above), is night's all
+	   the same, links and all. One page has one, in a bot's claim: Cryptograss:Maybelle/Bot. */
+	.bot-proposal .pv-proposed a:not( .new ), .claim-unverified .pv-proposed a:not( .new ),
+	.pp-record-box .pv-proposed a:not( .new ), .pp-song-card .pv-proposed a:not( .new ),
+	.mw-parser-output [style*="background"]:not( [style*=" color:"] ):not( [style*=";color:"] ):not( [style^="color:"] ) .pv-proposed a:not( .new ),
+	.mw-parser-output [bgcolor] .pv-proposed a:not( .new ) { color: var( --night-link ); }
+	.bot-proposal .pv-proposed a.new, .claim-unverified .pv-proposed a.new,
+	.pp-record-box .pv-proposed a.new, .pp-song-card .pv-proposed a.new,
+	.mw-parser-output [style*="background"]:not( [style*=" color:"] ):not( [style*=";color:"] ):not( [style^="color:"] ) .pv-proposed a.new,
+	.mw-parser-output [bgcolor] .pv-proposed a.new { color: var( --night-link-new ); }
 
 	/* ---- The connectome card ({{#connectome:}}), drawn for night ----
 	   It stayed pale by night, as a picture drawn for day: ink on paper, so the card round it kept day's
@@ -539,11 +564,13 @@
 		background: var( --night-wash ) !important;
 		color: var( --night-ink ) !important;
 	}
-	/* "[unverified]" and "Proposed by": day's brown where the claim has its pale patch under them, and a
-	   gold where they stand on the page itself, as after a line of plain text (there the brown was 2:1). */
-	.mw-parser-output .pv-proposed__badge, .mw-parser-output .pv-proposed__byline { color: #d9b45a !important; }
-	.mw-parser-output .pv-proposed .pv-proposed__badge, .mw-parser-output .pv-proposed .pv-proposed__byline,
-	.mw-parser-output .bot-proposal sup, .mw-parser-output .pv-proposed sup { color: #5c4a3a !important; }
+	/* "[unverified]" and "Proposed by": a gold, on a proposal's night amber as on the page itself (there day's
+	   brown was 2:1); day's brown on the pale patch of a bot's claim; a pink on a proposed removal. */
+	.mw-parser-output .bot-proposal sup { color: #5c4a3a !important; }
+	.mw-parser-output .pv-proposed__badge, .mw-parser-output .pv-proposed__byline,
+	.mw-parser-output .pv-proposed sup { color: #d9b45a !important; }   /* after that line: a proposal in a bot's claim */
+	.mw-parser-output .pv-proposed--removal .pv-proposed__badge,
+	.mw-parser-output .pv-proposed--removal .pv-proposed__byline { color: #f1aeb5 !important; }
 	#mw-searchoptions, #powersearch fieldset, .search-types, .mw-search-profile-tabs,
 	.oo-ui-buttonElement-framed.oo-ui-widget-disabled > .oo-ui-buttonElement-button {
 		border-color: var( --night-line );
