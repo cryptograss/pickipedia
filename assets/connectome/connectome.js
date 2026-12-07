@@ -191,6 +191,27 @@ function cut( name, font, room ) {
 	return label;
 }
 
+/**
+ * A name on two lines, where one line won't hold it and the line under it is free (Justin, #connectome, 6 Dec 2026,
+ * 20:10Z: "there are some situations where a person's name is truncated, but there is room underneath to just have
+ * their name a a second line"). Broken at a space, the break that leaves the narrower pair, each line within `room`:
+ * { a, b, w } (w the wider line's width), or null where no break fits. Asked only after cut() has had to write "…":
+ * the whole name on one line comes first, then a short name its page gives, then this, and the cut name last. The
+ * scene that asks is the one that knows the line under is free.
+ */
+const NAME_LH = { subject: 20, named: 16 };
+function twoLines( name, font, room ) {
+	const ws = K.clip( name, 2 * NAME_MOST ).split( ' ' );
+	let best = null;
+	for ( let i = 1; i < ws.length; i++ ) {
+		const a = ws.slice( 0, i ).join( ' ' ), b = ws.slice( i ).join( ' ' ), w = Math.max( wide( a, font ), wide( b, font ) );
+		if ( w <= room && ( !best || w < best.w ) ) {
+			best = { a, b, w };
+		}
+	}
+	return best;
+}
+
 /** A name centred on x, kept between lo and hi: what to write, and how far off centre to write it. */
 function fitName( name, x, lo, hi, font ) {
 	const label = cut( name, font, hi - lo );
@@ -230,7 +251,8 @@ function playsAs( name, role, pos, W, font ) {
 const INST_LH = 15;
 function instLine( text, inst ) {
 	let span = text.querySelector( 'tspan.inst' );
-	const y = parseFloat( text.dataset.y ) || 0, up = parseFloat( text.dataset.up ) || 0;
+	// (rise: a name of two lines beside its mark sits half a line up, the pair level with the mark, whatever is under it)
+	const y = ( parseFloat( text.dataset.y ) || 0 ) - tx( parseFloat( text.dataset.rise ) || 0 ), up = parseFloat( text.dataset.up ) || 0;
 	if ( !inst ) {
 		if ( span ) {
 			span.remove();
@@ -724,7 +746,73 @@ const pillHalf = ( p ) => ( p && p.byline ? PILL2() : PILL1() );
 /** Is this the one who wrote the song: by the same name, or by one of the short names their page gives. */
 const sameWho = ( author, artist ) => author === artist || ( SHORT.get( artist ) || [] ).includes( author );
 
-/** The best of what a tie holds, as pills that fit in `room` pixels; and how many more there are. `by`: a record's or a track's says whose it is, on a second line. */
+/**
+ * A show's name on two lines (Justin, #connectome, 6 Dec 2026, 21:51Z: "show names are still truncated - if and only
+ * if there's room, can we putt them on two lines as well?"). `n`: the show as K.naming has it, its band, its name and
+ * its year; `room`: the pixels a line has. In this order, the first that goes:
+ *  - all of it, broken at a " · " where both lines fit that way, else at a space: the break that leaves the narrower pair;
+ *  - its name and its year without the band, on two lines, whole: the ask is of names cut, and the band is in the
+ *    show's own view, a click away (blu's reading: "The band name is crucial", 22 Nov 2026, was said of one line);
+ *  - its band on the first line and its name under it, cut, its year kept: where eight letters of the name still go;
+ *  - as many words of its name as the first line holds, and the rest cut on the second, its year kept where six
+ *    letters of the rest still go beside it.
+ * { a, b, w } (w: the wider line), or null where not even the first word of its name fits a line. Whether the taller
+ * pill has room is the scene's to say, as it is for a record's second line (pillHalf).
+ */
+function showLines( n, room ) {
+	const font = FONT.pill, fits = ( t ) => wide( t, font ) <= room;
+	const yr = n.year && n.short.endsWith( ' · ' + n.year ) ? ' · ' + n.year : '';
+	const body = K.clip( n.short.slice( 0, n.short.length - yr.length ), 2 * 34 - yr.length );
+	const crew = n.crew && body.startsWith( n.crew + ' · ' ) ? n.crew : '', name = crew ? body.slice( crew.length + 3 ) : body;
+	const join = ( list ) => list.join( ' ' ).replace( /^· | ·$/g, '' );
+	const made = ( a, b ) => ( { a, b, w: Math.max( wide( a, font ), wide( b, font ) ) } );
+	/** The breaks of `text` at a space that leave two lines that fit: the best of them, one at a " · " first. */
+	const broken = ( text ) => {
+		const ws = text.split( ' ' );
+		let best = null;
+		for ( let i = 1; i < ws.length; i++ ) {
+			const a = join( ws.slice( 0, i ) ), b = join( ws.slice( i ) ), dot = ws[ i ] === '·';
+			if ( !fits( a ) ) {
+				break;
+			}
+			if ( ws[ i - 1 ] !== '·' && fits( b ) && ( !best || ( dot && !best.dot ) || ( dot === best.dot && Math.max( wide( a, font ), wide( b, font ) ) < best.w ) ) ) {
+				best = Object.assign( made( a, b ), { dot } );
+			}
+		}
+		return best;
+	};
+	/** `text` and what comes after it, cut to a line: never under `least` letters of it. */
+	const shrink = ( text, after, least ) => {
+		let t = text + after;
+		for ( let most = text.length; !fits( t ) && most > least; most-- ) {
+			t = K.clip( text, most ) + after;
+		}
+		return t;
+	};
+	const all = broken( body + yr ), own = all ? null : broken( name + yr );
+	if ( all || own ) {
+		return all || own;
+	}
+	if ( crew && fits( crew ) && fits( K.clip( name, 9 ) + yr ) ) {
+		return made( crew, shrink( name, yr, 8 ) );
+	}
+	const ws = name.split( ' ' );
+	let i = 0;
+	while ( i < ws.length - 1 && fits( ws.slice( 0, i + 1 ).join( ' ' ) ) ) {
+		i++;
+	}
+	if ( !i ) {
+		return null;
+	}
+	const rest = ws.slice( i ).join( ' ' ), b = yr && fits( K.clip( rest, 7 ) + yr ) ? shrink( rest, yr, 6 ) : shrink( rest, '', 6 );
+	return fits( b ) ? made( ws.slice( 0, i ).join( ' ' ), b ) : null;
+}
+
+/**
+ * The best of what a tie holds, as pills that fit in `room` pixels; and how many more there are. `by`: a record's or
+ * a track's says whose it is, on a second line, and a show whose name one line would cut goes on two ('artist': the
+ * first of those and not the second, where a scene has found no room for a taller show).
+ */
 function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 	const shown = [];
 	let used = 0;
@@ -824,14 +912,25 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		if ( used + w > room && shown.length ) {
 			break;
 		}
-		let byline = '';
+		let byline = '', wrap = false;
+		if ( by === true && n.glyph === 'show' && label !== n.short ) {
+			// (only where the two lines say more of it than the one did: "Town Park" over "2010" says what "Town Park · 2010"
+			// said; and never a name cut under its band where the one line had the name whole without the band)
+			const two = showLines( n, room - used - pad ), said = ( t ) => t.replace( /[\s·…]/g, '' ).length;
+			if ( two && said( two.a + two.b ) > said( label ) && !( two.b.indexOf( '…' ) >= 0 && label.indexOf( '…' ) < 0 ) ) {
+				label = two.a;
+				byline = two.b;
+				wrap = true;
+				w = pad + gemW + two.w;
+			}
+		}
 		if ( artist ) {
 			// the pill is as wide as its first line asks; it grows for the artist's name as far as the room goes
 			const words = w - pad - gemW, grow = Math.max( 0, Math.min( wide( K.clip( artist, NAME_MOST ), FONT.sub ) - words, room - used - w ) );
 			w += grow;
 			byline = cut( artist, FONT.sub, words + grow );
 		}
-		shown.push( { e, label, w, glyph: n.glyph, tier: G.music[ e.m ].tier, play, watch, song: e.songs[ 0 ], stones, byline } );
+		shown.push( { e, label, w, glyph: n.glyph, tier: G.music[ e.m ].tier, play, watch, song: e.songs[ 0 ], stones, byline, wrap } );
 		used += w + 8;
 	}
 	return { shown, more: tie.ev.length - shown.length, used: Math.max( 0, used - 8 ) };
@@ -845,7 +944,7 @@ function placePills( sc, u, v, tie, x1, x2, y, most, o, delay, prefer, more, ent
 	for ( const p of fit.shown ) {
 		const piece = K.pieceFor( G, p.e );
 		sc.pills.set( 'm' + lineKey( u, v ) + '.' + p.e.m, Object.assign( { stands: 'piece', piece, is: 'm' + piece, x: x + p.w / 2, y, w: p.w, label: p.label,
-			glyph: p.glyph, tier: p.tier, e: p.e, u, v, o, delay, play: p.play, watch: p.watch, song: p.song, byline: p.byline }, more ) );
+			glyph: p.glyph, tier: p.tier, e: p.e, u, v, o, delay, play: p.play, watch: p.watch, song: p.song, byline: p.byline, wrap: p.wrap }, more ) );
 		x += p.w + 8;
 	}
 	if ( moreW ) {
@@ -1015,16 +1114,29 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	// wide as the room and one half of it are finer than they were, and so are the places along the hop, so a pill
 	// is no shorter than it has to be.
 	const named = ( p ) => p.label.indexOf( '…' ) < 0 || p.label.indexOf( '…' ) >= 12;
+	const letters = ( p ) => ( p ? ( p.label + ( p.wrap ? p.byline : '' ) ).replace( /…/g, '' ).length : 0 );
+	const flat = pillsFor( tie, room, 1, undefined, undefined, false, false ).shown[ 0 ], widest = letters( flat );   // what one line says with all the hop's room
+	const whole = !!flat && flat.label.indexOf( '…' ) < 0;          // and whether it says its name whole
 	for ( const by of ( opts.plain ? [ false ] : [ true, false ] ) ) {
 		for ( const [ part, bare ] of [ [ 1, false ], [ 0.86, false ], [ 0.72, false ], [ 0.6, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
 			const fit = pillsFor( tie, room * part, 1, undefined, undefined, bare, by ), w = fit.used, half = pillHalf( fit.shown[ 0 ] ) + ( by ? 4 : 0 );
-			if ( by && ( half < PILL2() || !named( fit.shown[ 0 ] ) ) ) {
+			if ( by && fit.shown[ 0 ] && fit.shown[ 0 ].wrap && ( letters( fit.shown[ 0 ] ) <= widest || ( whole && fit.shown[ 0 ].byline.indexOf( '…' ) >= 0 ) ) ) {
+				break;                                                   // two narrow lines that say no more than the one wide one, or cut a name it has whole: the one line's own tries
+			}
+			// a show: whole on one line at this width, it goes there if the place is free; cut, it is tried on two lines
+			// at this width before it is tried on one at a narrower (showLines)
+			const show = by && fit.shown[ 0 ] && fit.shown[ 0 ].glyph === 'show', level = show && !fit.shown[ 0 ].wrap;   // level: a show on one line
+			if ( by && !show && ( half < PILL2() || !named( fit.shown[ 0 ] ) ) ) {
 				break;                                                   // nothing to say under it, or no room to say it: the one line's own tries
 			}
+			if ( level && fit.shown[ 0 ].label.indexOf( '…' ) >= 0 ) {
+				break;                                                   // no two lines of it at this width: the one line's own tries
+			}
+			const tall = level ? pillHalf( fit.shown[ 0 ] ) : half;
 			for ( const f of [ 0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74 ] ) {
 				const p = K.onArc( lay.A, lay.B, h, t1 + ( t2 - t1 ) * f );
-				if ( free( boxAt( p, w, half ) ) ) {
-					put( p, part, boxAt( p, w, half ), bare, by );
+				if ( free( boxAt( p, w, tall ) ) ) {
+					put( p, part, boxAt( p, w, tall ), bare, level ? false : by );
 					return;
 				}
 			}
@@ -1072,7 +1184,9 @@ function pairScene( a, b, rec, plain ) {
 		// the record spread out: every track of it named, as far as the frame's height goes with three rows left for the ways round
 		const said = Math.min( evs.length, spread ? Math.max( usual, Math.min( spread.songs.length, Math.floor( ( H - TOP - BOTTOM ) / ( 2 * ROW() ) ) - 3 ) ) : usual );
 		const thin = Math.min( evs.length - said, H > 460 ? 12 : 6 );
-		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, true ).shown[ 0 ] : null } ) );
+		// (a show's name on two lines only in a frame with room round the line between the two: on a phone a taller pill
+		// there stood in an end's name; seen at 390x844, Jason Mraz and Chaska Potter)
+		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, small ? 'artist' : true ).shown[ 0 ] : null } ) );
 	};
 	const tallOf = ( list ) => list.reduce( ( sum, x ) => sum + ( x.fit ? 2 * rowOf( x.fit ) : 6 ), 0 );
 
@@ -1241,7 +1355,7 @@ function pairScene( a, b, rec, plain ) {
 			if ( x.fit ) {
 				const mk = st.marks[ 0 ], p = x.fit;
 				sc.pills.set( 'm' + key, { stands: 'piece', piece, is: 'm' + piece, x: mk.x, y: mk.y, w: p.w, label: p.label,
-					glyph: p.glyph, tier: p.tier, e: p.e, u: a, v: b, o, delay: 140 + i * 25, play: p.play, watch: p.watch, song: p.song, byline: p.byline } );
+					glyph: p.glyph, tier: p.tier, e: p.e, u: a, v: b, o, delay: 140 + i * 25, play: p.play, watch: p.watch, song: p.song, byline: p.byline, wrap: p.wrap } );
 			}
 			return;
 		}
@@ -1544,9 +1658,17 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	const wd = Math.max( 1, T / TEXT );
 	c.forEach( ( id, i ) => {
 		const end = i === 0 || i === n - 1, font = end ? FONT.subject : FONT.named;
-		const label = cut( first( id ), font, both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 ) );
-		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + wide( label, font ) );
-		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label },
+		const room = both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 );
+		const said = cut( first( id ), font, room );
+		// A name that would be cut goes on two lines. In a narrow column nothing else is written left of the line at
+		// a picker's own height, and the pair stands level with the mark. Where both sides of the line are drawn on,
+		// arcs leave a picker to the left as well, downward from the first and upward from the last: there only an
+		// end's name goes on two lines, and away from them, the first's upward and the last's downward (seen at
+		// 1366x900 on the way to Michael "Porkchop" Branch: level with the mark, "Michael" stood in two arcs).
+		const two = said.indexOf( '…' ) >= 0 && ( end || !both ) ? twoLines( first( id ), font, room ) : null, label = two ? two.a : said;
+		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + ( two ? two.w : wide( label, font ) ) );
+		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label, label2: two ? two.b : '',
+			grows: two && both ? ( i === 0 ? 'up' : 'down' ) : '' },
 			end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
@@ -1562,7 +1684,7 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	// both and 4 of what they share, as at 1920x1200, while left to right drew more with every step out. `big`: how
 	// many times a 1280x800 frame this one is, 1 to 3; at 1 the most it draws is as it was.
 	const big = Math.max( 1, Math.min( 6, cw * H / ( 1280 * 800 ) ) );
-	const hops = [];
+	const hops = [], late = [];                                      // late: the way's own pills that may yet say a show on two lines
 	for ( let k = 0; k < L; k++ ) {
 		const u = c[ k ], v = c[ k + 1 ], A = { x: X, y: yAt( k ) }, B = { x: X, y: yAt( k + 1 ) }, len = B.y - A.y, mid = ( A.y + B.y ) / 2;
 		const tie = one ? way.tie : G.adj[ u ].get( v );
@@ -1573,18 +1695,31 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 			const room = both ? pillRoom : gutter - 24;
 			const rows = Math.max( 1, Math.min( tie.ev.length, one ? Math.min( Math.round( 4 * big ), Math.floor( ( len - 150 ) / ( both ? 46 : 30 ) ) ) : 1 ) );
 			const more = one ? tie.ev.length - rows : 0;
-			const fits = Array.from( { length: rows }, ( x, j ) => {
+			const fitsBy = ( by ) => Array.from( { length: rows }, ( x, j ) => {
 				// in a narrow column a pill gives up its extras to fit; one that still can't keeps inside the column, over the line if it must
 				const e = one ? tie.ev[ j ] : undefined, bare = !both && pillsFor( tie, room, 1, undefined, e ).used > room;
-				const fit = pillsFor( tie, room, 1, undefined, e, bare, true );
-				return { e, bare, w: fit.used, tall: 2 * pillHalf( fit.shown[ 0 ] ) + 4 };
+				const fit = pillsFor( tie, room, 1, undefined, e, bare, by );
+				return { e, bare, by, w: fit.used, tall: 2 * pillHalf( fit.shown[ 0 ] ) + 4 };
 			} );
-			const tall = fits.reduce( ( sum, f ) => sum + f.tall, 0 ) + ( more > 0 ? 28 : 0 );
+			const tallOf = ( list ) => list.reduce( ( sum, f ) => sum + f.tall, 0 ) + ( more > 0 ? 28 : 0 );
+			// A show's name on two lines only where the hop is long enough for what it says so, clear of its two pickers
+			// and their names (showLines): else on one, as it was. With other ways to the left, their pills find their
+			// places first, round the one line: a taller pill here took the place of one of theirs (seen at 909x734,
+			// Del McCoury to Fibonacci Emery Holmes: "Ozark Moun…" gone). There it is asked last (`late`).
+			const clearOf = 26 + tx( 22 );
+			let fits = fitsBy( lanes.length ? 'artist' : true );
+			if ( tallOf( fits ) > len - 2 * clearOf ) {
+				fits = fitsBy( 'artist' );
+			}
+			const tall = tallOf( fits );
 			let y = mid - tall / 2;
 			fits.forEach( ( f, j ) => {
 				// on the line where both its sides are drawn on; else to its left
 				const cx = both ? X : Math.max( x0 + 4 + f.w / 2, X - 14 - f.w / 2 );
-				placePills( sc, u, v, tie, cx - room / 2, cx + room / 2, y + f.tall / 2, 1, 1, 200 + j * 30, undefined, undefined, f.e, f.bare, true );
+				if ( lanes.length ) {
+					late.push( { u, v, tie, e: f.e, bare: f.bare, top: A.y + clearOf, bottom: B.y - clearOf } );
+				}
+				placePills( sc, u, v, tie, cx - room / 2, cx + room / 2, y + f.tall / 2, 1, 1, 200 + j * 30, undefined, undefined, f.e, f.bare, f.by );
 				y += f.tall;
 				half = Math.max( half, f.w / 2 );
 			} );
@@ -1742,19 +1877,26 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	// The other ways say what their hops are too (Justin, #connectome, 4 Dec 2026, 08:20Z: "I wish some of the hop lines
 	// (ie, those on the left or bottom) had pills naming the show/record/track"): a pill of one line on the hop's own
 	// arc, where it is clear of every circle, name and pill set down by now; a hop with no such place says nothing.
-	if ( lanesDrawn.length ) {
+	/** Every circle, name and pill set down by now, as boxes; a pill's box knows its pill. */
+	const takenNow = () => {
 		const taken = [];
 		for ( const d of sc.nodes.values() ) {
 			const R = d.kind === 'dot' ? d.r : ( d.kind === 'subject' ? 24 : R_OF( d.id ) ), font = d.kind === 'subject' ? FONT.subject : ( d.kind === 'named' ? FONT.named : FONT.bead );
-			const w = d.label ? wide( d.label, font ) : 0, th = tx( d.kind === 'dot' ? 8 : 12 ), ax = d.at ? d.at.x : -R - 12, end = d.at ? d.at.anchor === 'end' : true;
+			const w = d.label ? Math.max( wide( d.label, font ), d.label2 ? wide( d.label2, font ) : 0 ) : 0, th = tx( d.kind === 'dot' ? 8 : 12 ), ax = d.at ? d.at.x : -R - 12, end = d.at ? d.at.anchor === 'end' : true;
+			// (a name of two lines: a line taller, upward, downward or half each way, as draw.node sets it)
+			const lh = d.label2 ? tx( NAME_LH[ d.kind === 'subject' ? 'subject' : 'named' ] ) : 0, up = d.grows === 'up' ? lh : ( d.grows === 'down' ? 0 : lh / 2 );
 			taken.push( { x1: d.x - R - 3, y1: d.y - R - 3, x2: d.x + R + 3, y2: d.y + R + 3 } );
 			if ( w ) {
-				taken.push( { x1: d.x + ax - ( end ? w : 0 ) - 4, y1: d.y - th, x2: d.x + ax + ( end ? 0 : w ) + 4, y2: d.y + th } );
+				taken.push( { x1: d.x + ax - ( end ? w : 0 ) - 4, y1: d.y - th - up, x2: d.x + ax + ( end ? 0 : w ) + 4, y2: d.y + th + lh - up } );
 			}
 		}
 		for ( const q of sc.pills.values() ) {
-			taken.push( { x1: q.x - q.w / 2 - 4, y1: q.y - pillHalf( q ) - 3, x2: q.x + q.w / 2 + 4, y2: q.y + pillHalf( q ) + 3 } );
+			taken.push( { x1: q.x - q.w / 2 - 4, y1: q.y - pillHalf( q ) - 3, x2: q.x + q.w / 2 + 4, y2: q.y + pillHalf( q ) + 3, q } );
 		}
+		return taken;
+	};
+	if ( lanesDrawn.length ) {
+		const taken = takenNow();
 		const free = ( box ) => box.x1 >= x0 + 4 && !taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
 		const room = wd * Math.max( 110, Math.min( 190, leftRoom * 0.4 ) );
 		for ( const ln of lanesDrawn ) {
@@ -1776,6 +1918,24 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 						break;
 					}
 				}
+			}
+		}
+	}
+	// And last, the way's own shows: each on two lines where its taller pill, no wider than it is, is clear of
+	// everything set down, the other ways' pills too, and of its hop's two pickers.
+	if ( late.length ) {
+		const taken = takenNow();
+		for ( const m of late ) {
+			const was = pillsFor( m.tie, pillRoom, 1, undefined, m.e, m.bare, 'artist' ).shown[ 0 ];
+			const q = was ? sc.pills.get( 'm' + lineKey( m.u, m.v ) + '.' + was.e.m ) : null;
+			const now = q && was.glyph === 'show' ? pillsFor( m.tie, q.w, 1, undefined, m.e, m.bare, true ).shown[ 0 ] : null;
+			if ( !now || !now.wrap || now.e !== was.e || now.w > q.w + 0.5 ) {
+				continue;
+			}
+			const box = { x1: q.x - now.w / 2 - 4, y1: q.y - PILL2() - 3, x2: q.x + now.w / 2 + 4, y2: q.y + PILL2() + 3 };
+			if ( box.y1 >= m.top && box.y2 <= m.bottom && !taken.some( ( t ) => t.q !== q && box.x1 < t.x2 && box.x2 > t.x1 && box.y1 < t.y2 && box.y2 > t.y1 ) ) {
+				Object.assign( q, { label: now.label, byline: now.byline, wrap: true, w: now.w } );
+				Object.assign( taken.find( ( t ) => t.q === q ), box );
 			}
 		}
 	}
@@ -4183,6 +4343,11 @@ const draw = {
 		const text = s( 'text', at, label );
 		// what they play, on a line under the name: the song on now may change it (fxApply). A name over its mark goes up a
 		// line for it, one beside its mark half a line, one under it stays.
+		if ( d.label2 ) {                                            // the rest of a name one line won't hold (twoLines)
+			const lh = NAME_LH[ big ? 'subject' : 'named' ];
+			text.appendChild( s( 'tspan', { class: 'l2', x: at.x, dy: tx( lh ) }, d.label2 ) );
+			text.dataset.rise = d.at ? 0 : ( d.side ? ( d.grows === 'up' ? lh : ( d.grows === 'down' ? 0 : lh / 2 ) ) : ( d.below ? 0 : lh ) );
+		}
 		text.dataset.y = at.y;
 		text.dataset.up = d.at || d.below ? 0 : ( d.side ? INST_LH / 2 : INST_LH );
 		instLine( text, d.inst || '' );
@@ -4285,7 +4450,7 @@ const draw = {
 		}
 		g.appendChild( t );
 		if ( d.byline ) {
-			g.appendChild( s( 'text', { class: 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
+			g.appendChild( s( 'text', { class: d.wrap ? 'by wrap' : 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
 			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song ) );
@@ -4400,11 +4565,11 @@ function playButton( m, song ) {
 }
 
 const sig = {
-	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.dx, d.sub, d.sdx, d.play, d.note,
+	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o ] :
 		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
-	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
+	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
 };
 
 /**
