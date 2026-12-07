@@ -2679,6 +2679,7 @@ let walkHops = null;                    // the walk, as Rabbithole keeps it: [{ 
 let walkNow = { cid: null, playing: false };
 let walkAt = null;                      // where the walk stands, the player's `at` (magent, 16 Nov): null when it doesn't say
 let walkChasing = null;                 // who is chased, by name (Justin, 15 Nov 2026: "very super bigly highlighted")
+let walkChaseMode = null;               // and how: 'chase', the rabbit where the reader put it; 'quest', where the music led it
 let walkFoot = true;                    // the reader is at the foot of the walk: a new song keeps them there
 let road = null;                        // a road from the song on now, gone to: { cid, via }; played from there, it's that picker followed
 let walkGlint = null;                   // the walk moved on its own, once: { from, to, back, t }, shown as it moves, then gone
@@ -2689,7 +2690,9 @@ const WALK = { R: 15, side: 78, bend: 58, top: 92, pitch: 186, reach: 54 };
 
 /** Why a line of the walk connects, said on it (Justin, 15 Nov 2026: every single line). The word rides the
  *  hop; the one you followed yourself says so by being a name alone. In the dock, too tight, the name says it. */
-const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', road: 'down the road' };
+// warp: the reader sent the rabbit to a picker nothing playable connects the song before to (Justin, #connectome,
+// 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole").
+const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', road: 'down the road', warp: 'warped to' };
 function whyWord( why ) {
 	return ( !MINI && why && WORDS[ why ] ) || '';
 }
@@ -3206,6 +3209,8 @@ window.addEventListener( 'message', ( ev ) => {
 	}
 	walkHops = Array.isArray( d.hops ) ? d.hops : walkHops;
 	walkChasing = d.chasing || null;
+	walkChaseMode = d.chaseMode || null;
+	cardRabbitSay();                                                 // the card's rabbit says where the rabbit is now
 	if ( SHELL && typeof d.steering === 'boolean' && d.steering !== steering ) {
 		steering = d.steering;                                       // the reader steers, or the music does: the bar and the way come, or neither
 		document.body.classList.toggle( 'steering', steering );
@@ -6441,10 +6446,51 @@ function zoomClose() {
 	zoomFor = null;
 }
 
+/**
+ * The rabbit in the upper right of a picker's card, inside Rabbithole (Justin, #connectome, 7 Dec 2026, 22:01Z: "in
+ * the upper-right of a picker's card on the bacon graphs, let's have a rabbit that you can click to move the rabbit
+ * to that picker"). It has the rabbit's two states, as the ensemble's cards have them: the white rabbit on green
+ * where the reader put the rabbit on this picker ('set'), and a press lets it go automatic; an outline anywhere
+ * else, green where the automatic rabbit is on them for now ('auto'), and a press puts the rabbit on them. What
+ * plays, and whether anything connects the song on now to them or the rabbit warps, is the player's to work out
+ * (rabbithole: stores/picker.js chase).
+ */
+let cardRabbitOf = null;
+function rabbitOn( p ) {
+	const on = !!walkChasing && ( walkChasing === p.name || p.short.indexOf( walkChasing ) !== -1 );
+	return on ? ( walkChaseMode === 'chase' ? 'set' : 'auto' ) : '';
+}
+function cardRabbitSay() {
+	const b = document.querySelector( '#card .card-rabbit' ), p = cardRabbitOf;
+	if ( !b || !p ) {
+		return;
+	}
+	const st = rabbitOn( p );
+	b.classList.toggle( 'set', st === 'set' );
+	b.classList.toggle( 'auto', st === 'auto' );
+	b.setAttribute( 'aria-pressed', st === 'set' ? 'true' : 'false' );
+	const say = st === 'set' ? `The rabbit is on ${ p.name }, where you put it: it stays until they have nothing left to play. Press to let it go where the music leads.`
+		: st === 'auto' ? `The rabbit is on ${ p.name } for now, and goes where the music leads. Press to keep it on them.`
+			: `Send the rabbit to ${ p.name }: their songs play next.`;
+	b.title = say;
+	b.setAttribute( 'aria-label', say );
+}
+function cardRabbit( p ) {
+	if ( !HOST ) {
+		return null;                                                 // no player to send a rabbit through
+	}
+	cardRabbitOf = p;
+	return h( 'button', { type: 'button', class: 'card-rabbit',
+		onclick: () => tell( rabbitOn( p ) === 'set' ? { rabbit: p.name, auto: true } : { rabbit: p.name } ) },
+	s( 'svg', { viewBox: '-14 -20 34 37', 'aria-hidden': 'true' }, rabbit( 1 ) ) );
+}
+
 function cardSay() {
 	const el = $( 'card' ), on = !!view && cardOn( view );
 	el.hidden = !on;
 	cardFor = null;
+	cardRabbitOf = null;                                             // a picker's card puts its rabbit back (cardRabbit)
+	el.classList.remove( 'has-rabbit' );
 	if ( !on ) {
 		return;
 	}
@@ -6501,9 +6547,12 @@ function cardSay() {
 	}
 	el.classList.toggle( 'nopic', !face );
 	const does = h( 'ul', { class: 'card-does' } );
+	const rab = cardRabbit( p );
+	el.classList.toggle( 'has-rabbit', !!rab );
 	el.replaceChildren( ...[ face,
 		h( 'a', { class: 'card-name' + ( p.page ? '' : ' new' ), href: pageUrl( p.name ), target: '_top', title: p.page ? p.name + "'s page on PickiPedia" : 'Start ' + p.name + "'s page" }, p.name ),
-		does ].filter( Boolean ) );
+		does, rab ].filter( Boolean ) );
+	cardRabbitSay();
 	if ( !p.page ) {
 		return;
 	}

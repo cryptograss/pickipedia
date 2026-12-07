@@ -1448,6 +1448,22 @@ body.mini #g { cursor: pointer; }
 /* a track's record, a way to the record's own graph: said as the link it is, as the card's source is */
 #card .card-does a.to-record { color: var( --link ); text-decoration: none; }
 #card .card-does a.to-record:hover, #card .card-does a.to-record:focus { text-decoration: underline; }
+/* The rabbit in a picker's card's upper right, inside Rabbithole (connectome.js cardRabbit): an outline where a press
+   sends the rabbit to them, green where the automatic rabbit is on them for now; the white rabbit on green where
+   the reader put it there. */
+#card .card-rabbit { position: absolute; top: 4px; right: 4px; box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
+#card .card-rabbit:hover, #card .card-rabbit:focus-visible { opacity: 1; background: color-mix( in srgb, var( --green ) 16%, transparent ); }
+#card .card-rabbit:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
+#card .card-rabbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#card .card-rabbit .rab { fill: var( --surface ); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke; }
+#card .card-rabbit .rab .eye { fill: currentColor; stroke: none; }
+#card .card-rabbit.auto { color: var( --green ); opacity: 1; }
+#card .card-rabbit.set { background: var( --green ); color: var( --green ); opacity: 1; }
+#card .card-rabbit.set .rab { fill: #fff; stroke: none; }
+#card .card-rabbit.set .rab .eye { fill: var( --green ); }
+#card.has-rabbit .card-name { padding-right: 26px; }
+#card.compact .card-rabbit { top: 2px; right: 2px; width: 22px; height: 22px; padding: 2px; }
+#card.compact.has-rabbit .card-name { padding-right: 20px; }
 /* A song's card: what the headline's second line says of it. */
 #card .card-more { grid-area: does; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* A card's last line: where what it says came from, and when the build read it (sourceLine; Justin, #connectome, 29 Nov
