@@ -858,21 +858,24 @@ def test_the_graph_says_which_venues_and_acts_have_a_page():
 # ---- a show page's own card (Justin, #connectome, 26 Nov 2026, 02:15Z: "The show page itself needs to have the bacon
 # graph SVG embedded and clickable") ----
 
-def show_build(bands, artist='Kyle Tuttle', venue="Dee's Country Cocktail Lounge", poster=''):
-    """A store with one show page (Show:K) and a tape two of its pickers are also on, with a third who wasn't at the show."""
+def show_build(bands, artist='Kyle Tuttle', venue="Dee's Country Cocktail Lounge", poster='', also='lma:KT1',
+               formats=('archive.org collection: etree',)):
+    """A store with one show page (Show:K) and a tape two of its pickers are also on, with a third who wasn't at the show.
+    also, formats: what that other thing is, for a line of another kind (a tape off etree, a record on Discogs)."""
     stage = [n for b in bands for n in b['members']]
+    kind = 'show' if also.startswith('lma:') else 'record'
     pairs = [pair(a, b, 'show', 'wiki:Show:K') for i, a in enumerate(stage) for b in stage[i + 1:]]
-    pairs += [pair('Kyle Tuttle', 'Dominick Leslie', 'show', 'lma:KT1'), pair('Kyle Tuttle', 'Billy Strings', 'show', 'lma:KT1'),
-              pair('Dominick Leslie', 'Billy Strings', 'show', 'lma:KT1')]
+    pairs += [pair('Kyle Tuttle', 'Dominick Leslie', kind, also), pair('Kyle Tuttle', 'Billy Strings', kind, also),
+              pair('Dominick Leslie', 'Billy Strings', kind, also)]
     whole = {'wiki:Show:K': {'kind': 'show', 'title': 'Show:K', 'date': 'block 26482267', 'artist': artist, 'grp': 'wiki:Show:K',
                              'formats': [], 'venue': venue, 'city': '', 'poster': poster, 'bands': bands},
-             'lma:KT1': {'kind': 'show', 'title': 'Kyle Tuttle Live at Aisle 5', 'date': '2024-02-18', 'artist': 'Kyle Tuttle',
-                         'grp': 'lma:KT1', 'formats': ['archive.org collection: etree'], 'venue': 'Aisle 5', 'city': '', 'poster': ''}}
+             also: {'kind': kind, 'title': 'Kyle Tuttle Live at Aisle 5', 'date': '2024-02-18', 'artist': 'Kyle Tuttle',
+                    'grp': also, 'formats': list(formats), 'venue': 'Aisle 5', 'city': '', 'poster': ''}}
     credits = [(n, 'bass' if n == 'Sam Leslie' else '', 'wiki:Show:K', 'show', 'u') for n in stage] + \
-              [(n, '', 'lma:KT1', 'show', 'v') for n in ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings')]
+              [(n, '', also, kind, 'v') for n in ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings')]
     targets = dict(TARGETS, **{t: (d['title'], d['date'], d['artist']) for t, d in whole.items()})
     wiki = FakeWiki(pages={'Kyle Tuttle', 'Sam Leslie', 'Billy Strings', venue, 'Light the Wire'}, musicians=['Kyle Tuttle'])
-    return cc.build(pairs, targets, {**GROUPS, 'wiki:Show:K': 'wiki:Show:K', 'lma:KT1': 'lma:KT1'}, wiki, date(2026, 11, 26),
+    return cc.build(pairs, targets, {**GROUPS, 'wiki:Show:K': 'wiki:Show:K', also: also}, wiki, date(2026, 11, 26),
                     None, whole, credits)
 
 
@@ -993,3 +996,67 @@ def test_a_sleeve_goes_to_the_graph_with_its_shape_and_folkways_notes():
                'd': {'kind': 'show', 'poster': 'https://iiif.archive.org/x.jpg', 'art': 'https://iiif.archive.org/x.jpg', 'sleeve': None}}
     assert cg.sleeves_of(targets, ['d', 'a', 'gone', 'b', 'c']) == {
         '1': [400, 400, notes, 400, 400, 'folkways', ''], '3': [270, 238, '', 0, 0, 'caa', '9cdd3833']}
+
+
+def cards_of_every_kind():
+    """Cards as this file's other tests render them, one or more of each kind and a line on each kind of ground."""
+    targets = dict(TARGETS, **{'discogs:2': ('Looser', '2016', 'Else'), 'lma:show2': ('Off Etree', '2024-01-01', 'A Band')})
+    pairs = [pair('K', 'Tape', 'show', 'lma:show1'), pair('K', 'Disc', 'track', 'discogs:1', [('u', '1', 'Song')]),
+             pair('K', 'Unknown', 'track', 'discogs:2', [('u', '1', 'Other')]),
+             pair('K', 'Cut', 'track', 'arthel:4masks', [('u', '', 'silver-44')]), pair('K', 'Loose', 'show', 'lma:show2')]
+    tiers = {'lma:show1': 2, 'discogs:1': 1, 'discogs:2': 0, 'arthel:4masks': 2, 'lma:show2': 1}
+    every = cc.Store(pairs, targets, {t: t for t in targets}, {}, tiers)
+    out = {'a picker, every kind of line': cc.card('K', every, lambda n: n != 'Unknown', {'Tape': 'guitar'}),
+           'a picker': cc.card('Kyle Tuttle', _store(), lambda n: n in ('Justin Myles Holmes', 'Kyle Tuttle'), {'Justin Myles Holmes': 'guitar'})}
+    crowd = cc.Store([pair(f'P{i:02}', 'Hub & Co', 'show', 'lma:show1') for i in range(20)], TARGETS, GROUPS, {})
+    out['a page'] = cc.page_card('A page', [f'P{i:02}' for i in range(20)], crowd, lambda n: n < 'P10', {})
+    cut = cc.song_cut(song_whole(), {}, {'4masks': '/wiki/4masks'}, 'arthel:4masks')
+    out['a song'] = cc.song_card('Silver 44', cut, [('Kyle Tuttle', '5-string banjo'), ('Molly Tuttle', '')],
+                                 _store(), lambda n: n == 'Kyle Tuttle', {'Kyle Tuttle': 'banjo'}, play='QmTest')
+    ways = cc.Store([pair('A', 'B', 'track', 'arthel:4masks', [('u', '', 'the-song')]), pair('A', 'C', 'show', 'lma:show1'),
+                     pair('B', 'C', 'record', 'discogs:1'), pair('A', 'D', 'track', 'lma:show1', [('u', '', 'the-song')]),
+                     pair('B', 'D', 'track', 'arthel:4masks', [('u', '', 'the-song')])], TARGETS, GROUPS, {})
+    out['a song, with ways on'] = cc.song_card('The Song', cc.song_cut(song_whole(), {}, {}, 'arthel:4masks'),
+                                               [('A', 'fiddle'), ('B', 'banjo'), ('C', 'guitar'), ('D', 'bass')], ways, lambda n: True, {})
+    one = [{'title': '', 'members': ['Kyle Tuttle', 'Geoff Saunders', 'Dominick Leslie', 'Sam Leslie']}]
+    two = [{'title': 'BKH & JC', 'members': ['Kyle Tuttle', 'Dominick Leslie']}, {'title': 'Light the Wire', 'members': ['Geoff Saunders', 'Sam Leslie']}]
+    out['a show, a Permanent tape besides'] = show_build(one)['show_cards']['Show:K']
+    out['a show, a Full tape besides'] = show_build(one, formats=())['show_cards']['Show:K']
+    out['a show, a record besides'] = show_build(one, also='discogs:9', formats=())['show_cards']['Show:K']
+    out['a show, two bands, a poster'] = show_build(two, artist='BKH & JC', poster='Whole thing.jpg')['show_cards']['Show:K']
+    return out
+
+
+PAINTS = ('fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'color')
+
+
+def paints_of(html):
+    """Every colour a card's drawing is given, as (what it paints, the colour): its attributes, and any written in a style."""
+    drawn = ''.join(re.findall(r'<svg\b.*?</svg>', html, re.S))
+    found = set(re.findall(r'[\s"\'](%s)="([^"]*)"' % '|'.join(PAINTS), drawn))
+    for style in re.findall(r'\sstyle="([^"]*)"', drawn):
+        found |= {(k.strip(), v.strip()) for k, v in (p.split(':', 1) for p in style.split(';') if ':' in p) if k.strip() in PAINTS}
+    return found
+
+
+def test_every_colour_a_card_is_drawn_in_has_its_night_colour():
+    # By night the wiki answers each colour in a card with a rule on that attribute, by its exact text
+    # (extensions/PickiPediaContent/resources/night/night.less; an attribute selector's value is matched case for case).
+    # A colour drawn here that night has no rule for stays day's on night's ground: INK written #0B0B0B, a name
+    # ("crimson"), an eight-digit hex. tests/check-night.php reads the names in connectome_card.py; this reads what is
+    # drawn (magent, #connectome, 6 Dec 2026, 14:29Z: four such changes passed the first, and none should).
+    less = (pathlib.Path(__file__).parent.parent / 'extensions/PickiPediaContent/resources/night/night.less').read_text()
+    night = re.search(r'\.night\(\) \{.*?\n\}\n', re.sub(r'/\*.*?\*/', '', less, flags=re.S), re.S).group(0)
+    cards = cards_of_every_kind()
+    assert all(cards.values()), [k for k, v in cards.items() if not v]
+    seen, unanswered = set(), []
+    for name, html in cards.items():
+        for paint, colour in sorted(paints_of(html)):
+            seen.add(colour)
+            if colour in ('none', 'transparent', cc.GOLD):              # nothing to answer; and gold stays gold
+                continue
+            if paint not in ('fill', 'stroke') or f'svg.cc [{paint}="{colour}"] {{ {paint}: ' not in night:
+                unanswered.append(f'{name}: {paint}="{colour}"')
+    assert not unanswered, unanswered
+    # and the cards above do draw every colour the card has, so a rule taken out of night.less is missed here too
+    assert {cc.GOLD, cc.GREEN, cc.BLUE, cc.INK2, cc.SHUT, cc.PAPER, cc.INK} <= seen, seen
