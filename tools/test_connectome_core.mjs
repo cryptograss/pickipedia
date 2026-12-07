@@ -2190,6 +2190,12 @@ test( 'a record a source states a licence for says which, and where it is stated
 	assert.equal( K.tieShade( G.adj[ 0 ].get( 1 ), G.music ), 'pt' );              // and its line is gold
 	const record = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 && pc.kind === 'record' );
 	assert.equal( K.pieceSays( G, record )[ 1 ], '2024 · Permanent Release, CC BY-NC-ND 4.0' );
+	// a track's card names its record as a way to the record's own piece, and reads as it read (Justin, 6 Dec 2026, 22:59Z)
+	const track = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 && pc.kind === 'track' );
+	const first = K.pieceSays( G, track )[ 0 ];
+	assert.equal( first.on, record.id );
+	assert.equal( K.saidText( first ), 'a track on ' + G.music[ 0 ].title + first.whose );
+	assert.equal( typeof K.pieceSays( G, record )[ 0 ], 'string' );                // a record's own first line is words, as before
 	// with part of the graph shown, a number still means what it meant
 	assert.deepEqual( K.build( K.shownPart( g ) ).music[ 0 ].licence, { url: nd, at: page } );
 	assert.equal( K.build( Object.assign( {}, g, { licences: undefined } ) ).music[ 0 ].licence, null );

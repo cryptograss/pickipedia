@@ -1444,6 +1444,9 @@ body.mini #g { cursor: pointer; }
 #card .card-does li[hidden] { display: none; }
 #card .card-does a { color: inherit; text-decoration: underline; text-decoration-color: var( --axis ); }
 #card .card-does a:hover, #card .card-does a:focus { color: var( --link ); }
+/* a track's record, a way to the record's own graph: said as the link it is, as the card's source is */
+#card .card-does a.to-record { color: var( --link ); text-decoration: none; }
+#card .card-does a.to-record:hover, #card .card-does a.to-record:focus { text-decoration: underline; }
 /* A song's card: what the headline's second line says of it. */
 #card .card-more { grid-area: does; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* A card's last line: where what it says came from, and when the build read it (sourceLine; Justin, #connectome, 29 Nov

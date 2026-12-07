@@ -1772,14 +1772,20 @@ export function showSays( G, piece, all ) {
  */
 export function pieceSays( G, piece ) {
 	const m = G.music[ piece.m ], whose = /^various( artists)?$/i.test( String( m.artist || '' ).trim() ) ? ' of various artists' : byArtist( m );
-	return [ ( piece.kind === 'track' ? 'a track on ' + ( m.title || m.key ) : 'a record' ) + whose,
+	// A track's first line names its record, and is a way to it (Justin, #connectome, 6 Dec 2026, 22:59Z: "on cards for
+	// track names, it says 'a track on <record>' - let's make that a link to the bacon graph for that record"):
+	// { on, title, whose }, on the record's own piece (G.whole). saidText says it as words; the card draws the link.
+	return [ piece.kind === 'track' ? { on: G.whole[ piece.m ], title: m.title || m.key, whose } : 'a record' + whose,
 		[ when( m.date ), m.tier ? tierSays( m ) : '' ].filter( Boolean ).join( ' · ' ),
 		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
 }
 
-/** A line of showSays as words: a stone ({ stone }) is its own line (stoneSays), behind a ◆; the card draws it with its links. */
+/**
+ * A line of showSays or pieceSays as words: a stone ({ stone }) is its own line (stoneSays), behind a ◆, and a track's
+ * record ({ on, title, whose }) is "a track on <title> by <artist>"; the card draws each with its links.
+ */
 export function saidText( line ) {
-	return typeof line === 'string' ? line : '◆ ' + stoneSays( line.stone );
+	return typeof line === 'string' ? line : ( line.stone ? '◆ ' + stoneSays( line.stone ) : 'a track on ' + line.title + line.whose );
 }
 
 /**
