@@ -44,6 +44,10 @@ class Hooks implements
 		$parser->setFunctionHook( 'ontherecord', static function ( $parser, $track = '', $record = '' ) {
 			return OnTheRecord::forTrack( $parser, (string)$track, (string)$record );
 		} );
+		// {{#downloadflac:<track CID>}}: the track's flac and its record's, to keep (CutFlac.php)
+		$parser->setFunctionHook( 'downloadflac', static function ( $parser, $track = '' ) {
+			return CutFlac::forTrack( $parser, (string)$track );
+		} );
 	}
 
 	/**
