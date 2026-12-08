@@ -3045,6 +3045,69 @@ export function foxZoom( r, least ) {
 }
 
 /**
+ * A picker's card as a column down the drawing's right side, with the graph beside it: how wide, in a frame `wide`
+ * by `tall`; 0 where the frame hasn't the room, and the card keeps to the corner (gapFor).
+ *
+ * Justin, #connectome, 8 Dec 2026, 08:32Z: "Still feel like we need to see more - much more - in the musician card.
+ * But at the same time, even though it's still tiny and sparse on detail, the bacon graph doesn't come up beside
+ * it". In the corner the card was 430 by 180 at the most, and the whole ring was set down under it, so the band of
+ * the frame beside the card stood empty. A column has the frame's height for what there is to say of a picker
+ * (career), and the graph has everything beside it, top to bottom, with every place of its ring.
+ *
+ * From CARD_COL.from wide (Rabbithole's pane on a 1366px laptop is 895, and keeps 607 for the graph): three tenths of
+ * the frame, 280 to 400px.
+ */
+export const CARD_COL = { from: 820, tall: 480, part: 0.3, least: 280, most: 400 };
+export function cardColumn( wide, tall ) {
+	return wide >= CARD_COL.from && tall >= CARD_COL.tall
+		? Math.round( Math.max( CARD_COL.least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) ) : 0;
+}
+
+/**
+ * What the sources here have of one picker, for their card: every record and every show they are on, the newest
+ * first (a piece with no date last); how many of those shows are tapes to hear; what they are credited as, the most
+ * often first, as the sources word it (lower case, a bracketed aside left off: "Mandolin [Octave Mandolin]" is
+ * mandolin; "guest" and the like, which say nothing of what was played, left out); and the first and the last year
+ * any of it is dated. Nothing here is more than a count of what a
+ * source says: each piece is its own way to its source.
+ *
+ * Returns { records, shows, tapes, roles: [ [ role, pieces ] ], years: [ first, last ] | null }.
+ */
+const NO_ROLE = new Set( [ 'featuring', 'guest', 'musician', 'performer', 'additional', 'other' ] );   // a credit's words that say nothing of what was played
+export function career( G, id ) {
+	const records = [], shows = [], roles = new Map(), years = [];
+	for ( const m of G.music ) {
+		const mine = m.cast.filter( ( c ) => c[ 0 ] === id );
+		if ( !mine.length ) {
+			continue;
+		}
+		( m.kind === 'show' ? shows : records ).push( m );
+		const y = yearOf( m.date );
+		if ( y ) {
+			years.push( +y );
+		}
+		const said = new Set();
+		for ( const c of mine ) {
+			for ( const r of String( c[ 1 ] || '' ).replace( /\[[^\]]*\]/g, '' ).split( /[;,]/ ) ) {
+				const role = r.replace( /\s+/g, ' ' ).trim().toLowerCase();
+				if ( role && !NO_ROLE.has( role ) ) {
+					said.add( role );
+				}
+			}
+		}
+		for ( const role of said ) {
+			roles.set( role, ( roles.get( role ) || 0 ) + 1 );
+		}
+	}
+	const newest = ( x, y ) => ( ( +yearOf( y.date ) || 0 ) - ( +yearOf( x.date ) || 0 ) ) || String( y.date ).localeCompare( String( x.date ) ) || ( x.id - y.id );
+	records.sort( newest );
+	shows.sort( newest );
+	return { records, shows, tapes: shows.filter( ( m ) => !!tapeOf( m ) ).length,
+		roles: [ ...roles ].sort( ( x, y ) => ( y[ 1 ] - x[ 1 ] ) || x[ 0 ].localeCompare( y[ 0 ] ) ),
+		years: years.length ? [ Math.min( ...years ), Math.max( ...years ) ] : null };
+}
+
+/**
  * A ring of n places with one of them left empty at the upper right, for the card of the one in the middle
  * (Justin, #connectome, 20 Nov 2026, 14:16Z: "form the graph with only five spokes instead of six ... And show it
  * in the upper-right corner, where we have no sixth spoke"). Returns { turn, gap }: how far round to turn ego()'s

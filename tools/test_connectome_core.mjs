@@ -2224,3 +2224,45 @@ test( "an address the graph doesn't hold: a show page is said to be unread, anyt
 	assert.equal( K.astray( 'Nobody Atall', 'Jay Lapp' ), "The connectome doesn't know “Nobody Atall” yet. Here is Jay Lapp instead." );
 	assert.equal( K.astray( 'discogs:1', 'Jay Lapp' ), "The connectome doesn't know “discogs:1” yet. Here is Jay Lapp instead." );
 } );
+
+/* ---- a picker's card as a column, and what it says of them (Justin, #connectome, 8 Dec 2026, 08:32Z) ---- */
+
+test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 280 to 400', () => {
+	assert.equal( K.cardColumn( 895, 734 ), 280 );                       // Rabbithole's pane on a 1366px laptop
+	assert.equal( K.cardColumn( 1075, 734 ), 323 );
+	assert.equal( K.cardColumn( 1449, 1046 ), 400 );                     // and on a 1920px screen
+	assert.equal( K.cardColumn( 819, 734 ), 0 );                         // narrower: the corner
+	assert.equal( K.cardColumn( 1449, 479 ), 0 );                        // too low for a column
+	assert.equal( K.cardColumn( 412, 860 ), 0 );                         // a phone
+} );
+
+test( 'career: a picker\'s records and shows newest first, tapes, what they are credited as, and the years', () => {
+	const music = [
+		[ 'discogs:1', 'record', 'Kyle', '2024-05-00', 'Labor Of Lust', 1, '', '' ],
+		[ 'lma:kt2021', 'show', 'Kyle', '2021-05-29', 'Kyle Live at Cherokee Farms', 2, '', '' ],
+		[ 'discogs:2', 'record', 'Molly', '2022', 'Crooked Tree', 1, '', '' ],
+		[ 'arthel:show:1', 'show', '', 'block 21000000', 'Ours', 2, '', '' ],
+		[ 'discogs:3', 'record', 'X', '', 'Undated', 1, '', '' ],
+		[ 'discogs:4', 'record', 'Y', '1999', 'Not Theirs', 1, '', '' ]
+	];
+	const g = { v: 1, people: [ [ 'Kyle', 1, 'banjo' ], [ 'Molly', 1, 'guitar' ] ], music, ties: [],
+		cast: [
+			[ [ 0, 'Banjo; Vocals' ], [ 1, 'Guitar' ] ],
+			[ [ 0, '' ], [ 1, '' ] ],
+			[ [ 0, 'Banjo, Guest' ], [ 0, 'Harmony Vocals [Verse 2, 3]' ], [ 1, 'Guitar; Lead Vocals' ] ],
+			[ [ 0, 'banjo' ] ],
+			[ [ 0, 'Featuring' ] ],
+			[ [ 1, 'Guitar' ] ]
+		] };
+	const G = K.build( g ), c = K.career( G, 0 );
+	assert.deepEqual( c.records.map( ( m ) => m.title ), [ 'Labor Of Lust', 'Crooked Tree', 'Undated' ] );
+	assert.deepEqual( c.shows.map( ( m ) => m.title ), [ 'Ours', 'Kyle Live at Cherokee Farms' ] );   // block 21,000,000 is in 2024
+	assert.equal( c.tapes, 1 );                                          // the archive.org one
+	assert.deepEqual( c.roles, [ [ 'banjo', 3 ], [ 'harmony vocals', 1 ], [ 'vocals', 1 ] ] );   // a piece counts a role once; brackets and "guest" say nothing
+	assert.deepEqual( c.years, [ 2021, 2024 ] );
+	const molly = K.career( G, 1 );
+	assert.deepEqual( molly.records.map( ( m ) => m.title ), [ 'Labor Of Lust', 'Crooked Tree', 'Not Theirs' ] );
+	assert.deepEqual( molly.years, [ 1999, 2024 ] );
+	assert.deepEqual( molly.roles[ 0 ], [ 'guitar', 3 ] );
+	assert.deepEqual( K.career( K.build( Object.assign( {}, g, { cast: music.map( () => [] ) } ) ), 0 ), { records: [], shows: [], tapes: 0, roles: [], years: null } );
+} );
