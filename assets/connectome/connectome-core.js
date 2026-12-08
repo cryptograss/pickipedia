@@ -1373,6 +1373,23 @@ export function byWay( G, a, via, b ) {
 }
 
 /**
+ * The one picker every one of several ways passes, to stand once in the middle of them all (Justin, #connectome,
+ * 8 Dec 2026, 22:55Z, of three relationships each by way of Lindsay Lou: "we see three different nodes for Lindsay.
+ * Is there a way for the chart to detect this and put her at the center of all three?"). `rows`: byWay's answers.
+ * Of those on every way, the one most of the ways name as their middle; of two named as often, or none named, the
+ * first on the first way. Null with fewer than two ways, with a way of one picker alone, with a way whose middle
+ * is up a road off it (spur), or with nobody on them all.
+ */
+export function hubOf( rows ) {
+	if ( rows.length < 2 || rows.some( ( r ) => !r.chain || r.chain.length < 2 || ( r.spur && r.spur.length ) ) ) {
+		return null;
+	}
+	const named = ( id ) => rows.filter( ( r ) => r.via === id ).length;
+	const all = rows[ 0 ].chain.filter( ( id ) => rows.every( ( r ) => r.chain.includes( id ) ) );
+	return all.length ? all.reduce( ( best, id ) => ( named( id ) > named( best ) ? id : best ) ) : null;
+}
+
+/**
  * Ways across by two pickers: a, x, y, b, where a has played with x, x with y and y with b, and neither x nor y is
  * one of `skip` (those who have a tie to both ends are drawn as ways by one picker). Up to `want` of them, the
  * loudest first (a way is as loud as its quietest hop: see loudness), and no picker on two of them: each is its
