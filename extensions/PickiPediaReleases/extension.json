@@ -53,6 +53,9 @@
 	"APIModules": {
 		"releaselist": {
 			"class": "MediaWiki\\Extension\\PickiPediaReleases\\ApiReleaseList"
+		},
+		"deliverykidtokens": {
+			"class": "MediaWiki\\Extension\\PickiPediaReleases\\ApiDeliveryKidTokens"
 		}
 	},
 	"HookHandlers": {
@@ -149,6 +152,18 @@
 			"upload-to-delivery-kid": true,
 			"finalize-release": true
 		}
+	},
+	"GrantPermissions": {
+		"deliverykid": {
+			"upload-to-delivery-kid": true,
+			"finalize-release": true
+		}
+	},
+	"GrantPermissionGroups": {
+		"deliverykid": "file-interaction"
+	},
+	"GrantRiskGroups": {
+		"deliverykid": "vandalism"
 	},
 	"config": {
 		"PickiPediaEthRpcUrl": {
