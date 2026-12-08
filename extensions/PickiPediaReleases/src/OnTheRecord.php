@@ -141,8 +141,8 @@ class OnTheRecord {
 		return self::render( $record, $recordCid, $trackCid, $server, trim( $recordPage ) );
 	}
 
-	/** A Release page's YAML, parsed, or [] if it is missing or not a release. */
-	private static function read( $parser, string $cid ): array {
+	/** A Release page's YAML, parsed, or [] if it is missing or not a release. CutFlac reads by it too. */
+	public static function read( $parser, string $cid ): array {
 		$title = \MediaWiki\Title\Title::makeTitleSafe( NS_RELEASE, $cid );
 		if ( !$title ) {
 			return [];
