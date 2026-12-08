@@ -294,6 +294,18 @@ test( 'by way of a third picker: the first way to them, then the first way on', 
 	assert.equal( K.byWay( FREE, 999, 8, 6 ), null );
 } );
 
+test( 'hubOf: the one picker every way passes, the one most of them name as their middle', () => {
+	const way = ( chain, via = null, spur = [] ) => ( { chain, spur, via } );
+	assert.equal( K.hubOf( [ way( [ 1, 5, 2 ], 5 ), way( [ 3, 5, 4 ], 5 ), way( [ 6, 5, 7, 8, 9 ], 5 ) ] ), 5 );   // three by way of one
+	assert.equal( K.hubOf( [ way( [ 1, 5, 2 ], 5 ) ] ), null );                                 // one way: nothing to join
+	assert.equal( K.hubOf( [ way( [ 1, 5, 2 ], 5 ), way( [ 3, 6, 4 ], 6 ) ] ), null );             // nobody on both
+	assert.equal( K.hubOf( [ way( [ 1, 5, 7, 2 ], 7 ), way( [ 3, 5, 7, 4 ], 7 ) ] ), 7 );          // two on both: the one named
+	assert.equal( K.hubOf( [ way( [ 1, 5, 7, 2 ] ), way( [ 3, 7, 5, 4 ] ) ] ), 5 );                // neither named: the first on the first way
+	assert.equal( K.hubOf( [ way( [ 1, 2 ] ), way( [ 1, 3 ] ) ] ), 1 );                          // an end of both
+	assert.equal( K.hubOf( [ way( [ 1, 5, 2 ], 5 ), way( [ 5 ] ) ] ), null );                    // one of them alone
+	assert.equal( K.hubOf( [ way( [ 1, 5, 2 ], 9, [ 5, 9 ] ), way( [ 3, 5, 4 ], 5 ) ] ), null );   // a middle up a road off its way
+} );
+
 test( 'by way of a picker up a road of their own: the way turns where it would come back, and the road is a spur', () => {
 	// from S to M1 by way of M2: M2 is reached from S, and the way on to M1 comes back through S
 	const w = K.byWay( FREE, 5, 9, 7 );
