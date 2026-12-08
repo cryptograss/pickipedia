@@ -431,6 +431,13 @@ const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined
 // is seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
 const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art );
 const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !!v.card );
+/**
+ * A picker's card as a column down the right of the drawing, the graph beside it (K.cardColumn): how wide it is on
+ * the page, or 0 where the card keeps to the corner: a song's card, a piece's, a frame too narrow or too low, the
+ * walk's dock, a picture. Asked of the stage, not of the drawing, which the column narrows.
+ */
+const colOf = ( v ) => ( cardOn( v ) && !MINI && !PIC && v.a !== undefined && !pieceView( v ) && !( v.cut !== undefined && v.playing === undefined )
+	? K.cardColumn( stage.clientWidth, stage.clientHeight ) : 0 );
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
 
@@ -2307,7 +2314,9 @@ function egoScene( v ) {
 	const pinned = ( c ) => came.has( c.id ) || c.id === goal || inBand.has( c.id );
 	const queue = K.keeping( G, a, comp, band.concat( goal === undefined ? ( v.keep || [] ) : ( v.keep || [] ).concat( goal ) ) );
 	const kept = K.fewPer( G, queue, 2, queue.filter( pinned ).length );
-	const carded = cardOn( v );                                     // their card in the upper right corner: one seat fewer round them
+	// their card in the upper right corner: one seat fewer round them. As a column beside the drawing (colOf) it
+	// takes nothing of the drawing's own, and the ring has every place.
+	const carded = cardOn( v ) && !colOf( v );
 	// The places round the middle: as many as the frame names, and while a song plays as many as its band takes
 	// (K.bandSeats: with the song's own and the card's empty one), where the frame holds them.
 	const usual = H > 560 && W > 700 ? 8 : ( W > 460 || H > 500 ? 6 : 4 );
@@ -5245,6 +5254,10 @@ function show( quick, again ) {
 		$( 'back' ).hidden = trail.length < 2;
 		pathSay();
 	}
+	// A picker's card as a column takes its width off the drawing before the drawing is measured (colOf).
+	const col = colOf( view );
+	stage.classList.toggle( 'card-col', !!col );
+	stage.style.setProperty( '--card-col', col + 'px' );
 	if ( kept && kept.fit === fitNow() && !view.walk && !view.way ) {
 		scene = kept.scene;                                          // as it was drawn: nothing laid out again
 		S = kept.S;
@@ -5254,7 +5267,7 @@ function show( quick, again ) {
 		turnNow = view.b !== undefined && !view.x && !view.way && !view.walk ? ( view.turn || 0 ) : 0;      // a relationship's turn (othersButton)
 		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
-		if ( cardOn( view ) ) {
+		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
 	}
@@ -6194,8 +6207,12 @@ function cardFit( el ) {
  * or 'Has played...' details"). No page, or a page that says none: the picture and the name. A song's: its name
  * and what the headline's second line says. It is the soloist's card in Rabbithole, where the music's own view has
  * no headline and Rabbithole no band under the graph.
+ *
+ * In a frame 820px wide or more a picker's card is no longer in the corner: it is a column down the drawing's right
+ * side, with much more in it, and the graph has all the room beside it (colOf, columnCard; Justin, 8 Dec 2026).
  */
 let cardFor = null;              // whose lines the card is waiting on
+let colFor = null;               // the column as it stands: { G, id, lens, up, does, said } (cardSay)
 const faceOf = ( p, wide ) => FACE + encodeURIComponent( p.img.replace( / /g, '_' ) ) + '&width=' + wide;
 const lineParts = ( line ) => line.map( ( x ) => ( typeof x === 'string' ? x : h( 'a', { href: HOME + x.href, target: '_top' }, x.t ) ) );
 
@@ -6494,17 +6511,22 @@ function cardSay() {
 	if ( !on ) {
 		return;
 	}
-	const { cw, ch, side, tower, compact, small } = cardRoom( frame().W );
+	const col = colOf( view );
+	const { cw, ch, side, tower, compact, small } = col ? { cw: col - 12, ch: 0 } : cardRoom( frame().W );
+	// A column that is this picker's already stays as the reader has it (below).
+	const same = !!col && el.classList.contains( 'column' ) && !!colFor && colFor.G === G && colFor.id === view.a && colFor.lens === ( view.lens || '' ) && colFor.up === UP && colFor.does.isConnected;
 	el.style.width = cw + 'px';
-	el.style.height = ch + 'px';
+	el.style.height = col ? '' : ch + 'px';
+	el.classList.toggle( 'column', !!col );
 	// The graph's own corner: under the headline where there is one, else right under the bar (Justin, #connectome,
 	// 21 Nov 2026, 23:27Z: "It can also move all the way up so it's just underneath the top bar").
 	const head = $( 'say' ).offsetHeight || 0;
 	el.style.top = ( head ? head + 8 : 4 ) + 'px';
-	el.classList.toggle( 'side', side );
-	el.classList.toggle( 'tower', tower );
-	el.classList.toggle( 'compact', compact );
-	el.classList.toggle( 'small', small );
+	el.style.maxHeight = col ? Math.max( 200, stage.clientHeight - ( head ? head + 8 : 4 ) - 6 ) + 'px' : '';
+	el.classList.toggle( 'side', !!side );
+	el.classList.toggle( 'tower', !!tower );
+	el.classList.toggle( 'compact', !!compact );
+	el.classList.toggle( 'small', !!small );
 	if ( view.cut !== undefined && view.playing === undefined ) {
 		const more = scene.sub.map( ( x ) => ( typeof x === 'string' ? x : x.cloneNode( true ) ) );
 		el.classList.add( 'nopic' );
@@ -6532,6 +6554,27 @@ function cardSay() {
 		return;
 	}
 	const p = P( view.a ), id = view.a;
+	// The column, still this picker's, of the same graph: left as it is, with the lists the reader opened and as far
+	// down as they read. show() comes here at every turn of the wheel over the drawing and every change of the
+	// window's size, and a column made again each time shut its lists and went back to its top (magent, #connectome,
+	// 8 Dec 2026, 14:23Z: "When the card is still the same picker's, leave the column as it is"). Its width and its
+	// height, set above, follow the frame as before.
+	if ( same ) {
+		// Their page's lines, where the column hasn't them yet: asked for again, as a column made again asked. An
+		// answer that came while the card was away was let go, and one that failed is forgotten by cardDoes, so a
+		// kept column waited for ever on either (magent, #connectome, 8 Dec 2026, 14:36Z). An answer on its way or
+		// already had is cardDoes's own to hand back: the wiki is not asked twice.
+		if ( p.page && !colFor.said ) {
+			cardLines( el, p, colFor.does, col );
+		}
+		if ( el.querySelector( '.card-rabbit' ) ) {
+			cardRabbitOf = p;
+			el.classList.add( 'has-rabbit' );
+			cardRabbitSay();
+		}
+		return;
+	}
+	colFor = null;
 	const pic = p.img ? h( 'img', { src: faceOf( p, 180 ), alt: '' } ) : null;
 	// The picture opens the card closer (Justin, #connectome, 22 Nov 2026, 00:55Z: "let the user click it to get a
 	// photo in a modal box of some kind, with the picker info extended - essentially zooming in on the card and
@@ -6549,21 +6592,111 @@ function cardSay() {
 	const does = h( 'ul', { class: 'card-does' } );
 	const rab = cardRabbit( p );
 	el.classList.toggle( 'has-rabbit', !!rab );
-	el.replaceChildren( ...[ face,
-		h( 'a', { class: 'card-name' + ( p.page ? '' : ' new' ), href: pageUrl( p.name ), target: '_top', title: p.page ? p.name + "'s page on PickiPedia" : 'Start ' + p.name + "'s page" }, p.name ),
-		does, rab ].filter( Boolean ) );
-	cardRabbitSay();
-	if ( !p.page ) {
-		return;
+	const name = h( 'a', { class: 'card-name' + ( p.page ? '' : ' new' ), href: pageUrl( p.name ), target: '_top', title: p.page ? p.name + "'s page on PickiPedia" : 'Start ' + p.name + "'s page" }, p.name );
+	if ( col ) {
+		el.replaceChildren( ...columnCard( p, id, face, name, does ), ...( rab ? [ rab ] : [] ) );
+		el.scrollTop = 0;
+		colFor = { G, id, lens: view.lens || '', up: UP, does, said: false };   // what its words and its links were made of
+	} else {
+		el.replaceChildren( ...[ face, name, does, rab ].filter( Boolean ) );
 	}
+	cardRabbitSay();
+	if ( p.page ) {
+		cardLines( el, p, does, col );
+	}
+}
+/** The lines a picker's page says of them, into their card once the wiki answers, if the card is still theirs. */
+function cardLines( el, p, does, col ) {
 	const who = cardFor = p.name;
 	cardDoes( p.name ).then( ( lines ) => {
 		if ( cardFor !== who || !does.isConnected ) {
 			return;                                                  // the card is someone else's by now
 		}
+		if ( col ) {
+			if ( !colFor || colFor.does !== does || colFor.said ) {
+				return;                                              // said already, by an answer asked for at an earlier redraw
+			}
+			colFor.said = lines.length > 0;
+			// the column has the room: every line their page's box says, whole
+			does.replaceChildren( ...lines.map( ( line ) => h( 'li', null, ...lineParts( line ) ) ) );
+			does.parentNode.hidden = !lines.length;
+			return;
+		}
 		does.replaceChildren( ...lines.slice( 0, DOES ).map( ( line ) => h( 'li', null, ...lineParts( clipLine( line, DOES_LONG ) ) ) ) );
 		cardFit( el );
 	} );
+}
+
+/**
+ * What a picker's card says as a column (colOf; Justin, #connectome, 8 Dec 2026, 08:32Z: "we need to see more - much
+ * more - in the musician card"): the picture, the name, what they play, and how much the sources here have of them;
+ * every line their page's box says; what they are credited as; who they have played with most, each a way to them;
+ * and their records and their shows, the newest first, each a way to its own graph, where its source is. A list
+ * longer than COL_FEW says how many more there are, and a press brings them out. Nothing here is written by hand:
+ * the page's own words, and counts of what the sources say (K.career).
+ */
+const COL_FEW = 5;
+function columnCard( p, id, face, name, does ) {
+	const c = K.career( G, id ), co = K.company( G, id );
+	const to = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
+		if ( ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
+			return;
+		}
+		ev.preventDefault();
+		go( v );
+	} } );
+	const years = c.years ? ( c.years[ 0 ] === c.years[ 1 ] ? String( c.years[ 0 ] ) : c.years[ 0 ] + '\u2013' + c.years[ 1 ] ) : '';
+	const sums = [ co.length ? K.plural( co.length, 'picker' ) : '', c.records.length ? K.plural( c.records.length, 'record' ) : '',
+		c.shows.length ? K.plural( c.shows.length, 'show' ) : '', years ].filter( Boolean );
+	const sec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, title ), ...kids );
+	// a list, COL_FEW of it in sight and the rest behind a button
+	const list = ( items, row ) => {
+		const ul = h( 'ul', { class: 'col-list' }, ...items.map( ( it, i ) => {
+			const li = row( it );
+			li.hidden = i >= COL_FEW;
+			return li;
+		} ) );
+		if ( items.length <= COL_FEW ) {
+			return [ ul ];
+		}
+		// The button goes once pressed, and what had it goes on from the first row it opened: left on nothing, the
+		// next Tab began at the top of the page again (magent, #connectome, 8 Dec 2026, 14:23Z).
+		const more = h( 'button', { type: 'button', class: 'col-more', onclick: () => {
+			[ ...ul.children ].forEach( ( li ) => {
+				li.hidden = false;
+			} );
+			const next = ul.children[ COL_FEW ], link = next.querySelector( 'a' );
+			if ( !link ) {
+				next.tabIndex = -1;                                  // a row with no graph of its own: the row itself
+			}
+			more.remove();
+			( link || next ).focus();
+		} }, '+ ' + ( items.length - COL_FEW ) + ' more' );
+		return [ ul, more ];
+	};
+	const piece = ( m ) => {
+		const id2 = G.whole[ m.id ], pc = id2 === undefined ? null : M( id2 ), said = pc ? K.called( G, pc ) : { name: m.title || m.key, sub: '' };
+		const pic = m.art ? h( 'img', { class: m.sleeve ? 'sleeve' : '', src: posterOf( m.art, 96 ), alt: '', loading: 'lazy' } ) : h( 'span', { class: 'col-nopic', 'aria-hidden': 'true' }, m.kind === 'show' ? '\u25ce' : '\u25cf' );
+		// under its name: whose it is, where that is not its name already, and when
+		const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name ? whose : '', K.night( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
+		const words = [ pc ? h( 'a', Object.assign( { title: said.long || said.name }, to( { m: id2 } ) ), said.name ) : h( 'b', null, said.name ),
+			sub ? h( 'span', { class: 'col-sub' }, sub ) : null ].filter( Boolean );
+		return h( 'li', { class: K.tapeOf( m ) ? 'tape' : '' }, pic, h( 'span', { class: 'col-words' }, ...words ) );
+	};
+	const doesSec = sec( 'Their page says', does );
+	doesSec.hidden = true;                                           // until the page has answered with something
+	return [
+		h( 'div', { class: 'col-head' }, ...[ face, h( 'div', { class: 'col-who' }, ...[ name, p.inst ? h( 'p', { class: 'col-inst' }, p.inst ) : null,
+			sums.length ? h( 'p', { class: 'col-sums' }, sums.join( ' \u00b7 ' ) ) : null ].filter( Boolean ) ) ].filter( Boolean ) ),
+		doesSec,
+		c.roles.length ? sec( 'Credited as', h( 'p', { class: 'col-roles' }, ...c.roles.slice( 0, 8 ).flatMap( ( [ role, n ], i ) => [ i ? ' \u00b7 ' : '',
+			h( 'span', { title: 'on ' + K.plural( n, 'record or show', 'records and shows' ) }, role, ' ', h( 'i', null, String( n ) ) ) ] ) ) ) : null,
+		co.length ? sec( 'Played most with', h( 'p', { class: 'col-with' }, ...co.slice( 0, 8 ).flatMap( ( x, i ) => [ i ? ', ' : '',
+			h( 'a', Object.assign( { title: K.together( x.tie ) }, to( { a: x.id } ) ), P( x.id ).name ) ] ),
+		co.length > 8 ? ' and ' + ( co.length - 8 ) + ' more' : '' ) ) : null,
+		c.records.length ? sec( 'Records (' + c.records.length + ')', ...list( c.records, piece ) ) : null,
+		c.shows.length ? sec( 'Shows (' + c.shows.length + ')' + ( c.tapes ? ' \u00b7 ' + K.plural( c.tapes, 'tape' ) + ' to hear' : '' ), ...list( c.shows, piece ) ) : null
+	].filter( Boolean );
 }
 
 /**
