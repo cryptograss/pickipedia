@@ -211,7 +211,8 @@ YAML;
 		// what the uploader, and whoever released it, have to say about it,
 		// and whether it has captions (Release:<CID>/captions, which the
 		// player reads) and where to write them.
-		$afterPlayer = $this->renderCommentary( $data['commentary'] ?? null );
+		$afterPlayer = $this->renderCredits( $data, $output )
+			. $this->renderCommentary( $data['commentary'] ?? null );
 		if ( $cid && $isVideo && $pageRef ) {
 			$afterPlayer .= $this->renderCaptionsLink( $pageRef, $output );
 		}
@@ -424,7 +425,7 @@ YAML;
 		$html .= $afterPlayer;
 
 		// How to get it: BitTorrent first and loudest, IPFS beside it.
-		$html .= ReleaseDownload::render( $cid, $data );
+		$html .= ReleaseDownload::render( $cid, $data, $isVideo );
 
 		$html .= Html::openElement( 'table', [ 'class' => 'release-metadata wikitable' ] );
 
@@ -535,6 +536,49 @@ YAML;
 			return '';
 		}
 		return Html::rawElement( 'div', [ 'class' => 'release-byline' ], implode( ' · ', $parts ) );
+	}
+
+	/**
+	 * Who plays on it and where, each linked to their page: "Performers
+	 * Justin Holmes, Luke Monday" and "Venue Dee's", under the description.
+	 * From the YAML's performers (a list, or one comma-separated line) and
+	 * venue, as Special:DeliverVideo writes them or a person adds them
+	 * afterwards (Justin, #interfaces, 8 Dec 2026).
+	 *
+	 * @param array $data
+	 * @param ParserOutput $output
+	 * @return string
+	 */
+	private function renderCredits( array $data, ParserOutput $output ): string {
+		$names = ReleaseCredits::names( $data['performers'] ?? null );
+		$venue = ReleaseCredits::names( $data['venue'] ?? null, false );
+		if ( !$names && !$venue ) {
+			return '';
+		}
+		$linkRenderer = MediaWikiServices::getInstance()->getLinkRenderer();
+		// Each name links its page, blue or red, and is recorded as a link,
+		// so a person's or a venue's "What links here" lists the release.
+		$link = static function ( string $name ) use ( $linkRenderer, $output ): string {
+			$title = Title::newFromText( $name );
+			if ( !$title || $title->isExternal() || $title->getNamespace() !== NS_MAIN ) {
+				return htmlspecialchars( $name );
+			}
+			$output->addLink( $title );
+			return $linkRenderer->makeLink( $title, $name );
+		};
+		$rows = '';
+		if ( $names ) {
+			$rows .= Html::rawElement( 'div', [ 'class' => 'release-performers' ],
+				Html::element( 'span', [ 'class' => 'release-credits-label' ],
+					count( $names ) === 1 ? 'Performer' : 'Performers' )
+				. ' ' . implode( ', ', array_map( $link, $names ) ) );
+		}
+		if ( $venue ) {
+			$rows .= Html::rawElement( 'div', [ 'class' => 'release-venue' ],
+				Html::element( 'span', [ 'class' => 'release-credits-label' ], 'Venue' )
+				. ' ' . implode( ', ', array_map( $link, $venue ) ) );
+		}
+		return Html::rawElement( 'div', [ 'class' => 'release-credits' ], $rows );
 	}
 
 	/**

@@ -200,3 +200,23 @@
 	color: #54595d;
 	font-size: 0.9em;
 }
+
+/*
+ * Who plays on it, and where: under the description, each name linked
+ * (Justin, #interfaces, 8 Dec 2026). ReleaseContentHandler::renderCredits.
+ */
+.release-credits {
+	max-width: 800px;
+	margin: 0.6em 0 1em;
+	line-height: 1.7;
+}
+
+.release-credits-label {
+	display: inline-block;
+	min-width: 8.5em;
+	color: #54595d;
+	font-size: 0.85em;
+	font-weight: bold;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}

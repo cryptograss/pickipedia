@@ -6,7 +6,9 @@
  */
 
 require __DIR__ . '/../src/ReleaseDownload.php';
+require __DIR__ . '/../src/ReleaseCredits.php';
 
+use MediaWiki\Extension\PickiPediaReleases\ReleaseCredits;
 use MediaWiki\Extension\PickiPediaReleases\ReleaseDownload;
 
 $failures = 0;
@@ -60,6 +62,36 @@ $html = ReleaseDownload::render( $cid, [ 'title' => "IBMA 2022 pickin' crew" ] )
 check( str_contains( $html, 'still being made' ), 'says the torrent is still being made' );
 check( !str_contains( $html, 'Download with BitTorrent' ), 'no button without a torrent' );
 check( str_contains( $html, 'On IPFS: ' ) && !str_contains( $html, 'Also on IPFS' ), 'IPFS is the way meanwhile' );
+
+// A video: a button for the video and one for its sound, each one file
+// from delivery-kid (Justin, #interfaces, 8 Dec 2026); BitTorrent beside them.
+$vid = 'QmUdQW5KDBQ1wezXRXMRWukWosxi9wDD5zWyQTQ7CEfPwZ';
+$vdata = [ 'title' => "Amazing little jam at Dee's", 'bittorrent_infohash' => $ih,
+	'bittorrent_torrent_url' => "https://delivery-kid.cryptograss.live/torrent/$ih.torrent" ];
+$html = ReleaseDownload::render( $vid, $vdata, true );
+$v = strpos( $html, '>Download video</a>' );
+$a = strpos( $html, '>Download audio</a>' );
+$bt = strpos( $html, '>BitTorrent</a>' );
+check( $v !== false && $a !== false && $v < $a, 'video then audio buttons' );
+check( $bt !== false && $a < $bt, 'BitTorrent after them' );
+check( !str_contains( $html, 'Download with BitTorrent' ), 'BitTorrent is not the big button on a video' );
+check( str_contains( $html, 'href="https://delivery-kid.cryptograss.live/download/' . $vid . '/video?name=Amazing%20little%20jam%20at%20Dee%27s"' ),
+	'video button: delivery-kid, named for the title' );
+check( str_contains( $html, '/download/' . $vid . '/audio?name=' ), 'audio button: delivery-kid' );
+check( str_contains( $html, 'Also on IPFS' ), 'IPFS still beside' );
+$html = ReleaseDownload::render( $vid, [], true );
+check( str_contains( $html, '/download/' . $vid . '/video"' ) && !str_contains( $html, '>BitTorrent</a>' ),
+	'a video with no title or torrent yet still gets its buttons' );
+check( ReleaseDownload::fileUrl( 'BafyABC', 'audio' ) === ReleaseDownload::DOWNLOADS . 'bafyabc/audio', 'CIDv1 lowercased in the download' );
+check( !str_contains( ReleaseDownload::render( $cid, $data ), 'Download video' ), 'not a video, no video button' );
+
+// Performers and venue
+check( ReleaseCredits::names( [ 'Justin Holmes', ' Luke  Monday ', '', 'Justin Holmes', 3 ] ) === [ 'Justin Holmes', 'Luke Monday' ],
+	'a list: trimmed, blanks and repeats dropped' );
+check( ReleaseCredits::names( 'Justin Holmes, Luke Monday' ) === [ 'Justin Holmes', 'Luke Monday' ], 'one line, split on commas' );
+check( ReleaseCredits::names( "Dee's, Madison", false ) === [ "Dee's, Madison" ], 'a venue is not split' );
+check( ReleaseCredits::names( [ '[[Tristan Scroggins]]', '[[Dee\'s|the bar]]' ] ) === [ 'Tristan Scroggins', "Dee's" ], '[[links]] are taken as names' );
+check( ReleaseCredits::names( null ) === [] && ReleaseCredits::names( [ 'a' => [] ] ) === [], 'nothing, or nonsense, is no one' );
 
 // CIDs
 check( ReleaseDownload::normalizeCid( 'BafyBEIGDYRZT' ) === 'bafybeigdyrzt', 'CIDv1 lowercased' );

@@ -19,6 +19,28 @@ class ReleaseDownload {
 	public const GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live/ipfs/';
 
 	/**
+	 * delivery-kid's downloads: a video Release, stored as HLS segments, sent
+	 * as one MP4 (…/video) or its sound as one file (…/audio). Justin, 8 Dec
+	 * 2026: "a very obvious 'download' button (and if it's a video, one for
+	 * video and one for audio)".
+	 */
+	public const DOWNLOADS = 'https://delivery-kid.cryptograss.live/download/';
+
+	/**
+	 * Where a video Release's file of a kind ("video" or "audio") is fetched,
+	 * named for its title.
+	 *
+	 * @param string $cid
+	 * @param string $kind
+	 * @param string $title
+	 * @return string
+	 */
+	public static function fileUrl( string $cid, string $kind, string $title = '' ): string {
+		$url = self::DOWNLOADS . rawurlencode( self::normalizeCid( $cid ) ) . '/' . $kind;
+		return $title !== '' ? $url . '?name=' . rawurlencode( $title ) : $url;
+	}
+
+	/**
 	 * CIDv1 (bafy...) is base32 lowercase, and MediaWiki capitalised the page
 	 * title, so it goes back to lowercase; CIDv0 (Qm...) is base58 and kept.
 	 */
@@ -74,12 +96,15 @@ class ReleaseDownload {
 
 	/**
 	 * The block itself, as HTML. Empty when there's neither a torrent nor a CID.
+	 * A video gets two buttons first, "Download video" and "Download audio",
+	 * each one plain file; BitTorrent sits beside them, smaller.
 	 *
 	 * @param string|null $cid
 	 * @param array $data the Release page's YAML
+	 * @param bool $isVideo
 	 * @return string
 	 */
-	public static function render( ?string $cid, array $data ): string {
+	public static function render( ?string $cid, array $data, bool $isVideo = false ): string {
 		$magnet = self::magnetFor( $data, $cid );
 		if ( $magnet === null && !$cid ) {
 			return '';
@@ -87,7 +112,23 @@ class ReleaseDownload {
 		$e = static fn ( string $s ): string => htmlspecialchars( $s, ENT_QUOTES );
 
 		$html = '<div class="release-download">';
-		if ( $magnet !== null ) {
+		if ( $cid && $isVideo ) {
+			$title = is_string( $data['title'] ?? null ) ? trim( $data['title'] ) : '';
+			$html .= '<div class="release-download-torrent">'
+				. '<a class="release-download-button" href="' . $e( self::fileUrl( $cid, 'video', $title ) )
+				. '" download rel="nofollow">Download video</a>'
+				. '<a class="release-download-button" href="' . $e( self::fileUrl( $cid, 'audio', $title ) )
+				. '" download rel="nofollow">Download audio</a>';
+			if ( $magnet !== null ) {
+				$html .= ' <a class="release-download-file" href="' . $e( $magnet ) . '">BitTorrent</a>';
+				$torrentUrl = $data['bittorrent_torrent_url'] ?? '';
+				if ( is_string( $torrentUrl ) && preg_match( '#^https?://#', $torrentUrl ) ) {
+					$html .= ' · <a class="release-download-file" href="' . $e( $torrentUrl ) . '">'
+						. '.torrent file</a>';
+				}
+			}
+			$html .= '</div>';
+		} elseif ( $magnet !== null ) {
 			$html .= '<div class="release-download-torrent">'
 				. '<a class="release-download-button" href="' . $e( $magnet ) . '">'
 				. 'Download with BitTorrent</a>';
@@ -108,7 +149,7 @@ class ReleaseDownload {
 		if ( $cid ) {
 			$normal = self::normalizeCid( $cid );
 			$html .= '<div class="release-download-ipfs">'
-				. ( $magnet !== null ? 'Also on IPFS: ' : 'On IPFS: ' )
+				. ( $magnet !== null || $isVideo ? 'Also on IPFS: ' : 'On IPFS: ' )
 				. '<a href="' . $e( self::GATEWAY . $normal ) . '" rel="nofollow">gateway</a>'
 				. ' · <a href="' . $e( 'ipfs://' . $normal ) . '">ipfs://</a>'
 				. '</div>';
