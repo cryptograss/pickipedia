@@ -171,3 +171,9 @@ svg.cc a {
 	margin: 4px auto;
 }
 
+
+/* A search for a picker the graph knows (Hooks::onSpecialSearchResultsPrepend): the card stands at the right of the
+   results, as it stands under a page's infobox, and the line says where the picker is. */
+.connectome-search .connectome-search-line {
+	font-size: 110%;
+}

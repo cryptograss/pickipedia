@@ -21,6 +21,7 @@ namespace MediaWiki\Extension\PickiPediaContent;
 use MediaWiki\Extension\PickiPediaContent\Posts\Post;
 use MediaWiki\Extension\PickiPediaContent\Posts\PostData;
 use MediaWiki\Hook\BeforePageDisplayHook;
+use MediaWiki\Html\Html;
 use MediaWiki\Hook\GetDoubleUnderscoreIDsHook;
 use MediaWiki\Hook\InternalParseBeforeLinksHook;
 use MediaWiki\Hook\LinksUpdateCompleteHook;
@@ -50,6 +51,42 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
 	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
 	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook {
+
+	/**
+	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
+	 * #emergence, 8 Dec 2026: "It's weird behavior if someone searches someone and gets no apparent response, even
+	 * if we have a bacon graph for them"). Most of the graph's pickers have no page here, so a search is where a
+	 * reader asking for one of them lands. The card is the one tools/connectome_card.py drew for the name, as a
+	 * page's card is; a picker with no card of their own still gets the way into the big graph.
+	 *
+	 * @param \MediaWiki\Specials\SpecialSearch $specialSearch
+	 * @param \MediaWiki\Output\OutputPage $output
+	 * @param string $term
+	 * @return bool
+	 */
+	public function onSpecialSearchResultsPrepend( $specialSearch, $output, $term ) {
+		$dir = Connectome::dir();
+		$name = Connectome::pickerNamed( Connectome::namesFile( $dir ), (string)$term );
+		if ( $name === '' ) {
+			return true;
+		}
+		$title = Title::newFromText( $name );
+		$known = $title && $title->exists();
+		$card = Connectome::cardFor( $dir, $name );
+		$line = $known ? '' : $output->msg( 'pickipediacontent-search-bacon' )->plaintextParams( $name )->escaped()
+			. ' ' . Html::element( 'a', [ 'href' => Connectome::graphUrl( $name ) ],
+				$output->msg( 'pickipediacontent-search-bacon-open' )->text() );
+		if ( $line === '' && $card === '' ) {
+			return true;
+		}
+		$output->addModuleStyles( [ 'ext.pickipediaContent.connectome.styles' ] );
+		if ( $card !== '' ) {
+			$output->addModules( [ 'ext.pickipediaContent.connectome' ] );
+		}
+		$output->addHTML( '<div class="connectome-search">' . $card
+			. ( $line === '' ? '' : '<p class="connectome-search-line">' . $line . '</p>' ) . '</div>' );
+		return true;
+	}
 
 	/**
 	 * A post is read in its own skin, Broadside (Posts/SkinBroadside.php): chosen here, on the server, so the
