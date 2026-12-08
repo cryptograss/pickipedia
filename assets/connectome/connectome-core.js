@@ -489,7 +489,8 @@ export function roughly( date ) {
 		const n = +m[ 1 ];                               // 12 seconds a block since the merge; about 13.3 before it
 		return n >= 15537394 ? 1663224179 + ( n - 15537394 ) * 12 : 1438269973 + n * 13.3;
 	}
-	const t = Date.parse( /^\d{4}$/.test( s ) ? s + '-01-01' : s );
+	// a year alone from its first day, and so what Discogs doesn't know and writes as 00: "2024-05-00", "2024-00-00"
+	const t = Date.parse( /^\d{4}$/.test( s ) ? s + '-01-01' : s.replace( /^(\d{4}-\d{2})-00$/, '$1-01' ).replace( /^(\d{4})-00-01$/, '$1-01-01' ) );
 	if ( !isNaN( t ) ) {
 		return t / 1000;
 	}
@@ -1724,10 +1725,14 @@ export function when( date ) {
  * dates its shows by block). After the merge a block is every twelve seconds from 15,537,394 (15 Sep 2022,
  * 06:42:42Z); before it, the average from the genesis block, which is near enough for a year.
  * Justin, #connectome, 22 Nov 2026, 21:55Z: "let's not say "block <n>" - in most cases, the year is enough!"
+ * And a day written in words, its year last ("3 April, 2024", as arthel dates 4masks; "April 3rd, 2024";
+ * "Apr 2024"): read as no year, 4masks stood as undated on the cards of the twelve on it (magent, #connectome,
+ * 8 Dec 2026, 14:23Z). Anything else ("196x") says no year here.
  */
+const SPELLED = /^(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+(\d{4})$/i;
 export function yearOf( date ) {
 	const s = String( date || '' ).trim();
-	const y = /^(\d{4})(?:-|$)/.exec( s );
+	const y = /^(\d{4})(?:-|$)/.exec( s ) || SPELLED.exec( s );
 	if ( y ) {
 		return y[ 1 ];
 	}
@@ -3099,7 +3104,9 @@ export function career( G, id ) {
 			roles.set( role, ( roles.get( role ) || 0 ) + 1 );
 		}
 	}
-	const newest = ( x, y ) => ( ( +yearOf( y.date ) || 0 ) - ( +yearOf( x.date ) || 0 ) ) || String( y.date ).localeCompare( String( x.date ) ) || ( x.id - y.id );
+	// by the day, however its source wrote it (roughly): read as text, every show dated by block stood before every
+	// show of its year dated by day, and a day in words after them all
+	const newest = ( x, y ) => ( roughly( y.date ) - roughly( x.date ) || 0 ) || ( x.id - y.id );
 	records.sort( newest );
 	shows.sort( newest );
 	return { records, shows, tapes: shows.filter( ( m ) => !!tapeOf( m ) ).length,

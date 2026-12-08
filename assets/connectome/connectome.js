@@ -6212,6 +6212,7 @@ function cardFit( el ) {
  * side, with much more in it, and the graph has all the room beside it (colOf, columnCard; Justin, 8 Dec 2026).
  */
 let cardFor = null;              // whose lines the card is waiting on
+let colFor = null;               // the column as it stands: { G, id, lens, up, does, waiting } (cardSay)
 const faceOf = ( p, wide ) => FACE + encodeURIComponent( p.img.replace( / /g, '_' ) ) + '&width=' + wide;
 const lineParts = ( line ) => line.map( ( x ) => ( typeof x === 'string' ? x : h( 'a', { href: HOME + x.href, target: '_top' }, x.t ) ) );
 
@@ -6512,6 +6513,8 @@ function cardSay() {
 	}
 	const col = colOf( view );
 	const { cw, ch, side, tower, compact, small } = col ? { cw: col - 12, ch: 0 } : cardRoom( frame().W );
+	// A column that is this picker's already stays as the reader has it (below).
+	const same = !!col && el.classList.contains( 'column' ) && !!colFor && colFor.G === G && colFor.id === view.a && colFor.lens === ( view.lens || '' ) && colFor.up === UP && colFor.does.isConnected;
 	el.style.width = cw + 'px';
 	el.style.height = col ? '' : ch + 'px';
 	el.classList.toggle( 'column', !!col );
@@ -6551,6 +6554,21 @@ function cardSay() {
 		return;
 	}
 	const p = P( view.a ), id = view.a;
+	// The column, still this picker's, of the same graph: left as it is, with the lists the reader opened and as far
+	// down as they read. show() comes here at every turn of the wheel over the drawing and every change of the
+	// window's size, and a column made again each time shut its lists and went back to its top (magent, #connectome,
+	// 8 Dec 2026, 14:23Z: "When the card is still the same picker's, leave the column as it is"). Its width and its
+	// height, set above, follow the frame as before.
+	if ( same ) {
+		cardFor = colFor.waiting ? p.name : null;                    // their page's lines may be on the way yet
+		if ( el.querySelector( '.card-rabbit' ) ) {
+			cardRabbitOf = p;
+			el.classList.add( 'has-rabbit' );
+			cardRabbitSay();
+		}
+		return;
+	}
+	colFor = null;
 	const pic = p.img ? h( 'img', { src: faceOf( p, 180 ), alt: '' } ) : null;
 	// The picture opens the card closer (Justin, #connectome, 22 Nov 2026, 00:55Z: "let the user click it to get a
 	// photo in a modal box of some kind, with the picker info extended - essentially zooming in on the card and
@@ -6572,6 +6590,7 @@ function cardSay() {
 	if ( col ) {
 		el.replaceChildren( ...columnCard( p, id, face, name, does ), ...( rab ? [ rab ] : [] ) );
 		el.scrollTop = 0;
+		colFor = { G, id, lens: view.lens || '', up: UP, does, waiting: !!p.page };   // what its words and its links were made of
 	} else {
 		el.replaceChildren( ...[ face, name, does, rab ].filter( Boolean ) );
 	}
@@ -6585,6 +6604,9 @@ function cardSay() {
 			return;                                                  // the card is someone else's by now
 		}
 		if ( col ) {
+			if ( colFor ) {
+				colFor.waiting = false;
+			}
 			// the column has the room: every line their page's box says, whole
 			does.replaceChildren( ...lines.map( ( line ) => h( 'li', null, ...lineParts( line ) ) ) );
 			does.parentNode.hidden = !lines.length;
@@ -6627,11 +6649,18 @@ function columnCard( p, id, face, name, does ) {
 		if ( items.length <= COL_FEW ) {
 			return [ ul ];
 		}
+		// The button goes once pressed, and what had it goes on from the first row it opened: left on nothing, the
+		// next Tab began at the top of the page again (magent, #connectome, 8 Dec 2026, 14:23Z).
 		const more = h( 'button', { type: 'button', class: 'col-more', onclick: () => {
 			[ ...ul.children ].forEach( ( li ) => {
 				li.hidden = false;
 			} );
+			const next = ul.children[ COL_FEW ], link = next.querySelector( 'a' );
+			if ( !link ) {
+				next.tabIndex = -1;                                  // a row with no graph of its own: the row itself
+			}
 			more.remove();
+			( link || next ).focus();
 		} }, '+ ' + ( items.length - COL_FEW ) + ' more' );
 		return [ ul, more ];
 	};
@@ -6639,7 +6668,7 @@ function columnCard( p, id, face, name, does ) {
 		const id2 = G.whole[ m.id ], pc = id2 === undefined ? null : M( id2 ), said = pc ? K.called( G, pc ) : { name: m.title || m.key, sub: '' };
 		const pic = m.art ? h( 'img', { class: m.sleeve ? 'sleeve' : '', src: posterOf( m.art, 96 ), alt: '', loading: 'lazy' } ) : h( 'span', { class: 'col-nopic', 'aria-hidden': 'true' }, m.kind === 'show' ? '\u25ce' : '\u25cf' );
 		// under its name: whose it is, where that is not its name already, and when
-		const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name ? whose : '', K.when( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
+		const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name ? whose : '', K.night( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
 		const words = [ pc ? h( 'a', Object.assign( { title: said.long || said.name }, to( { m: id2 } ) ), said.name ) : h( 'b', null, said.name ),
 			sub ? h( 'span', { class: 'col-sub' }, sub ) : null ].filter( Boolean );
 		return h( 'li', { class: K.tapeOf( m ) ? 'tape' : '' }, pic, h( 'span', { class: 'col-words' }, ...words ) );
