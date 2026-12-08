@@ -301,6 +301,25 @@ def test_build_makes_cards_only_for_musician_pages_the_store_knows(tmp_path):
     assert {p['a'] for p in __import__('json').load(open(tmp_path / 'pairs.json'))} <= {'Kyle Tuttle', 'Justin Myles Holmes'}
 
 
+def test_build_draws_a_card_for_the_search_for_each_picker_without_a_page(tmp_path):
+    # Justin, #emergence, 8 Dec 2026: a search for a person with no page showed nothing, though the graph knew them.
+    pairs = [pair('Kyle Tuttle', 'Justin Holmes', 'track', 'arthel:4masks', [('u', '', 'silver-44')]),
+             pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:show1')]
+    wiki = FakeWiki(redirects={'Justin Holmes': 'Justin Myles Holmes'},
+                    pages={'Justin Myles Holmes', 'Kyle Tuttle'}, musicians=['Kyle Tuttle'])
+    result = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 8))
+    # Molly has no page: her card is for the search. Justin has a page: his page's card is the one, not a second.
+    assert sorted(result['search_cards']) == ['Molly Tuttle']
+    assert sorted(result['cards']) == ['Kyle Tuttle']
+    cc.write(result, str(tmp_path), {'db': 'x'})
+    drawn = (tmp_path / 'cards' / cc.card_file('Molly Tuttle')).read_text()
+    assert drawn.startswith('<div class="connectome-card"') and 'Kyle Tuttle' in drawn
+    listed = __import__('json').load(open(tmp_path / 'cards.json'))
+    assert listed['search_cards'] == {'Molly Tuttle': cc.card_file('Molly Tuttle')}
+    # one picker's trial card (--only) draws nobody else's
+    assert cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 8), 'Kyle Tuttle')['search_cards'] == {}
+
+
 class PageWiki(FakeWiki):
     """A wiki where some pages carry {{Bacon graph of this page}}, and what each links."""
     def __init__(self, asking=(), links=None, **kw):
