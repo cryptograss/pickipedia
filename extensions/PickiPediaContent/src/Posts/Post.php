@@ -371,6 +371,35 @@ class Post {
 		return array_values( array_unique( $m[1] ) );
 	}
 
+	/** A picture asked for this wide or wider is too wide to stand beside the words (widen()). */
+	public const WIDE = 340;
+
+	/**
+	 * A picture floated beside the words is held to 46% of the column, so words have room beside it
+	 * (prose.css). One asked for wider than that (WIDE: about half the column) was shrunk to fit, a 600px
+	 * picture drawn at 309 (Justin, #interfaces, 7 Dec 2026). Such a one is marked bs-wide: it stands on a
+	 * line of its own, on the side it was put, at the size it was given, up to the column's width.
+	 */
+	public static function widen( string $html ): string {
+		return preg_replace_callback(
+			'#<figure\b([^>]*)>(.*?)</figure>#is',
+			static function ( $m ) {
+				$attrs = $m[1];
+				$class = preg_match( '#\bclass="([^"]*)"#', $attrs, $c ) ? $c[1] : '';
+				$beside = preg_match( '#(?<![\w-])mw-halign-(left|right)(?![\w-])#', $class )
+					|| ( !str_contains( $class, 'mw-halign-' ) && preg_match( '#\btypeof="[^"]*mw:File/(Thumb|Frame)\b#', $attrs ) );
+				if ( !$beside || !preg_match( '#<img\b[^>]*\bwidth="(\d+)"#i', $m[2], $w ) || (int)$w[1] < self::WIDE ) {
+					return $m[0];
+				}
+				$attrs = $class !== ''
+					? preg_replace( '#\bclass="#', 'class="bs-wide ', $attrs, 1 )
+					: ' class="bs-wide"' . $attrs;
+				return '<figure' . $attrs . '>' . $m[2] . '</figure>';
+			},
+			$html
+		) ?? $html;
+	}
+
 	/**
 	 * Give each video its shape before any script runs, so the page does
 	 * not jump when the picture arrives: a player whose release says how

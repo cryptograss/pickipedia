@@ -36,6 +36,7 @@
 		"SaveUserOptions": "main",
 		"ScribuntoExternalLibraryPaths": "main",
 		"SkinAfterContent": "main",
+		"SpecialSearchResultsPrepend": "main",
 		"UploadComplete": "main",
 		"SkinTemplateNavigation::Universal": "main",
 		"LoginFormValidErrorMessages": "main"

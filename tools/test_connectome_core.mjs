@@ -179,7 +179,7 @@ test( 'the same record without the same track is a tie, but not playing together
 	assert.equal( t.played, false );
 	assert.equal( t.times, 0 );
 	assert.equal( K.times( t ), 'same record' );
-	assert.equal( K.together( t ), 'on 1 record together: no source says whether on the same track' );      // said plainly, wherever the tie is worded
+	assert.equal( K.together( t ), 'on 1 record together, tracks unknown' );      // said plainly, wherever the tie is worded
 } );
 
 test( 'a tie lists Permanent Releases first, then the newest', () => {
@@ -193,6 +193,9 @@ test( 'the newest comes first, whichever way its source wrote the date', () => {
 		.sort( ( x, y ) => K.roughly( y ) - K.roughly( x ) || 0 );
 	assert.deepEqual( order.slice( 0, 5 ), [ 'block 23000000', '2025', '3 April, 2024', 'block 11908068', '2019-06-12' ] );
 	assert.equal( K.roughly( '' ), -Infinity );
+	// what Discogs doesn't know, it writes as 00: a month from its first day, a year from its first
+	assert.ok( K.roughly( '2024-05-00' ) > K.roughly( '3 April, 2024' ) && K.roughly( '2024-05-00' ) < K.roughly( '2024-05-02' ) );
+	assert.equal( K.roughly( '2024-00-00' ), K.roughly( '2024' ) );
 } );
 
 test( 'every tier counts toward how close two are; a Permanent Release counts for more toward who is named', () => {
@@ -2028,6 +2031,11 @@ test( 'a show\'s pill says the year, never the block, and its band by its leader
 	assert.equal( K.yearOf( 'block 12000000' ), '2021' );             // before the merge: near enough for a year
 	assert.equal( K.yearOf( '2012-12-31' ), '2012' );
 	assert.equal( K.yearOf( '' ), '' );
+	assert.equal( K.yearOf( '3 April, 2024' ), '2024' );              // 4masks, as arthel dates it
+	assert.equal( K.yearOf( 'April 3rd, 2024' ), '2024' );
+	assert.equal( K.yearOf( 'Sept. 2019' ), '2019' );
+	assert.equal( K.yearOf( '196x' ), '' );                           // a Folkways sleeve's decade: no year
+	assert.equal( K.yearOf( 'around 2024' ), '' );                    // nor a year in a sentence
 	// and so does its heading; its card says the block too, after the year, for the record
 	assert.equal( K.night( 'block 20550008' ), '2024' );
 	assert.equal( K.night( 'block 20550008', true ), '2024 · block 20,550,008' );
@@ -2190,6 +2198,12 @@ test( 'a record a source states a licence for says which, and where it is stated
 	assert.equal( K.tieShade( G.adj[ 0 ].get( 1 ), G.music ), 'pt' );              // and its line is gold
 	const record = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 && pc.kind === 'record' );
 	assert.equal( K.pieceSays( G, record )[ 1 ], '2024 · Permanent Release, CC BY-NC-ND 4.0' );
+	// a track's card names its record as a way to the record's own piece, and reads as it read (Justin, 6 Dec 2026, 22:59Z)
+	const track = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 && pc.kind === 'track' );
+	const first = K.pieceSays( G, track )[ 0 ];
+	assert.equal( first.on, record.id );
+	assert.equal( K.saidText( first ), 'a track on ' + G.music[ 0 ].title + first.whose );
+	assert.equal( typeof K.pieceSays( G, record )[ 0 ], 'string' );                // a record's own first line is words, as before
 	// with part of the graph shown, a number still means what it meant
 	assert.deepEqual( K.build( K.shownPart( g ) ).music[ 0 ].licence, { url: nd, at: page } );
 	assert.equal( K.build( Object.assign( {}, g, { licences: undefined } ) ).music[ 0 ].licence, null );
@@ -2206,4 +2220,74 @@ test( 'a record a source states a licence for says which, and where it is stated
 	assert.equal( K.licenceName( 'https://creativecommons.org/publicdomain/mark/1.0/' ), 'Public Domain Mark 1.0' );
 	assert.equal( K.licenceName( 'https://creativecommons.org/' ), 'Creative Commons' );
 	assert.equal( K.licenceName( '' ), 'Creative Commons' );
+} );
+
+test( "an address the graph doesn't hold: a show page is said to be unread, anything else unknown", () => {
+	// Template:Show's link, pressed before a build had read the page (Justin, #connectome, 6 Dec 2026, 03:26Z)
+	const show = K.astray( 'wiki:Show:NeverComeDown-26568323', 'Jay Lapp' );
+	assert.match( show, /show page “Show:NeverComeDown-26568323”/ );
+	assert.match( show, /next build after a person has verified/ );
+	assert.match( show, /Here is Jay Lapp instead\.$/ );
+	assert.match( K.astray( 'wiki:show:Some_Band-1', 'Jay Lapp' ), /“show:Some Band-1”/ );
+	assert.equal( K.astray( 'Nobody Atall', 'Jay Lapp' ), "The connectome doesn't know “Nobody Atall” yet. Here is Jay Lapp instead." );
+	assert.equal( K.astray( 'discogs:1', 'Jay Lapp' ), "The connectome doesn't know “discogs:1” yet. Here is Jay Lapp instead." );
+} );
+
+/* ---- a picker's card as a column, and what it says of them (Justin, #connectome, 8 Dec 2026, 08:32Z) ---- */
+
+test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 280 to 400', () => {
+	assert.equal( K.cardColumn( 895, 734 ), 280 );                       // Rabbithole's pane on a 1366px laptop
+	assert.equal( K.cardColumn( 1075, 734 ), 323 );
+	assert.equal( K.cardColumn( 1449, 1046 ), 400 );                     // and on a 1920px screen
+	assert.equal( K.cardColumn( 819, 734 ), 0 );                         // narrower: the corner
+	assert.equal( K.cardColumn( 1449, 479 ), 0 );                        // too low for a column
+	assert.equal( K.cardColumn( 412, 860 ), 0 );                         // a phone
+} );
+
+test( 'career: a picker\'s records and shows newest first, tapes, what they are credited as, and the years', () => {
+	const music = [
+		[ 'discogs:1', 'record', 'Kyle', '2024-05-00', 'Labor Of Lust', 1, '', '' ],
+		[ 'lma:kt2021', 'show', 'Kyle', '2021-05-29', 'Kyle Live at Cherokee Farms', 2, '', '' ],
+		[ 'discogs:2', 'record', 'Molly', '2022', 'Crooked Tree', 1, '', '' ],
+		[ 'arthel:show:1', 'show', '', 'block 21000000', 'Ours', 2, '', '' ],
+		[ 'discogs:3', 'record', 'X', '', 'Undated', 1, '', '' ],
+		[ 'discogs:4', 'record', 'Y', '1999', 'Not Theirs', 1, '', '' ]
+	];
+	const g = { v: 1, people: [ [ 'Kyle', 1, 'banjo' ], [ 'Molly', 1, 'guitar' ] ], music, ties: [],
+		cast: [
+			[ [ 0, 'Banjo; Vocals' ], [ 1, 'Guitar' ] ],
+			[ [ 0, '' ], [ 1, '' ] ],
+			[ [ 0, 'Banjo, Guest' ], [ 0, 'Harmony Vocals [Verse 2, 3]' ], [ 1, 'Guitar; Lead Vocals' ] ],
+			[ [ 0, 'banjo' ] ],
+			[ [ 0, 'Featuring' ] ],
+			[ [ 1, 'Guitar' ] ]
+		] };
+	const G = K.build( g ), c = K.career( G, 0 );
+	assert.deepEqual( c.records.map( ( m ) => m.title ), [ 'Labor Of Lust', 'Crooked Tree', 'Undated' ] );
+	assert.deepEqual( c.shows.map( ( m ) => m.title ), [ 'Ours', 'Kyle Live at Cherokee Farms' ] );   // block 21,000,000 is in 2024
+	assert.equal( c.tapes, 1 );                                          // the archive.org one
+	assert.deepEqual( c.roles, [ [ 'banjo', 3 ], [ 'harmony vocals', 1 ], [ 'vocals', 1 ] ] );   // a piece counts a role once; brackets and "guest" say nothing
+	assert.deepEqual( c.years, [ 2021, 2024 ] );
+	const molly = K.career( G, 1 );
+	assert.deepEqual( molly.records.map( ( m ) => m.title ), [ 'Labor Of Lust', 'Crooked Tree', 'Not Theirs' ] );
+	assert.deepEqual( molly.years, [ 1999, 2024 ] );
+	assert.deepEqual( molly.roles[ 0 ], [ 'guitar', 3 ] );
+	assert.deepEqual( K.career( K.build( Object.assign( {}, g, { cast: music.map( () => [] ) } ) ), 0 ), { records: [], shows: [], tapes: 0, roles: [], years: null } );
+} );
+
+test( 'career: in order by the day, however the source wrote it: in words, by block, by day', () => {
+	const music = [
+		[ 'discogs:1', 'record', 'Kyle', '2013', 'Bobcat', 1, '', '' ],
+		[ 'arthel:4masks', 'record', 'Justin', '3 April, 2024', '4masks', 2, '', '' ],
+		[ 'discogs:2', 'record', 'Kyle', '2024-05-00', 'Labor Of Lust', 1, '', '' ],
+		[ 'discogs:3', 'record', 'Kyle', '2024', 'Some Time In 2024', 1, '', '' ],
+		[ 'folkways:1', 'record', 'Z', '196x', 'A Sleeve Of The Sixties', 1, '', '' ],
+		[ 'lma:a', 'show', 'Kyle', '2024-08-01', 'Before', 2, '', '' ],
+		[ 'arthel:show:1', 'show', '', 'block 20550008', 'MOOS Space', 2, '', '' ],            // 11 Aug 2024
+		[ 'lma:b', 'show', 'Kyle', '2024-09-01', 'After', 2, '', '' ]
+	];
+	const G = K.build( { v: 1, people: [ [ 'Kyle', 1, 'banjo' ] ], music, ties: [], cast: music.map( () => [ [ 0, 'banjo' ] ] ) } ), c = K.career( G, 0 );
+	assert.deepEqual( c.records.map( ( m ) => m.title ), [ 'Labor Of Lust', '4masks', 'Some Time In 2024', 'Bobcat', 'A Sleeve Of The Sixties' ] );
+	assert.deepEqual( c.shows.map( ( m ) => m.title ), [ 'After', 'MOOS Space', 'Before' ] );
+	assert.deepEqual( c.years, [ 2013, 2024 ] );
 } );

@@ -292,6 +292,8 @@ main {
 #opts > *:hover { background: color-mix( in srgb, var( --ink ) 6%, transparent ); }
 #opts label { display: flex; align-items: center; gap: 7px; flex: 1; cursor: pointer; }
 #opts input { margin: 0; width: 14px; height: 14px; accent-color: var( --axis ); cursor: pointer; }
+#opts #shot { border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#opts #shot[ disabled ] { opacity: 0.5; cursor: progress; }
 #opts .off, #opts .off label { color: var( --hair2, var( --ink2 ) ); opacity: 0.6; cursor: default; }
 #opts .off input { cursor: default; }
 #allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 16px; height: 16px; line-height: 15px; text-align: center; font-size: 11px; }
@@ -547,7 +549,8 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 }
 
 /* whose record it is, under its name (connectome.js pillsFor: byline) */
-.pill text.by { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
+/* (not a show's name gone on to a second line, .wrap: the same words, written as the first line is; showLines) */
+.pill text.by:not( .wrap ) { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
 .pill.more text { font-weight: 400; fill: var( --ink2 ); }
 .pill.more rect { fill: var( --surface ); stroke: var( --axis ); stroke-width: 1; }
 .pill.hot rect, .pill.lit rect { stroke: var( --ink ); stroke-width: 2; }
@@ -1319,6 +1322,55 @@ body.mini #g { cursor: pointer; }
 }
 #card:hover, #card:focus-within { background: var( --surface ); }
 #card[hidden] { display: none; }
+/* A picker's card as a column down the right of the drawing (colOf, columnCard; Justin, #connectome, 8 Dec 2026,
+   08:32Z: "we need to see more - much more - in the musician card ... the bacon graph doesn't come up beside it").
+   The drawing gives up the column's width and has all its own height; the card is as tall as what it says, to the
+   frame's foot, and scrolls past that. The code in the corner stands beside it. */
+#stage.card-col #g { width: calc( 100% - var( --card-col, 0px ) ); }
+#stage.card-col #qr { right: calc( var( --card-col, 0px ) + 8px ); }
+#card.column {
+	right: 6px;
+	display: block;
+	padding: 10px 12px 12px;
+	background: var( --surface );
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	/* the words and the picture grow with the column: 12.5px and 84px in the narrowest, 14px and 116px in the widest */
+	font-size: clamp( 12.5px, calc( var( --card-col, 280px ) / 28 ), 14px );
+}
+#card.column .col-head { display: flex; gap: 10px; align-items: flex-start; }
+#card.column .card-face img { width: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); height: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); }
+#card.column .col-who { flex: 1 1 auto; min-width: 0; }
+#card.column .card-name { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; font-size: 1.5em; }
+#card.column .col-inst { margin: 1px 0 0; color: var( --link ); font: 400 1.12em var( --name ); }
+#card.column .col-sums { margin: 5px 0 0; color: var( --ink2 ); }
+#card.column .col-sec { margin-top: 11px; padding-top: 8px; border-top: 1px solid var( --hair ); }
+#card.column .col-sec[hidden] { display: none; }
+#card.column h3 { margin: 0 0 4px; color: var( --ink2 ); font: 600 .84em/1.2 var( --ui ); letter-spacing: .06em; text-transform: uppercase; }
+#card.column .card-does { display: block; overflow: visible; color: var( --ink ); }
+#card.column .card-does li { display: block; overflow: visible; margin: 0 0 5px; -webkit-line-clamp: none; line-clamp: none; }
+#card.column .card-does li:last-child { margin-bottom: 0; }
+#card.column .col-roles, #card.column .col-with { margin: 0; color: var( --ink ); line-height: 1.5; }
+#card.column .col-roles i { color: var( --ink2 ); font-style: normal; font-size: .9em; }
+#card.column .col-with a, #card.column .col-list a { color: var( --link ); text-decoration: none; }
+#card.column .col-with a:hover, #card.column .col-with a:focus-visible, #card.column .col-list a:hover, #card.column .col-list a:focus-visible { text-decoration: underline; }
+#card.column .col-list li:focus { outline: none; }
+#card.column .col-list li:focus-visible { outline: 2px solid var( --link ); outline-offset: 1px; }
+#card.column .col-list { margin: 0; padding: 0; list-style: none; }
+#card.column .col-list li { display: flex; gap: 8px; align-items: center; min-height: 30px; margin: 0 0 4px; }
+#card.column .col-list li[hidden] { display: none; }
+#card.column .col-list img { flex: none; width: 30px; height: 30px; border-radius: 4px; object-fit: cover; grid-area: auto; }
+#card.column .col-list img.sleeve { object-fit: contain; border-radius: 0; }
+#card.column .col-nopic { flex: none; width: 30px; color: var( --ink2 ); font-size: 13px; text-align: center; opacity: .55; }
+#card.column .col-list li.tape .col-nopic { color: var( --green ); opacity: 1; }
+#card.column .col-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+#card.column .col-words a, #card.column .col-words b { color: var( --link ); font-weight: 600; overflow-wrap: anywhere; }
+#card.column .col-words b { color: var( --ink ); }
+#card.column .col-sub { color: var( --ink2 ); font-size: .92em; }
+#card.column .col-more { margin: 2px 0 0 38px; padding: 1px 8px; border: 1px solid var( --hair ); border-radius: 10px; background: none; color: var( --ink2 ); font: inherit; font-size: 11.5px; cursor: pointer; }
+#card.column .col-more:hover, #card.column .col-more:focus-visible { color: var( --ink ); border-color: var( --ink2 ); }
 /* Beside a wide drawing (a desktop), room between the three lines (Justin, #connectome, 21 Nov 2026, 23:27Z: "some
    padding between the three written items. Also, let's make the border around the card bolder and more distinct").
    The picture went 30% bigger with it, and came back down (22 Nov, 00:55Z: "Now the picker card is big enough that
@@ -1349,6 +1401,46 @@ body.mini #g { cursor: pointer; }
 	background: rgba( 20, 16, 22, .55 );
 }
 #zoom[ hidden ] { display: none; }
+/* The picture's own panel (picOpen): the picture as it will be saved, and what it is asked to be. */
+#picbox { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 12px; background: rgba( 20, 16, 22, .55 ); }
+#picbox[ hidden ] { display: none; }
+#picbox .pic-box {
+	position: relative; display: grid; grid-template-columns: minmax( 0, 1fr ) 236px; gap: 14px; box-sizing: border-box; width: min( 1500px, 100% ); height: 100%; padding: 14px 16px;
+	overflow: hidden; border: 2px solid var( --ink2 ); border-radius: 10px; background: var( --surface ); box-shadow: 0 8px 36px rgba( 0, 0, 0, .35 );
+	color: var( --ink2 ); font: 14px/1.4 var( --ui );
+}
+/* The picture has all the panel's room but a column for what is asked of it (Justin, #connectome, 4 Dec 2026, 08:56Z: "in
+   the preview pane, I can't see the preview well enough to even see who's in it"); pressed, it is shown at its full
+   size (--full: an Instagram size as Instagram shows it, a poster pixel for pixel) and the view scrolls. */
+#picbox .pic-view { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: auto; }
+#picbox .pic-view.zoom { align-items: flex-start; justify-content: flex-start; }
+#picbox .pic-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-top: 30px; overflow: auto; }
+#picbox .pic-name { color: var( --ink ); font: 700 18px/1.2 var( --name ); }
+#picbox img.pic { box-sizing: border-box; max-width: 100%; max-height: 100%; border: 1px solid color-mix( in srgb, var( --ink ) 25%, transparent ); cursor: zoom-in; }
+#picbox .pic-view.zoom img.pic { flex: none; width: var( --full, 1080px ); max-width: none; max-height: none; cursor: zoom-out; }
+#picbox img.pic[ hidden ], #picbox:not( .busy ) .pic-wait { display: none; }
+#picbox.busy img.pic { opacity: .45; }
+#picbox .pic-wait { position: absolute; font-style: italic; }
+@media ( max-width: 760px ) and ( min-height: 500px ) {
+	#picbox { padding: 6px; }
+	#picbox .pic-box { grid-template-columns: minmax( 0, 1fr ); grid-template-rows: minmax( 0, 1fr ) auto; gap: 8px; padding: 10px 12px; }
+	#picbox .pic-side { max-height: 46vh; padding-top: 0; gap: 7px; }
+	#picbox .pic-name { display: none; }
+}
+#picbox .pic-sizes { display: flex; flex-wrap: wrap; gap: 6px; }
+#picbox button { padding: 5px 10px; border: 1px solid color-mix( in srgb, var( --ink ) 35%, transparent ); border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
+#picbox button[ aria-pressed="true" ] { border-color: var( --ink ); color: var( --ink ); font-weight: 700; }
+#picbox button[ disabled ] { opacity: .45; cursor: default; }
+#picbox button small { opacity: .7; font-weight: 400; }
+#picbox .pic-detail { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+#picbox .pic-detail input { order: -1; flex: 1 0 100%; min-width: 80px; margin: 0; accent-color: var( --axis ); }
+#picbox .pic-has { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+#picbox .pic-has label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+#picbox .pic-has input { width: 16px; height: 16px; margin: 0; accent-color: var( --ink ); }
+#picbox .pic-do { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+#picbox .pic-px { order: -1; flex: 1 0 100%; }
+#picbox .pic-save { border-color: var( --ink ); color: var( --ink ); font-weight: 700; }
+#picbox .x { position: absolute; top: 4px; right: 6px; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var( --ink ); font: 28px/1 var( --ui ); }
 #zoom .zoom-box {
 	position: relative;
 	display: grid;
@@ -1402,6 +1494,25 @@ body.mini #g { cursor: pointer; }
 #card .card-does li[hidden] { display: none; }
 #card .card-does a { color: inherit; text-decoration: underline; text-decoration-color: var( --axis ); }
 #card .card-does a:hover, #card .card-does a:focus { color: var( --link ); }
+/* a track's record, a way to the record's own graph: said as the link it is, as the card's source is */
+#card .card-does a.to-record { color: var( --link ); text-decoration: none; }
+#card .card-does a.to-record:hover, #card .card-does a.to-record:focus { text-decoration: underline; }
+/* The rabbit in a picker's card's upper right, inside Rabbithole (connectome.js cardRabbit): an outline where a press
+   sends the rabbit to them, green where the automatic rabbit is on them for now; the white rabbit on green where
+   the reader put it there. */
+#card .card-rabbit { position: absolute; top: 4px; right: 4px; box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
+#card .card-rabbit:hover, #card .card-rabbit:focus-visible { opacity: 1; background: color-mix( in srgb, var( --green ) 16%, transparent ); }
+#card .card-rabbit:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
+#card .card-rabbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#card .card-rabbit .rab { fill: var( --surface ); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke; }
+#card .card-rabbit .rab .eye { fill: currentColor; stroke: none; }
+#card .card-rabbit.auto { color: var( --green ); opacity: 1; }
+#card .card-rabbit.set { background: var( --green ); color: var( --green ); opacity: 1; }
+#card .card-rabbit.set .rab { fill: #fff; stroke: none; }
+#card .card-rabbit.set .rab .eye { fill: var( --green ); }
+#card.has-rabbit .card-name { padding-right: 26px; }
+#card.compact .card-rabbit { top: 2px; right: 2px; width: 22px; height: 22px; padding: 2px; }
+#card.compact.has-rabbit .card-name { padding-right: 20px; }
 /* A song's card: what the headline's second line says of it. */
 #card .card-more { grid-area: does; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* A card's last line: where what it says came from, and when the build read it (sourceLine; Justin, #connectome, 29 Nov
@@ -1422,6 +1533,22 @@ body.mini #g { cursor: pointer; }
    23:27Z: "The content in the upper-left (<picker name>, <page> "has played with...") is now obsolete - let's nix
    it." In Rabbithole it never shows: the card names the one in the middle, the bar names the Oracle. */
 body.shell #say { display: none; }
+/* With the headline went the one place an address the graph doesn't hold was answered: "The connectome doesn't know
+   … yet. Here is … instead." So in Rabbithole such a link drew someone else and said nothing (Justin, #connectome,
+   6 Dec 2026, 03:26Z, of a show page's own link: "doesn't work; it seems to redirect to a random picker"). There it
+   is said in a strip of its own over the graph, in the flow so it lies on nothing, until the reader moves on
+   (astraySay, connectome.js). */
+#astray {
+	flex: none;
+	margin: 0;
+	padding: 6px 12px;
+	border-bottom: 1px solid var( --hair );
+	border-left: 3px solid var( --axis );
+	background: var( --surface );
+	color: var( --ink );
+	font: 12.5px/1.45 var( --ui );
+}
+#astray[hidden] { display: none; }
 /* `compact`: where the ring leaves the corner no more room than it had (cardRoom). */
 #card.compact { gap: 4px 7px; padding: 6px 8px; }
 #card.compact img { width: 44px; height: 44px; }

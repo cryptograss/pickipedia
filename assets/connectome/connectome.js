@@ -191,6 +191,27 @@ function cut( name, font, room ) {
 	return label;
 }
 
+/**
+ * A name on two lines, where one line won't hold it and the line under it is free (Justin, #connectome, 6 Dec 2026,
+ * 20:10Z: "there are some situations where a person's name is truncated, but there is room underneath to just have
+ * their name a a second line"). Broken at a space, the break that leaves the narrower pair, each line within `room`:
+ * { a, b, w } (w the wider line's width), or null where no break fits. Asked only after cut() has had to write "…":
+ * the whole name on one line comes first, then a short name its page gives, then this, and the cut name last. The
+ * scene that asks is the one that knows the line under is free.
+ */
+const NAME_LH = { subject: 20, named: 16 };
+function twoLines( name, font, room ) {
+	const ws = K.clip( name, 2 * NAME_MOST ).split( ' ' );
+	let best = null;
+	for ( let i = 1; i < ws.length; i++ ) {
+		const a = ws.slice( 0, i ).join( ' ' ), b = ws.slice( i ).join( ' ' ), w = Math.max( wide( a, font ), wide( b, font ) );
+		if ( w <= room && ( !best || w < best.w ) ) {
+			best = { a, b, w };
+		}
+	}
+	return best;
+}
+
 /** A name centred on x, kept between lo and hi: what to write, and how far off centre to write it. */
 function fitName( name, x, lo, hi, font ) {
 	const label = cut( name, font, hi - lo );
@@ -230,7 +251,8 @@ function playsAs( name, role, pos, W, font ) {
 const INST_LH = 15;
 function instLine( text, inst ) {
 	let span = text.querySelector( 'tspan.inst' );
-	const y = parseFloat( text.dataset.y ) || 0, up = parseFloat( text.dataset.up ) || 0;
+	// (rise: a name of two lines beside its mark sits half a line up, the pair level with the mark, whatever is under it)
+	const y = ( parseFloat( text.dataset.y ) || 0 ) - tx( parseFloat( text.dataset.rise ) || 0 ), up = parseFloat( text.dataset.up ) || 0;
 	if ( !inst ) {
 		if ( span ) {
 			span.remove();
@@ -409,6 +431,13 @@ const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined
 // is seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
 const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art );
 const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !!v.card );
+/**
+ * A picker's card as a column down the right of the drawing, the graph beside it (K.cardColumn): how wide it is on
+ * the page, or 0 where the card keeps to the corner: a song's card, a piece's, a frame too narrow or too low, the
+ * walk's dock, a picture. Asked of the stage, not of the drawing, which the column narrows.
+ */
+const colOf = ( v ) => ( cardOn( v ) && !MINI && !PIC && v.a !== undefined && !pieceView( v ) && !( v.cut !== undefined && v.playing === undefined )
+	? K.cardColumn( stage.clientWidth, stage.clientHeight ) : 0 );
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
 
@@ -522,14 +551,22 @@ function glyphBox( kind ) {
  * (own: its height is the walk's own), and a finger's screen keep their own pixels.
  */
 let S = 1;                                                          // how many times smaller the drawing is than the frame's pixels
+let PIC = null;                                                     // the frame of a picture being made (picture), or null
 function words( t ) {
 	T = t;
 	svg.style.setProperty( '--t', String( t ) );
 }
 function frame( own ) {
 	const cw = svg.clientWidth, ch = svg.clientHeight;
-	S = MINI || own || coarse ? 1 : K.shrink( cw, ch, zoomed(), CLOSER[ closer ] );
-	words( MINI || own || coarse ? 1 : TEXT );
+	if ( PIC ) {                                                     // a picture's own frame, whatever the screen's (picture)
+		S = PIC.W / Math.max( 1, cw );
+		words( PIC.T * ( UP && view && turnable( view ) ? PIC_TALL : 1 ) );   // a way drawn top to bottom: a quarter bigger again (PIC_TALL)
+		svg.setAttribute( 'viewBox', `0 0 ${ PIC.W } ${ PIC.H }` );
+		return { W: PIC.W, H: PIC.H };
+	}
+	const far = closer < 0 && !( MINI || own || coarse ) ? FARTHER[ -closer ] : 1;
+	S = MINI || own || coarse ? 1 : K.shrink( cw, ch, zoomed(), CLOSER[ Math.max( 0, closer ) ] ) * far;
+	words( MINI || own || coarse ? 1 : TEXT * Math.pow( far, FAR_WORDS ) );
 	const W = Math.max( MINI ? 200 : 300, Math.round( cw * S ) ), H = Math.max( MINI ? 120 : 240, Math.round( ch * S ) );   // the dock's few steps: its own size
 	svg.setAttribute( 'viewBox', `0 0 ${ W } ${ H }` );
 	return { W, H };
@@ -545,6 +582,15 @@ function frame( own ) {
  */
 const CLOSER = [ 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3 ];
 let closer = 0;
+/*
+ * And further out (Justin, #connectome, 4 Dec 2026, 08:19Z: "I'd still like to be able to zoom out more in top-bottom
+ * mode; I can't get more complex charts without zooming way out on the actual web page, which of course makes the
+ * text too small"; 06:30Z the same day: the wheel only went closer). The wheel the other way from the first step lays
+ * the view out in a frame FARTHER times the screen's each way and draws it that much smaller, so it holds more; and
+ * the words grow by that to the power FAR_WORDS in the frame laid out, so on the screen they shrink about half as
+ * fast as the marks do, where the page's own zoom shrinks both alike. closer under 0: which step out.
+ */
+const FARTHER = [ 1, 1.25, 1.5, 1.8, 2.2, 2.6 ], FAR_WORDS = 0.5;
 
 /**
  * How far the page is zoomed in, as near as a page can tell: the window's size against the page's, the narrower
@@ -702,12 +748,78 @@ function addLine( sc, u, v, tie, more ) {
  * in its first line already, and one with no artist said has one line, as before. PILL2: half the height of a pill
  * of two lines (one line: 12).
  */
-const PILL2 = 20;
-const pillHalf = ( p ) => ( p && p.byline ? PILL2 : 12 );
+const PILL2 = () => Math.max( 20, tx( 15 ) ), PILL1 = () => Math.max( 12, tx( 7.6 ) );
+const pillHalf = ( p ) => ( p && p.byline ? PILL2() : PILL1() );
 /** Is this the one who wrote the song: by the same name, or by one of the short names their page gives. */
 const sameWho = ( author, artist ) => author === artist || ( SHORT.get( artist ) || [] ).includes( author );
 
-/** The best of what a tie holds, as pills that fit in `room` pixels; and how many more there are. `by`: a record's or a track's says whose it is, on a second line. */
+/**
+ * A show's name on two lines (Justin, #connectome, 6 Dec 2026, 21:51Z: "show names are still truncated - if and only
+ * if there's room, can we putt them on two lines as well?"). `n`: the show as K.naming has it, its band, its name and
+ * its year; `room`: the pixels a line has. In this order, the first that goes:
+ *  - all of it, broken at a " · " where both lines fit that way, else at a space: the break that leaves the narrower pair;
+ *  - its name and its year without the band, on two lines, whole: the ask is of names cut, and the band is in the
+ *    show's own view, a click away (blu's reading: "The band name is crucial", 22 Nov 2026, was said of one line);
+ *  - its band on the first line and its name under it, cut, its year kept: where eight letters of the name still go;
+ *  - as many words of its name as the first line holds, and the rest cut on the second, its year kept where six
+ *    letters of the rest still go beside it.
+ * { a, b, w } (w: the wider line), or null where not even the first word of its name fits a line. Whether the taller
+ * pill has room is the scene's to say, as it is for a record's second line (pillHalf).
+ */
+function showLines( n, room ) {
+	const font = FONT.pill, fits = ( t ) => wide( t, font ) <= room;
+	const yr = n.year && n.short.endsWith( ' · ' + n.year ) ? ' · ' + n.year : '';
+	const body = K.clip( n.short.slice( 0, n.short.length - yr.length ), 2 * 34 - yr.length );
+	const crew = n.crew && body.startsWith( n.crew + ' · ' ) ? n.crew : '', name = crew ? body.slice( crew.length + 3 ) : body;
+	const join = ( list ) => list.join( ' ' ).replace( /^· | ·$/g, '' );
+	const made = ( a, b ) => ( { a, b, w: Math.max( wide( a, font ), wide( b, font ) ) } );
+	/** The breaks of `text` at a space that leave two lines that fit: the best of them, one at a " · " first. */
+	const broken = ( text ) => {
+		const ws = text.split( ' ' );
+		let best = null;
+		for ( let i = 1; i < ws.length; i++ ) {
+			const a = join( ws.slice( 0, i ) ), b = join( ws.slice( i ) ), dot = ws[ i ] === '·';
+			if ( !fits( a ) ) {
+				break;
+			}
+			if ( ws[ i - 1 ] !== '·' && fits( b ) && ( !best || ( dot && !best.dot ) || ( dot === best.dot && Math.max( wide( a, font ), wide( b, font ) ) < best.w ) ) ) {
+				best = Object.assign( made( a, b ), { dot } );
+			}
+		}
+		return best;
+	};
+	/** `text` and what comes after it, cut to a line: never under `least` letters of it. */
+	const shrink = ( text, after, least ) => {
+		let t = text + after;
+		for ( let most = text.length; !fits( t ) && most > least; most-- ) {
+			t = K.clip( text, most ) + after;
+		}
+		return t;
+	};
+	const all = broken( body + yr ), own = all ? null : broken( name + yr );
+	if ( all || own ) {
+		return all || own;
+	}
+	if ( crew && fits( crew ) && fits( K.clip( name, 9 ) + yr ) ) {
+		return made( crew, shrink( name, yr, 8 ) );
+	}
+	const ws = name.split( ' ' );
+	let i = 0;
+	while ( i < ws.length - 1 && fits( ws.slice( 0, i + 1 ).join( ' ' ) ) ) {
+		i++;
+	}
+	if ( !i ) {
+		return null;
+	}
+	const rest = ws.slice( i ).join( ' ' ), b = yr && fits( K.clip( rest, 7 ) + yr ) ? shrink( rest, yr, 6 ) : shrink( rest, '', 6 );
+	return fits( b ) ? made( ws.slice( 0, i ).join( ' ' ), b ) : null;
+}
+
+/**
+ * The best of what a tie holds, as pills that fit in `room` pixels; and how many more there are. `by`: a record's or
+ * a track's says whose it is, on a second line, and a show whose name one line would cut goes on two ('artist': the
+ * first of those and not the second, where a scene has found no room for a taller show).
+ */
 function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 	const shown = [];
 	let used = 0;
@@ -807,14 +919,25 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		if ( used + w > room && shown.length ) {
 			break;
 		}
-		let byline = '';
+		let byline = '', wrap = false;
+		if ( by === true && n.glyph === 'show' && label !== n.short ) {
+			// (only where the two lines say more of it than the one did: "Town Park" over "2010" says what "Town Park · 2010"
+			// said; and never a name cut under its band where the one line had the name whole without the band)
+			const two = showLines( n, room - used - pad ), said = ( t ) => t.replace( /[\s·…]/g, '' ).length;
+			if ( two && said( two.a + two.b ) > said( label ) && !( two.b.indexOf( '…' ) >= 0 && label.indexOf( '…' ) < 0 ) ) {
+				label = two.a;
+				byline = two.b;
+				wrap = true;
+				w = pad + gemW + two.w;
+			}
+		}
 		if ( artist ) {
 			// the pill is as wide as its first line asks; it grows for the artist's name as far as the room goes
 			const words = w - pad - gemW, grow = Math.max( 0, Math.min( wide( K.clip( artist, NAME_MOST ), FONT.sub ) - words, room - used - w ) );
 			w += grow;
 			byline = cut( artist, FONT.sub, words + grow );
 		}
-		shown.push( { e, label, w, glyph: n.glyph, tier: G.music[ e.m ].tier, play, watch, song: e.songs[ 0 ], stones, byline } );
+		shown.push( { e, label, w, glyph: n.glyph, tier: G.music[ e.m ].tier, play, watch, song: e.songs[ 0 ], stones, byline, wrap } );
 		used += w + 8;
 	}
 	return { shown, more: tie.ev.length - shown.length, used: Math.max( 0, used - 8 ) };
@@ -828,7 +951,7 @@ function placePills( sc, u, v, tie, x1, x2, y, most, o, delay, prefer, more, ent
 	for ( const p of fit.shown ) {
 		const piece = K.pieceFor( G, p.e );
 		sc.pills.set( 'm' + lineKey( u, v ) + '.' + p.e.m, Object.assign( { stands: 'piece', piece, is: 'm' + piece, x: x + p.w / 2, y, w: p.w, label: p.label,
-			glyph: p.glyph, tier: p.tier, e: p.e, u, v, o, delay, play: p.play, watch: p.watch, song: p.song, byline: p.byline }, more ) );
+			glyph: p.glyph, tier: p.tier, e: p.e, u, v, o, delay, play: p.play, watch: p.watch, song: p.song, byline: p.byline, wrap: p.wrap }, more ) );
 		x += p.w + 8;
 	}
 	if ( moreW ) {
@@ -934,8 +1057,8 @@ function clearCard( sc, W ) {
  * those only on a record with each, as beads; and the ways across by two pickers, outermost.
  * --------------------------------------------------------------------------------------------------------- */
 
-const ROW = 15;                  // half the room a strand with names on it takes
-const rowOf = ( fit ) => ( fit && fit.byline ? PILL2 + 3 : ROW );     // and one whose pill has two lines
+const ROW = () => Math.max( 15, tx( 8.5 ) );   // half the room a strand with names on it takes: 15, and more where the words are bigger than a screen's (a picture, the wheel far out)
+const rowOf = ( fit ) => ( fit && fit.byline ? PILL2() + 3 : ROW() );     // and one whose pill has two lines
 const TURN = 0.4;                // how much of its length a branch of a trunk takes to reach its own picker's arc: it runs level for the rest
 const R_OF = ( id ) => ( P( id ).img ? 16 : ( P( id ).inst ? 14 : 9 ) );      // a named picker's circle, as draw.node draws it
 const nameMark = ( id ) => ( { r: R_OF( id ), w: wide( K.clip( first( id ), NAME_MOST ), FONT.named ) + 4 } );
@@ -975,18 +1098,20 @@ function endsNamed( a, b, en ) {
  * What a hop of a lit way is, said on it: where a pill is clear of the pickers, names and pills already set down, a
  * briefer one where the full one finds nowhere, and then the least it can say (a show its night alone). A hop with
  * no room even for that says nothing here: the line is still the tie, and a click on it opens its two pickers.
+ * opts, for a hop of another way across (farScene): plain, one line only; o, how strongly it is drawn; delay.
  *
  * It used to end by lapping a show's pill 17px onto the hop's own two pickers, so a show kept its night however
  * short the hop: on the running site that put a label's body into a face on 3 of 60 pairs (21 Nov 2026), up to
  * 9.6px in. A face is never under a label (re and Justin, #connectome, 20 Nov 2026): now the last try touches the
  * rim of a picker's ground and no more.
  */
-function sayHop( sc, lay, h, t1, t2, u, v, tie, room ) {
+function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	const free = ( box ) => !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
-	const boxAt = ( p, w, half ) => ( { x1: p.x - w / 2 - 3, y1: p.y - half, x2: p.x + w / 2 + 3, y2: p.y + half } );
+	const pad = opts.plain ? 6 : 3;                                  // another way's pill keeps further off: its hop is not the one being read
+	const boxAt = ( p, w, half ) => ( { x1: p.x - w / 2 - pad, y1: p.y - half - ( pad - 3 ), x2: p.x + w / 2 + pad, y2: p.y + half + ( pad - 3 ) } );
 	const put = ( p, part, box, bare, by ) => {
 		lay.taken.push( box );
-		placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, 1, 60, undefined, undefined, undefined, bare, by );
+		placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, opts.o || 1, opts.delay || 60, undefined, undefined, undefined, bare, by );
 	};
 	// With whose record it is under its name, where a pill of two lines is clear and still says the name; else the
 	// one line. A pill of two lines is taller, so it clears the names round a hop only where it is narrower: on the
@@ -996,16 +1121,29 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room ) {
 	// wide as the room and one half of it are finer than they were, and so are the places along the hop, so a pill
 	// is no shorter than it has to be.
 	const named = ( p ) => p.label.indexOf( '…' ) < 0 || p.label.indexOf( '…' ) >= 12;
-	for ( const by of [ true, false ] ) {
+	const letters = ( p ) => ( p ? ( p.label + ( p.wrap ? p.byline : '' ) ).replace( /…/g, '' ).length : 0 );
+	const flat = pillsFor( tie, room, 1, undefined, undefined, false, false ).shown[ 0 ], widest = letters( flat );   // what one line says with all the hop's room
+	const whole = !!flat && flat.label.indexOf( '…' ) < 0;          // and whether it says its name whole
+	for ( const by of ( opts.plain ? [ false ] : [ true, false ] ) ) {
 		for ( const [ part, bare ] of [ [ 1, false ], [ 0.86, false ], [ 0.72, false ], [ 0.6, false ], [ 0.5, false ], [ 0.5, true ], [ 0.34, true ] ] ) {
 			const fit = pillsFor( tie, room * part, 1, undefined, undefined, bare, by ), w = fit.used, half = pillHalf( fit.shown[ 0 ] ) + ( by ? 4 : 0 );
-			if ( by && ( half < PILL2 || !named( fit.shown[ 0 ] ) ) ) {
+			if ( by && fit.shown[ 0 ] && fit.shown[ 0 ].wrap && ( letters( fit.shown[ 0 ] ) <= widest || ( whole && fit.shown[ 0 ].byline.indexOf( '…' ) >= 0 ) ) ) {
+				break;                                                   // two narrow lines that say no more than the one wide one, or cut a name it has whole: the one line's own tries
+			}
+			// a show: whole on one line at this width, it goes there if the place is free; cut, it is tried on two lines
+			// at this width before it is tried on one at a narrower (showLines)
+			const show = by && fit.shown[ 0 ] && fit.shown[ 0 ].glyph === 'show', level = show && !fit.shown[ 0 ].wrap;   // level: a show on one line
+			if ( by && !show && ( half < PILL2() || !named( fit.shown[ 0 ] ) ) ) {
 				break;                                                   // nothing to say under it, or no room to say it: the one line's own tries
 			}
+			if ( level && fit.shown[ 0 ].label.indexOf( '…' ) >= 0 ) {
+				break;                                                   // no two lines of it at this width: the one line's own tries
+			}
+			const tall = level ? pillHalf( fit.shown[ 0 ] ) : half;
 			for ( const f of [ 0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74 ] ) {
 				const p = K.onArc( lay.A, lay.B, h, t1 + ( t2 - t1 ) * f );
-				if ( free( boxAt( p, w, half ) ) ) {
-					put( p, part, boxAt( p, w, half ), bare, by );
+				if ( free( boxAt( p, w, tall ) ) ) {
+					put( p, part, boxAt( p, w, tall ), bare, level ? false : by );
 					return;
 				}
 			}
@@ -1051,9 +1189,11 @@ function pairScene( a, b, rec, plain ) {
 	const pillRoom = Math.max( 96, Math.min( 300, W * 0.36, W - 2 * 76 - ( en.sa ? 0 : en.la + en.lb ) ) );
 	const sharing = ( evs ) => {
 		// the record spread out: every track of it named, as far as the frame's height goes with three rows left for the ways round
-		const said = Math.min( evs.length, spread ? Math.max( usual, Math.min( spread.songs.length, Math.floor( ( H - TOP - BOTTOM ) / ( 2 * ROW ) ) - 3 ) ) : usual );
+		const said = Math.min( evs.length, spread ? Math.max( usual, Math.min( spread.songs.length, Math.floor( ( H - TOP - BOTTOM ) / ( 2 * ROW() ) ) - 3 ) ) : usual );
 		const thin = Math.min( evs.length - said, H > 460 ? 12 : 6 );
-		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, true ).shown[ 0 ] : null } ) );
+		// (a show's name on two lines only in a frame with room round the line between the two: on a phone a taller pill
+		// there stood in an end's name; seen at 390x844, Jason Mraz and Chaska Potter)
+		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, small ? 'artist' : true ).shown[ 0 ] : null } ) );
 	};
 	const tallOf = ( list ) => list.reduce( ( sum, x ) => sum + ( x.fit ? 2 * rowOf( x.fit ) : 6 ), 0 );
 
@@ -1100,7 +1240,7 @@ function pairScene( a, b, rec, plain ) {
 		if ( sel.picker !== null || !tie ) {
 			seat( 34, true );                                          // a lit way on the straight line
 		}
-		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW : 3, true ) );
+		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
 		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: 6 } ).groups ) {
 			const says = ( e, room ) => pillsFor( { ev: [ e ] }, room, 1, undefined, e, true ).shown[ 0 ];
 			const each = Math.max( 92, Math.min( 240, ( across - 24 ) / 2 ) );
@@ -1139,14 +1279,14 @@ function pairScene( a, b, rec, plain ) {
 
 	// The room left, in strands with names on them: most to those who have played with both, some to the ways by two.
 	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ) ), 0 );
-	const rows = Math.max( trunked.length ? 0 : 1, Math.floor( span / ( 2 * ROW ) ) );
+	const rows = Math.max( trunked.length ? 0 : 1, Math.floor( span / ( 2 * ROW() ) ) );
 	const twos = K.ways( G, a, b, Math.min( 8, Math.max( rows - pool.length, Math.round( rows * 0.3 ) ) ), pool.map( ( m ) => m.id ).concat( [ ...inTrunk ] ), turnNow );
 	const onTwo = new Set( twos.flat() );
 	const named = Math.max( 0, Math.min( pool.length, rows - twos.length ) );
 	const turns = [ { put: named, of: pool.length } ];           // another turn names the next of them (othersButton)
 	pool = K.turned( pool, 0, named, turnNow );
 	const beads = pool.slice( named ).concat( rest ).filter( ( m ) => !onTwo.has( m.id ) );
-	const beadRoom = Math.max( 0, Math.min( 60, Math.floor( ( span - 2 * ROW * ( named + twos.length ) ) / 13 ) ) );
+	const beadRoom = Math.max( 0, Math.min( 60, Math.floor( ( span - 2 * ROW() * ( named + twos.length ) ) / 13 ) ) );
 	// the beads come round too, a roomful a turn: those only on a record with each are among them, and are never named
 	turns.push( { put: Math.max( 0, Math.min( rest.length, beadRoom - ( pool.length - named ) ) ), of: rest.length } );
 	const ways = pool.slice( 0, named ).map( ( m ) => ( { m } ) ).concat( K.turned( beads, 0, beadRoom, turnNow ).map( ( m, i ) => ( { m, bead: true, spare: i >= beadRoom } ) ), twos.map( ( chain ) => ( { chain } ) ) );
@@ -1167,8 +1307,8 @@ function pairScene( a, b, rec, plain ) {
 	const pillAt = ( x, end ) => ( ( x.g.side === end ? x.key : x.far ) || { w: 0 } ).w;      // how wide what a trunk says at this end is
 	const strands = is.map( ( x ) => ( x.g ? { half: 0, marks: [], group: { marks: x.marks, wa: pillAt( x, 'a' ), wb: pillAt( x, 'b' ) } } : x.e ? ( x.fit ? { half: rowOf( x.fit ), marks: [ { pill: true, w: x.fit.w } ] } : { half: 3, marks: [] } ) :
 		x === litWay ? { half: 34, marks: x.m ? [ under( x.m.id, 200 ) ] : x.chain.slice( 1, -1 ).map( ( id ) => under( id, hop - 12 ) ) } :
-			x.m ? { half: x.bead ? 6.5 : ROW, marks: [ x.bead ? beadMark( x.m.id, dotRadius( x.m.w ) ) : nameMark( x.m.id ) ] } :
-				{ half: ROW, marks: x.chain.slice( 1, -1 ).map( nameMark ) } ) );
+			x.m ? { half: x.bead ? 6.5 : ROW(), marks: [ x.bead ? beadMark( x.m.id, dotRadius( x.m.w ) ) : nameMark( x.m.id ) ] } :
+				{ half: ROW(), marks: x.chain.slice( 1, -1 ).map( nameMark ) } ) );
 
 	const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 	if ( is.some( ( x, i ) => x.g && !lay.strands[ i ] ) ) {      // a trunk the frame turned out to have no room for: none of its pickers is left out for it
@@ -1222,7 +1362,7 @@ function pairScene( a, b, rec, plain ) {
 			if ( x.fit ) {
 				const mk = st.marks[ 0 ], p = x.fit;
 				sc.pills.set( 'm' + key, { stands: 'piece', piece, is: 'm' + piece, x: mk.x, y: mk.y, w: p.w, label: p.label,
-					glyph: p.glyph, tier: p.tier, e: p.e, u: a, v: b, o, delay: 140 + i * 25, play: p.play, watch: p.watch, song: p.song, byline: p.byline } );
+					glyph: p.glyph, tier: p.tier, e: p.e, u: a, v: b, o, delay: 140 + i * 25, play: p.play, watch: p.watch, song: p.song, byline: p.byline, wrap: p.wrap } );
 			}
 			return;
 		}
@@ -1306,7 +1446,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const picked = sel.picker !== null;
 	// The lit way takes the straight line, its pickers named under it and every hop said; the others, round it.
 	const chains = [ r.chains[ on ], ...r.chains.filter( ( c, i ) => i !== on ) ];
-	const wayStrands = () => chains.map( ( chain, c ) => ( { half: c ? ROW + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
+	const wayStrands = () => chains.map( ( chain, c ) => ( { half: c ? ROW() + 1 : 34, at: chain.slice( 1, -1 ).map( ( id, k ) => ( k + 1 ) / L ),
 		marks: chain.slice( 1, -1 ).map( ( id ) => ( c ? nameMark( id ) : { r: R_OF( id ), w: Math.min( hop - 12, wide( first( id ), FONT.named ) ), under: true } ) ) } ) );
 	const every = [];                                                // whoever else is on a shortest way, a few from each hop in turn
 	const most = Math.max( ...r.others.map( ( level ) => level.length ), 0 );
@@ -1331,7 +1471,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 		const inSight = new Set( [ ...chains.flat(), ...others.map( ( o ) => o.id ) ] );
 		const between = chains[ 0 ].slice( 0, -1 ).map( ( u, k ) => ( lensed ? K.mutuals( G, u, chains[ 0 ][ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
 		if ( between.some( ( list ) => list.length ) ) {
-			strands[ 0 ].over = Math.max( 34, Math.min( 220, 0.55 * ( H / 2 - TOP ) ) );
+			strands[ 0 ].over = Math.max( 34, Math.min( 220 * roomy( W, H ), 0.55 * ( H / 2 - TOP ) ) );
 		}
 		const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 		return { others, between, lay, fit: others.filter( ( o, i ) => lay.strands[ chains.length + i ] ).length };
@@ -1346,7 +1486,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const level = Array.from( { length: L + 1 }, () => [] );          // who is in sight at each hop
 	level[ 0 ].push( a );
 	level[ L ].push( b );
-	const shown = [];
+	const shown = [], aside = [];                                    // aside: the other ways drawn, for what their hops say
 	chains.forEach( ( chain, c ) => {
 		const st = lay.strands[ c ];
 		if ( !st ) {
@@ -1354,6 +1494,9 @@ function farScene( a, b, W, H, sc, r, en ) {
 		}
 		shown.push( chain );
 		const lit = c === 0, ts = [ 0, ...st.marks.map( ( mk ) => mk.t ), 1 ];
+		if ( !lit ) {
+			aside.push( { chain, st, ts } );
+		}
 		chain.slice( 1, -1 ).forEach( ( id, k ) => {
 			addOnStrand( sc, id, st.marks[ k ], { lit, o: lit || !picked ? 1 : 0.6, delay: 120 + c * 40, chain: c, room: hop - 12 } );
 			level[ k + 1 ].push( id );
@@ -1363,7 +1506,7 @@ function farScene( a, b, W, H, sc, r, en ) {
 			addLine( sc, u, v, tie, { bow: K.arcBow( lay.A, lay.B, st.h, ts[ k ], ts[ k + 1 ] ), o: lit ? 1 : ( picked ? 0.3 : 0.75 ), emph: lit, role: 'hop',
 				c: k === 0 ? v : u, delay: 160 + c * 40 } );
 			if ( lit && W >= 560 ) {
-				sayHop( sc, lay, st.h, ts[ k ], ts[ k + 1 ], u, v, tie, Math.min( 220, hop - 44 ) );
+				sayHop( sc, lay, st.h, ts[ k ], ts[ k + 1 ], u, v, tie, Math.min( 220 * Math.max( 1, T / TEXT ), hop - 44 ) );
 			}
 		}
 	} );
@@ -1389,6 +1532,17 @@ function farScene( a, b, W, H, sc, r, en ) {
 	const lens = ( scene, into, skips ) => hopLenses( scene, into, chains[ 0 ], between, W, H, TOP, BOTTOM, skips );
 	const got = lay.strands[ 0 ] ? lens( sc, lay, turnSkips( ( skips ) => lens( newScene(), Object.assign( {}, lay, { taken: lay.taken.slice() } ), skips ).per ) ) : { round: 0, per: [] };
 	const round = got.round;
+	// The other ways say what their hops are too, where a pill is clear of everything set down (Justin, #connectome,
+	// 4 Dec 2026, 08:20Z: "I wish some of the hop lines (ie, those on the left or bottom) had pills naming the
+	// show/record/track"): one line each, after the lit way's and its rainbows have their places.
+	if ( W >= 560 ) {
+		for ( const w of aside ) {
+			for ( let k = 0; k < L; k++ ) {
+				const u = w.chain[ k ], v = w.chain[ k + 1 ];
+				sayHop( sc, lay, w.st.h, w.ts[ k ], w.ts[ k + 1 ], u, v, G.adj[ u ].get( v ), Math.min( 190 * Math.max( 1, T / TEXT ), hop - 44 ), { plain: true, o: picked ? 0.45 : 1, delay: 300 } );
+			}
+		}
+	}
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ), othersButton( a, b, undefined, got.per, r.turns, set.fit ? every.length - set.fit : 0 ) ];
 	sc.chain = shown[ 0 ];
 	sc.routes = r;
@@ -1402,6 +1556,9 @@ function farScene( a, b, W, H, sc, r, en ) {
 	return sc;
 }
 
+/** How many times a desktop's frame (1280 by 800) this one is, each way: 1 to 2.6. */
+const roomy = ( W, H ) => Math.max( 1, Math.min( 2.6, Math.sqrt( W * H / ( 1280 * 800 ) ) ) );
+
 /**
  * The rainbows of the lit way's hops (farScene): for each hop, the pickers of `between` tied to both its ends, the
  * loudest nearest the hop's line (K.hopLens), as beads, each named small over itself, between its own arc and the
@@ -1413,11 +1570,13 @@ function farScene( a, b, W, H, sc, r, en ) {
 function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	const st0 = lay.strands[ 0 ], ts = [ 0, ...st0.marks.map( ( mk ) => mk.t ), 1 ];
 	const outer = lay.strands.slice( 1 ).filter( ( st ) => st && st.h > 0 ).map( ( st ) => st.h );          // the other ways that stand over the line
+	// A frame bigger than a desktop's (the wheel out, a picture) holds more rows, and rows as far apart as its words are big.
+	const big = roomy( W, H ), wd = Math.max( 1, T / TEXT ), lens = ( A, B, n, room ) => K.hopLens( A, B, n, room, Math.round( 10 * big ), 30 * wd, 26 * wd, 30 * wd );
 	const hops = between.map( ( list, k ) => {
 		const tm = ( ts[ k ] + ts[ k + 1 ] ) / 2;
-		const room = Math.min( lay.A.y - top - 16, 250, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
+		const room = Math.min( lay.A.y - top - 16, 250 * big, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
 		const A = K.onArc( lay.A, lay.B, st0.h, ts[ k ] ), B = K.onArc( lay.A, lay.B, st0.h, ts[ k + 1 ] );
-		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: K.hopLens( A, B, list.length, room ).length, picks: [] };
+		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: lens( A, B, list.length, room ).length, picks: [] };
 	} );
 	const used = new Set();
 	for ( let more = true; more; ) {                               // each hop one in turn, its loudest left first
@@ -1433,7 +1592,7 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	}
 	const free = ( box ) => box.x1 >= 4 && box.x2 <= W - 4 && !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
 	hops.forEach( ( hp, k ) => {
-		const spots = K.hopLens( hp.A, hp.B, hp.picks.length, hp.room );
+		const spots = lens( hp.A, hp.B, hp.picks.length, hp.room );
 		spots.forEach( ( p ) => lay.taken.push( { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } ) );     // every bead first: no name is set down on one
 		hp.picks.slice( 0, spots.length ).forEach( ( m, i ) => {
 			// their name over them: the whole of it where that is clear, else the longest shorter one their page gives that is
@@ -1484,32 +1643,55 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
  * count (othersButton), and how many of way.beads have a place.
  */
 function uprightWay( sc, way, x0, cw, H, opts ) {
+	// Where not one of the other ways has the width to stand to the left of a line down the middle (bigger words; a
+	// narrow frame), the line stands as far right of the middle as the first of them is short of room, up to 62 parts
+	// in 100 of the way across: a way across says more than the names its width would have held on the right.
+	const dry = uprightWayAt( newScene(), way, x0, cw, H, opts );
+	const slide = dry.short > 0 && dry.ways === 1 && dry.short + 2 <= cw * 0.12 ? dry.short + 2 : 0;
+	return uprightWayAt( sc, way, x0, cw, H, slide ? Object.assign( {}, opts, { slide } ) : opts );
+}
+function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	const c = way.chain, n = c.length, L = n - 1, TOP = 44, BOTTOM = coarse || cw < 560 ? 78 : 64;      // under it, the key's button and the options'
 	const both = cw >= 620 && !( way.spur && way.spur.length ) && n > 1;
 	const lanes = both ? ( way.others || [] ) : [], beads = both ? ( way.beads || [] ) : [];
 	const walled = lanes.length + beads.length > 0;                  // the left is the other ways'
-	const gutter = Math.max( 118, Math.min( 250, cw * 0.46 ) ), X = x0 + ( both ? cw * ( walled || n === 2 ? 0.5 : 0.4 ) : gutter );
+	const gutter = Math.max( 118, Math.min( 250, cw * 0.46 ) ), X = x0 + ( both ? cw * ( walled || n === 2 ? 0.5 : 0.4 ) + ( walled ? opts.slide || 0 : 0 ) : gutter );
 	const yAt = ( i ) => ( n > 1 ? TOP + i * ( H - TOP - BOTTOM ) / L : H / 2 );
 	const one = n === 2 && way.tie !== undefined;                    // a pair's own view: the whole frame is their one hop
 	const A0 = { x: X, y: yAt( 0 ) }, B0 = { x: X, y: yAt( L ) }, fAt = ( t ) => 4 * t * ( 1 - t );
 	const edge = [];                                                 // at each picker's height, how far left of the line is taken
+	// (wd: how many times a screen's size the words are, in a frame laid out for a picture or with the wheel out: what
+	// is cut to a width, a name or a pill, is given that many times the width)
+	const wd = Math.max( 1, T / TEXT );
 	c.forEach( ( id, i ) => {
 		const end = i === 0 || i === n - 1, font = end ? FONT.subject : FONT.named;
-		const label = cut( first( id ), font, both ? Math.max( 110, Math.min( 230, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 ) );
-		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + wide( label, font ) );
-		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label },
+		const room = both ? Math.max( 110, Math.min( 230 * wd, X - x0 - 40 ) ) : gutter - ( end ? 44 : 34 );
+		const said = cut( first( id ), font, room );
+		// A name that would be cut goes on two lines. In a narrow column nothing else is written left of the line at
+		// a picker's own height, and the pair stands level with the mark. Where both sides of the line are drawn on,
+		// arcs leave a picker to the left as well, downward from the first and upward from the last: there only an
+		// end's name goes on two lines, and away from them, the first's upward and the last's downward (seen at
+		// 1366x900 on the way to Michael "Porkchop" Branch: level with the mark, "Michael" stood in two arcs).
+		const two = said.indexOf( '…' ) >= 0 && ( end || !both ) ? twoLines( first( id ), font, room ) : null, label = two ? two.a : said;
+		edge.push( ( end ? 24 : R_OF( id ) ) + 20 + ( two ? two.w : wide( label, font ) ) );
+		addNode( sc, id, { x: X, y: yAt( i ) }, end ? 'subject' : 'named', Object.assign( { side: 'left', delay: end ? 0 : 120, label, label2: two ? two.b : '',
+			grows: two && both ? ( i === 0 ? 'up' : 'down' ) : '' },
 			end ? { rabbit: i === 0 && !!opts.rabbit } : { lit: true } ) );
 	} );
 	const seen = new Set( c.concat( way.spur || [], lanes.flat(), beads.map( ( o ) => o.id ) ) );
-	const nameW = both ? 150 : ( cw - gutter < 200 ? 80 : 110 ), pillRoom = Math.max( 150, Math.min( 280, cw * 0.26 ) );
+	// (what a hop says is no wider than 42 parts in 100 of the frame; 36 where other ways stand to the left: their arc has
+	// to clear it, and the wider it is the further out they go, off the paper in the end. A way across says more than
+	// the last letters of a record's name.)
+	const nameW = wd * ( both ? 150 : ( cw - gutter < 200 ? 80 : 110 ) ), pillRoom = Math.max( 110, Math.min( cw * ( walled ? 0.36 : 0.42 ), wd * Math.max( 150, Math.min( 280, cw * 0.26 ) ),
+		one && both ? cw - 2 * ( 66 + 0.6 * wd * 150 ) : Infinity ) );   // a pair's own view: and each side keeps the width of a name past what they share
 	// A frame bigger than a desktop's at 100% (the page zoomed out, or a big screen) shows that much more: more of what
 	// a pair shares, more of those tied to both, more of them on each bunch of arcs. Justin, #connectome, 4 Dec 2026,
 	// 06:30Z: "It still feels like I can't quite zoom out as far as I'd like in top-bottom mode, to get more detail."
 	// Its counts were fixed whatever the frame: at 2560x1600 Sam Bush and David Grisman drew 21 of the 45 tied to
 	// both and 4 of what they share, as at 1920x1200, while left to right drew more with every step out. `big`: how
 	// many times a 1280x800 frame this one is, 1 to 3; at 1 the most it draws is as it was.
-	const big = Math.max( 1, Math.min( 3, cw * H / ( 1280 * 800 ) ) );
-	const hops = [];
+	const big = Math.max( 1, Math.min( 6, cw * H / ( 1280 * 800 ) ) );
+	const hops = [], late = [];                                      // late: the way's own pills that may yet say a show on two lines
 	for ( let k = 0; k < L; k++ ) {
 		const u = c[ k ], v = c[ k + 1 ], A = { x: X, y: yAt( k ) }, B = { x: X, y: yAt( k + 1 ) }, len = B.y - A.y, mid = ( A.y + B.y ) / 2;
 		const tie = one ? way.tie : G.adj[ u ].get( v );
@@ -1520,18 +1702,31 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			const room = both ? pillRoom : gutter - 24;
 			const rows = Math.max( 1, Math.min( tie.ev.length, one ? Math.min( Math.round( 4 * big ), Math.floor( ( len - 150 ) / ( both ? 46 : 30 ) ) ) : 1 ) );
 			const more = one ? tie.ev.length - rows : 0;
-			const fits = Array.from( { length: rows }, ( x, j ) => {
+			const fitsBy = ( by ) => Array.from( { length: rows }, ( x, j ) => {
 				// in a narrow column a pill gives up its extras to fit; one that still can't keeps inside the column, over the line if it must
 				const e = one ? tie.ev[ j ] : undefined, bare = !both && pillsFor( tie, room, 1, undefined, e ).used > room;
-				const fit = pillsFor( tie, room, 1, undefined, e, bare, true );
-				return { e, bare, w: fit.used, tall: 2 * pillHalf( fit.shown[ 0 ] ) + 4 };
+				const fit = pillsFor( tie, room, 1, undefined, e, bare, by );
+				return { e, bare, by, w: fit.used, tall: 2 * pillHalf( fit.shown[ 0 ] ) + 4 };
 			} );
-			const tall = fits.reduce( ( sum, f ) => sum + f.tall, 0 ) + ( more > 0 ? 28 : 0 );
+			const tallOf = ( list ) => list.reduce( ( sum, f ) => sum + f.tall, 0 ) + ( more > 0 ? 28 : 0 );
+			// A show's name on two lines only where the hop is long enough for what it says so, clear of its two pickers
+			// and their names (showLines): else on one, as it was. With other ways to the left, their pills find their
+			// places first, round the one line: a taller pill here took the place of one of theirs (seen at 909x734,
+			// Del McCoury to Fibonacci Emery Holmes: "Ozark Moun…" gone). There it is asked last (`late`).
+			const clearOf = 26 + tx( 22 );
+			let fits = fitsBy( lanes.length ? 'artist' : true );
+			if ( tallOf( fits ) > len - 2 * clearOf ) {
+				fits = fitsBy( 'artist' );
+			}
+			const tall = tallOf( fits );
 			let y = mid - tall / 2;
 			fits.forEach( ( f, j ) => {
 				// on the line where both its sides are drawn on; else to its left
 				const cx = both ? X : Math.max( x0 + 4 + f.w / 2, X - 14 - f.w / 2 );
-				placePills( sc, u, v, tie, cx - room / 2, cx + room / 2, y + f.tall / 2, 1, 1, 200 + j * 30, undefined, undefined, f.e, f.bare, true );
+				if ( lanes.length ) {
+					late.push( { u, v, tie, e: f.e, bare: f.bare, top: A.y + clearOf, bottom: B.y - clearOf } );
+				}
+				placePills( sc, u, v, tie, cx - room / 2, cx + room / 2, y + f.tall / 2, 1, 1, 200 + j * 30, undefined, undefined, f.e, f.bare, f.by );
 				y += f.tall;
 				half = Math.max( half, f.w / 2 );
 			} );
@@ -1552,7 +1747,8 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 	for ( let j = 0; byLevel.some( ( list ) => list[ j ] !== undefined ); j++ ) {      // a bead lane: one from each hop's height
 		rowsOf.push( { marks: byLevel.map( ( list, i ) => ( list[ j ] === undefined ? null : { id: list[ j ], i, r: 5, bead: true, label: cut( first( list[ j ] ), FONT.bead, 150 ), font: FONT.bead } ) ).filter( Boolean ) } );
 	}
-	let hLast = 0, ways = 1, beadsPut = 0;
+	let hLast = 0, ways = 1, beadsPut = 0, short = 0;                // short: by how much the first way that had no room was short of it
+	const lanesDrawn = [];
 	for ( const row of rowsOf ) {
 		let hh = hLast ? hLast + 26 : Math.max( 40, ...hops.map( ( hp ) => ( hp.half + 12 ) / fAt( ( hp.k + 0.5 ) / L ) ) );
 		row.marks.forEach( ( mk ) => {
@@ -1561,6 +1757,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		const reach = Math.max( ...row.marks.map( ( mk ) => hh * fAt( mk.i / L ) + mk.r + 12 + wide( mk.label, mk.font ) ) );
 		if ( reach > leftRoom ) {
 			if ( row.chain ) {
+				short = short || reach - leftRoom;
 				continue;                                                // a way with a long name on it; a bead may still go
 			}
 			break;
@@ -1587,6 +1784,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			}
 		} );
 		if ( row.chain ) {
+			lanesDrawn.push( { chain: row.chain, hh, lane } );
 			row.chain.slice( 1, -1 ).forEach( ( id, i ) => level[ i + 1 ].push( id ) );
 			for ( let k = 0; k < L; k++ ) {
 				const u = row.chain[ k ], v = row.chain[ k + 1 ];
@@ -1607,8 +1805,12 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		const whole = ( one && way.fan ? way.fan : K.mutuals( G, hp.u, hp.v ) ).filter( ( m ) => !fixed.has( m.id ) );
 		const turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
 		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
-		// a bunch's heights: one for every 140 of a long hop, up to six, the middle ones first
-		const high = Math.min( 6, Math.floor( hp.len / 140 ) );
+		// a bunch's heights: one for every 90 of a long hop, up to eight (8 * wd), the middle ones first. Where the words are bigger
+		// than a screen's (a picture; the wheel far out) the frame was asked to hold more: one for every 90 / wd, and
+		// never more than one for every tx( 24 ), which keeps a name clear of the next (Justin, #connectome, 4 Dec 2026, 18:30Z: "for picture
+		// mode, I think we can still make the text about 25% bigger per zoom level": at 90 a hop named two where its
+		// length had room for five, and the names it could not stack went to a second bunch the paper had no width for)
+		const high = Math.min( Math.round( 8 * wd ), Math.floor( hp.len / Math.max( tx( 24 ), 90 / wd ) ) );
 		const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
 			( hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
 		const sides = [ { sg: 1, h: first0, room: x0 + cw - X - 10, on: true },
@@ -1618,14 +1820,38 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			const sd = sides[ turn % 2 ].on ? sides[ turn % 2 ] : sides[ ( turn + 1 ) % 2 ];
 			turn++;
 			// as many of the next few as this bunch has heights for and the side has width for
-			const bunch = [];
-			for ( const m of rest ) {
-				if ( bunch.length >= Math.min( ts.length, most - put ) ) {
-					break;
+			// (each name stands past the bunch's outermost arc, so it is asked whether it fits past the outermost there may be:
+			// asked past its own arc, a name set down early in a bunch of eight ran off the frame's edge)
+			// A bunch of fewer leaves its names more width: where the side is too narrow for a bunch of all its heights
+			// (bigger words on a narrow paper), the bunch that names the most is the one drawn; and a name the room is
+			// short for by a few letters is cut to it, down to twelve letters, where it was left out whole.
+			let bunch = [];
+			const cap = Math.min( ts.length, most - put, rest.length ), said = ( label, room ) => label.indexOf( '…' ) < 0 || label.indexOf( '…' ) >= 12 || room >= nameW;
+			for ( let tries = cap; tries >= 1 && bunch.length < tries; tries-- ) {
+				// (a name's room is what is left past the bunch's outermost arc at its own height, where the arc is nearer the
+				// line than at its middle. Each takes, of the heights still free, the one with the least room that holds its
+				// name whole, so the loudest are not passed over for want of the widest place; else the roomiest, cut to it.)
+				const outer = sd.h + ( tries - 1 ) * BUNCH, free = ( tries === 1 ? [ 0.5 ] : ts.slice( 0, tries ) ).map( ( t ) => ( { t, room: sd.room - outer * fAt( t ) - 12 } ) );
+				const got = [];
+				for ( const m of ( sd.sg > 0 || outer <= sd.room * 0.75 ? rest : [] ) ) {
+					if ( !free.length ) {
+						break;
+					}
+					const whole = cut( first( m.id ), FONT.bead, nameW ), w = wide( whole, FONT.bead );
+					free.sort( ( p, q ) => p.room - q.room );
+					let at = free.findIndex( ( f ) => f.room >= w ), label = whole;
+					if ( at < 0 ) {
+						at = free.length - 1;
+						label = free[ at ].room > 30 ? cut( first( m.id ), FONT.bead, free[ at ].room ) : '';
+						if ( !label || !said( label, free[ at ].room ) || wide( label, FONT.bead ) > free[ at ].room ) {
+							continue;
+						}
+					}
+					got.push( { m, label, w: wide( label, FONT.bead ), t: free[ at ].t } );
+					free.splice( at, 1 );
 				}
-				const label = cut( first( m.id ), FONT.bead, nameW ), outer = sd.h + bunch.length * BUNCH;
-				if ( outer + 12 + wide( label, FONT.bead ) <= sd.room && ( sd.sg > 0 || outer <= sd.room * 0.75 ) ) {
-					bunch.push( { m, label, w: wide( label, FONT.bead ) } );
+				if ( got.length > bunch.length ) {
+					bunch = got;
 				}
 			}
 			if ( !bunch.length ) {
@@ -1634,7 +1860,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			}
 			const outer = sd.h + ( bunch.length - 1 ) * BUNCH;
 			bunch.forEach( ( x, j ) => {
-				const hh = sd.h + j * BUNCH, t = bunch.length === 1 ? 0.5 : ts[ j ], p = K.onArc( hp.A, hp.B, sd.sg * hh, t ), delay = 380 + hp.k * 40 + put * 25;
+				const hh = sd.h + j * BUNCH, t = x.t, p = K.onArc( hp.A, hp.B, sd.sg * hh, t ), delay = 380 + hp.k * 40 + put * 25;
 				seen.add( x.m.id );
 				addNode( sc, x.m.id, p, 'dot', Object.assign( { tight: true, r: 4, delay, o: 1, label: x.label,
 					at: { x: sd.sg * ( ( outer - hh ) * fAt( t ) + 9 ), y: 3.5, anchor: sd.sg > 0 ? 'start' : 'end' } }, one ? null : { span: [ hp.u, hp.v ] } ) );
@@ -1645,7 +1871,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			} );
 			rest = rest.filter( ( m ) => !seen.has( m.id ) );
 			// the next bunch: clear of each of these names at its own height
-			sd.h = outer + Math.max( ...bunch.map( ( x, j ) => ( x.w + 21 ) / fAt( bunch.length === 1 ? 0.5 : ts[ j ] ) ) );
+			sd.h = outer + Math.max( ...bunch.map( ( x ) => ( x.w + 21 ) / fAt( x.t ) ) );
 		}
 		round += put;
 		left += list.length - put;
@@ -1655,6 +1881,71 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 		}
 		per[ hp.k ] = { put, of: whole.length, on: put ? Math.max( 1, on ) : 0 };
 	}
+	// The other ways say what their hops are too (Justin, #connectome, 4 Dec 2026, 08:20Z: "I wish some of the hop lines
+	// (ie, those on the left or bottom) had pills naming the show/record/track"): a pill of one line on the hop's own
+	// arc, where it is clear of every circle, name and pill set down by now; a hop with no such place says nothing.
+	/** Every circle, name and pill set down by now, as boxes; a pill's box knows its pill. */
+	const takenNow = () => {
+		const taken = [];
+		for ( const d of sc.nodes.values() ) {
+			const R = d.kind === 'dot' ? d.r : ( d.kind === 'subject' ? 24 : R_OF( d.id ) ), font = d.kind === 'subject' ? FONT.subject : ( d.kind === 'named' ? FONT.named : FONT.bead );
+			const w = d.label ? Math.max( wide( d.label, font ), d.label2 ? wide( d.label2, font ) : 0 ) : 0, th = tx( d.kind === 'dot' ? 8 : 12 ), ax = d.at ? d.at.x : -R - 12, end = d.at ? d.at.anchor === 'end' : true;
+			// (a name of two lines: a line taller, upward, downward or half each way, as draw.node sets it)
+			const lh = d.label2 ? tx( NAME_LH[ d.kind === 'subject' ? 'subject' : 'named' ] ) : 0, up = d.grows === 'up' ? lh : ( d.grows === 'down' ? 0 : lh / 2 );
+			taken.push( { x1: d.x - R - 3, y1: d.y - R - 3, x2: d.x + R + 3, y2: d.y + R + 3 } );
+			if ( w ) {
+				taken.push( { x1: d.x + ax - ( end ? w : 0 ) - 4, y1: d.y - th - up, x2: d.x + ax + ( end ? 0 : w ) + 4, y2: d.y + th + lh - up } );
+			}
+		}
+		for ( const q of sc.pills.values() ) {
+			taken.push( { x1: q.x - q.w / 2 - 4, y1: q.y - pillHalf( q ) - 3, x2: q.x + q.w / 2 + 4, y2: q.y + pillHalf( q ) + 3, q } );
+		}
+		return taken;
+	};
+	if ( lanesDrawn.length ) {
+		const taken = takenNow();
+		const free = ( box ) => box.x1 >= x0 + 4 && !taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+		const room = wd * Math.max( 110, Math.min( 190, leftRoom * 0.4 ) );
+		for ( const ln of lanesDrawn ) {
+			for ( let k = 0; k < L; k++ ) {
+				const u = ln.chain[ k ], v = ln.chain[ k + 1 ], tie = G.adj[ u ].get( v );
+				let done = false;
+				for ( const part of [ 1, 0.75, 0.55 ] ) {
+					const fit = pillsFor( tie, room * part, 1, undefined, undefined, part < 0.6, false );
+					for ( const f of ( fit.shown.length ? [ 0.5, 0.4, 0.6, 0.32, 0.68 ] : [] ) ) {
+						const p = K.onArc( A0, B0, -ln.hh, ( k + f ) / L ), box = { x1: p.x - fit.used / 2 - 3, y1: p.y - PILL1(), x2: p.x + fit.used / 2 + 3, y2: p.y + PILL1() };
+						if ( free( box ) ) {
+							taken.push( box );
+							placePills( sc, u, v, tie, p.x - room * part / 2, p.x + room * part / 2, p.y, 1, way.picked ? 0.45 : 1, 300 + ln.lane * 40, undefined, undefined, undefined, part < 0.6, false );
+							done = true;
+							break;
+						}
+					}
+					if ( done ) {
+						break;
+					}
+				}
+			}
+		}
+	}
+	// And last, the way's own shows: each on two lines where its taller pill, no wider than it is, is clear of
+	// everything set down, the other ways' pills too, and of its hop's two pickers.
+	if ( late.length ) {
+		const taken = takenNow();
+		for ( const m of late ) {
+			const was = pillsFor( m.tie, pillRoom, 1, undefined, m.e, m.bare, 'artist' ).shown[ 0 ];
+			const q = was ? sc.pills.get( 'm' + lineKey( m.u, m.v ) + '.' + was.e.m ) : null;
+			const now = q && was.glyph === 'show' ? pillsFor( m.tie, q.w, 1, undefined, m.e, m.bare, true ).shown[ 0 ] : null;
+			if ( !now || !now.wrap || now.e !== was.e || now.w > q.w + 0.5 ) {
+				continue;
+			}
+			const box = { x1: q.x - now.w / 2 - 4, y1: q.y - PILL2() - 3, x2: q.x + now.w / 2 + 4, y2: q.y + PILL2() + 3 };
+			if ( box.y1 >= m.top && box.y2 <= m.bottom && !taken.some( ( t ) => t.q !== q && box.x1 < t.x2 && box.x2 > t.x1 && box.y1 < t.y2 && box.y2 > t.y1 ) ) {
+				Object.assign( q, { label: now.label, byline: now.byline, wrap: true, w: now.w } );
+				Object.assign( taken.find( ( t ) => t.q === q ), box );
+			}
+		}
+	}
 	// the road to a middle the way doesn't pass: down and to the left of where it turns, each step named to its own left
 	const foot = way.spur && way.spur.length ? sc.nodes.get( 'p' + way.spur[ 0 ] ) : null;
 	( foot ? way.spur.slice( 1 ) : [] ).forEach( ( id, k ) => {
@@ -1663,7 +1954,7 @@ function uprightWay( sc, way, x0, cw, H, opts ) {
 			{ side: 'left', label: cut( first( id ), FONT.named, Math.max( 50, gutter - 80 - k * 40 ) ), delay: 240 } );
 		addLine( sc, from, id, G.adj[ from ].get( id ), { role: 'hop', emph: true, c: id, delay: 260 } );
 	} );
-	return { round, left, ways, per, beads: beadsPut };
+	return { round, left, ways, per, beads: beadsPut, short };
 }
 
 /**
@@ -1836,7 +2127,7 @@ function complexScene( v ) {
 
 function ladderScene( a, b, W, H, sc ) {
 	const standing = W < 560 && H > W;                              // a phone: the ladder stands up (K.ladder)
-	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW + 2 ) ) ), turnNow );
+	const r = K.routes( G, a, b, standing ? ( H > 520 ? 3 : 2 ) : Math.max( 2, Math.floor( ( H - 40 ) / ( 2 * ROW() + 2 ) ) ), turnNow );
 	const en = endNames( a, b, W );
 	sc.head = [ nameLink( a ), ' and ', nameLink( b ) ];
 	if ( r && !standing ) {
@@ -2023,7 +2314,9 @@ function egoScene( v ) {
 	const pinned = ( c ) => came.has( c.id ) || c.id === goal || inBand.has( c.id );
 	const queue = K.keeping( G, a, comp, band.concat( goal === undefined ? ( v.keep || [] ) : ( v.keep || [] ).concat( goal ) ) );
 	const kept = K.fewPer( G, queue, 2, queue.filter( pinned ).length );
-	const carded = cardOn( v );                                     // their card in the upper right corner: one seat fewer round them
+	// their card in the upper right corner: one seat fewer round them. As a column beside the drawing (colOf) it
+	// takes nothing of the drawing's own, and the ring has every place.
+	const carded = cardOn( v ) && !colOf( v );
 	// The places round the middle: as many as the frame names, and while a song plays as many as its band takes
 	// (K.bandSeats: with the song's own and the card's empty one), where the frame holds them.
 	const usual = H > 560 && W > 700 ? 8 : ( W > 460 || H > 500 ? 6 : 4 );
@@ -2198,7 +2491,7 @@ function egoScene( v ) {
 	if ( songAt ) {                                                  // the song's mark and its name over it
 		settled.push( { x1: songAt.x + songDx - songHalf, y1: songAt.y - 40 - tx( 17 ), x2: songAt.x + Math.max( songDx + songHalf, 34 ), y2: songAt.y + 34 } );
 	}
-	const labelled = () => [ ...sc.pills.values() ].map( ( p ) => ( { x1: p.x - p.w / 2, y1: p.y - 12, x2: p.x + p.w / 2, y2: p.y + 12 } ) );
+	const labelled = () => [ ...sc.pills.values() ].map( ( p ) => ( { x1: p.x - p.w / 2, y1: p.y - pillHalf( p ), x2: p.x + p.w / 2, y2: p.y + pillHalf( p ) } ) );
 	/**
 	 * The line the reader came down, saying what it is: a little past halfway out, or wherever along it the label
 	 * lies clear of every face, every name and the labels already down. A label lies across its line, so on a line
@@ -2369,7 +2662,7 @@ function egoScene( v ) {
 		onclick: () => go( { a, turn: ( v.turn || 0 ) + 1 } ) }, '↻ others' ) : null ];
 	sc.sub = comp.length ?
 		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? comp.length : playedWith, 'picker' ) ), ' the sources here know' +
-			( looseOnly ? ', though no source says on the same track' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
+			( looseOnly ? ', tracks unknown' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
 		[ 'Nobody the sources here know has played with them yet.' ];
 	return sc;
 }
@@ -2395,6 +2688,7 @@ let walkHops = null;                    // the walk, as Rabbithole keeps it: [{ 
 let walkNow = { cid: null, playing: false };
 let walkAt = null;                      // where the walk stands, the player's `at` (magent, 16 Nov): null when it doesn't say
 let walkChasing = null;                 // who is chased, by name (Justin, 15 Nov 2026: "very super bigly highlighted")
+let walkChaseMode = null;               // and how: 'chase', the rabbit where the reader put it; 'quest', where the music led it
 let walkFoot = true;                    // the reader is at the foot of the walk: a new song keeps them there
 let road = null;                        // a road from the song on now, gone to: { cid, via }; played from there, it's that picker followed
 let walkGlint = null;                   // the walk moved on its own, once: { from, to, back, t }, shown as it moves, then gone
@@ -2405,7 +2699,9 @@ const WALK = { R: 15, side: 78, bend: 58, top: 92, pitch: 186, reach: 54 };
 
 /** Why a line of the walk connects, said on it (Justin, 15 Nov 2026: every single line). The word rides the
  *  hop; the one you followed yourself says so by being a name alone. In the dock, too tight, the name says it. */
-const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', road: 'down the road' };
+// warp: the reader sent the rabbit to a picker nothing playable connects the song before to (Justin, #connectome,
+// 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole").
+const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', road: 'down the road', warp: 'warped to' };
 function whyWord( why ) {
 	return ( !MINI && why && WORDS[ why ] ) || '';
 }
@@ -2922,6 +3218,8 @@ window.addEventListener( 'message', ( ev ) => {
 	}
 	walkHops = Array.isArray( d.hops ) ? d.hops : walkHops;
 	walkChasing = d.chasing || null;
+	walkChaseMode = d.chaseMode || null;
+	cardRabbitSay();                                                 // the card's rabbit says where the rabbit is now
 	if ( SHELL && typeof d.steering === 'boolean' && d.steering !== steering ) {
 		steering = d.steering;                                       // the reader steers, or the music does: the bar and the way come, or neither
 		document.body.classList.toggle( 'steering', steering );
@@ -4059,6 +4357,11 @@ const draw = {
 		const text = s( 'text', at, label );
 		// what they play, on a line under the name: the song on now may change it (fxApply). A name over its mark goes up a
 		// line for it, one beside its mark half a line, one under it stays.
+		if ( d.label2 ) {                                            // the rest of a name one line won't hold (twoLines)
+			const lh = NAME_LH[ big ? 'subject' : 'named' ];
+			text.appendChild( s( 'tspan', { class: 'l2', x: at.x, dy: tx( lh ) }, d.label2 ) );
+			text.dataset.rise = d.at ? 0 : ( d.side ? ( d.grows === 'up' ? lh : ( d.grows === 'down' ? 0 : lh / 2 ) ) : ( d.below ? 0 : lh ) );
+		}
 		text.dataset.y = at.y;
 		text.dataset.up = d.at || d.below ? 0 : ( d.side ? INST_LH / 2 : INST_LH );
 		instLine( text, d.inst || '' );
@@ -4130,7 +4433,7 @@ const draw = {
 		g.setAttribute( 'class', 'pill ' + ( d.more ? 'more' : 't' + d.tier ) + ( d.piece !== undefined && M( d.piece ) && M( d.piece ).kind === 'show' ? ' sh' : '' )
 			+ ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) + ( d.piece !== undefined && M( d.piece ) && K.inLens( G.music[ M( d.piece ).m ] ) ? ' inl' : '' ) );
 		layers.pills.appendChild( g );
-		const half = pillHalf( d ), up = d.byline ? 8 : 0;           // two lines: its name moves up, whose it is goes under
+		const half = pillHalf( d ), up = d.byline ? 0.4 * half : 0;  // two lines: its name moves up, whose it is goes under
 		if ( d.byline ) {
 			g.classList.add( 'two' );
 		}
@@ -4161,7 +4464,7 @@ const draw = {
 		}
 		g.appendChild( t );
 		if ( d.byline ) {
-			g.appendChild( s( 'text', { class: 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 9 }, d.byline ) );
+			g.appendChild( s( 'text', { class: d.wrap ? 'by wrap' : 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
 			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song ) );
@@ -4276,11 +4579,11 @@ function playButton( m, song ) {
 }
 
 const sig = {
-	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.dx, d.sub, d.sdx, d.play, d.note,
+	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o ] :
 		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
-	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
+	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
 };
 
 /**
@@ -4893,6 +5196,20 @@ function settled( sc ) {
 let turned = 0;                  // when the view last changed
 let lost = '';                   // an address that named nothing the graph knows: said under the headline until the reader moves on
 
+/**
+ * The same, where there is no headline to say it under. In Rabbithole's shell the graph has none (body.shell #say),
+ * so a link to something the graph doesn't hold drew someone else and said nothing: a show page's "This show on a
+ * bacon graph", pressed before a build had read the page, looked like a link to a picker picked at random (Justin,
+ * #connectome, 6 Dec 2026, 03:26Z: "doesn't work; it seems to redirect to a random picker"). There it is said in
+ * #astray, a strip over the graph, until the reader moves on. Set before a view is laid out: the strip takes the
+ * graph's room, and a layout made for the frame without it is made twice.
+ */
+function astraySay() {
+	const on = SHELL && !MINI && !!lost && trail.length < 2;
+	$( 'astray' ).hidden = !on;
+	$( 'astray' ).textContent = on ? lost : '';
+}
+
 /** Show the view. again: the same view, laid out afresh because the frame changed; everyone keeps the seat they had. */
 /**
  * A headline's buttons, where the graph has no headline. In Rabbithole it has none (body.shell #say: Justin, 21 Nov
@@ -4912,10 +5229,11 @@ function headButtons() {
 
 /** The frame a view is drawn for: its size, and what else sets the drawing's scale. A view is put back as drawn only into the same frame. */
 function fitNow() {
-	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP ].join( ' ' );
+	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP, PIC ? 'picture' : '' ].join( ' ' );
 }
 
 function show( quick, again ) {
+	astraySay();
 	K.lens( view.lens || null );                                     // the view's own lens: a step back is as it was
 	lensBox();
 	const kept = asDrawn;
@@ -4936,6 +5254,10 @@ function show( quick, again ) {
 		$( 'back' ).hidden = trail.length < 2;
 		pathSay();
 	}
+	// A picker's card as a column takes its width off the drawing before the drawing is measured (colOf).
+	const col = colOf( view );
+	stage.classList.toggle( 'card-col', !!col );
+	stage.style.setProperty( '--card-col', col + 'px' );
 	if ( kept && kept.fit === fitNow() && !view.walk && !view.way ) {
 		scene = kept.scene;                                          // as it was drawn: nothing laid out again
 		S = kept.S;
@@ -4945,7 +5267,7 @@ function show( quick, again ) {
 		turnNow = view.b !== undefined && !view.x && !view.way && !view.walk ? ( view.turn || 0 ) : 0;      // a relationship's turn (othersButton)
 		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
-		if ( cardOn( view ) ) {
+		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
 	}
@@ -5753,14 +6075,18 @@ async function openKept( id ) {
  * lives in the browser it was walked in.
  */
 let qrFor = '';
+/** The view in sight as a reader would open it: what its QR code says, on the screen and on a picture. */
+function viewUrl() {
+	const here = /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname.replace( /[^/]*$/, '' );
+	return location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + rawAddress( view ) );
+}
 function qrSay() {
 	const box = $( 'qr' );
 	box.hidden = MINI || !view || !!view.walk || !!view.way;            // the way found is a moment, not a place to pick up
 	if ( box.hidden ) {
 		return;
 	}
-	const here = /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname.replace( /[^/]*$/, '' );
-	const url = location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + rawAddress( view ) );
+	const url = viewUrl();
 	if ( url === qrFor ) {
 		return;
 	}
@@ -5881,8 +6207,12 @@ function cardFit( el ) {
  * or 'Has played...' details"). No page, or a page that says none: the picture and the name. A song's: its name
  * and what the headline's second line says. It is the soloist's card in Rabbithole, where the music's own view has
  * no headline and Rabbithole no band under the graph.
+ *
+ * In a frame 820px wide or more a picker's card is no longer in the corner: it is a column down the drawing's right
+ * side, with much more in it, and the graph has all the room beside it (colOf, columnCard; Justin, 8 Dec 2026).
  */
 let cardFor = null;              // whose lines the card is waiting on
+let colFor = null;               // the column as it stands: { G, id, lens, up, does, said } (cardSay)
 const faceOf = ( p, wide ) => FACE + encodeURIComponent( p.img.replace( / /g, '_' ) ) + '&width=' + wide;
 const lineParts = ( line ) => line.map( ( x ) => ( typeof x === 'string' ? x : h( 'a', { href: HOME + x.href, target: '_top' }, x.t ) ) );
 
@@ -6061,6 +6391,15 @@ function saidEls( line ) {
 	if ( typeof line === 'string' ) {
 		return [ line ];
 	}
+	if ( line.on !== undefined ) {                                   // a track's record: its name goes to the record's own graph
+		const rec = M( line.on ), n = rec ? rec.cast.length : 0;
+		return rec ? [ 'a track on ', h( 'a', { class: 'to-record', href: address( { m: line.on } ),
+			title: `The bacon graph of ${ line.title }: ${ K.plural( n, 'picker' ) } on it, of those the sources name`,
+			onclick: ( ev ) => inApp( ev, () => {
+				zoomClose();
+				go( { m: line.on } );
+			} ) }, line.title ), line.whose ] : [ K.saidText( line ) ];
+	}
 	const st = line.stone, p = K.stoneParts( st ), contract = G.stonesRead && G.stonesRead.contract;
 	const id = st.bearer ? G.byName.get( st.bearer.toLowerCase() ) : undefined;
 	const by = id !== undefined ? nameLink( id ) : h( 'a', { href: contract ? `https://arbiscan.io/token/${ contract }?a=${ st.holder }` :
@@ -6124,24 +6463,70 @@ function zoomClose() {
 	zoomFor = null;
 }
 
+/**
+ * The rabbit in the upper right of a picker's card, inside Rabbithole (Justin, #connectome, 7 Dec 2026, 22:01Z: "in
+ * the upper-right of a picker's card on the bacon graphs, let's have a rabbit that you can click to move the rabbit
+ * to that picker"). It has the rabbit's two states, as the ensemble's cards have them: the white rabbit on green
+ * where the reader put the rabbit on this picker ('set'), and a press lets it go automatic; an outline anywhere
+ * else, green where the automatic rabbit is on them for now ('auto'), and a press puts the rabbit on them. What
+ * plays, and whether anything connects the song on now to them or the rabbit warps, is the player's to work out
+ * (rabbithole: stores/picker.js chase).
+ */
+let cardRabbitOf = null;
+function rabbitOn( p ) {
+	const on = !!walkChasing && ( walkChasing === p.name || p.short.indexOf( walkChasing ) !== -1 );
+	return on ? ( walkChaseMode === 'chase' ? 'set' : 'auto' ) : '';
+}
+function cardRabbitSay() {
+	const b = document.querySelector( '#card .card-rabbit' ), p = cardRabbitOf;
+	if ( !b || !p ) {
+		return;
+	}
+	const st = rabbitOn( p );
+	b.classList.toggle( 'set', st === 'set' );
+	b.classList.toggle( 'auto', st === 'auto' );
+	b.setAttribute( 'aria-pressed', st === 'set' ? 'true' : 'false' );
+	const say = st === 'set' ? `The rabbit is on ${ p.name }, where you put it: it stays until they have nothing left to play. Press to let it go where the music leads.`
+		: st === 'auto' ? `The rabbit is on ${ p.name } for now, and goes where the music leads. Press to keep it on them.`
+			: `Send the rabbit to ${ p.name }: their songs play next.`;
+	b.title = say;
+	b.setAttribute( 'aria-label', say );
+}
+function cardRabbit( p ) {
+	if ( !HOST ) {
+		return null;                                                 // no player to send a rabbit through
+	}
+	cardRabbitOf = p;
+	return h( 'button', { type: 'button', class: 'card-rabbit',
+		onclick: () => tell( rabbitOn( p ) === 'set' ? { rabbit: p.name, auto: true } : { rabbit: p.name } ) },
+	s( 'svg', { viewBox: '-14 -20 34 37', 'aria-hidden': 'true' }, rabbit( 1 ) ) );
+}
+
 function cardSay() {
 	const el = $( 'card' ), on = !!view && cardOn( view );
 	el.hidden = !on;
 	cardFor = null;
+	cardRabbitOf = null;                                             // a picker's card puts its rabbit back (cardRabbit)
+	el.classList.remove( 'has-rabbit' );
 	if ( !on ) {
 		return;
 	}
-	const { cw, ch, side, tower, compact, small } = cardRoom( frame().W );
+	const col = colOf( view );
+	const { cw, ch, side, tower, compact, small } = col ? { cw: col - 12, ch: 0 } : cardRoom( frame().W );
+	// A column that is this picker's already stays as the reader has it (below).
+	const same = !!col && el.classList.contains( 'column' ) && !!colFor && colFor.G === G && colFor.id === view.a && colFor.lens === ( view.lens || '' ) && colFor.up === UP && colFor.does.isConnected;
 	el.style.width = cw + 'px';
-	el.style.height = ch + 'px';
+	el.style.height = col ? '' : ch + 'px';
+	el.classList.toggle( 'column', !!col );
 	// The graph's own corner: under the headline where there is one, else right under the bar (Justin, #connectome,
 	// 21 Nov 2026, 23:27Z: "It can also move all the way up so it's just underneath the top bar").
 	const head = $( 'say' ).offsetHeight || 0;
 	el.style.top = ( head ? head + 8 : 4 ) + 'px';
-	el.classList.toggle( 'side', side );
-	el.classList.toggle( 'tower', tower );
-	el.classList.toggle( 'compact', compact );
-	el.classList.toggle( 'small', small );
+	el.style.maxHeight = col ? Math.max( 200, stage.clientHeight - ( head ? head + 8 : 4 ) - 6 ) + 'px' : '';
+	el.classList.toggle( 'side', !!side );
+	el.classList.toggle( 'tower', !!tower );
+	el.classList.toggle( 'compact', !!compact );
+	el.classList.toggle( 'small', !!small );
 	if ( view.cut !== undefined && view.playing === undefined ) {
 		const more = scene.sub.map( ( x ) => ( typeof x === 'string' ? x : x.cloneNode( true ) ) );
 		el.classList.add( 'nopic' );
@@ -6169,6 +6554,27 @@ function cardSay() {
 		return;
 	}
 	const p = P( view.a ), id = view.a;
+	// The column, still this picker's, of the same graph: left as it is, with the lists the reader opened and as far
+	// down as they read. show() comes here at every turn of the wheel over the drawing and every change of the
+	// window's size, and a column made again each time shut its lists and went back to its top (magent, #connectome,
+	// 8 Dec 2026, 14:23Z: "When the card is still the same picker's, leave the column as it is"). Its width and its
+	// height, set above, follow the frame as before.
+	if ( same ) {
+		// Their page's lines, where the column hasn't them yet: asked for again, as a column made again asked. An
+		// answer that came while the card was away was let go, and one that failed is forgotten by cardDoes, so a
+		// kept column waited for ever on either (magent, #connectome, 8 Dec 2026, 14:36Z). An answer on its way or
+		// already had is cardDoes's own to hand back: the wiki is not asked twice.
+		if ( p.page && !colFor.said ) {
+			cardLines( el, p, colFor.does, col );
+		}
+		if ( el.querySelector( '.card-rabbit' ) ) {
+			cardRabbitOf = p;
+			el.classList.add( 'has-rabbit' );
+			cardRabbitSay();
+		}
+		return;
+	}
+	colFor = null;
 	const pic = p.img ? h( 'img', { src: faceOf( p, 180 ), alt: '' } ) : null;
 	// The picture opens the card closer (Justin, #connectome, 22 Nov 2026, 00:55Z: "let the user click it to get a
 	// photo in a modal box of some kind, with the picker info extended - essentially zooming in on the card and
@@ -6184,20 +6590,113 @@ function cardSay() {
 	}
 	el.classList.toggle( 'nopic', !face );
 	const does = h( 'ul', { class: 'card-does' } );
-	el.replaceChildren( ...[ face,
-		h( 'a', { class: 'card-name' + ( p.page ? '' : ' new' ), href: pageUrl( p.name ), target: '_top', title: p.page ? p.name + "'s page on PickiPedia" : 'Start ' + p.name + "'s page" }, p.name ),
-		does ].filter( Boolean ) );
-	if ( !p.page ) {
-		return;
+	const rab = cardRabbit( p );
+	el.classList.toggle( 'has-rabbit', !!rab );
+	const name = h( 'a', { class: 'card-name' + ( p.page ? '' : ' new' ), href: pageUrl( p.name ), target: '_top', title: p.page ? p.name + "'s page on PickiPedia" : 'Start ' + p.name + "'s page" }, p.name );
+	if ( col ) {
+		el.replaceChildren( ...columnCard( p, id, face, name, does ), ...( rab ? [ rab ] : [] ) );
+		el.scrollTop = 0;
+		colFor = { G, id, lens: view.lens || '', up: UP, does, said: false };   // what its words and its links were made of
+	} else {
+		el.replaceChildren( ...[ face, name, does, rab ].filter( Boolean ) );
 	}
+	cardRabbitSay();
+	if ( p.page ) {
+		cardLines( el, p, does, col );
+	}
+}
+/** The lines a picker's page says of them, into their card once the wiki answers, if the card is still theirs. */
+function cardLines( el, p, does, col ) {
 	const who = cardFor = p.name;
 	cardDoes( p.name ).then( ( lines ) => {
 		if ( cardFor !== who || !does.isConnected ) {
 			return;                                                  // the card is someone else's by now
 		}
+		if ( col ) {
+			if ( !colFor || colFor.does !== does || colFor.said ) {
+				return;                                              // said already, by an answer asked for at an earlier redraw
+			}
+			colFor.said = lines.length > 0;
+			// the column has the room: every line their page's box says, whole
+			does.replaceChildren( ...lines.map( ( line ) => h( 'li', null, ...lineParts( line ) ) ) );
+			does.parentNode.hidden = !lines.length;
+			return;
+		}
 		does.replaceChildren( ...lines.slice( 0, DOES ).map( ( line ) => h( 'li', null, ...lineParts( clipLine( line, DOES_LONG ) ) ) ) );
 		cardFit( el );
 	} );
+}
+
+/**
+ * What a picker's card says as a column (colOf; Justin, #connectome, 8 Dec 2026, 08:32Z: "we need to see more - much
+ * more - in the musician card"): the picture, the name, what they play, and how much the sources here have of them;
+ * every line their page's box says; what they are credited as; who they have played with most, each a way to them;
+ * and their records and their shows, the newest first, each a way to its own graph, where its source is. A list
+ * longer than COL_FEW says how many more there are, and a press brings them out. Nothing here is written by hand:
+ * the page's own words, and counts of what the sources say (K.career).
+ */
+const COL_FEW = 5;
+function columnCard( p, id, face, name, does ) {
+	const c = K.career( G, id ), co = K.company( G, id );
+	const to = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
+		if ( ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
+			return;
+		}
+		ev.preventDefault();
+		go( v );
+	} } );
+	const years = c.years ? ( c.years[ 0 ] === c.years[ 1 ] ? String( c.years[ 0 ] ) : c.years[ 0 ] + '\u2013' + c.years[ 1 ] ) : '';
+	const sums = [ co.length ? K.plural( co.length, 'picker' ) : '', c.records.length ? K.plural( c.records.length, 'record' ) : '',
+		c.shows.length ? K.plural( c.shows.length, 'show' ) : '', years ].filter( Boolean );
+	const sec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, title ), ...kids );
+	// a list, COL_FEW of it in sight and the rest behind a button
+	const list = ( items, row ) => {
+		const ul = h( 'ul', { class: 'col-list' }, ...items.map( ( it, i ) => {
+			const li = row( it );
+			li.hidden = i >= COL_FEW;
+			return li;
+		} ) );
+		if ( items.length <= COL_FEW ) {
+			return [ ul ];
+		}
+		// The button goes once pressed, and what had it goes on from the first row it opened: left on nothing, the
+		// next Tab began at the top of the page again (magent, #connectome, 8 Dec 2026, 14:23Z).
+		const more = h( 'button', { type: 'button', class: 'col-more', onclick: () => {
+			[ ...ul.children ].forEach( ( li ) => {
+				li.hidden = false;
+			} );
+			const next = ul.children[ COL_FEW ], link = next.querySelector( 'a' );
+			if ( !link ) {
+				next.tabIndex = -1;                                  // a row with no graph of its own: the row itself
+			}
+			more.remove();
+			( link || next ).focus();
+		} }, '+ ' + ( items.length - COL_FEW ) + ' more' );
+		return [ ul, more ];
+	};
+	const piece = ( m ) => {
+		const id2 = G.whole[ m.id ], pc = id2 === undefined ? null : M( id2 ), said = pc ? K.called( G, pc ) : { name: m.title || m.key, sub: '' };
+		const pic = m.art ? h( 'img', { class: m.sleeve ? 'sleeve' : '', src: posterOf( m.art, 96 ), alt: '', loading: 'lazy' } ) : h( 'span', { class: 'col-nopic', 'aria-hidden': 'true' }, m.kind === 'show' ? '\u25ce' : '\u25cf' );
+		// under its name: whose it is, where that is not its name already, and when
+		const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name ? whose : '', K.night( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
+		const words = [ pc ? h( 'a', Object.assign( { title: said.long || said.name }, to( { m: id2 } ) ), said.name ) : h( 'b', null, said.name ),
+			sub ? h( 'span', { class: 'col-sub' }, sub ) : null ].filter( Boolean );
+		return h( 'li', { class: K.tapeOf( m ) ? 'tape' : '' }, pic, h( 'span', { class: 'col-words' }, ...words ) );
+	};
+	const doesSec = sec( 'Their page says', does );
+	doesSec.hidden = true;                                           // until the page has answered with something
+	return [
+		h( 'div', { class: 'col-head' }, ...[ face, h( 'div', { class: 'col-who' }, ...[ name, p.inst ? h( 'p', { class: 'col-inst' }, p.inst ) : null,
+			sums.length ? h( 'p', { class: 'col-sums' }, sums.join( ' \u00b7 ' ) ) : null ].filter( Boolean ) ) ].filter( Boolean ) ),
+		doesSec,
+		c.roles.length ? sec( 'Credited as', h( 'p', { class: 'col-roles' }, ...c.roles.slice( 0, 8 ).flatMap( ( [ role, n ], i ) => [ i ? ' \u00b7 ' : '',
+			h( 'span', { title: 'on ' + K.plural( n, 'record or show', 'records and shows' ) }, role, ' ', h( 'i', null, String( n ) ) ) ] ) ) ) : null,
+		co.length ? sec( 'Played most with', h( 'p', { class: 'col-with' }, ...co.slice( 0, 8 ).flatMap( ( x, i ) => [ i ? ', ' : '',
+			h( 'a', Object.assign( { title: K.together( x.tie ) }, to( { a: x.id } ) ), P( x.id ).name ) ] ),
+		co.length > 8 ? ' and ' + ( co.length - 8 ) + ' more' : '' ) ) : null,
+		c.records.length ? sec( 'Records (' + c.records.length + ')', ...list( c.records, piece ) ) : null,
+		c.shows.length ? sec( 'Shows (' + c.shows.length + ')' + ( c.tapes ? ' \u00b7 ' + K.plural( c.tapes, 'tape' ) + ' to hear' : '' ), ...list( c.shows, piece ) ) : null
+	].filter( Boolean );
 }
 
 /**
@@ -7019,7 +7518,7 @@ svg.addEventListener( 'wheel', ( e ) => {
 	if ( Math.abs( wheelSum ) < 40 ) {
 		return;                                                      // a notch is 100 (Chrome) or 3 lines (Firefox); a trackpad nudges
 	}
-	const to = Math.max( 0, Math.min( CLOSER.length - 1, closer + ( wheelSum < 0 ? 1 : -1 ) ) );
+	const to = Math.max( 1 - FARTHER.length, Math.min( CLOSER.length - 1, closer + ( wheelSum < 0 ? 1 : -1 ) ) );
 	wheelSum = 0;
 	if ( to !== closer ) {
 		closer = to;
@@ -7384,6 +7883,452 @@ if ( $( 'allbox' ) ) {
  * option that does nothing where the reader is stays in its place, greyed, and its title says why; the button's
  * edge is dark while anything is set other than as it comes.
  */
+/*
+ * The graph as a picture (Justin, #connectome, 4 Dec 2026, 08:19Z: "I wonder if there's a better way to get nice
+ * images from these instead of taking screenshots? I'd like to be able to automatically get an instagram-sized image
+ * with a ton of detail, without having to continually prod the graph by zooming and othering"; and 08:39Z, of the
+ * first one, a single button that saved 2160 by 2700 laid out 1800 across: "it probably needs to be its own menu,
+ * and allow the user to select a zoom level and do 'others' if desired. The pictures it produces - at least by
+ * default - has text that is too small. And the default size, while amazing and probably useful for many things, is
+ * too big (in terms of detail) for insta. Also, other standard sizes are a good idea").
+ *
+ * "picture…", among the options, opens the picture's own panel (#picbox): the picture as it will be saved, and under
+ * it its size (PIC_SIZES: the standard ones), how much it takes in (PIC_DETAIL), "↻ others" and "save". The view the
+ * reader is on is laid out again in the picture's own frame and drawn into a PNG twice the size's pixels each way
+ * (Instagram scales it down itself), on the page's own paper, with the graph's address under it; and the screen's
+ * view comes back as it was.
+ *
+ * How much it takes in is how many of the frame's own units go across 1080 pixels of picture: the fewer, the bigger
+ * everything is drawn and the less there is room for. The words are PIC_WORDS times their size on a screen whatever
+ * the step, so a small name is set at 31 pixels in a 1080-wide picture at the first step, 25 at the second (where it
+ * starts: about what a phone showing Instagram keeps readable), and 11 at the last, which is the first picture's.
+ * Where a way between pickers runs top to bottom they are PIC_TALL times that again: 39, 31 and 14 (Justin,
+ * #connectome, 4 Dec 2026, 18:30Z: "for picture mode, I think we can still make the text about 25% bigger per zoom
+ * level"). That drawing stacks its names up a hop (uprightWay's bunches), so it holds as many pickers with the
+ * bigger words as it held with the smaller, or more: measured on Earl Scruggs to Skyler Golden and on Sam Bush and
+ * David Grisman, at every size and step, with no name or pill on another. A way drawn left to right and one
+ * picker's own graph keep PIC_WORDS: with words a quarter bigger they named a tenth to a fifth fewer and set
+ * names on names (their rows are not stacked so), so they wait for their own layout to be gone through.
+ * A way between pickers runs down a picture taller than it is wide and across one wider than it is tall, whichever
+ * way the screen has it; a square keeps the screen's.
+ *
+ * The drawing is the graph's own SVG with each mark's colours and sizes written into it (a picture made from an SVG
+ * reads no stylesheet), and each face or sleeve fetched and written in, or left out where its site won't hand it to
+ * a page (a picture made from an SVG fetches nothing).
+ *
+ * What a picture carries besides the graph (Justin, #connectome, 4 Dec 2026, 08:40Z: "let's include the QR code of
+ * the graph state from which the picture was made, on the picture, in the corner"; "make the QR code an option in
+ * the picture dialogue, defaulting to true. Also, defaulting to true, a very regal 'The Oracle of Bluegrass Bacon'
+ * across the top (currently with a beta 2 badge)"). Two boxes in the panel, both ticked to begin with (picAsk).
+ * The name stands in a band of its own over the graph (PIC_HEAD), which is laid out in what is left. The code says
+ * the picture's own state, not the screen's: its turn of others and the way it runs (viewUrl while the picture's
+ * frame is on), and the same address is written under the picture. It goes in the first corner of the drawing
+ * where nothing is drawn (picFree: low right, low left, top right, top left), over the foot's band when low; where
+ * all four are taken, the graph is laid out again a band shorter and the code stands under its right end. It is
+ * black on a white plate whatever the paper, a whole number of pixels to a module (PIC_QR: about 150 of a
+ * 1080-wide picture's pixels across, quiet zone PIC_QUIET modules: the plate's own white, with the paper beyond).
+ */
+const PIC_SIZES = [
+	{ key: 'portrait', name: 'Instagram portrait', w: 1080, h: 1350, px: 2, up: true },
+	{ key: 'square', name: 'Square', w: 1080, h: 1080, px: 2 },
+	{ key: 'story', name: 'Story', w: 1080, h: 1920, px: 2, up: true },
+	{ key: 'wide', name: 'Wide', w: 1920, h: 1080, px: 2, up: false },
+	{ key: 'poster', name: 'Poster', w: 2160, h: 2700, px: 1, far: true, up: true },
+	{ key: 'poster-wide', name: 'Poster, wide', w: 2700, h: 2160, px: 1, far: true, up: false }
+];
+const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_FAR = [ 600, 900, 1000, 1100, 1200 ], PIC_WORDS = 1.7, PIC_TALL = 1.25, PIC_FOOT = 32, PIC_HEAD = 88, PIC_QR = 150, PIC_QUIET = 3;
+/*
+ * The Oracle's name as it stands across the top of a picture: Cinzel Decorative Bold (Natanael Gama; SIL Open Font
+ * Licence), set once and kept as its outline, so a picture needs no font fetched and reads the same in every
+ * browser. Its units are the font's: 1000 to the em, the baseline at 0, y down; w, the line's width; cap, a
+ * capital's height. Made by shaping the line with HarfBuzz and writing each glyph's outline where it fell.
+ */
+const ORACLE_MARK = { w: 19497, cap: 700, d: 'M-25 -467Q-74 -514 -74 -568Q-74 -610 -47 -641Q4 -701 96 -701H567Q611 -702 644 -708Q677 -715 686 -719V-545H676V-557Q676 -602 649 -630Q622 -658 576 -659H441V-72Q443 -36 474 -18Q488 -10 505 -10H518V0H214V-10H227Q253 -10 272 -28Q290 -46 291 -71V-659H96Q55 -659 24 -644Q-39 -614 -39 -550Q-39 -512 -15 -472ZM1257 -10Q1283 -10 1297 -23Q1320 -46 1321 -72V-327H997V-73Q997 -47 1016 -28Q1035 -10 1061 -10H1073L1074 0H770V-10H783Q809 -10 828 -28Q846 -47 847 -73V-628Q846 -654 828 -672Q809 -690 783 -690H770V-700H1074L1073 -690H1061Q1035 -690 1016 -672Q997 -654 997 -628V-370H1321V-628Q1320 -654 1302 -672Q1283 -690 1257 -690H1244V-700H1548V-690H1535Q1509 -690 1490 -672Q1471 -653 1471 -627V-73Q1471 -47 1490 -28Q1509 -10 1535 -10H1548V0H1244V-10ZM1290 -10Q1316 -10 1334 -28Q1353 -47 1354 -73V-630Q1351 -665 1321 -682Q1306 -690 1290 -690H1277V-700H1660Q1691 -700 1728 -706Q1765 -712 1780 -718V-543H1770V-555Q1770 -600 1744 -628Q1717 -655 1672 -657H1504V-366H1636Q1673 -367 1697 -392Q1721 -416 1721 -452V-461H1731V-230H1721V-238Q1721 -288 1681 -312Q1661 -323 1637 -324H1504V-43H1635Q1708 -43 1758 -85Q1807 -127 1831 -204H1841L1795 0H1277V-10ZM2508 -447Q2490 -485 2490 -520Q2490 -554 2499 -584Q2508 -613 2529 -642Q2550 -670 2588 -689Q2640 -716 2713 -716Q2809 -716 2895 -667Q3008 -603 3052 -490Q3077 -428 3077 -357Q3077 -190 2956 -88Q2836 14 2642 14Q2449 14 2328 -88Q2206 -190 2206 -356Q2206 -480 2276 -572Q2347 -663 2467 -696L2473 -687Q2422 -644 2396 -561Q2370 -478 2370 -382Q2370 -220 2445 -124Q2520 -28 2642 -28Q2763 -28 2838 -118Q2912 -209 2912 -358Q2912 -448 2884 -520Q2857 -593 2805 -632Q2753 -672 2689 -672Q2618 -672 2574 -635Q2512 -582 2512 -500Q2512 -474 2519 -447ZM3446 -656H3403Q3401 -656 3400 -656V-73Q3401 -36 3432 -18Q3447 -10 3464 -10H3477V0H3173V-10H3186Q3222 -10 3241 -41Q3249 -55 3250 -72V-627Q3249 -653 3230 -672Q3212 -690 3186 -690H3173V-700H3516Q3613 -700 3680 -658Q3714 -637 3734 -600Q3754 -562 3754 -514Q3754 -467 3738 -427Q3721 -387 3682 -357Q3644 -327 3590 -321Q3648 -302 3692 -233Q3800 -60 3852 -27Q3878 -11 3917 -10V0H3819Q3734 0 3677 -24Q3620 -47 3584 -104Q3566 -133 3538 -192Q3510 -250 3501 -275Q3474 -335 3433 -342V-352H3464Q3509 -352 3544 -379Q3578 -406 3590 -467Q3594 -488 3594 -500Q3594 -582 3561 -618Q3528 -655 3476 -656Q3466 -656 3446 -656ZM4630 -10H4639V0H4320V-10H4329Q4351 -10 4362 -24Q4372 -37 4372 -49Q4372 -61 4367 -73L4318 -196H4084L4032 -73Q4027 -60 4027 -48Q4027 -37 4038 -24Q4048 -10 4071 -10H4079V0H3865V-10H3874Q3897 -10 3920 -24Q3943 -38 3958 -66L4189 -589Q4236 -688 4239 -720H4248L4545 -68Q4560 -39 4583 -24Q4606 -10 4630 -10ZM4101 -238H4301L4204 -484ZM5059 -714Q5204 -714 5308 -660L5310 -488H5302Q5251 -672 5069 -672Q4951 -672 4882 -586Q4814 -501 4814 -353Q4814 -205 4880 -118Q4945 -31 5057 -28Q5173 -28 5234 -86Q5296 -146 5320 -292H5328L5338 -120Q5257 14 5064 14Q4871 13 4761 -84Q4651 -181 4651 -350Q4651 -519 4760 -616Q4869 -714 5059 -714ZM5468 -10Q5494 -10 5512 -28Q5531 -47 5532 -73V-627Q5531 -653 5512 -672Q5494 -690 5468 -690H5455V-700H5759L5758 -690H5746Q5720 -690 5701 -672Q5682 -653 5682 -627V-43H5813Q5886 -43 5936 -85Q5985 -127 6009 -204H6019L5973 0H5455V-10ZM6108 -10Q6134 -10 6152 -28Q6171 -47 6172 -73V-630Q6169 -665 6139 -682Q6124 -690 6108 -690H6095V-700H6478Q6509 -700 6546 -706Q6583 -712 6598 -718V-543H6588V-555Q6588 -600 6562 -628Q6535 -655 6490 -657H6322V-366H6454Q6491 -367 6515 -392Q6539 -416 6539 -452V-461H6549V-230H6539V-238Q6539 -288 6499 -312Q6479 -323 6455 -324H6322V-43H6453Q6526 -43 6576 -85Q6625 -127 6649 -204H6659L6613 0H6095V-10ZM7434 -714Q7619 -714 7728 -616Q7837 -518 7837 -350Q7837 -182 7728 -84Q7619 14 7434 14Q7249 14 7140 -84Q7031 -182 7031 -350Q7031 -461 7080 -544Q7130 -626 7221 -670Q7312 -714 7434 -714ZM7673 -350Q7673 -448 7644 -521Q7615 -594 7561 -633Q7507 -672 7434 -672Q7324 -672 7260 -586Q7195 -499 7195 -350Q7195 -201 7260 -114Q7324 -28 7434 -28Q7544 -28 7608 -114Q7673 -201 7673 -350ZM8152 -657V-366H8284Q8321 -367 8345 -391Q8369 -415 8369 -452V-461H8379V-230H8369V-238Q8369 -275 8346 -299Q8322 -323 8285 -324H8152V-73Q8152 -36 8184 -18Q8199 -10 8216 -10H8228L8229 0H7925V-10H7938Q7964 -10 7982 -28Q8001 -47 8002 -73V-630Q8000 -655 7982 -672Q7963 -690 7938 -690H7925V-700H8308Q8357 -700 8389 -708Q8421 -715 8428 -718V-549H8418V-559Q8418 -603 8392 -630Q8367 -656 8323 -657ZM9354 -528Q9354 -481 9330 -444Q9307 -407 9270 -393Q9386 -387 9439 -302Q9466 -259 9466 -196Q9466 -133 9418 -81Q9369 -29 9294 -7Q9219 15 9136 15Q8929 15 8840 -95Q8783 -165 8783 -284Q8783 -304 8785 -324L8795 -325Q8802 -153 8918 -79V-628Q8917 -665 8885 -682Q8871 -690 8854 -690H8841V-700H9095Q9206 -700 9280 -656Q9354 -611 9354 -528ZM9096 -32Q9189 -32 9242 -81Q9294 -130 9294 -210Q9294 -260 9276 -294Q9257 -329 9227 -346Q9172 -379 9102 -379V-388Q9134 -388 9156 -411Q9194 -451 9194 -520Q9194 -589 9164 -622Q9133 -655 9068 -657V-33Q9082 -32 9096 -32ZM9560 -10Q9586 -10 9604 -28Q9623 -47 9624 -73V-627Q9623 -653 9604 -672Q9586 -690 9560 -690H9547V-700H9851L9850 -690H9838Q9812 -690 9793 -672Q9774 -653 9774 -627V-43H9905Q9978 -43 10028 -85Q10077 -127 10101 -204H10111L10065 0H9547V-10ZM10935 -690H10918Q10897 -690 10882 -676Q10866 -663 10866 -643V-253Q10866 -130 10789 -58Q10712 14 10578 14Q10420 14 10336 -56Q10252 -127 10252 -252V-640Q10252 -662 10236 -676Q10221 -690 10199 -690H10183V-700H10471V-690H10455Q10433 -690 10418 -676Q10403 -663 10402 -642V-260Q10402 -154 10454 -92Q10506 -30 10597 -30Q10688 -30 10741 -88Q10794 -147 10795 -247V-642Q10795 -663 10780 -676Q10764 -690 10742 -690H10726V-700H10935ZM11042 -10Q11068 -10 11086 -28Q11105 -47 11106 -73V-630Q11103 -665 11073 -682Q11058 -690 11042 -690H11029V-700H11412Q11443 -700 11480 -706Q11517 -712 11532 -718V-543H11522V-555Q11522 -600 11496 -628Q11469 -655 11424 -657H11256V-366H11388Q11425 -367 11449 -392Q11473 -416 11473 -452V-461H11483V-230H11473V-238Q11473 -288 11433 -312Q11413 -323 11389 -324H11256V-43H11387Q11460 -43 11510 -85Q11559 -127 11583 -204H11593L11547 0H11029V-10ZM12459 -325H12444Q12420 -325 12407 -314Q12394 -302 12394 -280V-115Q12355 -64 12265 -25Q12175 14 12063 14Q11892 14 11788 -84Q11685 -183 11685 -350Q11685 -518 11788 -616Q11892 -714 12069 -714Q12149 -714 12224 -698Q12299 -683 12345 -660L12347 -488H12338Q12312 -585 12249 -628Q12186 -672 12099 -672Q11978 -672 11913 -586Q11848 -499 11848 -348Q11848 -198 11908 -113Q11967 -28 12076 -28Q12155 -28 12208 -73Q12234 -96 12246 -127V-280Q12246 -302 12232 -314Q12219 -325 12194 -325H12178V-335H12459ZM12799 -656H12756Q12754 -656 12753 -656V-73Q12754 -36 12785 -18Q12800 -10 12817 -10H12830V0H12526V-10H12539Q12575 -10 12594 -41Q12602 -55 12603 -72V-627Q12602 -653 12584 -672Q12565 -690 12539 -690H12526V-700H12869Q12966 -700 13033 -658Q13067 -637 13087 -600Q13107 -562 13107 -514Q13107 -467 13090 -427Q13074 -387 13036 -357Q12997 -327 12943 -321Q13001 -302 13045 -233Q13153 -60 13205 -27Q13231 -11 13270 -10V0H13172Q13087 0 13030 -24Q12973 -47 12937 -104Q12919 -133 12891 -192Q12863 -250 12854 -275Q12827 -335 12786 -342V-352H12817Q12862 -352 12896 -379Q12931 -406 12943 -467Q12947 -488 12947 -500Q12947 -582 12914 -618Q12881 -655 12829 -656Q12819 -656 12799 -656ZM13983 -10H13992V0H13673V-10H13682Q13704 -10 13714 -24Q13725 -37 13725 -49Q13725 -61 13720 -73L13671 -196H13437L13385 -73Q13380 -60 13380 -48Q13380 -37 13390 -24Q13401 -10 13424 -10H13432V0H13218V-10H13227Q13250 -10 13273 -24Q13296 -38 13311 -66L13542 -589Q13589 -688 13592 -720H13601L13898 -68Q13913 -39 13936 -24Q13959 -10 13983 -10ZM13454 -238H13654L13557 -484ZM14041 -93Q14041 -165 14072 -216H14081Q14080 -208 14080 -200Q14080 -131 14130 -80Q14179 -28 14265 -28Q14332 -28 14370 -60Q14407 -92 14407 -141Q14407 -200 14327 -244L14153 -359Q14101 -389 14078 -432Q14056 -474 14056 -518Q14056 -612 14116 -663Q14175 -714 14268 -714Q14323 -714 14404 -704H14467L14454 -557H14444Q14444 -609 14406 -640Q14367 -672 14303 -672Q14225 -672 14190 -624Q14172 -601 14172 -572Q14172 -524 14242 -483L14433 -359Q14523 -307 14523 -206Q14523 -99 14450 -42Q14378 14 14258 14Q14190 14 14132 -2Q14075 -19 14048 -47Q14041 -66 14041 -93ZM14649 -93Q14649 -165 14680 -216H14689Q14688 -208 14688 -200Q14688 -131 14738 -80Q14787 -28 14873 -28Q14940 -28 14978 -60Q15015 -92 15015 -141Q15015 -200 14935 -244L14761 -359Q14709 -389 14686 -432Q14664 -474 14664 -518Q14664 -612 14724 -663Q14783 -714 14876 -714Q14931 -714 15012 -704H15075L15062 -557H15052Q15052 -609 15014 -640Q14975 -672 14911 -672Q14833 -672 14798 -624Q14780 -601 14780 -572Q14780 -524 14850 -483L15041 -359Q15131 -307 15131 -206Q15131 -99 15058 -42Q14986 14 14866 14Q14798 14 14740 -2Q14683 -19 14656 -47Q14649 -66 14649 -93ZM16053 -528Q16053 -481 16030 -444Q16006 -407 15969 -393Q16085 -387 16138 -302Q16165 -259 16165 -196Q16165 -133 16116 -81Q16068 -29 15993 -7Q15918 15 15835 15Q15628 15 15539 -95Q15482 -165 15482 -284Q15482 -304 15484 -324L15494 -325Q15501 -153 15617 -79V-628Q15616 -665 15584 -682Q15570 -690 15553 -690H15540V-700H15794Q15905 -700 15979 -656Q16053 -611 16053 -528ZM15795 -32Q15888 -32 15940 -81Q15993 -130 15993 -210Q15993 -260 15974 -294Q15956 -329 15926 -346Q15871 -379 15801 -379V-388Q15833 -388 15855 -411Q15893 -451 15893 -520Q15893 -589 15862 -622Q15832 -655 15767 -657V-33Q15781 -32 15795 -32ZM16946 -10H16955V0H16636V-10H16645Q16667 -10 16678 -24Q16688 -37 16688 -49Q16688 -61 16683 -73L16634 -196H16400L16348 -73Q16343 -60 16343 -48Q16343 -37 16354 -24Q16364 -10 16387 -10H16395V0H16181V-10H16190Q16213 -10 16236 -24Q16259 -38 16274 -66L16505 -589Q16552 -688 16555 -720H16564L16861 -68Q16876 -39 16899 -24Q16922 -10 16946 -10ZM16417 -238H16617L16520 -484ZM17375 -714Q17520 -714 17624 -660L17626 -488H17618Q17567 -672 17385 -672Q17267 -672 17198 -586Q17130 -501 17130 -353Q17130 -205 17196 -118Q17261 -31 17373 -28Q17489 -28 17550 -86Q17612 -146 17636 -292H17644L17654 -120Q17573 14 17380 14Q17187 13 17077 -84Q16967 -181 16967 -350Q16967 -519 17076 -616Q17185 -714 17375 -714ZM18172 -714Q18357 -714 18466 -616Q18575 -518 18575 -350Q18575 -182 18466 -84Q18357 14 18172 14Q17987 14 17878 -84Q17769 -182 17769 -350Q17769 -461 17818 -544Q17868 -626 17959 -670Q18050 -714 18172 -714ZM18411 -350Q18411 -448 18382 -521Q18353 -594 18299 -633Q18245 -672 18172 -672Q18062 -672 17998 -586Q17933 -499 17933 -350Q17933 -201 17998 -114Q18062 -28 18172 -28Q18282 -28 18346 -114Q18411 -201 18411 -350ZM19449 -690Q19424 -690 19406 -672Q19388 -655 19387 -630V-114Q19387 -47 19396 -1L19399 14H19390L18885 -467V-70Q18885 -45 18903 -28Q18921 -10 18946 -10H18965V0H18662V-10H18680Q18706 -10 18724 -28Q18742 -45 18742 -71V-590Q18742 -656 18733 -700L18731 -715H18740L19245 -234V-629Q19244 -655 19226 -672Q19208 -690 19183 -690H19165V-700H19468V-690Z' };
+/** The frame and the pixels of a picture of this size at this step of detail; has: { title, qr }, what it carries. */
+function pictureFrame( size, detail, has ) {
+	const z = PIC_SIZES.find( ( x ) => x.key === size ) || PIC_SIZES[ 0 ], steps = z.far ? PIC_FAR : PIC_DETAIL, across = steps[ Math.max( 0, Math.min( steps.length - 1, detail ) ) ];
+	const W = Math.round( across * z.w / 1080 ), wide = z.px * z.w, high = z.px * z.h, foot = 2 * PIC_FOOT, head = has && has.title ? 2 * PIC_HEAD : 0;
+	return { W, H: Math.round( W * ( high - foot - head ) / wide ), T: PIC_WORDS, wide, high, foot, head, show: z.w,
+		title: !!( has && has.title ), qr: !!( has && has.qr ), up: z.up };
+}
+const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
+	'display', 'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'paint-order' ];
+async function svgPicture( pic ) {
+	const copy = svg.cloneNode( true ), from = svg.querySelectorAll( '*' ), to = copy.querySelectorAll( '*' );
+	from.forEach( ( el, i ) => {
+		const cs = getComputedStyle( el );
+		to[ i ].setAttribute( 'style', PIC_STYLES.map( ( p ) => `${ p }:${ cs.getPropertyValue( p ) }` ).join( ';' ) );
+		to[ i ].removeAttribute( 'class' );
+	} );
+	await Promise.all( [ ...copy.querySelectorAll( 'image' ) ].map( async ( im ) => {
+		const src = im.getAttribute( 'href' ) || im.getAttributeNS( 'http://www.w3.org/1999/xlink', 'href' );
+		try {
+			const blob = await ( await fetch( src, { mode: 'cors', credentials: 'omit' } ) ).blob();
+			const data = await new Promise( ( done, fail ) => {
+				const fr = new FileReader();
+				fr.onload = () => done( fr.result );
+				fr.onerror = fail;
+				fr.readAsDataURL( blob );
+			} );
+			im.removeAttributeNS( 'http://www.w3.org/1999/xlink', 'href' );
+			im.setAttribute( 'href', data );
+		} catch ( e ) {
+			im.remove();                                             // its site won't hand it to a page: the mark without its picture
+		}
+	} ) );
+	copy.setAttribute( 'xmlns', 'http://www.w3.org/2000/svg' );
+	copy.setAttribute( 'width', pic.W );
+	copy.setAttribute( 'height', pic.H );
+	copy.setAttribute( 'viewBox', `0 0 ${ pic.W } ${ pic.H }` );
+	copy.removeAttribute( 'class' );
+	copy.removeAttribute( 'style' );
+	return new XMLSerializer().serializeToString( copy );
+}
+/**
+ * Whether nothing drawn stands in each of these boxes of the frame ({ x, y, w, h } in its units): a corner the
+ * picture's QR code can have. A line counts where it runs, not by the box round it, which a long arc makes most of
+ * the frame; whatever is filled counts by its box.
+ */
+function picFree( boxes ) {
+	const m = svg.getScreenCTM();
+	if ( !m ) {
+		return boxes.map( () => false );
+	}
+	const on = boxes.map( ( b ) => {
+		const p = new DOMPoint( b.x, b.y ).matrixTransform( m ), q = new DOMPoint( b.x + b.w, b.y + b.h ).matrixTransform( m );
+		return { l: p.x, t: p.y, r: q.x, b: q.y };
+	} );
+	const gone = new WeakMap();
+	const unseen = ( el ) => {
+		if ( !el || el === svg ) {
+			return false;
+		}
+		if ( !gone.has( el ) ) {
+			const cs = getComputedStyle( el );
+			gone.set( el, cs.display === 'none' || cs.visibility === 'hidden' || Number( cs.opacity ) < 0.05 || unseen( el.parentElement ) );
+		}
+		return gone.get( el );
+	};
+	const shows = ( c, o ) => !!c && c !== 'none' && !/rgba\([^)]*,\s*0\)|transparent/.test( c ) && Number( o ) > 0.02;
+	const hit = boxes.map( () => false );
+	for ( const el of svg.querySelectorAll( 'text, circle, ellipse, image, rect, path, line, polyline, polygon' ) ) {
+		if ( el.classList.contains( 'reach' ) ) {
+			continue;                                                // a touch's box, not a mark
+		}
+		const r = el.getBoundingClientRect();
+		const at = on.map( ( s, i ) => !hit[ i ] && ( r.width > 0 || r.height > 0 ) && r.right > s.l && r.left < s.r && r.bottom > s.t && r.top < s.b );
+		if ( !at.some( Boolean ) || unseen( el ) ) {
+			continue;
+		}
+		const cs = getComputedStyle( el ), tag = el.tagName.toLowerCase(), filled = tag === 'image' || shows( cs.fill, cs.fillOpacity );
+		const stroked = shows( cs.stroke, cs.strokeOpacity ) && parseFloat( cs.strokeWidth ) > 0;
+		if ( !filled && !stroked ) {
+			continue;
+		}
+		let pts = null;
+		if ( !filled && /^(path|line|polyline)$/.test( tag ) && el.getTotalLength && el.getScreenCTM() ) {
+			const em = el.getScreenCTM(), len = el.getTotalLength(), n = Math.min( 600, Math.max( 2, Math.ceil( len / 10 ) ) );
+			pts = [];
+			for ( let i = 0; i <= n; i++ ) {
+				pts.push( el.getPointAtLength( len * i / n ).matrixTransform( em ) );
+			}
+		}
+		const half = pts ? parseFloat( cs.strokeWidth ) * m.a / 2 : 0;
+		at.forEach( ( near, i ) => {
+			const s = on[ i ];
+			if ( near && ( !pts || pts.some( ( p ) => p.x > s.l - half && p.x < s.r + half && p.y > s.t - half && p.y < s.b + half ) ) ) {
+				hit[ i ] = true;
+			}
+		} );
+	}
+	return hit.map( ( x ) => !x );
+}
+/** A box with round corners, as a canvas's path (roundRect itself is newer than some browsers still in use). */
+function roundBox( cx, x, y, w, h, r ) {
+	cx.beginPath();
+	cx.moveTo( x + r, y );
+	cx.arcTo( x + w, y, x + w, y + h, r );
+	cx.arcTo( x + w, y + h, x, y + h, r );
+	cx.arcTo( x, y + h, x, y, r );
+	cx.arcTo( x, y, x + w, y, r );
+	cx.closePath();
+}
+/** The Oracle's name across the top of a picture, "beta 2" after it as wherever it stands, and a rule under both. */
+function pictureTitle( cx, pic, ink, soft, edge ) {
+	const across = 0.74 * Math.min( pic.wide, 2160 ), k = across / ORACLE_MARK.w, cap = ORACLE_MARK.cap * k, label = 'BETA 2';
+	cx.save();
+	cx.font = '600 24px system-ui, -apple-system, "Segoe UI", sans-serif';
+	if ( 'letterSpacing' in cx ) {
+		cx.letterSpacing = '2px';
+	}
+	const bw = cx.measureText( label ).width + 30, bh = 40, gap = 26;
+	const x0 = ( pic.wide - across - gap - bw ) / 2, base = 46 + cap, ry = base + 34, mid = pic.wide / 2, out = Math.min( 80, x0 );
+	cx.strokeStyle = edge;
+	cx.lineWidth = 2;
+	roundBox( cx, x0 + across + gap, base - cap / 2 - bh / 2, bw, bh, bh / 2 );
+	cx.stroke();
+	cx.fillStyle = soft;
+	cx.textAlign = 'center';
+	cx.textBaseline = 'middle';
+	cx.fillText( label, x0 + across + gap + bw / 2 + 1, base - cap / 2 + 1 );
+	cx.fillStyle = ink;
+	cx.globalAlpha = 0.55;
+	cx.fillRect( out, ry, mid - out - 24, 3 );                       // a thick rule over a thin one, a lozenge where they part
+	cx.fillRect( mid + 24, ry, mid - out - 24, 3 );
+	cx.fillRect( out, ry + 8, mid - out - 24, 1 );
+	cx.fillRect( mid + 24, ry + 8, mid - out - 24, 1 );
+	cx.beginPath();
+	cx.moveTo( mid, ry - 6 );
+	cx.lineTo( mid + 14, ry + 4.5 );
+	cx.lineTo( mid, ry + 15 );
+	cx.lineTo( mid - 14, ry + 4.5 );
+	cx.closePath();
+	cx.fill();
+	cx.globalAlpha = 1;
+	cx.translate( x0, base );
+	cx.scale( k, k );
+	cx.fill( new Path2D( ORACLE_MARK.d ) );
+	cx.restore();
+}
+/** The view as a PNG, in the frame `pic` (pictureFrame); turn: press the picture's own "↻ others" first. Returns { blob, more }: more, whether there are others to turn to. */
+async function pictureBlob( pic, turn ) {
+	if ( PIC || !view || view.walk || MINI ) {
+		return null;
+	}
+	const paper = [ document.body, document.documentElement ].map( ( el ) => getComputedStyle( el ).backgroundColor )
+		.find( ( c ) => c && !/rgba\(.*, 0\)|transparent/.test( c ) ) || '#fdfcf8';
+	const ink = getComputedStyle( document.body ).color, wasUp = UP, others = () => document.querySelector( '#say h1 button.turn:not(.again), #more button.turn:not(.again)' );
+	const wait = ( ms ) => new Promise( ( done ) => setTimeout( done, ms ) );
+	PIC = pic;
+	svg.style.opacity = '0';
+	let blob = null, more = false, at = '';                          // at: where the code went, for whoever checks
+	try {
+		if ( turnable( view ) && pic.up !== undefined ) {
+			UP = pic.up;                                             // down a tall picture, across a wide one
+		}
+		show( true, true );
+		await wait( 900 );
+		if ( turn && others() ) {
+			others().click();                                        // the next of them, as this frame holds them
+			await wait( 1700 );
+		}
+		more = !!others();
+		// The QR code of the picture's own state (its turn of others, the way it runs): in the first corner where
+		// nothing is drawn; and where every corner is taken, the graph is laid out again a band shorter, the
+		// code under its right end.
+		let code = null, mod = 0, side = 0, spot = null, band = 0;
+		at = '';
+		const edge = 28, said = viewUrl();
+		if ( pic.qr ) {
+			code = K.qrCode( said, 'L' );
+			mod = Math.max( 3, Math.floor( 2 * PIC_QR / ( code.size + 2 * PIC_QUIET ) ) );
+			side = mod * ( code.size + 2 * PIC_QUIET );
+			const low = pic.high - edge - side, top = pic.head + 12, far = pic.wide - edge - side, u = pic.W / pic.wide, pad = 10;
+			const corners = [ { x: far, y: low, low: true }, { x: edge, y: low, low: true }, { x: far, y: top }, { x: edge, y: top } ];
+			const free = picFree( corners.map( ( c ) => ( { x: ( c.x - pad ) * u, y: ( c.y - pad - pic.head ) * u, w: ( side + 2 * pad ) * u, h: ( side + 2 * pad ) * u } ) ) );
+			spot = corners.find( ( c, i ) => free[ i ] ) || null;
+			at = spot ? [ 'low right', 'low left', 'top right', 'top left' ][ corners.indexOf( spot ) ] : 'band';
+			if ( !spot ) {
+				band = side + edge - pic.foot + 16;
+				PIC = Object.assign( {}, pic, { H: Math.round( pic.H - band * u ) } );
+				show( true, true );
+				await wait( 900 );
+				more = !!others();
+				spot = corners[ 0 ];
+			}
+		}
+		const text = await svgPicture( PIC ), img = new Image();
+		const url = URL.createObjectURL( new Blob( [ text ], { type: 'image/svg+xml' } ) );
+		await new Promise( ( done, fail ) => {
+			img.onload = done;
+			img.onerror = fail;
+			img.src = url;
+		} );
+		const cv = document.createElement( 'canvas' ), cx = cv.getContext( '2d' );
+		cv.width = pic.wide;
+		cv.height = pic.high;
+		cx.fillStyle = paper;
+		cx.fillRect( 0, 0, cv.width, cv.height );
+		cx.drawImage( img, 0, pic.head, cv.width, cv.height - pic.head - pic.foot - band );
+		URL.revokeObjectURL( url );
+		if ( pic.title ) {
+			const probe = h( 'i', { style: 'color: var( --ink2 ); border: 0 solid var( --axis )' } );
+			document.body.appendChild( probe );
+			const cs = getComputedStyle( probe ), soft = cs.color, line = cs.borderTopColor;
+			probe.remove();
+			pictureTitle( cx, pic, ink, soft, line );
+		}
+		if ( code ) {
+			cx.fillStyle = '#fff';                                   // dark on light whatever the paper: what a phone's camera reads
+			roundBox( cx, spot.x, spot.y, side, side, 2 * mod );
+			cx.fill();
+			cx.fillStyle = '#000';
+			code.rows.forEach( ( row, y ) => row.forEach( ( on, x ) => {
+				if ( on ) {
+					cx.fillRect( spot.x + ( x + PIC_QUIET ) * mod, spot.y + ( y + PIC_QUIET ) * mod, mod, mod );
+				}
+			} ) );
+		}
+		// Under it: the Oracle's name where it isn't across the top, and the address, clear of a code in a low corner.
+		const left = ( code && spot.low && spot.x < cv.width / 2 ? spot.x + side + 24 : 40 ), right = ( code && spot.low && spot.x > cv.width / 2 ? spot.x - 24 : cv.width - 40 );
+		cx.fillStyle = ink;
+		cx.globalAlpha = 0.7;
+		cx.font = '30px Georgia, serif';
+		cx.textBaseline = 'middle';
+		if ( !pic.title ) {
+			cx.fillText( 'The Oracle of Bluegrass Bacon', left, cv.height - pic.foot / 2 - 4 );
+		}
+		cx.textAlign = 'right';
+		cx.fillText( said.replace( /^https?:\/\//, '' ), right, cv.height - pic.foot / 2 - 4, right - left - ( pic.title ? 0 : 480 ) );
+		blob = await new Promise( ( done ) => cv.toBlob( done, 'image/png' ) );
+	} finally {
+		PIC = null;
+		UP = wasUp;
+		show( true, true );
+		svg.style.opacity = '';
+	}
+	return { blob, more, at };
+}
+
+/*
+ * The picture's panel. picAsk: the size and step asked for, kept from one opening to the next; it starts at
+ * Instagram's portrait for a way between pickers and a square for a graph drawn round its middle. One picture is
+ * drawn at a time: a control pressed while one is being drawn asks for another when it is done.
+ */
+const picAsk = { size: null, detail: 1, title: true, qr: true };
+let picGot = null, picBusy = false, picAgain = false;
+function picClose() {
+	const el = $( 'picbox' );
+	if ( el && !el.hidden ) {
+		el.hidden = true;
+		el.replaceChildren();
+		if ( picGot ) {
+			URL.revokeObjectURL( picGot.url );
+			picGot = null;
+		}
+	}
+}
+async function picDraw( turn ) {
+	const el = $( 'picbox' );
+	if ( picBusy ) {
+		picAgain = true;
+		return;
+	}
+	picBusy = true;
+	el.classList.add( 'busy' );
+	try {
+		const pic = pictureFrame( picAsk.size, picAsk.detail, picAsk ), got = await pictureBlob( pic, turn );
+		if ( got && got.blob && !el.hidden ) {
+			if ( picGot ) {
+				URL.revokeObjectURL( picGot.url );
+			}
+			picGot = { blob: got.blob, url: URL.createObjectURL( got.blob ), name: pictureName( view ) };
+			const img = el.querySelector( 'img.pic' );
+			img.src = picGot.url;
+			img.hidden = false;
+			el.querySelector( '.pic-view' ).style.setProperty( '--full', pic.show + 'px' );
+			el.querySelector( '.pic-px' ).textContent = `${ pic.wide } × ${ pic.high } pixels`;
+			el.dataset.code = got.at;
+			el.querySelector( '.pic-turn' ).disabled = !got.more;
+			el.querySelector( '.pic-save' ).disabled = false;
+		}
+	} catch ( e ) {
+		console.error( 'picture', e );
+	} finally {
+		picBusy = false;
+		el.classList.remove( 'busy' );
+		if ( picAgain && !el.hidden ) {
+			picAgain = false;
+			picDraw();
+		}
+	}
+}
+function picOpen() {
+	const el = $( 'picbox' );
+	if ( !el || !view || view.walk || MINI ) {
+		return;
+	}
+	optsOpen( false );
+	picAsk.size = picAsk.size || ( turnable( view ) ? 'portrait' : 'square' );
+	const sizes = h( 'div', { class: 'pic-sizes', role: 'group', 'aria-label': 'Size' }, ...PIC_SIZES.map( ( z ) => h( 'button', { type: 'button',
+		'aria-pressed': String( z.key === picAsk.size ), title: `${ z.px * z.w } × ${ z.px * z.h } pixels` + ( z.far ? ', with room for more pickers' : '' ), onclick: ( ev ) => {
+			picAsk.size = z.key;
+			sizes.querySelectorAll( 'button' ).forEach( ( b ) => b.setAttribute( 'aria-pressed', String( b === ev.currentTarget ) ) );
+			picDraw();
+		} }, z.name, h( 'small', null, ` ${ z.w }×${ z.h }` ) ) ) );
+	const range = h( 'input', { type: 'range', min: '0', max: String( PIC_DETAIL.length - 1 ), step: '1', value: String( picAsk.detail ), 'aria-label': 'How much the picture takes in' } );
+	range.addEventListener( 'change', () => {
+		picAsk.detail = Number( range.value );
+		picDraw();
+	} );
+	const tick = ( key, says, title ) => {
+		const box = h( 'input', { type: 'checkbox' } );
+		box.checked = picAsk[ key ];
+		box.addEventListener( 'change', () => {
+			picAsk[ key ] = box.checked;
+			picDraw();
+		} );
+		return h( 'label', { title }, box, says );
+	};
+	// The picture as it will be saved, as big as the panel has room for; a press on it shows it at its full size, the
+	// place pressed kept under the finger, and another press fits it again.
+	const shown = h( 'img', { class: 'pic', alt: 'The picture as it will be saved', title: 'Press to see it at its full size', hidden: '' } );
+	const look = h( 'div', { class: 'pic-view' }, shown, h( 'span', { class: 'pic-wait' }, 'drawing…' ) );
+	shown.addEventListener( 'click', ( ev ) => {
+		const r = shown.getBoundingClientRect(), v = look.getBoundingClientRect(), fx = ( ev.clientX - r.left ) / Math.max( 1, r.width ), fy = ( ev.clientY - r.top ) / Math.max( 1, r.height );
+		const big = look.classList.toggle( 'zoom' );
+		shown.title = big ? 'Press to fit it in the panel' : 'Press to see it at its full size';
+		if ( big ) {
+			const now = shown.getBoundingClientRect();
+			look.scrollLeft = fx * now.width - ( ev.clientX - v.left );
+			look.scrollTop = fy * now.height - ( ev.clientY - v.top );
+		}
+	} );
+	const box = h( 'div', { class: 'pic-box' },
+		look,
+		h( 'div', { class: 'pic-side' },
+		h( 'b', { class: 'pic-name' }, 'A picture of this graph' ),
+		sizes,
+		h( 'label', { class: 'pic-detail' }, h( 'span', null, 'bigger words' ), range, h( 'span', null, 'more pickers' ) ),
+		h( 'div', { class: 'pic-has' },
+			tick( 'title', 'the Oracle\u2019s name across the top', 'The Oracle of Bluegrass Bacon, across the top of the picture' ),
+			tick( 'qr', 'QR code', 'A QR code of this graph as the picture shows it, in a corner where nothing is drawn: scan it to open the graph' ) ),
+		h( 'div', { class: 'pic-do' },
+			h( 'button', { type: 'button', class: 'turn pic-turn', disabled: '', title: 'The next of those who had no room in this picture', onclick: () => picDraw( true ) }, '↻ others' ),
+			h( 'span', { class: 'pic-px' }, '' ),
+			h( 'button', { type: 'button', class: 'pic-save', disabled: '', onclick: () => {
+				if ( picGot ) {
+					const a = h( 'a', { href: picGot.url, download: picGot.name } );
+					document.body.appendChild( a );
+					a.click();
+					a.remove();
+				}
+			} }, 'save' ) ) ),
+		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: picClose }, '\u00d7' ) );
+	el.replaceChildren( box );
+	el.onclick = ( ev ) => {
+		if ( ev.target === el ) {
+			picClose();                                              // a press outside the box
+		}
+	};
+	el.hidden = false;
+	box.querySelector( '.x' ).focus( { preventScroll: true } );
+	picDraw();
+}
+/** A picture's file name, from who the view is of. */
+function pictureName( v ) {
+	const who = [ v.a, v.b ].filter( ( id ) => id !== undefined && id !== null && G.people[ id ] ).map( ( id ) => G.people[ id ].name );
+	return 'bacon-' + ( who.join( '-and-' ) || 'graph' ).toLowerCase().replace( /[^a-z0-9]+/g, '-' ).replace( /^-|-$/g, '' ) + '.png';
+}
+if ( $( 'shot' ) ) {
+	$( 'shot' ).addEventListener( 'click', picOpen );
+	document.addEventListener( 'keydown', ( e ) => {
+		if ( e.key === 'Escape' && $( 'picbox' ) && !$( 'picbox' ).hidden ) {
+			picClose();
+		}
+	} );
+}
+
 function optsOpen( on ) {
 	if ( $( 'opts' ) ) {
 		$( 'opts' ).hidden = !on;
@@ -7767,7 +8712,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 			tell( { missing: location.search } );                    // Rabbithole's traverse asked for a song the graph doesn't hold
 		}
 		const start = K.landing( G );
-		lost = asked ? `The connectome doesn't know “${ asked }” yet. Here is ${ first( start ) } instead.` : '';
+		lost = asked ? K.astray( asked, first( start ) ) : '';
 		go( { a: start } );
 	}
 	booted = true;

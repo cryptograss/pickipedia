@@ -154,7 +154,12 @@ svg.cc a {
    clickable"). ---- */
 .pp-show-graph .connectome-card {
 	float: none;
-	clear: both;
+	/* Beside the show's box, not under it: cleared, it left a bare band the height of the box across the top of
+	   the page. A box that makes its own formatting context takes the room a float leaves, and goes under it
+	   where that room is less than its least width (a phone). */
+	clear: none;
+	overflow: hidden;
+	min-width: 300px;
 	width: auto;
 	max-width: none;
 	margin: 0 0 24px;
@@ -166,3 +171,9 @@ svg.cc a {
 	margin: 4px auto;
 }
 
+
+/* A search for a picker the graph knows (Hooks::onSpecialSearchResultsPrepend): the card stands at the right of the
+   results, as it stands under a page's infobox, and the line says where the picker is. */
+.connectome-search .connectome-search-line {
+	font-size: 110%;
+}

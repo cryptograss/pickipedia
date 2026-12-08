@@ -1817,6 +1817,18 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             skipped.append(title)
         else:
             cards[title] = html
+    # Every picker the graph knows who has no page here yet gets a card too, for the wiki's search to show
+    # (Justin, #emergence, 8 Dec 2026: someone who searches a person "gets no apparent response, even if we have a
+    # bacon graph for them"). Named as a page's card is, by the md5 of the name, so the search finds it by the
+    # graph's own name (names.json), and the card is the page's already on the day the page is made.
+    search_cards = {}
+    if not only:
+        for n in sorted(store.by):
+            if has_page(n) or n in cards:
+                continue
+            html = card(n, store, has_page, inst, made=made, wrote=wrote)
+            if html is not None:
+                search_cards[n] = html
     # The pages that ask for a graph of their own ({{Bacon graph of this page}}): the pickers they link, through
     # the wiki's redirects, round them. A picker's own page, or a song's, keeps the card it has.
     page_cards = {}
@@ -1848,11 +1860,15 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
                 show_cards[t] = html
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
-            'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
+            'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
 
 
 def write(result, out_dir, built_from):
     os.makedirs(os.path.join(out_dir, 'cards'), exist_ok=True)
+    # The search's cards first: a page's own card of the same name, written after, is the one kept.
+    for name, html in result.get('search_cards', {}).items():
+        with open(os.path.join(out_dir, 'cards', card_file(name)), 'w') as f:
+            f.write(html)
     for title, html in result['cards'].items():
         with open(os.path.join(out_dir, 'cards', card_file(title)), 'w') as f:
             f.write(html)
@@ -1886,6 +1902,7 @@ def write(result, out_dir, built_from):
                    'song_cards': {t: card_file(t) for t in sorted(result.get('song_cards', {}))},
                    'page_cards': {t: card_file(t) for t in sorted(result.get('page_cards', {}))},
                    'show_cards': {t: card_file(t) for t in sorted(result.get('show_cards', {}))},
+                   'search_cards': {t: card_file(t) for t in sorted(result.get('search_cards', {}))},
                    'cut_cards': {t: {k: card_file(t + '|' + k) for k in sorted(ks)}
                                  for t, ks in sorted(result.get('cut_cards', {}).items())},
                    'no_card': result['skipped'], 'built_from': built_from}, f, indent=1)
@@ -1920,6 +1937,7 @@ def main(argv):
           f"{len(result.get('song_cards', {}))} song cards; "
           f"{len(result.get('page_cards', {}))} page cards; "
           f"{len(result.get('show_cards', {}))} show cards; "
+          f"{len(result.get('search_cards', {}))} cards for the search; "
           f"no card for {len(result['skipped'])} pages", file=sys.stderr)
 
 

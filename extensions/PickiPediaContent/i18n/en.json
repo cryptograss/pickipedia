@@ -127,5 +127,7 @@
 	"pickipediacontent-onstage-make-page": "Make a page for $1",
 	"pickipediacontent-onstage-made-page": "Made a page for $1, and asked for a walk.",
 	"pickipediacontent-onstage-error": "That didn't save: $1. What you typed is still here.",
-	"pickipediacontent-onstage-offline": "no connection"
+	"pickipediacontent-onstage-offline": "no connection",
+	"pickipediacontent-search-bacon": "$1 has no page here yet, but is on the bacon graph.",
+	"pickipediacontent-search-bacon-open": "⤢ Open the graph"
 }

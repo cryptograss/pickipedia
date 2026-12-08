@@ -46,7 +46,6 @@ $known = [
 	'pp-ll-art',
 	'pp-ll-chip',
 	'pp-todo-problem',
-	'pv-proposed--removal',
 	'pv-verify-all__button',
 	'raw-yaml-input',
 	'timeline-editor',

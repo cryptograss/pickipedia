@@ -489,7 +489,8 @@ export function roughly( date ) {
 		const n = +m[ 1 ];                               // 12 seconds a block since the merge; about 13.3 before it
 		return n >= 15537394 ? 1663224179 + ( n - 15537394 ) * 12 : 1438269973 + n * 13.3;
 	}
-	const t = Date.parse( /^\d{4}$/.test( s ) ? s + '-01-01' : s );
+	// a year alone from its first day, and so what Discogs doesn't know and writes as 00: "2024-05-00", "2024-00-00"
+	const t = Date.parse( /^\d{4}$/.test( s ) ? s + '-01-01' : s.replace( /^(\d{4}-\d{2})-00$/, '$1-01' ).replace( /^(\d{4})-00-01$/, '$1-01-01' ) );
 	if ( !isNaN( t ) ) {
 		return t / 1000;
 	}
@@ -725,6 +726,17 @@ export function landable( G ) {
 		}
 	} );
 	return out;
+}
+
+/**
+ * What to say of an address that named nothing the graph knows, with `name` drawn in its place. A wiki page's own
+ * key (m=wiki:Show:…, as Template:Show's link writes it) names a page, and a show page is new to the graph more often
+ * than it is wrong: the store reads one at the next build after a person has verified who was on its stage.
+ */
+export function astray( asked, name ) {
+	const show = /^wiki:Show:/i.test( asked ) ? asked.slice( 5 ).replace( /_/g, ' ' ) : '';
+	return show ? `The graph hasn't read the show page “${ show }” yet. It reads one at the next build after a person has verified who was on stage: a few minutes. Here is ${ name } instead.` :
+		`The connectome doesn't know “${ asked }” yet. Here is ${ name } instead.`;
 }
 
 /**
@@ -1713,10 +1725,14 @@ export function when( date ) {
  * dates its shows by block). After the merge a block is every twelve seconds from 15,537,394 (15 Sep 2022,
  * 06:42:42Z); before it, the average from the genesis block, which is near enough for a year.
  * Justin, #connectome, 22 Nov 2026, 21:55Z: "let's not say "block <n>" - in most cases, the year is enough!"
+ * And a day written in words, its year last ("3 April, 2024", as arthel dates 4masks; "April 3rd, 2024";
+ * "Apr 2024"): read as no year, 4masks stood as undated on the cards of the twelve on it (magent, #connectome,
+ * 8 Dec 2026, 14:23Z). Anything else ("196x") says no year here.
  */
+const SPELLED = /^(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+(\d{4})$/i;
 export function yearOf( date ) {
 	const s = String( date || '' ).trim();
-	const y = /^(\d{4})(?:-|$)/.exec( s );
+	const y = /^(\d{4})(?:-|$)/.exec( s ) || SPELLED.exec( s );
 	if ( y ) {
 		return y[ 1 ];
 	}
@@ -1761,14 +1777,20 @@ export function showSays( G, piece, all ) {
  */
 export function pieceSays( G, piece ) {
 	const m = G.music[ piece.m ], whose = /^various( artists)?$/i.test( String( m.artist || '' ).trim() ) ? ' of various artists' : byArtist( m );
-	return [ ( piece.kind === 'track' ? 'a track on ' + ( m.title || m.key ) : 'a record' ) + whose,
+	// A track's first line names its record, and is a way to it (Justin, #connectome, 6 Dec 2026, 22:59Z: "on cards for
+	// track names, it says 'a track on <record>' - let's make that a link to the bacon graph for that record"):
+	// { on, title, whose }, on the record's own piece (G.whole). saidText says it as words; the card draws the link.
+	return [ piece.kind === 'track' ? { on: G.whole[ piece.m ], title: m.title || m.key, whose } : 'a record' + whose,
 		[ when( m.date ), m.tier ? tierSays( m ) : '' ].filter( Boolean ).join( ' · ' ),
 		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
 }
 
-/** A line of showSays as words: a stone ({ stone }) is its own line (stoneSays), behind a ◆; the card draws it with its links. */
+/**
+ * A line of showSays or pieceSays as words: a stone ({ stone }) is its own line (stoneSays), behind a ◆, and a track's
+ * record ({ on, title, whose }) is "a track on <title> by <artist>"; the card draws each with its links.
+ */
 export function saidText( line ) {
-	return typeof line === 'string' ? line : '◆ ' + stoneSays( line.stone );
+	return typeof line === 'string' ? line : ( line.stone ? '◆ ' + stoneSays( line.stone ) : 'a track on ' + line.title + line.whose );
 }
 
 /**
@@ -1858,7 +1880,7 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together: no source says whether on the same track';
+		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown';
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -3025,6 +3047,71 @@ export function shrink( W, H, zoom, closer = 1 ) {
 export function foxZoom( r, least ) {
 	const low = Math.max( 1, Math.min( r, least > 0 ? least : r ) );
 	return { zoom: r / Math.min( r >= 2 ? 2 : 1, low ), least: low };
+}
+
+/**
+ * A picker's card as a column down the drawing's right side, with the graph beside it: how wide, in a frame `wide`
+ * by `tall`; 0 where the frame hasn't the room, and the card keeps to the corner (gapFor).
+ *
+ * Justin, #connectome, 8 Dec 2026, 08:32Z: "Still feel like we need to see more - much more - in the musician card.
+ * But at the same time, even though it's still tiny and sparse on detail, the bacon graph doesn't come up beside
+ * it". In the corner the card was 430 by 180 at the most, and the whole ring was set down under it, so the band of
+ * the frame beside the card stood empty. A column has the frame's height for what there is to say of a picker
+ * (career), and the graph has everything beside it, top to bottom, with every place of its ring.
+ *
+ * From CARD_COL.from wide (Rabbithole's pane on a 1366px laptop is 895, and keeps 607 for the graph): three tenths of
+ * the frame, 280 to 400px.
+ */
+export const CARD_COL = { from: 820, tall: 480, part: 0.3, least: 280, most: 400 };
+export function cardColumn( wide, tall ) {
+	return wide >= CARD_COL.from && tall >= CARD_COL.tall
+		? Math.round( Math.max( CARD_COL.least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) ) : 0;
+}
+
+/**
+ * What the sources here have of one picker, for their card: every record and every show they are on, the newest
+ * first (a piece with no date last); how many of those shows are tapes to hear; what they are credited as, the most
+ * often first, as the sources word it (lower case, a bracketed aside left off: "Mandolin [Octave Mandolin]" is
+ * mandolin; "guest" and the like, which say nothing of what was played, left out); and the first and the last year
+ * any of it is dated. Nothing here is more than a count of what a
+ * source says: each piece is its own way to its source.
+ *
+ * Returns { records, shows, tapes, roles: [ [ role, pieces ] ], years: [ first, last ] | null }.
+ */
+const NO_ROLE = new Set( [ 'featuring', 'guest', 'musician', 'performer', 'additional', 'other' ] );   // a credit's words that say nothing of what was played
+export function career( G, id ) {
+	const records = [], shows = [], roles = new Map(), years = [];
+	for ( const m of G.music ) {
+		const mine = m.cast.filter( ( c ) => c[ 0 ] === id );
+		if ( !mine.length ) {
+			continue;
+		}
+		( m.kind === 'show' ? shows : records ).push( m );
+		const y = yearOf( m.date );
+		if ( y ) {
+			years.push( +y );
+		}
+		const said = new Set();
+		for ( const c of mine ) {
+			for ( const r of String( c[ 1 ] || '' ).replace( /\[[^\]]*\]/g, '' ).split( /[;,]/ ) ) {
+				const role = r.replace( /\s+/g, ' ' ).trim().toLowerCase();
+				if ( role && !NO_ROLE.has( role ) ) {
+					said.add( role );
+				}
+			}
+		}
+		for ( const role of said ) {
+			roles.set( role, ( roles.get( role ) || 0 ) + 1 );
+		}
+	}
+	// by the day, however its source wrote it (roughly): read as text, every show dated by block stood before every
+	// show of its year dated by day, and a day in words after them all
+	const newest = ( x, y ) => ( roughly( y.date ) - roughly( x.date ) || 0 ) || ( x.id - y.id );
+	records.sort( newest );
+	shows.sort( newest );
+	return { records, shows, tapes: shows.filter( ( m ) => !!tapeOf( m ) ).length,
+		roles: [ ...roles ].sort( ( x, y ) => ( y[ 1 ] - x[ 1 ] ) || x[ 0 ].localeCompare( y[ 0 ] ) ),
+		years: years.length ? [ Math.min( ...years ), Math.max( ...years ) ] : null };
 }
 
 /**
