@@ -366,3 +366,12 @@
 	border-radius: 6px;
 	background: #000;
 }
+
+/* The sidebar's mark: one of six drawings of the circle, with women among the players, as the server chose
+   for the page (src/Logo.php). By night, night/night.less has the same six with the name in night's ink. */
+body.pp-logo-1 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-1.png ); background-size: 135px 135px; }
+body.pp-logo-2 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-2.png ); background-size: 135px 135px; }
+body.pp-logo-3 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-3.png ); background-size: 135px 135px; }
+body.pp-logo-4 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-4.png ); background-size: 135px 135px; }
+body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-5.png ); background-size: 135px 135px; }
+body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-6.png ); background-size: 135px 135px; }

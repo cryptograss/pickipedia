@@ -50,7 +50,7 @@ jobs:
           php docker/check-extensions.php "$GITHUB_WORKSPACE"
           php extensions/PickiPediaReleases/tests/check-on-the-record.php
           php extensions/PickiPediaReleases/tests/check-release-download.php
-          cd extensions/PickiPediaContent && php tests/check-classes.php && php tests/check-bundles.php && php tests/check-pronouns.php && php tests/check-magenta-push.php && php tests/check-timezone.php && php tests/check-socialcard.php && php tests/check-posts.php && php tests/check-night.php && php tests/check-night-grounds.php && php tests/check-clips.php && php tests/check-show-report.php
+          cd extensions/PickiPediaContent && php tests/check-classes.php && php tests/check-bundles.php && php tests/check-pronouns.php && php tests/check-magenta-push.php && php tests/check-timezone.php && php tests/check-socialcard.php && php tests/check-posts.php && php tests/check-night.php && php tests/check-logo.php && php tests/check-night-grounds.php && php tests/check-clips.php && php tests/check-show-report.php
 
   web:
     name: JavaScript and JSON
