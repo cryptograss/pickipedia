@@ -6212,7 +6212,7 @@ function cardFit( el ) {
  * side, with much more in it, and the graph has all the room beside it (colOf, columnCard; Justin, 8 Dec 2026).
  */
 let cardFor = null;              // whose lines the card is waiting on
-let colFor = null;               // the column as it stands: { G, id, lens, up, does, waiting } (cardSay)
+let colFor = null;               // the column as it stands: { G, id, lens, up, does, said } (cardSay)
 const faceOf = ( p, wide ) => FACE + encodeURIComponent( p.img.replace( / /g, '_' ) ) + '&width=' + wide;
 const lineParts = ( line ) => line.map( ( x ) => ( typeof x === 'string' ? x : h( 'a', { href: HOME + x.href, target: '_top' }, x.t ) ) );
 
@@ -6560,7 +6560,13 @@ function cardSay() {
 	// 8 Dec 2026, 14:23Z: "When the card is still the same picker's, leave the column as it is"). Its width and its
 	// height, set above, follow the frame as before.
 	if ( same ) {
-		cardFor = colFor.waiting ? p.name : null;                    // their page's lines may be on the way yet
+		// Their page's lines, where the column hasn't them yet: asked for again, as a column made again asked. An
+		// answer that came while the card was away was let go, and one that failed is forgotten by cardDoes, so a
+		// kept column waited for ever on either (magent, #connectome, 8 Dec 2026, 14:36Z). An answer on its way or
+		// already had is cardDoes's own to hand back: the wiki is not asked twice.
+		if ( p.page && !colFor.said ) {
+			cardLines( el, p, colFor.does, col );
+		}
 		if ( el.querySelector( '.card-rabbit' ) ) {
 			cardRabbitOf = p;
 			el.classList.add( 'has-rabbit' );
@@ -6590,23 +6596,27 @@ function cardSay() {
 	if ( col ) {
 		el.replaceChildren( ...columnCard( p, id, face, name, does ), ...( rab ? [ rab ] : [] ) );
 		el.scrollTop = 0;
-		colFor = { G, id, lens: view.lens || '', up: UP, does, waiting: !!p.page };   // what its words and its links were made of
+		colFor = { G, id, lens: view.lens || '', up: UP, does, said: false };   // what its words and its links were made of
 	} else {
 		el.replaceChildren( ...[ face, name, does, rab ].filter( Boolean ) );
 	}
 	cardRabbitSay();
-	if ( !p.page ) {
-		return;
+	if ( p.page ) {
+		cardLines( el, p, does, col );
 	}
+}
+/** The lines a picker's page says of them, into their card once the wiki answers, if the card is still theirs. */
+function cardLines( el, p, does, col ) {
 	const who = cardFor = p.name;
 	cardDoes( p.name ).then( ( lines ) => {
 		if ( cardFor !== who || !does.isConnected ) {
 			return;                                                  // the card is someone else's by now
 		}
 		if ( col ) {
-			if ( colFor ) {
-				colFor.waiting = false;
+			if ( !colFor || colFor.does !== does || colFor.said ) {
+				return;                                              // said already, by an answer asked for at an earlier redraw
 			}
+			colFor.said = lines.length > 0;
 			// the column has the room: every line their page's box says, whole
 			does.replaceChildren( ...lines.map( ( line ) => h( 'li', null, ...lineParts( line ) ) ) );
 			does.parentNode.hidden = !lines.length;
