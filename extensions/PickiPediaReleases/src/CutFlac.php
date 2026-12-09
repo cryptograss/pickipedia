@@ -132,7 +132,9 @@ class CutFlac {
 		$button = static function ( array $file, string $says, string $more ) use ( $pill ): string {
 			return '<span class="pp-cut-flac-button" style="' . $pill . '" title="' . OnTheRecord::escape( $file['name'] ) . '">'
 				. '[' . $file['href'] . ' <span style="color:#2d5016;">&#x2B07; ' . $says . '</span>]'
-				. ( $more !== '' ? ' <span class="pp-qualifier">' . $more . '</span>' : '' ) . '</span>';
+				// (what goes with it, its size or its tracks, in the words' own colour: as a qualifier it was grey
+				// on the pill, 4.3 to 1 by day, and by night brighter than the words it goes with)
+				. ( $more !== '' ? ' <span style="color:#2d5016;">&middot; ' . $more . '</span>' : '' ) . '</span>';
 		};
 		$out = $button( $one, 'Download this track (flac)', $one['size'] );
 		if ( $all ) {

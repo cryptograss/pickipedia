@@ -44,16 +44,16 @@ check(
 	strpos( $out, '[' . $gateway . $victory . '?filename=10-Victory.flac&download=true <span' ) !== false,
 	'the track: its flac by its own CID, named as in its record\'s folder, sent as an attachment'
 );
-check( strpos( $out, 'Download this track (flac)</span>] <span class="pp-qualifier">24 MB</span>' ) !== false, 'in Justin\'s words, with its size' );
+check( strpos( $out, 'Download this track (flac)</span>] <span style="color:#2d5016;">&middot; 24 MB</span>' ) !== false, 'in Justin\'s words, with its size' );
 check(
 	strpos( $out, '[' . $gateway . $masks . '/flac?format=tar&filename='
 		. 'Justin%20Myles%20Holmes%20-%204masks%20%28RC1%29%20%28flac%29.tar&download=true <span' ) !== false,
 	'the record: its flac folder as one tar, under the record\'s name'
 );
-check( strpos( $out, 'Download this whole dang record (flac)</span>] <span class="pp-qualifier">2 tracks, one .tar</span>' ) !== false,
+check( strpos( $out, 'Download this whole dang record (flac)</span>] <span style="color:#2d5016;">&middot; 2 tracks, one .tar</span>' ) !== false,
 	'in his words too, with how many tracks' );
 check( strpos( $out, $ogg ) === false, 'the ogg is not offered: it is what plays' );
-check( substr_count( $out, 'border:1px solid #9aa895; background:#f1f4ef;' ) === 2 && substr_count( $out, 'color:#2d5016;' ) === 2,
+check( substr_count( $out, 'border:1px solid #9aa895; background:#f1f4ef;' ) === 2 && substr_count( $out, 'color:#2d5016;' ) === 4 && strpos( $out, 'pp-qualifier' ) === false,
 	'drawn as the pills of the record\'s row are, so night colours them as it does those' );
 
 // A track on no record, or on a record that does not list it: its own button only.
