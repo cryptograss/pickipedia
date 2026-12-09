@@ -22,9 +22,17 @@ class Logo {
 	/** How many drawings there are: assets/logos/day-1.png to day-COUNT.png, and night's the same. */
 	public const COUNT = 6;
 
+	/**
+	 * The class for each drawing, written out whole and in double quotes: tests/check-classes.php reads
+	 * names, not arithmetic, and a name the stylesheets style but nothing here says fails it, which stops
+	 * the build at its gate ("styled but nothing emits it"). As 'pp-logo-' . $n it stopped every build
+	 * from 01:25Z on 9 Dec 2026 until this.
+	 */
+	public const CLASSES = [ "pp-logo-1", "pp-logo-2", "pp-logo-3", "pp-logo-4", "pp-logo-5", "pp-logo-6" ];
+
 	/** The class for drawing $n. */
 	public static function bodyClass( int $n ): string {
-		return 'pp-logo-' . $n;
+		return self::CLASSES[ $n - 1 ];
 	}
 
 	public static function onPage( OutputPage $out ): void {

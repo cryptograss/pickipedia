@@ -25,7 +25,16 @@ namespace {
 	$night = (string)file_get_contents( $root . '/resources/night/night.less' );
 	$nightRules = preg_match( '/\.night\(\) \{.*?\n\}\n/s', preg_replace( '#/\*.*?\*/#s', '', $night ), $m ) ? $m[0] : '';
 
-	echo "Each drawing the server may choose\n";
+	echo "The classes, written out for tests/check-classes.php to read\n";
+	check( 'one a drawing', count( Logo::CLASSES ) === Logo::COUNT, count( Logo::CLASSES ) . ' classes, ' . Logo::COUNT . ' drawings' );
+	for ( $n = 1; $n <= Logo::COUNT; $n++ ) {
+		check( "$n is pp-logo-$n", ( Logo::CLASSES[ $n - 1 ] ?? null ) === "pp-logo-$n" );
+	}
+	check( 'and the class check finds each in src/Logo.php as a quoted name',
+		preg_match_all( '/"(pp-logo-[0-9]+)"/', (string)file_get_contents( $root . '/src/Logo.php' ), $quoted ) === Logo::COUNT
+			&& $quoted[1] === Logo::CLASSES );
+
+	echo "\nEach drawing the server may choose\n";
 	for ( $n = 1; $n <= Logo::COUNT; $n++ ) {
 		$class = Logo::bodyClass( $n );
 		$missing = [];
