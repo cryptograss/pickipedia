@@ -40,7 +40,8 @@
 	"ResourceModules": {
 		"ext.embedVideo": {
 			"scripts": [
-				"js/autoResize.js"
+				"js/autoResize.js",
+				"js/facade.js"
 			],
 			"position": "top",
 			"targets": [
