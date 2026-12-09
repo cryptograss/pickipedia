@@ -101,6 +101,8 @@ pipeline {
                     # series, the rail, their videos' shapes, and what is kept of magenta's word on a tiding.
                     php tests/check-posts.php
                     php tests/check-night.php
+                    # The sidebar's mark: each drawing the server may choose has its pictures and its rules.
+                    php tests/check-logo.php
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
