@@ -2095,15 +2095,29 @@ function setDown( sc, sub, i, dy, one ) {
  * between is named on the arm's other side. Nobody is in two rainbows.
  *
  * hubRoom: where things go, or null in a frame without the room (under 700px wide, or a way's share of its height
- * under 84), where the ways are drawn one under another as they were. Left to right only: top to bottom (UP) keeps
- * its columns.
+ * under 84), where the ways are drawn one under another as they were.
+ *
+ * Top to bottom too, and so in a tall picture (Justin, #connectome, 9 Dec 2026, 00:14Z: "the "one lindsay" mode is
+ * great. But it doesn't seem to work for top-to-bottom or for picture export"): the ways stand side by side, each
+ * start at the top with its name over it and each end at the foot with its name under it, and the arms run down
+ * to the middle and down from it. The ways left of the middle have their rainbows to the left, those right of it
+ * to the right. An arm that stands steeper than it lies has its hops' rainbows as a way drawn top to bottom has
+ * them (sideLens): names level beside their beads. Null where a way's share of the width is under 120 or the frame
+ * under 480 high, where the ways keep their columns.
  */
 function hubRoom( rows, hub, W, H ) {
-	const n = rows.length, TOP = 26, BOTTOM = 40, slot = ( H - TOP - BOTTOM ) / n;
-	if ( W < 700 || slot < 84 ) {
+	// A frame too narrow for the ways to lie across it (a phone; a square picture of few steps) has them stand down
+	// it, where they have the room that way: the picker once in the middle says more than which way the ways run.
+	return hubRoomAs( rows, hub, W, H, UP ) || ( UP ? null : hubRoomAs( rows, hub, W, H, true ) );
+}
+function hubRoomAs( rows, hub, W, H, up ) {
+	// Left to right the ways lie one under another, their ends at the frame's left and right; top to bottom (UP) they
+	// stand side by side, their ends at its top and its foot, each end's name over it or under it.
+	const n = rows.length, TOP = 26, BOTTOM = 40, slot = up ? ( W - 16 ) / n : ( H - TOP - BOTTOM ) / n;
+	if ( up ? ( slot < 120 || H < 480 ) : ( W < 700 || slot < 84 ) ) {
 		return null;
 	}
-	const nameOf = ( id ) => cut( K.clip( first( id ), NAME_MOST ), FONT.subject, Math.max( 96, W * 0.2 ) );
+	const nameOf = ( id ) => cut( K.clip( first( id ), NAME_MOST ), FONT.subject, up ? Math.max( 80, slot - 16 ) : Math.max( 96, W * 0.2 ) );
 	let lefts = 0, rights = 0;
 	const arms = rows.map( ( row, i ) => {                           // each arm from its end in to the middle
 		const c = row.chain, at = c.indexOf( hub );
@@ -2116,113 +2130,236 @@ function hubRoom( rows, hub, W, H ) {
 		return left ? { i, left: ids, right: null } : { i, left: null, right: ids };
 	} );
 	const widest = ( side ) => Math.max( 0, ...arms.filter( ( a ) => a[ side ] ).map( ( a ) => wide( nameOf( a[ side ][ 0 ] ), FONT.subject ) ) );
-	const xL = widest( 'left' ) + 46, xR = W - widest( 'right' ) - 46;
-	if ( xR - xL < 400 ) {
+	// Top to bottom an end's name has its way's share of the width and no more: one that would be cut goes on two
+	// lines, and the ends at that edge stand a line further in for it.
+	const two = ( id ) => ( up && nameOf( id ).indexOf( '…' ) >= 0 ? twoLines( first( id ), FONT.subject, Math.max( 80, slot - 16 ) ) : null );
+	const lines = ( side ) => ( arms.some( ( a ) => a[ side ] && two( a[ side ][ 0 ] ) ) ? tx( NAME_LH.subject ) : 0 );
+	// where the first ends stand and where the last, along the ways: clear of their names, and at the foot of the key's button
+	const from = up ? 36 + tx( 22 ) + lines( 'left' ) : widest( 'left' ) + 46, to = up ? H - 42 - tx( 22 ) - lines( 'right' ) - ( PIC ? 0 : 38 ) : W - widest( 'right' ) - 46;
+	if ( to - from < 400 ) {
 		return null;
 	}
 	// The middle stands in the frame's middle where the arms either side have as many hops; where one side's longest
-	// arm has more, it has more of the width, as the root of its hops (three hops to one: 63 parts in 100), so a
-	// way of four hops keeps hops wide enough to say what they are. Never under 190px a side.
+	// arm has more, it has more of the room, as the root of its hops (three hops to one: 63 parts in 100), so a
+	// way of four hops keeps hops long enough to say what they are. Never under 190px a side (170 top to bottom).
 	const hops = ( side ) => Math.sqrt( Math.max( 1, ...arms.filter( ( a ) => a[ side ] ).map( ( a ) => a[ side ].length - 1 ) ) );
-	const even = hops( 'left' ) === hops( 'right' ), x = even ? W / 2 : xL + ( xR - xL ) * hops( 'left' ) / ( hops( 'left' ) + hops( 'right' ) );
-	return { TOP, BOTTOM, arms, nameOf, xL, xR, y: ( i ) => TOP + slot * ( i + 0.5 ),
-		C: { x: Math.max( xL + 190, Math.min( xR - 190, x ) ), y: TOP + ( H - TOP - BOTTOM ) / 2 } };
+	const even = hops( 'left' ) === hops( 'right' ), least = up ? 170 : 190;
+	const along = Math.max( from + least, Math.min( to - least, even ? ( up ? ( from + to ) / 2 : W / 2 ) : from + ( to - from ) * hops( 'left' ) / ( hops( 'left' ) + hops( 'right' ) ) ) );
+	const cross = ( i ) => ( up ? 8 + slot * ( i + 0.5 ) : TOP + slot * ( i + 0.5 ) ), mid = up ? W / 2 : TOP + ( H - TOP - BOTTOM ) / 2;
+	return { up, arms, nameOf, two, cross,
+		C: up ? { x: mid, y: along } : { x: along, y: mid },
+		at: ( i, side ) => ( up ? { x: cross( i ), y: side === 'left' ? from : to } : { x: side === 'left' ? from : to, y: cross( i ) } ),
+		// how far a rainbow may stand off a point of the outermost way, toward the frame's edge on side c of the middle
+		edge: ( M, c ) => ( up ? ( c < 0 ? M.x - 14 : W - M.x - 14 ) : ( c < 0 ? M.y - TOP - 14 : H - 60 - M.y - tx( 14 ) ) ) };
+}
+/**
+ * A hop's rainbow on an arm that runs more down the frame than across it (hubWays, top to bottom): as a way drawn
+ * top to bottom has them (uprightWay). A name stands level beside its bead, so arcs go two to eight close together
+ * (BUNCH apart), their beads at different heights, each named just past the outermost of the bunch; the next bunch
+ * starts past the longest of those names. From A to B with the rainbow on the left of that way; `half`, how far what
+ * the hop says reaches off its line; `room`, how far off the line the last name may end; `used`, whoever has a place
+ * already; `taken`, the boxes of what is set down, which no name here is written on. Returns how many were set down.
+ */
+function sideLens( sc, A, B, u, v, list, half, room, most, used, delay0, taken ) {
+	const free = ( b ) => !taken.some( ( q ) => b.x1 < q.x2 && b.x2 > q.x1 && b.y1 < q.y2 && b.y2 > q.y1 );
+	const len = Math.hypot( B.x - A.x, B.y - A.y ) || 1, lean = Math.max( 0.6, Math.abs( B.y - A.y ) / len ), fAt = ( t ) => 4 * t * ( 1 - t );
+	const wd = Math.max( 1, T / TEXT ), nameW = wd * 150, BUNCH = 13, sg = B.y > A.y ? 1 : -1;      // the left of a way down the frame is its right on the page
+	const high = Math.min( Math.round( 8 * wd ), Math.floor( len * lean / Math.max( tx( 24 ), 90 / wd ) ) );
+	const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
+		( len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
+	const said = ( label ) => label.indexOf( '…' ) < 0 || label.indexOf( '…' ) >= 12;
+	let h = Math.max( 30, half + 18 ), put = 0, rest = list.filter( ( m ) => !used.has( m.id ) );
+	while ( rest.length && put < most ) {
+		let bunch = [];
+		const cap = Math.min( ts.length, most - put, rest.length );
+		for ( let tries = cap; tries >= 1 && bunch.length < tries; tries-- ) {
+			const outer = h + ( tries - 1 ) * BUNCH, free = ( tries === 1 ? [ 0.5 ] : ts.slice( 0, tries ) ).map( ( t ) => ( { t, room: room - outer * fAt( t ) / lean - 12 } ) );
+			const got = [];
+			for ( const m of rest ) {
+				if ( !free.length ) {
+					break;
+				}
+				const whole = cut( first( m.id ), FONT.bead, nameW ), w = wide( whole, FONT.bead );
+				free.sort( ( p, q ) => p.room - q.room );
+				let at = free.findIndex( ( f ) => f.room >= w ), label = whole;
+				if ( at < 0 ) {
+					at = free.length - 1;
+					label = free[ at ].room > 30 ? cut( first( m.id ), FONT.bead, free[ at ].room ) : '';
+					if ( !label || !said( label ) || wide( label, FONT.bead ) > free[ at ].room ) {
+						continue;
+					}
+				}
+				got.push( { m, label, w: wide( label, FONT.bead ), t: free[ at ].t } );
+				free.splice( at, 1 );
+			}
+			if ( got.length > bunch.length ) {
+				bunch = got;
+			}
+		}
+		if ( !bunch.length ) {
+			break;                                                   // nobody left whose name goes here
+		}
+		const outer = h + ( bunch.length - 1 ) * BUNCH;
+		bunch.forEach( ( x, j ) => {
+			const hh = h + j * BUNCH, p = K.onArc( A, B, hh, x.t ), delay = delay0 + put * 25, ax = sg * ( ( outer - hh ) * fAt( x.t ) / lean + 9 );
+			// where another arm's name or what its hop says stands already, this one waits for the next bunch out
+			const name = { x1: sg > 0 ? p.x + ax - 2 : p.x + ax - x.w - 2, y1: p.y - tx( 8 ), x2: sg > 0 ? p.x + ax + x.w + 2 : p.x + ax + 2, y2: p.y + tx( 5 ) };
+			if ( !free( name ) || !free( { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } ) ) {
+				return;
+			}
+			taken.push( name, { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } );
+			used.add( x.m.id );
+			addNode( sc, x.m.id, p, 'dot', { tight: true, r: 4, delay, o: 1, label: x.label, span: [ u, v ],
+				at: { x: ax, y: 3.5, anchor: sg > 0 ? 'start' : 'end' } } );
+			const leg = { o: 0.85, fine: true, role: 'leg', c: x.m.id, delay: delay + 30 };
+			addLine( sc, u, x.m.id, x.m.ta, Object.assign( { bow: K.arcBow( A, B, hh, 0, x.t ) }, leg ) );
+			addLine( sc, x.m.id, v, x.m.tb, Object.assign( { bow: K.arcBow( A, B, hh, x.t, 1 ) }, leg ) );
+			put++;
+		} );
+		rest = rest.filter( ( m ) => !used.has( m.id ) );
+		h = outer + Math.max( ...bunch.map( ( x ) => ( x.w + 21 ) / fAt( x.t ) ) );      // the next bunch: clear of each of these names at its own height
+	}
+	return put;
 }
 function hubWays( sc, rows, hub, geo, W, H, skips ) {
-	const n = rows.length, C = geo.C, big = roomy( W, H ), wd = Math.max( 1, T / TEXT );
+	const n = rows.length, C = geo.C, up = geo.up, big = roomy( W, H ), wd = Math.max( 1, T / TEXT );
 	const taken = [], used = new Set(), inSight = new Set( rows.flatMap( ( r ) => r.chain ) );
 	const box = ( x1, y1, x2, y2 ) => taken.push( { x1, y1, x2, y2 } );
 	const RS = ( id ) => ( P( id ).img ? 26 : ( P( id ).inst ? 22 : 13 ) );      // an end's circle, as draw.node draws it
+	// Which side of the middle a way is on, across the ways: -1 over it (left of it, top to bottom), 1 under it (right
+	// of it); the way through the very middle counts as over it (as right of it, top to bottom). A way's rainbows
+	// stand on that side of its arms, toward the frame's edge, and the names of its pickers between on the other.
+	const sideOf = ( i ) => Math.sign( i - ( n - 1 ) / 2 ) || ( up ? 1 : -1 );
+	const arms = geo.arms.flatMap( ( a ) => [ [ a.left, 'left' ], [ a.right, 'right' ] ].filter( ( [ ids ] ) => ids ).map( ( [ ids, side ] ) => {
+		const E = geo.at( a.i, side ), len = Math.hypot( C.x - E.x, C.y - E.y );
+		return { i: a.i, ids, side, E, len, L: ids.length - 1, c: sideOf( a.i ), d: { x: ( C.x - E.x ) / len, y: ( C.y - E.y ) / len } };
+	} ) );
 	const hubName = geo.nameOf( hub ), hw = wide( hubName, FONT.subject ), hr = RS( hub );
-	// The middle's name, under them or over them: every hop out of the middle has its rainbow's arcs start there, and
-	// the shorter the hop, the closer they keep to the middle. So the name goes to the side whose shortest hop is
-	// the longer; under, where they are as long.
-	const least = ( up ) => Math.min( Infinity, ...geo.arms.filter( ( a ) => ( a.i <= ( n - 1 ) / 2 ) === up ).flatMap( ( a ) => [ [ a.left, geo.xL ], [ a.right, geo.xR ] ]
-		.filter( ( [ ids ] ) => ids ).map( ( [ ids, x ] ) => Math.hypot( C.x - x, C.y - geo.y( a.i ) ) / ( ids.length - 1 ) ) ) );
-	const over = least( true ) > least( false );
+	// The middle's name: every hop out of the middle has its rainbow's arcs start there, and the shorter the hop, the
+	// closer they keep to the middle. So the name goes to the side whose shortest hop is the longer: over the middle
+	// or under it (left of it or right of it, top to bottom); under it (right of it), where they are as long.
+	const least = ( c ) => Math.min( Infinity, ...arms.filter( ( a ) => a.c === c ).map( ( a ) => a.len / a.L ) ), first1 = least( -1 ) > least( 1 );
 	box( C.x - hr - 2, C.y - hr - 2, C.x + hr + 2, C.y + hr + 2 );
-	box( C.x - hw / 2 - 3, over ? C.y - hr - 10 - tx( 20 ) : C.y + hr + 6, C.x + hw / 2 + 3, over ? C.y - hr - 4 : C.y + hr + 12 + tx( 20 ) );
+	if ( up ) {
+		box( first1 ? C.x - hr - 14 - hw : C.x + hr + 10, C.y - tx( 12 ), first1 ? C.x - hr - 10 : C.x + hr + 14 + hw, C.y + tx( 12 ) );
+	} else {
+		box( C.x - hw / 2 - 3, first1 ? C.y - hr - 10 - tx( 20 ) : C.y + hr + 6, C.x + hw / 2 + 3, first1 ? C.y - hr - 4 : C.y + hr + 12 + tx( 20 ) );
+	}
 	const subs = rows.map( () => newScene() ), ways = [];
 	// Every picker and every hop's line first, so that nothing said after is set down on one.
-	for ( const { i, left, right } of geo.arms ) {
-		const sub = subs[ i ], up = i <= ( n - 1 ) / 2;
-		addNode( sub, hub, C, 'subject', { label: hubName, below: !over, rabbit: !i && rows[ 0 ].chain[ 0 ] === hub } );
-		for ( const [ ids, x ] of [ [ left, geo.xL ], [ right, geo.xR ] ] ) {
-			if ( !ids ) {
-				continue;
-			}
-			const E = { x, y: geo.y( i ) }, L = ids.length - 1, len = Math.hypot( C.x - E.x, C.y - E.y ), d = { x: ( C.x - E.x ) / len, y: ( C.y - E.y ) / len };
-			const at = ( k ) => ( { x: E.x + ( C.x - E.x ) * k / L, y: E.y + ( C.y - E.y ) * k / L } );
-			const lefty = x < C.x, label = geo.nameOf( ids[ 0 ] ), lw = wide( label, FONT.subject ), R0 = RS( ids[ 0 ] ), tall = Math.max( R0, tx( 12 ) ) + 2;
-			addNode( sub, ids[ 0 ], E, 'subject', { rabbit: !i && rows[ 0 ].chain[ 0 ] === ids[ 0 ], side: lefty ? 'left' : 'right', label } );
-			box( lefty ? E.x - R0 - 14 - lw : E.x - R0 - 2, E.y - tall, lefty ? E.x + R0 + 2 : E.x + R0 + 14 + lw, E.y + tall );
-			// Those between, each named on the side of the arm its rainbows are not: under a level arm; beside a
-			// sloping one, where the arm runs away from the name.
-			const down = { x: -d.y * Math.sign( d.x ), y: Math.abs( d.x ) }, inner = up ? down : { x: -down.x, y: -down.y };
-			for ( let k = 1; k < L; k++ ) {
-				// (a name beside a sloping arm has the room out to the frame's edge, where each picker stands a line lower
-				// than the last; under a level one, its own hop's width)
-				const p = at( k ), R = R_OF( ids[ k ] ), level = Math.abs( d.y ) < 0.1, clear = !level && Math.abs( d.y ) * len / L >= tx( 18 );
-				const out = inner.x > 0 ? W - 8 - p.x - R : p.x - R - 8;
-				const name = cut( first( ids[ k ] ), FONT.named, Math.max( 60, Math.min( 170, clear ? out : len / L - 16 ) ) ), w = wide( name, FONT.named );
-				if ( level ) {
-					addNode( sub, ids[ k ], Object.assign( p, { below: true } ), 'named', { label: name, lit: true, delay: 120 } );
-					box( p.x - w / 2 - 2, p.y + R + 4, p.x + w / 2 + 2, p.y + R + 10 + tx( 16 ) );
-				} else {
-					const ax = Math.sign( inner.x ) * ( R * 0.75 + 4 ), ay = inner.y > 0 ? R * 0.75 + tx( 11 ) : -R * 0.75 - 3, east = inner.x > 0;
-					addNode( sub, ids[ k ], p, 'named', { label: name, lit: true, delay: 120, at: { x: ax, y: ay, anchor: east ? 'start' : 'end' } } );
-					box( east ? p.x + ax - 2 : p.x + ax - w - 2, p.y + ay - tx( 11 ), east ? p.x + ax + w + 2 : p.x + ax + 2, p.y + ay + 3 );
-				}
-				box( p.x - R - 2, p.y - R - 2, p.x + R + 2, p.y + R + 2 );
-			}
-			for ( let k = 0; k < L; k++ ) {
-				addLine( sub, ids[ k ], ids[ k + 1 ], G.adj[ ids[ k ] ].get( ids[ k + 1 ] ), { o: 1, emph: true, role: 'hop', c: k === 0 ? ids[ k + 1 ] : ids[ k ], delay: 160 } );
-			}
-			// A rainbow stands to the left of the way from A to B (K.hopLens): over an arm read from the left, under one read from the right.
-			const fwd = lefty === up, chain = fwd ? ids : ids.slice().reverse();
-			ways.push( { sub, i, up, chain, L, hop: len / L, E,
-				lay: { A: fwd ? E : C, B: fwd ? C : E, strands: [ { h: 0, marks: chain.slice( 1, -1 ).map( ( id, k ) => ( { t: ( k + 1 ) / L } ) ) } ], taken, used, under: !up } } );
+	for ( const arm of arms ) {
+		const { i, ids, E, L, len, d } = arm, sub = subs[ i ];
+		addNode( sub, hub, C, 'subject', Object.assign( { label: hubName, rabbit: !i && rows[ 0 ].chain[ 0 ] === hub }, up ? { side: first1 ? 'left' : 'right' } : { below: !first1 } ) );
+		const at = ( k ) => ( { x: E.x + ( C.x - E.x ) * k / L, y: E.y + ( C.y - E.y ) * k / L } );
+		const split = geo.two( ids[ 0 ] ), label = split ? split.a : geo.nameOf( ids[ 0 ] ), lw = split ? split.w : wide( label, FONT.subject ), R0 = RS( ids[ 0 ] );
+		const tall = Math.max( R0, tx( 12 ) ) + 2, start = arm.side === 'left', more = split ? tx( NAME_LH.subject ) : 0;
+		addNode( sub, ids[ 0 ], E, 'subject', Object.assign( { rabbit: !i && rows[ 0 ].chain[ 0 ] === ids[ 0 ], label, label2: split ? split.b : '' }, up ? { below: !start } : { side: start ? 'left' : 'right' } ) );
+		if ( up ) {
+			box( E.x - Math.max( R0, lw / 2 ) - 3, start ? E.y - R0 - 10 - tx( 20 ) - more : E.y - R0 - 2, E.x + Math.max( R0, lw / 2 ) + 3, start ? E.y + R0 + 2 : E.y + R0 + 12 + tx( 20 ) + more );
+		} else {
+			box( start ? E.x - R0 - 14 - lw : E.x - R0 - 2, E.y - tall, start ? E.x + R0 + 2 : E.x + R0 + 14 + lw, E.y + tall );
 		}
+		// The arm's outer side: the one of its two that looks away from the middle, across the ways.
+		let out = { x: d.y, y: -d.x };
+		if ( ( up ? out.x : out.y ) * arm.c < 0 ) {
+			out = { x: -out.x, y: -out.y };
+		}
+		// Those between, each named on the side of the arm its rainbows are not: under a level arm, beside one that
+		// stands straight up, and beside a sloping one where the arm runs away from the name.
+		const inner = { x: -out.x, y: -out.y };
+		for ( let k = 1; k < L; k++ ) {
+			// (a name beside a sloping arm has the room out to the frame's edge, or top to bottom to the middle way, where
+			// each picker stands a line lower than the last; under a level one, its own hop's width)
+			const p = at( k ), R = R_OF( ids[ k ] ), level = Math.abs( d.y ) < 0.1, straight = Math.abs( d.x ) < 0.1, clear = !level && Math.abs( d.y ) * len / L >= tx( 18 );
+			const room = up ? ( straight ? slot0( geo, n, W ) * Math.abs( p.y - C.y ) / Math.abs( E.y - C.y ) : Math.abs( C.x - p.x ) ) - R - 26 : ( inner.x > 0 ? W - 8 - p.x - R : p.x - R - 8 );
+			const wideAs = Math.max( 60, Math.min( 170, clear ? room : len / L - 16 ) ), one = cut( first( ids[ k ] ), FONT.named, wideAs );
+			// a name that would be cut goes on two lines, where it stands beside its picker
+			const two = !level && one.indexOf( '…' ) >= 0 ? twoLines( first( ids[ k ] ), FONT.named, wideAs ) : null;
+			// and one that neither holds (hard by the middle way, top to bottom) stands level on the arm's outer side,
+			// whole, where its hops' rainbows part: their names keep off it
+			const flip = !level && !two && one.indexOf( '…' ) >= 0;
+			const name = flip ? cut( first( ids[ k ] ), FONT.named, 170 ) : ( two ? two.a : one ), w = two ? two.w : wide( name, FONT.named ), lh = two ? tx( NAME_LH.named ) : 0;
+			if ( level ) {
+				addNode( sub, ids[ k ], Object.assign( p, { below: true } ), 'named', { label: name, lit: true, delay: 120 } );
+				box( p.x - w / 2 - 2, p.y + R + 4, p.x + w / 2 + 2, p.y + R + 10 + tx( 16 ) );
+			} else {
+				const east = flip ? out.x > 0 : inner.x > 0, ax = ( east ? 1 : -1 ) * ( straight || flip ? R + 6 : R * 0.75 + 4 ), ay = straight || flip ? tx( 4 ) : ( inner.y > 0 ? R * 0.75 + tx( 11 ) : -R * 0.75 - 3 );
+				// (a second line goes under the first: a name over its picker starts a line higher for it)
+				const y0 = ay < 0 ? ay - lh : ay;
+				addNode( sub, ids[ k ], p, 'named', { label: name, label2: two ? two.b : '', lit: true, delay: 120, at: { x: ax, y: y0, anchor: east ? 'start' : 'end' } } );
+				box( east ? p.x + ax - 2 : p.x + ax - w - 2, p.y + y0 - tx( 11 ), east ? p.x + ax + w + 2 : p.x + ax + 2, p.y + y0 + lh + 3 );
+			}
+			box( p.x - R - 2, p.y - R - 2, p.x + R + 2, p.y + R + 2 );
+		}
+		for ( let k = 0; k < L; k++ ) {
+			addLine( sub, ids[ k ], ids[ k + 1 ], G.adj[ ids[ k ] ].get( ids[ k + 1 ] ), { o: 1, emph: true, role: 'hop', c: k === 0 ? ids[ k + 1 ] : ids[ k ], delay: 160 } );
+		}
+		// A rainbow stands to the left of the way from A to B (K.hopLens): the arm is read from the end that puts its
+		// outer side there. An arm more across the frame than down it has its names over their beads, or under them
+		// where the rainbow hangs (hopLenses); a steeper one, beside them (sideLens).
+		const fwd = -out.y * d.x + out.x * d.y > 0, chain = fwd ? ids : ids.slice().reverse();
+		ways.push( { sub, i, c: arm.c, out, chain, L, hop: len / L, E, steep: Math.abs( d.x ) < 0.64, halves: [],
+			lay: { A: fwd ? E : C, B: fwd ? C : E, strands: [ { h: 0, marks: chain.slice( 1, -1 ).map( ( id, k ) => ( { t: ( k + 1 ) / L } ) ) } ], taken, used, under: out.y > 0 } } );
 	}
 	// Then what each hop's two share, on the hop.
 	for ( const w of ways ) {
-		const room = Math.min( 220 * wd, w.hop - 44 );
+		const room = Math.min( 220 * wd, w.steep ? Math.max( 110, geo.up ? slot0( geo, n, W ) * 0.6 : 220 ) : w.hop - 44 );
 		for ( let k = 0; k < w.L && room >= 60; k++ ) {
+			const before = taken.length;
 			sayHop( w.sub, w.lay, 0, k / w.L, ( k + 1 ) / w.L, w.chain[ k ], w.chain[ k + 1 ], G.adj[ w.chain[ k ] ].get( w.chain[ k + 1 ] ), room );
+			w.halves[ k ] = taken.length > before ? ( taken[ taken.length - 1 ].x2 - taken[ taken.length - 1 ].x1 ) / 2 : 0;
 		}
 	}
 	// Then each hop's rainbow, as far off its arm as the frame's edge or the next arm leaves room for.
-	const per = [], every = new Set();
+	const per = [], every = new Set(), pt = ( A, B, t ) => ( { x: A.x + ( B.x - A.x ) * t, y: A.y + ( B.y - A.y ) * t } );
 	let at = 0;
 	for ( const w of ways ) {
+		const A = w.lay.A, B = w.lay.B;
 		const between = w.chain.slice( 0, -1 ).map( ( u, k ) => ( w.hop >= 150 ? K.mutuals( G, u, w.chain[ k + 1 ] ).filter( ( m ) => !inSight.has( m.id ) ) : [] ) );
 		between.flat().forEach( ( m ) => every.add( m.id ) );
-		w.lay.rooms = between.map( ( list, k ) => {
-			const t = ( k + 0.5 ) / w.L, M = { x: w.lay.A.x + ( w.lay.B.x - w.lay.A.x ) * t, y: w.lay.A.y + ( w.lay.B.y - w.lay.A.y ) * t };
-			const closing = 1 - Math.abs( M.x - w.E.x ) / Math.abs( C.x - w.E.x );     // two arms are this much of their ends' distance apart here
-			const edge = w.up ? ( w.i === 0 ? M.y - geo.TOP - 14 : ( geo.y( w.i ) - geo.y( w.i - 1 ) ) * closing - 46 ) :
-				( w.i === n - 1 ? H - 60 - M.y - tx( 14 ) : ( geo.y( w.i + 1 ) - geo.y( w.i ) ) * closing - 46 );
-			return Math.min( 250 * big, edge );
+		const rooms = between.map( ( list, k ) => {
+			const M = pt( A, B, ( k + 0.5 ) / w.L );
+			const closing = Math.hypot( C.x - M.x, C.y - M.y ) / Math.hypot( C.x - w.E.x, C.y - w.E.y );     // two arms are this much of their ends' distance apart here
+			const next = w.i + w.c, side = next < 0 || next >= n ? geo.edge( M, w.c ) : Math.abs( geo.cross( next ) - geo.cross( w.i ) ) * closing - 46;
+			// and not past the middle, along the ways: the arm on the middle's other side has its own rainbow there
+			const past = ( up ? Math.abs( C.y - M.y ) / Math.max( 0.2, Math.abs( w.out.y ) ) : Math.abs( C.x - M.x ) / Math.max( 0.2, Math.abs( w.out.x ) ) ) - 16;
+			return Math.min( side, past );
 		} );
-		per.push( ...hopLenses( w.sub, w.lay, w.chain, between, W, H, 0, 0, skips.slice( at, at + w.L ) ).per );
+		if ( w.steep ) {
+			between.forEach( ( list, k ) => {
+				const turned = fromSkip( list, skips[ at + k ] || 0 );
+				const put = sideLens( w.sub, pt( A, B, k / w.L ), pt( A, B, ( k + 1 ) / w.L ), w.chain[ k ], w.chain[ k + 1 ], turned, w.halves[ k ] || 0, rooms[ k ], Math.round( 10 * big ), used, 420 + k * 40, taken );
+				per.push( { put, of: list.length } );
+			} );
+		} else {
+			w.lay.rooms = rooms.map( ( r ) => Math.min( 250 * big, r ) );
+			per.push( ...hopLenses( w.sub, w.lay, w.chain, between, W, H, 0, 0, skips.slice( at, at + w.L ) ).per );
+		}
 		at += w.L;
 	}
 	// of: how many there are to draw in all, each counted once, though they be tied to both ends of several hops
-	return { per, round: used.size, of: every.size, on: subs.map( ( sub, i ) => setDown( sc, sub, i, 0, hub ) ) };
+	return { per, round: used.size, of: every.size, who: [ ...used ], on: subs.map( ( sub, i ) => setDown( sc, sub, i, 0, hub ) ) };
 }
+/** A way's share of the frame's width, top to bottom (hubRoom). */
+const slot0 = ( geo, n, W ) => ( W - 16 ) / n;
 
 function complexScene( v ) {
 	const { W, H } = frame(), sc = newScene();
 	const rows = v.x.map( ( t ) => K.byWay( G, t[ 0 ], t[ 1 ], t[ 2 ] ) ).filter( ( r ) => r && r.chain );
 	const n = Math.max( 1, rows.length ), rowH = H / n, on = [];     // on[i]: picker -> the key they stand by on way i
 	let per = [];                                                    // each hop's count, for the button (othersButton)
-	const hub = UP ? null : K.hubOf( rows ), star = hub === null ? null : hubRoom( rows, hub, W, H );
+	const hub = K.hubOf( rows ), star = hub === null ? null : hubRoom( rows, hub, W, H );
 	let round = 0;
 	if ( star ) {
 		const draw = ( scene, skips ) => hubWays( scene, rows, hub, star, W, H, skips );
 		const got = draw( sc, turnSkips( ( skips ) => draw( newScene(), skips ).per ) );
 		round = got.round;
-		per = [ { put: got.round, of: got.of } ];                    // nobody is in two of its rainbows: the button says how many more people
+		// Nobody is in two of its rainbows: the button says how many more people. And where another turn would draw
+		// the very same ones (a phone, with room for one short name), there are no others to offer: no button.
+		turnNow++;
+		const next = draw( newScene(), turnSkips( ( skips ) => draw( newScene(), skips ).per ) ).who;
+		turnNow--;
+		per = next.length === got.who.length && next.every( ( id ) => got.who.includes( id ) ) ? [] : [ { put: got.round, of: got.of } ];
 		on.push( ...got.on );
 	}
 	( star ? [] : rows ).forEach( ( row, i ) => {
@@ -2287,7 +2424,7 @@ function complexScene( v ) {
 			row.spur.length ? ', turning at ' + first( row.spur[ 0 ] ) + ' for ' + first( row.via ) : ( row.via !== null && rows.length > 1 ? ' by way of ' + first( row.via ) : '' ) );
 	} );
 	if ( round ) {
-		sc.sub.push( UP ? ' · beside the hops, ' : ( star ? ' · round the hops, ' : ' · over the hops, ' ), h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both ends of one' );
+		sc.sub.push( star ? ' · round the hops, ' : ( UP ? ' · beside the hops, ' : ' · over the hops, ' ), h( 'b', null, K.plural( round, 'picker' ) ), ' tied to both ends of one' );
 	}
 	if ( cross.length ) {
 		sc.sub.push( ' · ', h( 'b', null, K.plural( Math.min( cross.length, X_WEB ), 'line' ) ), ' between the ways' + ( cross.length > X_WEB ? ', of ' + cross.length : '' ) );
