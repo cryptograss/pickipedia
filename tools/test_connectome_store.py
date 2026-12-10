@@ -309,7 +309,7 @@ def test_a_show_page_is_read_with_its_ensemble_however_it_is_written():
 """
     got = S.show_page("Show:KyleTuttle-26482267", text)
     assert got == {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's Country Cocktail Lounge",
-                   "block": "26482267", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
+                   "block": "26482267", "day": "", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
                                                      "Geoff Saunders": ["bass"]}}
     assert S.show_page("Show:Nobody-1", "{{Show|artists=X|venue=Y|blockheight=1}}") is None     # nobody on stage
     assert S.show_page("Show:A-1", "{{Show|artists=X|official_poster=File:Dees.jpg}}\n{{Ensemble|Ann}}")["poster"] == "Dees.jpg"
@@ -395,6 +395,64 @@ def test_a_show_pages_sit_ins_under_a_heading_are_an_act_of_their_own():
     assert got["bands"] == [{"title": "", "members": ["John Beck", "Luke Sands"]},               # the band, by the page's artist
                             {"title": "Sit-ins", "members": ["Allen Cooke"]},
                             {"title": "More of the band", "members": ["Adam Dalton"]}]
+
+
+def test_a_night_with_no_block_is_dated_by_the_day_its_page_says():
+    # Justin, #connectome, 10 Dec 2026: the nights at Tex Logan's house, 1965 and 1966, as show pages. Ethereum's
+    # first block is from 2015: such a night has no block to give, and its page's date= is its date.
+    for said, day in (("1965-06-17", "1965-06-17"), ("17 June 1965", "1965-06-17"), ("June 17, 1965", "1965-06-17"),
+                      ("Thursday, 17 June 1965", "1965-06-17"), ("Friday, November 27, 2026", "2026-11-27"),
+                      ("Wednesday, 2 September 2026", "2026-09-02"), ("[[1966]]", "1966"), ("1964-10", "1964-10"),
+                      ("June 20th, 1966", "1966-06-20"), ("31 Oct 1964", ""), ("30 February 1965", ""),
+                      ("1965-13-01", ""), ("a summer night", ""), ("", ""), (None, "")):
+        assert S.day_said(said) == day, said
+    night = S.show_page("Show:TexLoganHouse-1965-06-17", """{{Show
+|status=proposed
+|artists=[[Bill Monroe]]
+|venue=Tex Logan's house
+|date=Thursday, 17 June 1965
+}}
+== Ensemble ==
+* [[Tex Logan]]: fiddle, vocals
+* [[Bill Monroe]]: mandolin
+""")
+    assert night["block"] == "" and night["day"] == "1965-06-17"
+    assert set(night["ensemble"]) == {"Tex Logan", "Bill Monroe"}
+    rows = S.from_releases([night])
+    assert {r["target"]["date"] for r in rows} == {"1965-06-17"} and {r["target"]["kind"] for r in rows} == {"show"}
+    # with a block, the block is the date, whatever date= says beside it (every show page of 2026 has both)
+    both = S.show_page("Show:X-26510890", "{{Show|artists=X|blockheight=26510890|date=Friday, November 27, 2026}}\n{{Ensemble|Ann|Bob}}")
+    assert both["block"] == "26510890" and both["day"] == ""
+    assert {r["target"]["date"] for r in S.from_releases([both])} == {"block 26510890"}
+    # and a date nobody can read is no date: the night is still read, undated
+    vague = S.show_page("Show:X-1", "{{Show|artists=X|date=a summer night}}\n{{Ensemble|Ann|Bob}}")
+    assert vague["day"] == "" and {r["target"]["date"] for r in S.from_releases([vague])} == {""}
+
+
+def test_a_show_pages_lineup_is_read_only_as_far_as_a_person_has_verified_it():
+    # A whole {{Ensemble}} inside a wrapper used to be read: the names in it carry no brace of their own.
+    box = "{{Show|artists=X|date=1965-06-17}}\n"
+    block = "{{Ensemble\n|Tex Logan\n|Bill Monroe\n|title=Cotton-Eyed Joe\n}}"
+    assert set(S.show_page("Show:A-1", box + block)["ensemble"]) == {"Tex Logan", "Bill Monroe"}
+    assert S.show_page("Show:A-1", box + '<proposed by="Blu">' + block + "</proposed>") is None
+    assert S.show_page("Show:A-1", box + "{{Bot_proposes|" + block + "|by=Blu}}") is None
+    # a verified block beside a proposed one: only the verified one's people stood there
+    mixed = S.show_page("Show:A-1", box + "{{Ensemble|Peter Rowan|Bill Keith}}\n{{Bot_proposes|" + block + "|by=Blu}}")
+    assert set(mixed["ensemble"]) == {"Peter Rowan", "Bill Keith"}
+    # list lines: the verified ones, and a heading whose every line still waits names no act
+    listed = S.show_page("Show:A-1", box + """== Ensemble ==
+* [[Tex Logan]]: fiddle
+* {{Bot_proposes|[[David Grisman]]: bass|by=Blu}}
+<proposed by="Blu">
+* [[Bill Keith]]: banjo
+</proposed>
+=== White House Blues ===
+* {{Bot_proposes|[[Richard Greene]]: fiddle|by=Blu}}
+""")
+    assert listed["ensemble"] == {"Tex Logan": ["fiddle"]} and [b["title"] for b in listed["bands"]] == [""]
+    # what somebody proposes to take off still stands until a person agrees
+    going = S.show_page("Show:A-1", box + '== Ensemble ==\n<proposed by="Blu" action="remove">\n* [[Tex Logan]]\n</proposed>\n')
+    assert set(going["ensemble"]) == {"Tex Logan"}
 
 
 def test_videos_and_show_pages_put_their_people_on_stage_together():
