@@ -322,3 +322,56 @@
 .pp-moodlinks-foot h2 {
 	font-size: 1.2em;
 }
+
+/*
+ * "+ Report a show here" under a venue's, a band's or a picker's title, for a reader signed in (Hooks.php,
+ * addShowReport): one tap to Special:ReportShow with that name filled in. A button's size, since it's most
+ * likely tapped on a phone at the show itself.
+ */
+.pp-report-show-link {
+	display: inline-block;
+	margin: 0.3em 0 0.2em;
+	padding: 0.35em 0.9em;
+	border: 1px solid #36c;
+	border-radius: 18px;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.pp-report-show-link:hover,
+.pp-report-show-link:focus {
+	background: #eaf3ff;
+	text-decoration: none;
+}
+
+/* --- clips -------------------------------------------------------------- *
+ *
+ * A clip saved in magenta (Magenta:Clips), played on a page as in a Mood:
+ * "/clips huh" on a line of its own, or {{#clip:huh}} (src/Clips.php). No
+ * ground of its own, so night has nothing to answer.
+ */
+
+.pp-clip {
+	display: inline-flex;
+	flex-direction: column;
+	max-width: min( 100%, 18rem );
+	margin: 0.4em 0;
+	vertical-align: top;
+}
+
+.pp-clip-video {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 6px;
+	background: #000;
+}
+
+/* The sidebar's mark: one of six drawings of the circle, with women among the players, as the server chose
+   for the page (src/Logo.php). By night, night/night.less has the same six with the name in night's ink. */
+body.pp-logo-1 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-1.png ); background-size: 135px 135px; }
+body.pp-logo-2 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-2.png ); background-size: 135px 135px; }
+body.pp-logo-3 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-3.png ); background-size: 135px 135px; }
+body.pp-logo-4 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-4.png ); background-size: 135px 135px; }
+body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-5.png ); background-size: 135px 135px; }
+body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-6.png ); background-size: 135px 135px; }

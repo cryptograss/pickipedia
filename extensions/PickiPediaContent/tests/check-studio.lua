@@ -4,12 +4,13 @@
 -- Run from the extension root:  lua tests/check-studio.lua
 package.path = "./lua/?.lua;" .. package.path
 
-local recorded = { subobjects = {}, asks = {}, onTheRecord = {}, urls = {}, templates = {} }
+local recorded = { subobjects = {}, asks = {}, onTheRecord = {}, flac = {}, urls = {}, templates = {} }
 local answers = {}      -- query substring -> answer
 local licenceAnswer = "CC BY-SA 4.0"
 local artistAnswer = "Justin Myles Holmes"
 local artAnswer = ""
 local onTheRecordAnswer = ""
+local flacAnswer = ""
 
 mw = {
 	text = {
@@ -95,6 +96,9 @@ local function makeFrame( args, parentArgs )
 			elseif name == "#ontherecord" then
 				table.insert( recorded.onTheRecord, params )
 				return onTheRecordAnswer
+			elseif name == "#downloadflac" then
+				table.insert( recorded.flac, params )
+				return flacAnswer
 			end
 			return ""
 		end,
@@ -177,6 +181,7 @@ print( "\nA cut that names its release:" )
 recorded.subobjects, recorded.onTheRecord, recorded.urls, recorded.templates = {}, {}, {}, {}
 artAnswer = "File:four-masks-temp.png"
 onTheRecordAnswer = '<div class="pp-on-record">the tracks</div>'
+recorded.flac, flacAnswer = {}, '<div class="pp-cut-flac">the flac buttons</div>'
 out = studio.cut( makeFrame( {}, {
 	studio = "Tunesmith Studios",
 	record = "4masks",
@@ -190,6 +195,11 @@ check( "the record's tracks are asked for, not typed out",
 		and recorded.onTheRecord[1][2] == "4masks",
 	out )
 check( "and shown", out:find( "the tracks", 1, true ) ~= nil, out )
+check( "the flac to keep is asked for by the cut's own CID",
+	#recorded.flac == 1 and recorded.flac[1][1] == "QmS3QEZ", out )
+check( "and stands between the record's tracks and the chart links",
+	out:find( "the tracks", 1, true ) < out:find( "the flac buttons", 1, true )
+		and out:find( "the flac buttons", 1, true ) < out:find( "pp-cut-links", 1, true ), out )
 check( "the release is linked", out:find( "%[%[Release:QmS3QEZ|the release%]%]" ) ~= nil, out )
 check( "its chart too", out:find( "%[%[Release:QmS3QEZ/Metadata|its chart%]%]" ) ~= nil, out )
 check( "with a way to edit the chart by hand: the wiki's own edit URL for it",

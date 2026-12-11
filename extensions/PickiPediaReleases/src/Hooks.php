@@ -44,6 +44,10 @@ class Hooks implements
 		$parser->setFunctionHook( 'ontherecord', static function ( $parser, $track = '', $record = '' ) {
 			return OnTheRecord::forTrack( $parser, (string)$track, (string)$record );
 		} );
+		// {{#downloadflac:<track CID>}}: the track's flac and its record's, to keep (CutFlac.php)
+		$parser->setFunctionHook( 'downloadflac', static function ( $parser, $track = '' ) {
+			return CutFlac::forTrack( $parser, (string)$track );
+		} );
 	}
 
 	/**
@@ -104,7 +108,7 @@ class Hooks implements
 		$timestamp = (int)( microtime( true ) * 1000 );
 
 		// Upload token — any logged-in user can upload to staging
-		$uploadToken = hash_hmac( 'sha256', "upload:{$username}:{$timestamp}", $apiKey );
+		$uploadToken = DeliveryKidTokens::mint( $apiKey, 'upload', $username, $timestamp );
 
 		$jsVars = [
 			'wgDeliveryKidUrl' => $apiUrl,
@@ -118,7 +122,7 @@ class Hooks implements
 		if ( $isReleaseDraft ) {
 			$canFinalize = $user->isAllowed( 'finalize-release' );
 			if ( $canFinalize ) {
-				$finalizeToken = hash_hmac( 'sha256', "finalize:{$username}:{$timestamp}", $apiKey );
+				$finalizeToken = DeliveryKidTokens::mint( $apiKey, 'finalize', $username, $timestamp );
 				$jsVars['wgFinalizeToken'] = $finalizeToken;
 				$jsVars['wgCanFinalize'] = true;
 			}

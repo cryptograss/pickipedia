@@ -191,6 +191,9 @@ a.bs-chip--magenta {
 	overflow: visible;
 }
 .bs-body .mw-heading { margin: 2.1em 0 0.8em; font-size: inherit; }
+/* The page may come with bare headings, no .mw-heading around them (the live wiki serves posts so, 3 Dec
+   2026): they get the same room, or a heading sits flush on the paragraph under it (Justin, #interfaces). */
+.bs-body .mw-parser-output > :is( h2, h3, h4, h5, h6 ) { margin: 2.1em 0 0.8em; }
 .bs-body .mw-heading2, .bs-body h2 { font-size: 1.55em; }
 .bs-body .mw-heading3, .bs-body h3 { font-size: 1.22em; }
 .bs-body .mw-heading4, .bs-body h4,
@@ -204,7 +207,16 @@ a.bs-chip--magenta {
 	display: inline;
 	font-size: inherit;
 }
-.bs-body .mw-heading:first-child { margin-top: 0; }
+.bs-body .mw-heading:first-child,
+.bs-body .mw-parser-output > :is( h2, h3, h4, h5, h6 ):first-child { margin-top: 0; }
+
+/* Italics in the words: a face whose italic reads at length. Palatino's (P052 where Iowan isn't) is narrow
+   and calligraphic, hard going for a whole paragraph (Justin, #interfaces, 3 Dec 2026); Charter's,
+   Georgia's and Century Schoolbook's (C059) are open and steady. Iowan, where it is, keeps its own. */
+.bs-body :is( i, em ) {
+	font-family: "Iowan Old Style", Charter, "Bitstream Charter", Georgia, "Century Schoolbook", "Century Schoolbook L", C059, var( --bs-serif );
+	letter-spacing: 0.01em;
+}
 .bs-body .mw-editsection {
 	margin-left: 0.6em;
 	font: 400 0.75rem/1 var( --bs-sans );
@@ -268,14 +280,14 @@ a.bs-chip--magenta {
 .bs-body dl { margin: 0 0 1.25em; }
 .bs-body dd { margin-left: 1.4em; }
 
+/* A quotation: set off by the rule and the softer ink, upright. In italic a long one was hard going
+   (Justin, #interfaces, 3 Dec 2026: "the font is too fancy"); an <i> inside it is still italic. */
 .bs-body blockquote {
 	margin: 1.8em 0;
 	padding: 0.1em 0 0.1em 1.2em;
 	border-left: 3px solid var( --bs-rust );
 	color: var( --bs-soft );
-	font-style: italic;
-	font-size: 1.08em;
-	line-height: 1.5;
+	line-height: 1.6;
 }
 .bs-body blockquote > :last-child { margin-bottom: 0; }
 
@@ -353,6 +365,15 @@ a.bs-chip--magenta {
 	color: var( --bs-ink );
 	font-weight: 650;
 	text-align: left;
+}
+
+/* A picture with a night version of its own, as night.less has it (.pp-by-day, .pp-by-night): by dark, the night's.
+   The night one is written hidden, so without this the day's shows. */
+:root.bs-root.bs-dark .pp-by-day { display: none !important; }
+:root.bs-root.bs-dark .pp-by-night { display: block !important; }
+@media ( prefers-color-scheme: dark ) {
+	:root.bs-root:not( .bs-light ) .pp-by-day { display: none !important; }
+	:root.bs-root:not( .bs-light ) .pp-by-night { display: block !important; }
 }
 
 /* A patch of colour a template brought with it keeps dark words on it by night (--bs-on-patch). */
@@ -448,6 +469,17 @@ a.bs-chip--magenta {
 		margin: 1.5em auto;
 	}
 }
+
+/* Too wide to stand beside the words (Post::widen): on a line of its own, on its side, at its size. After the
+   rules above, and as specific as the most specific of them, so it holds on a phone too. */
+.bs-body figure.bs-wide[class] {
+	float: none;
+	clear: both;
+	max-width: 100%;
+	margin: 1.8em 0;
+}
+.bs-body figure.bs-wide.mw-halign-right,
+.bs-body figure.bs-wide[typeof]:not( [class*="mw-halign-"] ) { margin-left: auto; }
 
 .bs-body ul.gallery {
 	display: grid;

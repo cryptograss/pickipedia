@@ -52,6 +52,27 @@ check( 'a block naming nothing gets the page\'s stack, not a cut card',
 check( 'a cut whose card was never built gets nothing, not an empty box',
 	Connectome::cardFor( $dir, "Song:Barlow's Jig", 'Vowel Sounds', '', '' ) === '' );
 
+// A search for a picker (Hooks::onSpecialSearchResultsPrepend; Justin, #emergence, 8 Dec 2026): the graph's own
+// name for what was searched, from names.json beside the cards folder.
+$names = "$dir/names.json";
+file_put_contents( $names, json_encode( [
+	'Samson Grisman' => [ 'Sam Grisman', 'Samson Grisman' ],
+	'Bronwyn Keith-Hynés' => [ 'Bronwyn Keith-Hynes' ],
+	'Sam' => [ 'Sam' ],
+] ) );
+check( 'names.json sits beside the cards folder', Connectome::namesFile( "$dir/cards" ) === $names );
+check( 'the name as the graph writes it', Connectome::pickerNamed( $names, 'Samson Grisman' ) === 'Samson Grisman' );
+check( 'any spelling a source used', Connectome::pickerNamed( $names, 'Sam Grisman' ) === 'Samson Grisman' );
+check( 'case, spaces, underscores and quotes don\'t count',
+	Connectome::pickerNamed( $names, '  "sam_grisman" ' ) === 'Samson Grisman' );
+check( 'beyond ASCII, in either case', Connectome::pickerNamed( $names, 'BRONWYN KEITH-HYNÉS' ) === 'Bronwyn Keith-Hynés' );
+check( 'a picker\'s own name wins over a spelling', Connectome::pickerNamed( $names, 'sam' ) === 'Sam' );
+check( 'a name the graph doesn\'t know is nothing', Connectome::pickerNamed( $names, 'Billy Strings' ) === '' );
+check( 'an empty search is nothing', Connectome::pickerNamed( $names, '  ' ) === '' );
+check( 'no names file, nothing', Connectome::pickerNamed( "$dir/nowhere.json", 'Sam Grisman' ) === '' );
+check( 'the big graph opens on the picker as the cards write it',
+	Connectome::graphUrl( 'Aaron McDaris' ) === '/bacon?p=Aaron+McDaris' );
+
 array_map( 'unlink', glob( "$dir/*" ) );
 rmdir( $dir );
 

@@ -138,6 +138,19 @@ $wgNamespaceAliases['VC'] = NS_VERSIONCONTROL;
 $wgNamespaceAliases['VC_talk'] = NS_VERSIONCONTROL_TALK;
 $wgNamespacesWithSubpages[NS_VERSIONCONTROL] = true;
 
+# The Bacon namespace: bacon graphs kept as shared (Justin, #connectome, 16 Nov
+# 2026: "a permalink that I can copy and paste to someone and share that exact
+# thing"). A signed-in reader's 🔗 on the big graph keeps the view in sight
+# here, as Bacon:<its ID>, and /bacon/<its ID> draws it from the page
+# (assets/connectome/connectome.js). Each page links the pickers in it, so
+# their pages know. Made by the graph, not written: kept out of search
+# engines' indexes, and out of the wiki's own search unless asked for.
+define( "NS_BACON", 3018 );
+define( "NS_BACON_TALK", 3019 );
+$wgExtraNamespaces[NS_BACON] = "Bacon";
+$wgExtraNamespaces[NS_BACON_TALK] = "Bacon_talk";
+$wgNamespaceRobotPolicies[NS_BACON] = 'noindex,follow';
+
 # Make Cryptograss namespace searchable by default
 $wgNamespacesToBeSearchedDefault[NS_CRYPTOGRASS] = true;
 $wgNamespacesToBeSearchedDefault[NS_BLUERAILROAD] = true;
@@ -248,8 +261,14 @@ $wgSVGNativeRendering = true;
 $wgUseInstantCommons = true;
 
 ## Logos
+# The art the fliers were printed from, scaled down (Justin, #connectome, 20 Nov 2026: the mark looked wonky,
+# more so zoomed in on a phone; the file before was 135px wide with the white behind the art only partly taken
+# out). The second file is 540px and stands in at 1.5x and 2x, where the skin draws it 135px wide: sharp on a
+# dense screen, and when a reader zooms in.
 $wgLogos = [
     '1x' => "$wgResourceBasePath/assets/logo.png",
+    '1.5x' => "$wgResourceBasePath/assets/logo-2x.png",
+    '2x' => "$wgResourceBasePath/assets/logo-2x.png",
 ];
 $wgFavicon = "$wgResourceBasePath/assets/favicon.ico";
 
@@ -517,6 +536,16 @@ $wgDeliveryKidUrl = getenv('DELIVERY_KID_URL') ?: 'https://delivery-kid.cryptogr
 if ( getenv('DELIVERY_KID_API_KEY') ) {
 	$wgDeliveryKidApiKey = getenv('DELIVERY_KID_API_KEY');
 }
+
+# PickiPediaConnectionNotes - the connection box: a visitor's note about an
+# unrecorded connection, saved as plain text to Cryptograss talk:Connection
+# inbox by a system user (created on update.php), so a signed-out visitor
+# publishes no IP. Docs: Cryptograss:Bacon graphs/Discovery.
+wfLoadExtension( 'PickiPediaConnectionNotes' );
+# Rate limit for the connection box: 5 notes an hour per visitor, so a
+# script cannot fill the inbox. Keyed by IP for signed-out visitors; the
+# note itself is saved by the system user, so no IP is published.
+$wgRateLimits['connectionnote'] = [ 'ip' => [ 5, 3600 ], 'newbie' => [ 5, 3600 ] ];
 
 # PickiPediaRecordingMetadata - per-recording timeline + ensemble editor.
 # Routes Release:*\/Metadata pages to the recording-metadata-yaml content

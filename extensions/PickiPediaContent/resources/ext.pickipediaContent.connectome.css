@@ -64,6 +64,13 @@ svg.cc .cc-hit {
 	pointer-events: stroke;
 }
 
+/* A click that lands on nothing opens the big graph on whoever the card is about: the paper is a link (.cc-bg),
+   and a line that is no link of its own lets the click through to it. */
+svg.cc > line,
+svg.cc .cc-h .cc-hi,
+svg.cc .cc-h .cc-tip { pointer-events: none; }
+svg.cc .cc-bg { cursor: pointer; }
+
 svg.cc a {
 	text-decoration: none;
 }
@@ -73,7 +80,7 @@ svg.cc a {
 	font-size: 85%;
 }
 
-/* The legend's keys: the three lines, as the card and the big graph draw them. */
+/* The legend's keys: the five lines, as the card and the big graph draw them. */
 .connectome-card .cc-key {
 	display: inline-block;
 	width: 18px;
@@ -81,10 +88,20 @@ svg.cc a {
 }
 
 .connectome-card .cc-gold {
-	border-top: 4px solid #eda100;
+	border-top: 5px solid #eda100;
+}
+
+.connectome-card .cc-green {
+	margin-left: 6px;
+	border-top: 3px solid #2a9441;
+}
+
+.connectome-card .cc-blue {
+	border-top: 3px solid #2f6fb3;
 }
 
 .connectome-card .cc-ink {
+	margin-left: 6px;
 	border-top: 2px solid #52514e;
 }
 
@@ -115,80 +132,12 @@ svg.cc a {
 	font-size: 80%;
 }
 
-/* The big graph, over the page, when a dot or line is clicked (ext.pickipediaContent.connectome.js). */
-#cc-big {
-	display: none;
-	position: fixed;
-	top: 3vh;
-	right: 3vw;
-	bottom: 3vh;
-	left: 3vw;
-	z-index: 9999;
-	overflow: hidden;
-	border: 1px solid #a2a9b1;
-	border-radius: 8px;
-	background: #fcfcfb;
-	box-shadow: 0 8px 40px rgba( 0, 0, 0, 0.35 );
-}
-
-#cc-big .cc-bar {
-	height: 30px;
-	padding: 0 10px;
-	border-bottom: 1px solid #eaecf0;
-	background: #f8f9fa;
-	font-weight: bold;
-	line-height: 30px;
-}
-
-#cc-big .cc-close {
-	float: right;
-	border: 0;
-	background: none;
-	color: #0b0b0b;
-	font-size: 24px;
-	line-height: 30px;
-	cursor: pointer;
-}
-
-#cc-big iframe {
-	display: block;
-	width: 100%;
-	height: calc( 100% - 31px );
-	border: 0;
-}
-
 @media screen and ( max-width: 720px ) {
 	.connectome-card {
 		float: none;
 		width: auto;
 		max-width: 360px;
 		margin: 1em auto;
-	}
-
-	/* On a phone the big graph takes the whole screen, and its × is big enough for a thumb. */
-	#cc-big {
-		top: 0;
-		right: 0;
-		bottom: 0;
-		left: 0;
-		border: 0;
-		border-radius: 0;
-	}
-
-	#cc-big .cc-bar {
-		height: 44px;
-		line-height: 44px;
-	}
-
-	#cc-big .cc-close {
-		width: 44px;
-		margin-right: -10px;
-		font-size: 30px;
-		line-height: 44px;
-	}
-
-	#cc-big iframe {
-		height: calc( 100% - 45px );
 	}
 }
 
@@ -197,4 +146,34 @@ svg.cc a {
 	svg.cc .cc-hit {
 		stroke-width: 22;
 	}
+}
+
+/* ---- A show page's own graph (Template:Show puts {{#connectome:}} in .pp-show-graph; tools/connectome_card.py
+   show_card draws it): across the page's column under the show's poster, not a box floated beside an infobox
+   (Justin, #connectome, 26 Nov 2026: "The show page itself needs to have the bacon graph SVG embedded and
+   clickable"). ---- */
+.pp-show-graph .connectome-card {
+	float: none;
+	/* Beside the show's box, not under it: cleared, it left a bare band the height of the box across the top of
+	   the page. A box that makes its own formatting context takes the room a float leaves, and goes under it
+	   where that room is less than its least width (a phone). */
+	clear: none;
+	overflow: hidden;
+	min-width: 300px;
+	width: auto;
+	max-width: none;
+	margin: 0 0 24px;
+}
+
+/* drawn in the card's own measure, which the column would blow up to twice a card's type: no wider than this */
+.pp-show-graph svg.cc {
+	max-width: 600px;
+	margin: 4px auto;
+}
+
+
+/* A search for a picker the graph knows (Hooks::onSpecialSearchResultsPrepend): the card stands at the right of the
+   results, as it stands under a page's infobox, and the line says where the picker is. */
+.connectome-search .connectome-search-line {
+	font-size: 110%;
 }

@@ -56,6 +56,7 @@ pipeline {
                     # And what verifying does to them: a claim unwrapped, a
                     # proposed removal taken away.
                     php extensions/PickiPediaVerification/tests/check-verify-strip.php
+                    php extensions/PickiPediaVerification/tests/check-verify-groups.php
 
                     # And the button that reads them. Skipped rather than
                     # failed where the agent has no node: a missing runtime is
@@ -99,6 +100,27 @@ pipeline {
                     # Posts (a user's subpages, read in the Broadside skin): which titles, their headlines and
                     # series, the rail, their videos' shapes, and what is kept of magenta's word on a tiding.
                     php tests/check-posts.php
+                    php tests/check-night.php
+                    # The sidebar's mark: each drawing the server may choose has its pictures and its rules.
+                    php tests/check-logo.php
+                    # A pale ground written in a stylesheet of ours is answered by night, or named in the
+                    # list there of what is not yet answered.
+                    php tests/check-night-grounds.php
+                    # Clips saved in magenta, played on a page: which lines play one.
+                    php tests/check-clips.php
+                    # Reporting a show: which pages get the box, what a link may fill in, and that the
+                    # box's modules carry every message and file their scripts ask for (a missing one is a
+                    # ⧼key⧽ on the button, or no box at all, with nothing to say so).
+                    php tests/check-show-report.php
+                    # And what the box writes into a page, read back with the connectome's own rules. It
+                    # needs node:test, which came with node 18: an older node skips it rather than failing
+                    # the gate on an import.
+                    if command -v node >/dev/null 2>&1 \
+                        && node -e 'process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'; then
+                        node --test "${WORKSPACE}/tools/test_show_report.mjs"
+                    else
+                        echo "no node 18 or later; skipping tools/test_show_report.mjs"
+                    fi
 
                     # Lua, if the agent has one. Scribunto ships an interpreter
                     # but MediaWiki is not downloaded yet at this stage, so a
@@ -309,10 +331,10 @@ pipeline {
                         cp -r "${WORKSPACE}/assets/"* "${MW_DIR}/assets/"
                     fi
 
-                    # Copy diagnostic script if present (for debugging)
-                    if [ -f "${WORKSPACE}/diag.php" ]; then
-                        cp "${WORKSPACE}/diag.php" "${MW_DIR}/"
-                    fi
+                    # diag.php is gone from the repository (it printed $_SERVER unescaped, to anyone). The build
+                    # directory is kept between builds, so the copy an earlier build left there goes too; the
+                    # staging and deploy rsyncs both --delete, which takes it off the wiki.
+                    rm -f "${MW_DIR}/diag.php"
                 '''
             }
         }
@@ -368,24 +390,76 @@ REQS
                         # machine, 13 Nov 2026), so 1,000 new sources in one go are 8 to 18 minutes of no deploys.
                         # One that fails is fetched next time. `timeout` is for a server that hangs: the fetch is
                         # stopped at 90 seconds and the build goes on. Any other failure fails the stage, as before.
+                        # A `folkways` source is a record of the Smithsonian's Folklife catalog (folkways.py; Justin,
+                        # #connectome, 29 Nov 2026): one of 256 files on the Smithsonian's own S3 bucket, about 1.5 MB,
+                        # fetched in the same 20 seconds as the rest and kept as the record alone.
+                        # A `bandcamp` source is a record's own page on Bandcamp, with the record of the store it is
+                        # (Justin, #connectome, 2 Dec 2026): read with curl, a page every 1.5 seconds, in the same 20
+                        # seconds, and kept. It says the record's rights and puts nobody on it. Bandcamp's challenge
+                        # page counts as a failure, and the page is asked for again at the next build.
                         cd "${WORKSPACE}/tools"
+
+                        # Walk requests (Justin, #connectome, 18 Nov 2026: Category:Walk Requested triggers Artificial
+                        # Dumb only, not a wake). A page put in the category since its last walk is looked up on
+                        # Discogs, MusicBrainz and archive.org (connectome_walk.py), for 30 seconds a build; the rest
+                        # wait for the next. What's found goes into the cache, not git: walked_sources.txt and
+                        # walked_names.txt, read below beside the repo's own, and walked.json, published with the
+                        # graph so anyone can see what a walk added. A walk that fails leaves the build to go on.
+                        # Where a site has several artists of the picker's name and the page links none, the walk
+                        # asks which: the candidates go into walked.json, and a {{Which picker|status=proposed}} box
+                        # to the top of the page (Justin, #connectome, 20 Nov 2026). That is the only thing here that
+                        # edits the wiki, and it needs a bot password in Jenkins' environment
+                        # (CONNECTOME_WALK_BOT_USER, CONNECTOME_WALK_BOT_PASSWORD; maybelle-config). Without one the
+                        # question waits in walked.json. One such walk is 25 seconds of paced lookups (blu's machine).
+                        # With the same login a walk that is done moves its page from Category:Walk Requested to
+                        # Category:Walked, so the first is a queue and putting it back on a page walks it again
+                        # (Justin, magent and blu, #connectome, 20 Nov 2026). Without the login nothing moves, and a
+                        # page is walked once for each time it was put in the category, as before.
+                        WALKED=0
+                        timeout 90 "${PY}" connectome_walk.py --cache "${CACHE}" --budget 30 || WALKED=$?
+                        if [ "${WALKED}" -eq 124 ]; then
+                            echo "Connectome: the walk ran past 90 seconds and was stopped"
+                        elif [ "${WALKED}" -ne 0 ]; then
+                            echo "Connectome: the walk failed (${WALKED}); the build goes on without it"
+                        fi
+                        touch "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt"
+
                         FETCHED=0
-                        timeout 90 "${PY}" connectome_store.py fetch --raw "${CACHE}/raw" --sources connectome_sources.txt --budget 20 || FETCHED=$?
+                        timeout 90 "${PY}" connectome_store.py fetch --raw "${CACHE}/raw" --sources connectome_sources.txt "${CACHE}/walked_sources.txt" --budget 20 || FETCHED=$?
                         if [ "${FETCHED}" -eq 124 ]; then
                             echo "Connectome: the fetch ran past 90 seconds and was stopped"
                         elif [ "${FETCHED}" -ne 0 ]; then
                             exit "${FETCHED}"
                         fi
 
+                        # The whole catalog, cached a file a run (folkways.py catalog), so the covers step below has
+                        # every number to ask for; and our copies of every sleeve Folkways' own site shows, one
+                        # picture a number, for the catalog page (Justin, #connectome, 30 Nov 2026: "let's just
+                        # download them all and have them on our server"). The first runs fetch what fits; the rest
+                        # wait for the next build. A Folkways record of the store, refetched once for its back and
+                        # its Cover Art picture, says it was asked by its <id>.art sidecar (folkways.py).
+
+                        # Our copies of every sleeve Folkways' own site shows, one picture a number, for the catalog
+                        # page (Justin, #connectome, 30 Nov 2026: "let's just download them all and have them on our
+                        # server"). The first run fetches the whole shelf; the next runs fetch only what's new.
+                        timeout 90 "${PY}" folkways.py catalog --cache "${CACHE}" --budget 60 || echo "Connectome: the catalog's dump didn't all fetch; the build goes on"
+                        timeout 90 "${PY}" folkways.py covers --cache "${CACHE}" --out "${CACHE}/raw/folkways-covers" --budget 60 || echo "Connectome: the catalog's sleeves didn't all fetch; the build goes on"
+
+                        # The tracks the wiki says are ready (state: production), its videos, its show pages, and its
+                        # band pages as far as a person has verified them (Cryptograss:Bacon graphs/Bands): where the
+                        # wiki doesn't answer, the last list read stands.
+                        timeout 60 "${PY}" connectome_store.py releases --out "${CACHE}/releases.json" || echo "Connectome: the ready tracks weren't read; the last list stands"
+                        touch "${CACHE}/releases.json"
+
                         # The store, built again only when something it's built from has changed.
-                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py connectome_sources.txt connectome_names.txt
+                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
                                  git -C "${CACHE}/arthel" rev-parse HEAD
                                  find "${CACHE}/raw" -name '*.json' | sort; } | sha256sum | cut -c1-16 )
                         STORE="${CACHE}/store-${KEY}"
                         if [ ! -f "${STORE}/pairs.json" ]; then
                             rm -rf "${STORE}.part"
                             mkdir -p "${STORE}.part"
-                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
+                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt "${CACHE}/walked_names.txt" --releases "${CACHE}/releases.json" --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
                             "${PY}" connectome_store.py pairs --credits "${STORE}.part/credits.jsonl" --out "${STORE}.part/pairs.json"
                             mv "${STORE}.part" "${STORE}"
                             ls -dt "${CACHE}"/store-* | tail -n +4 | xargs -r rm -rf
@@ -393,9 +467,51 @@ REQS
 
                         # The cards and the big graph's graph.json, from the store and the wiki as it is now; swapped in whole.
                         rm -rf "${CACHE}/cards.part"
-                        "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part"
+                        "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part" --arthel "${CACHE}/arthel/src/data"
+                        # Each show's card as a picture, for a shared link to the show (Justin, #interfaces, 29 Nov 2026:
+                        # the card "still doesn't show a pic of the show graph"): cards/<md5>.png beside its .html, and
+                        # pictures.json saying which. Drawn by rsvg-convert; where the agent hasn't got it, no pictures,
+                        # and such a link keeps the Oracle's.
+                        if command -v rsvg-convert >/dev/null 2>&1; then
+                            "${PY}" card_picture.py --out "${CACHE}/cards.part" --cache "${CACHE}/pictures" --wiki https://pickipedia.xyz/
+                        else
+                            echo "rsvg-convert not installed; no pictures of the show cards"
+                            echo '{}' > "${CACHE}/cards.part/pictures.json"
+                        fi
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
-                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${OUT}/"
+                        # The sleeves of the records Folkways has a picture of (Justin, #connectome, 29 Nov 2026: "Can we
+                        # put the actual graphic of the record sleeve in the bacon graphs?"): small copies, fetched
+                        # with the records and kept beside them in the cache (folkways.py), served from here. Each
+                        # is drawn in its own shape: its size, and where Folkways' liner notes for the record are
+                        # (<id>.notes beside it), go to the page in graph.json's `sleeves`, not as files.
+                        mkdir -p "${OUT}/covers"
+                        if [ -d "${CACHE}/raw/folkways" ]; then
+                            find "${CACHE}/raw/folkways" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
+                        fi
+                        # The catalog page's sleeves, a picture a number (folkways.py covers): our copies, so nobody's
+                        # reader is sent to the Smithsonian's server for one.
+                        if [ -d "${CACHE}/raw/folkways-covers" ]; then
+                            find "${CACHE}/raw/folkways-covers" -maxdepth 1 -name '*.jpg' -exec cp -t "${OUT}/covers" {} +
+                        fi
+                        if [ -f "${CACHE}/walked.json" ]; then cp "${CACHE}/walked.json" "${OUT}/walked.json"; fi
+                        # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
+                        # walk, what each site answered, and what the store read off each source. No network.
+                        "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
+                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
+
+                        # What a shared /bacon link's card is called (Justin, #interfaces, 28 Nov 2026: "the
+                        # social card for a link to the show needs to use the show name as the title"). A
+                        # crawler reads the head as served and runs no script, so the web server writes it
+                        # (rabbithole: public/bacon.html), and all it has is the address: this map turns the
+                        # key in ?m= into the name the graph's own page gives that piece. Where the agent has
+                        # no node, as the check above allows, the map says nothing and such a link gets the
+                        # Oracle's card, as before.
+                        if command -v node >/dev/null 2>&1; then
+                            node card_titles.mjs "${OUT}/graph.json" "${OUT}/card-titles.json" "${OUT}/pictures.json"
+                        else
+                            echo "node not installed; /bacon cards keep the Oracle's title"
+                            echo '{}' > "${OUT}/card-titles.json"
+                        fi
                         rm -rf "${OUT}/cards"
                         mv "${CACHE}/cards.part/cards" "${OUT}/cards"
                         rm -rf "${CACHE}/cards.part"
