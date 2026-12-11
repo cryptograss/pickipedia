@@ -323,6 +323,13 @@
 	#pagehistory li.selected a { color: var( --night-link ); }
 	.pp-qualifier, .pp-cut-links { color: var( --night-muted ); }
 	.pp-players-what, .pp-players-who, .pp-row, .pp-todo-text, .pp-todo-item { color: var( --night-soft ); }
+	/* A row's second line, its "by" and its chip kept day's greens on night's ground: 1.79:1, 2.84:1 and 2.69:1 on
+	   Kyle Tuttle's page and on 4masks' (blu, measured live, 11 Dec 2026). A picker's page in words is rows from top to
+	   bottom ({{#connectome:|words}}), so they are answered here, and the rule between two rows is night's line. */
+	.pp-row-detail { color: var( --night-soft ); }
+	.pp-by { color: var( --night-muted ); }
+	.pp-chip { color: var( --night-green ); border-color: #4f7a5e; }
+	.pp-row { border-bottom-color: var( --night-line ); }
 	.pp-todo-item { border-color: var( --night-line ); }
 	.noarticletext, .mw-search-form-wrapper, .mw-search-results li, #mw-search-top-table,
 	.mw-htmlform, .mw-htmlform-ooui, .oo-ui-fieldLayout, .oo-ui-layout.oo-ui-labelElement,
@@ -390,6 +397,14 @@
 	.connectome-card .cc-blue { border-top-color: #4f94d4; }
 	.connectome-card .cc-ink { border-top-color: var( --night-soft ); }
 	.connectome-card .cc-rest { border-top-color: var( --night-muted ); }
+	/* and the same keys beside a picker's page in words ({{#connectome:|words}}) */
+	.connectome-words .cw-green { border-top-color: #259a52; }
+	.connectome-words .cw-blue { border-top-color: #4f94d4; }
+	.connectome-words .cw-ink { border-top-color: var( --night-soft ); }
+	.connectome-words .cw-rest { border-top-color: var( --night-muted ); }
+	.connectome-words .cw-count { color: var( --night-muted ); }
+	.connectome-words .cw-what { border-bottom-color: var( --night-line ); }
+	.connectome-words .cw-more > summary { color: var( --night-link ); }
 	svg.cc { fill: var( --night-ink ); }                    /* a mark with no fill of its own is ink */
 	/* Every colour connectome_card.py names has both rules here, as a fill and as a stroke, whether or not
 	   the card draws it both ways today; tests/check-night.php fails when one is missing (magent, #connectome,

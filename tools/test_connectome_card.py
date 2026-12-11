@@ -1079,3 +1079,28 @@ def test_every_colour_a_card_is_drawn_in_has_its_night_colour():
     assert not unanswered, unanswered
     # and the cards above do draw every colour the card has, so a rule taken out of night.less is missed here too
     assert {cc.GOLD, cc.GREEN, cc.BLUE, cc.INK2, cc.SHUT, cc.PAPER, cc.INK} <= seen, seen
+
+
+def test_build_says_each_pickers_page_in_words_beside_the_cards(tmp_path):
+    # Justin, by voice in #ramp, 11 Dec 2026: a picker's page says in words what the graphs know (connectome_words.py).
+    pairs = [pair('Kyle Tuttle', 'Justin Holmes', 'track', 'arthel:vowel sounds', [(AUG, '', 'barlow')])]
+    whole = song_whole()
+    credits = [('Kyle Tuttle', 'banjo', 'arthel:vowel sounds', 'track', AUG),
+               ('Justin Holmes', 'guitar', 'arthel:vowel sounds', 'track', AUG)]
+    wiki = FakeWiki(redirects={'Justin Holmes': 'Justin Myles Holmes'},
+                    pages={'Justin Myles Holmes', 'Kyle Tuttle', 'Vowel Sounds'}, musicians=['Kyle Tuttle'])
+    result = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 11), None, whole, credits)
+    # by the wiki's own names, as the graph has them: the redirect's target, not the source's spelling
+    assert sorted(result['words']) == ['Justin Myles Holmes', 'Kyle Tuttle']
+    cc.write(result, str(tmp_path), {'today': '2026-12-11'})
+    said = (tmp_path / 'words' / cc.card_file('Kyle Tuttle')).read_text()            # named as its card is
+    assert said.startswith('<div class="connectome-words" data-picker="Kyle Tuttle">')
+    assert 'Vowel Sounds' in said and 'banjo' in said and '1 record' in said
+    assert not (tmp_path / 'cards' / cc.card_file('Kyle Tuttle')).read_text().startswith('<div class="connectome-words"')
+    # a store with no whole (cards alone) says nothing, and still leaves the folder the build moves
+    bare = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 11))
+    assert bare['words'] == {}
+    cc.write(bare, str(tmp_path / 'bare'), {})
+    assert (tmp_path / 'bare' / 'words').is_dir()
+    # one page tried alone (--only) says only its own
+    assert sorted(cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 11), 'Kyle Tuttle', whole, credits)['words']) == ['Kyle Tuttle']

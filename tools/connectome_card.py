@@ -55,6 +55,7 @@ from datetime import date, datetime, timezone
 from html import escape
 
 import connectome_graph
+import connectome_words
 import set_stones
 from connectome_graph import icon_for
 
@@ -1858,7 +1859,16 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             html = show_card(t, mi, graph, store, has_page, icons)
             if html:
                 show_cards[t] = html
+    # Each picker's page in words: what the graph just made knows of them, in the graphs' own order (Justin, by voice
+    # in #ramp, 11 Dec 2026, 18:05Z: picker pages "include ... all that we know from bacon graphs"; connectome_words.py).
+    # The tapes of one night are one line there, by the store's own groups.
+    words = {}
+    if graph is not None and not (only and only.startswith(('Song:', 'Show:'))):
+        words = connectome_words.words(graph, {t: d.get('grp') for t, d in whole.items()})
+        if only:
+            words = {n: h for n, h in words.items() if n == only}
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
+            'words': words,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
             'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
 
@@ -1889,6 +1899,11 @@ def write(result, out_dir, built_from):
             with open(os.path.join(out_dir, 'cards',
                                    card_file(title + '|' + record + '|' + number + '|' + cid)), 'w') as f:
                 f.write(html)
+    # A picker's page in words, beside the cards and named as a card is; a folder of its own, swapped in whole.
+    os.makedirs(os.path.join(out_dir, 'words'), exist_ok=True)
+    for name, html in result.get('words', {}).items():
+        with open(os.path.join(out_dir, 'words', connectome_words.file_for(name)), 'w') as f:
+            f.write(html)
     with open(os.path.join(out_dir, 'pairs.json'), 'w') as f:
         json.dump(result['pairs'], f)
     with open(os.path.join(out_dir, 'names.json'), 'w') as f:
@@ -1938,6 +1953,7 @@ def main(argv):
           f"{len(result.get('page_cards', {}))} page cards; "
           f"{len(result.get('show_cards', {}))} show cards; "
           f"{len(result.get('search_cards', {}))} cards for the search; "
+          f"{len(result.get('words', {}))} pickers in words; "
           f"no card for {len(result['skipped'])} pages", file=sys.stderr)
 
 

@@ -514,8 +514,12 @@ REQS
                         fi
                         rm -rf "${OUT}/cards"
                         mv "${CACHE}/cards.part/cards" "${OUT}/cards"
+                        # Each picker's page in words (connectome_words.py; Justin, #ramp, 11 Dec 2026), from the same
+                        # build as the cards, so a page's card and its words never disagree.
+                        rm -rf "${OUT}/words"
+                        mv "${CACHE}/cards.part/words" "${OUT}/words"
                         rm -rf "${CACHE}/cards.part"
-                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, store ${KEY}"
+                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, $(ls "${OUT}/words" | wc -l) pickers in words, store ${KEY}"
                     '''
                 }
             }
