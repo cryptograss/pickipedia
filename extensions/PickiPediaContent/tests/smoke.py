@@ -344,6 +344,23 @@ def check_cut(tally, wiki, cut, shown, session):
                 {href: status for href, (status, body) in answers.items()})
     listen = [a.attrs.get('href', '') for n in shown.having('pp-cut-listen') for a in n.links()]
     tally.check('the listen button plays this track', any(cid in href for href in listen), listen)
+    # The flac to keep. What its box holds is {{#downloadflac:}}'s to work out, from the track's Release page
+    # (PickiPediaReleases, tests/check-cut-flac.php). What the module owes is to ask with this cut's CID, and to
+    # put the answer between the record's tracks and the chart links. So the wiki is asked the same question on
+    # its own, and the row is held to that answer: a cut whose Release has no flac shows no box.
+    hrefs = lambda nodes: [a.attrs.get('href', '') for n in nodes for a in n.links()]
+    alone = hrefs(wiki.render('{{#downloadflac:' + cid + '}}', 'Song:Smoke test').having('pp-cut-flac'))
+    boxes = shown.having('pp-cut-flac')
+    tally.check("the flac to keep is what the wiki gives for this cut's CID, and nothing where it gives none",
+                hrefs(boxes) == alone and len(boxes) == (1 if alone else 0),
+                f'for the CID alone {alone}; in the row {hrefs(boxes)}')
+    if boxes:
+        order = list(shown.walk())
+        at = lambda name: [i for i, n in enumerate(order) if n in shown.having(name)]
+        flac, tracks, links = at('pp-cut-flac')[0], at('pp-on-record'), at('pp-cut-links')
+        tally.check("and it stands after the record's tracks and before the chart links",
+                    all(t < flac for t in tracks) and bool(links) and all(flac < l for l in links),
+                    f'tracks at {tracks}, the flac at {flac}, the links at {links}')
 
 
 def check_stored(tally, wiki, cuts, stored, session):
