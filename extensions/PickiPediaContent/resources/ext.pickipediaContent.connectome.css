@@ -177,3 +177,70 @@ svg.cc a {
 .connectome-search .connectome-search-line {
 	font-size: 110%;
 }
+
+/*
+ * A picker's page in words ({{#connectome:|words}}, src/Connectome.php): every record and show the bacon graphs
+ * have them on, step by step in the graphs' own order. tools/connectome_words.py writes it; each line is a row as a
+ * record's is anywhere on the wiki (.pp-row, ext.pickipediaContent.css), and each step's key is the line the graph
+ * draws for it, as the card's legend draws it.
+ */
+.connectome-words .cw-lead {
+	margin: .3em 0 .2em;
+}
+
+.connectome-words .cw-step {
+	margin: 1.1em 0 0;
+	font-size: 1.08em;
+	font-weight: 600;
+}
+
+.connectome-words .cw-count {
+	font-size: .85em;
+	font-weight: 400;
+	color: #6b7566;
+}
+
+.connectome-words .cw-what {
+	padding-bottom: .25em;
+	border-bottom: 1px solid #d4dacd;
+}
+
+.connectome-words .cw-key {
+	display: inline-block;
+	width: 18px;
+	margin-right: 2px;
+	vertical-align: middle;
+}
+
+.connectome-words .cw-gold {
+	border-top: 5px solid #eda100;
+}
+
+.connectome-words .cw-green {
+	border-top: 3px solid #2a9441;
+}
+
+.connectome-words .cw-blue {
+	border-top: 3px solid #2f6fb3;
+}
+
+.connectome-words .cw-ink {
+	border-top: 2px solid #52514e;
+}
+
+.connectome-words .cw-rest {
+	border-top: 2px dotted #898781;
+}
+
+/* A day and a source's name are each said whole: "28 Aug 2026" broke after its 28 on a phone. */
+.connectome-words .cw-when,
+.connectome-words .cw-source {
+	white-space: nowrap;
+}
+
+/* What a step folds away: its summary is the way in, so it looks like one. */
+.connectome-words .cw-more > summary {
+	padding: .45em .2em;
+	color: #0645ad;
+	cursor: pointer;
+}

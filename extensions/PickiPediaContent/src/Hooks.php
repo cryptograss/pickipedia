@@ -271,13 +271,30 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			// A cut naming itself ({{#connectome:|record=…|number=…|cid=…}}) gets that cut's own card:
 			// the graph lives beside the {{Studio cut}} block that states it (Justin, #connectome, 15 Nov 2026).
 			$record = $number = $cid = '';
+			$words = false;
 			foreach ( $args as $arg ) {
 				if ( preg_match( '/^\s*(record|number|cid)\s*=\s*(.*)$/s', (string)$arg, $m ) ) {
 					$$m[1] = trim( $m[2] );
+				} elseif ( trim( (string)$arg ) === 'words' ) {
+					$words = true;
 				}
 			}
 			$page = $parser->getPage();
 			$title = $name !== '' ? Title::newFromText( $name ) : ( $page ? Title::newFromPageReference( $page ) : null );
+			// {{#connectome:|words}}: the picker's page in words, under a heading of its own: every record and show
+			// the graphs have them on, in the graphs' order (Justin, by voice in #ramp, 11 Dec 2026, 18:05Z;
+			// Template:In the studio asks for it). The heading is the parser's to make, so the page's contents list
+			// it: written as a tag, it is a heading wherever the call stands in its line, and has no edit link to
+			// a section no page holds. The words are the builder's own HTML, kept whole. Nothing at all for a
+			// picker the graph has on nothing.
+			if ( $words ) {
+				$html = $title ? Connectome::wordsFor( Connectome::wordsDir(), $title->getPrefixedText() ) : '';
+				if ( $html === '' ) {
+					return '';
+				}
+				$output->addModuleStyles( [ 'ext.pickipediaContent.connectome.styles' ] );
+				return [ '<h2>Records and shows</h2>' . $parser->insertStripItem( $html ), 'noparse' => false ];
+			}
 			$html = $title ? Connectome::cardFor( Connectome::dir(), $title->getPrefixedText(), $record, $number, $cid ) : '';
 			if ( $html === '' ) {
 				return '';

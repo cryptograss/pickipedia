@@ -73,6 +73,24 @@ check( 'no names file, nothing', Connectome::pickerNamed( "$dir/nowhere.json", '
 check( 'the big graph opens on the picker as the cards write it',
 	Connectome::graphUrl( 'Aaron McDaris' ) === '/bacon?p=Aaron+McDaris' );
 
+// A picker's page in words ({{#connectome:|words}}; Justin, #ramp, 11 Dec 2026): a folder beside the cards, a file
+// named as a card is, and nothing that isn't the builder's own.
+$wdir = "$dir/words";
+mkdir( $wdir );
+$said = '<div class="connectome-words" data-picker="Kyle Tuttle"><p class="cw-lead">3 records</p></div>';
+file_put_contents( "$wdir/" . md5( 'Kyle Tuttle' ) . '.html', $said );
+file_put_contents( "$wdir/" . md5( 'Somebody Else' ) . '.html', '<script>alert(1)</script>' );
+file_put_contents( "$wdir/" . md5( 'A Card' ) . '.html', $card );
+check( 'the words folder sits beside the cards folder', Connectome::wordsDir( "$dir/cards" ) === $wdir );
+check( 'a picker\'s words are read as they were written', Connectome::wordsFor( $wdir, 'Kyle Tuttle' ) === $said );
+check( 'a picker the graph has on nothing gets nothing', Connectome::wordsFor( $wdir, 'Nobody Here' ) === '' );
+check( 'a file that isn\'t the builder\'s words is not put into a page', Connectome::wordsFor( $wdir, 'Somebody Else' ) === '' );
+check( 'a card is not a page\'s words', Connectome::wordsFor( $wdir, 'A Card' ) === '' );
+check( 'nor are the words a card', Connectome::cardFor( $wdir, 'Kyle Tuttle' ) === '' );
+check( 'no title, nothing', Connectome::wordsFor( $wdir, '' ) === '' );
+array_map( 'unlink', glob( "$wdir/*" ) );
+rmdir( $wdir );
+
 array_map( 'unlink', glob( "$dir/*" ) );
 rmdir( $dir );
 
