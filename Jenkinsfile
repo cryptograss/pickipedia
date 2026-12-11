@@ -519,7 +519,7 @@ REQS
                         rm -rf "${OUT}/words"
                         mv "${CACHE}/cards.part/words" "${OUT}/words"
                         rm -rf "${CACHE}/cards.part"
-                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, store ${KEY}"
+                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, $(ls "${OUT}/words" | wc -l) pickers in words, store ${KEY}"
                     '''
                 }
             }
