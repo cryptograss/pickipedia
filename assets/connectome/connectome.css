@@ -1522,6 +1522,8 @@ body.mini #g { cursor: pointer; }
 #card .card-src { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 	margin: 0; color: var( --ink ); font-size: 11.5px; line-height: 1.3; }
 #card .card-src a, #zoom .zoom-src a { color: var( --link ); text-decoration: none; }
+/* "Support this artist on Bandcamp" (Justin, #connectome, 4 Dec 2026, 07:26Z): a little heavier than the source beside it. */
+#card .card-src .support a, #zoom .support a { font-weight: 600; }
 #card .card-src a:hover, #card .card-src a:focus, #zoom .zoom-src a:hover, #zoom .zoom-src a:focus { text-decoration: underline; }
 #card .card-name .host, #zoom .zoom-name .host { color: var( --ink2 ); font: 400 12px var( --ui ); }
 #zoom .zoom-name .host { font-size: 14px; }

@@ -71,6 +71,8 @@ jobs:
             count=$((count + 1))
           done < <(find . -name '*.js' -not -path './.git/*' -not -path './node_modules/*' -not -path './vendor/*')
           echo "$count JavaScript files OK"
+      - name: Run video player checks
+        run: node extensions/PickiPediaReleases/tests/check-video-player.mjs
       - name: Run the JavaScript tests
         # tools/test_connectome_core.mjs has been in the repository since the
         # big graph was written and had never been run by anything here: a
@@ -117,7 +119,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pytest
+      # PyYAML: the connectome store, Homeplace and the set stones read arthel's YAML. Without it 18 tests
+      # failed on every run from 15 Nov to 6 Dec, so a real failure could hide among them. The version Jenkins pins.
+      - run: pip install pytest pyyaml==6.0.3
       - name: Run the podcast tooling tests
         # blue-railroad-import is excluded deliberately, and loudly: its two
         # test files import blue_railroad_import.importer, .leaderboard and

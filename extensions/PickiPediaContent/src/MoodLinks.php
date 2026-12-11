@@ -39,6 +39,12 @@ class MoodLinks {
 	public const PREFIX = 'Moods/';
 	public const INFIX = '/links/';
 
+	/**
+	 * __NOMAGENTALINKS__ on a page: no "Linked from magenta" at its foot. For a page the messages about it don't
+	 * belong under, the Main Page first (Justin, #ramp, 11 Dec 2026).
+	 */
+	public const PROP_NONE = 'nomagentalinks';
+
 	/** Rows shown at a page's foot, newest first; the rest are counted. */
 	public const SHOWN = 12;
 

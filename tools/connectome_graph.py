@@ -59,7 +59,9 @@ how:    3 the same track, 2 the same stage, 1 the same record (no source puts th
 
 tier (PickiPedia:Release_Types), read from the source and never guessed:
         2 Permanent Release: a Live Music Archive tape (archive.org's etree collection,
-          whose policy keeps a tape free to trade), one of cryptograss's Creative
+          whose policy keeps a tape free to trade; one it only streams, a Grateful Dead
+          soundboard, counts where archive.org hands over another tape of the same
+          night: a night is drawn by its best tape), one of cryptograss's Creative
           Commons records, or anything a source states a Creative Commons licence for
           (a record's own Bandcamp page: connectome_store.bandcamp_says)
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
@@ -68,9 +70,11 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
           record its artist sells on Bandcamp, which sells files with no DRM; or
           a tape archive.org holds outside etree (taperssection, audio_music,
           opensource_audio): free to download, but no policy we've read says it stays so
-          (Justin, #connectome, 15 Nov 2026). This says a copy without DRM was put out, and
-          not that one can be had today: no source we read says that (Justin asked what
-          the blue lines stand on, #connectome, 1 Dec 2026, 20:48Z)
+          (Justin, #connectome, 15 Nov 2026); or an etree tape archive.org only streams, on
+          a night it hands over no tape of (Justin, #ramp, 11 Dec 2026). This says a copy
+          without DRM was put out, and not that one can be had today: no source we read
+          says that (Justin asked what the blue lines stand on, #connectome, 1 Dec 2026,
+          20:48Z)
         0 not known to be either: counted, and not named up front
 
 weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev. E 64,
@@ -94,6 +98,8 @@ PERMANENT = ('arthel:',)
 # recordings"): its Release is there by torrent and IPFS.
 RELEASE = ('release:', 'video:')
 ETREE = 'archive.org collection: etree'
+STREAM_ONLY = 'archive.org collection: stream_only'
+KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
 HOW = {'track': 3, 'show': 2, 'record': 1}
 ON_STAGE = {'song', 'song?', 'show', 'stage', 'track', 'release'}   # a credit that puts the picker in the music
 
@@ -166,7 +172,12 @@ def tier(target_id, formats=()):
     if target_id.startswith(RELEASE):
         return 1
     if target_id.startswith('lma:'):
-        return 2 if ETREE in (formats or ()) else 1
+        said = formats or ()
+        if ETREE not in said:
+            return 1
+        # a tape archive.org only streams is a step down by itself; its night is still Permanent where a tape of it
+        # can be kept (connectome_store.night_query, which asks; Justin, #ramp, 11 Dec 2026, 20:09Z)
+        return 1 if STREAM_ONLY in said and not any(f.startswith(KEEPABLE) for f in said) else 2
     for f in formats or ():
         if f.startswith(BANDCAMP):
             return 1

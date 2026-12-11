@@ -750,20 +750,77 @@ def from_releases(releases, arthel=None):
     return rows
 
 
-def from_lma(item, names):
-    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given)."""
+# A tape archive.org plays and hands nobody the files of: its `stream_only` collection, which is every soundboard of
+# the Grateful Dead since December 2005 ([[Grateful Dead and the Internet Archive, 2005]] on the wiki). By itself that
+# is a step down, and a night is drawn by its best tape (Justin, by voice in #ramp, 11 Dec 2026, 20:09Z: "we do wanna
+# show that as degraded, impaired"; and "If there's an audience recording of a show that is copy left, then that show
+# qualifies on our graph as a permanently released vector for the connectome"). So archive.org is asked once, for each
+# such tape in the cache, which tapes of the same night it does hand over: the same creator and day (what the store
+# calls a night: a tape's `group`), in etree and out of stream_only. Its answer is kept as raw/lma-nights/<item>.json,
+# and the first of them is said among the tape's formats, for connectome_graph.tier to read and a reader to check.
+# "Hands over" is all that is asked: on 2 Jul 1971 the tapes to be had are radio and board tapes, not audience ones.
+# An answer is not asked for again: a night whose first tape to keep comes later stays a step down until its file
+# under lma-nights is taken away.
+STREAM_ONLY = "stream_only"
+KEEPABLE = "archive.org same night, downloadable: "
+ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php?"
+
+
+def tape_says(item):
+    """A tape's name on archive.org, who it says played, its collections and its day, as its metadata gives them."""
     m = item.get("metadata", {})
-    ident = m.get("identifier", "")
     creator = m.get("creator")
     creator = creator[0] if isinstance(creator, list) else (creator or "")
     collections = m.get("collection")
     collections = collections if isinstance(collections, list) else [collections] if collections else []
+    return m.get("identifier", ""), creator, collections, m.get("date", "")
+
+
+def night_query(item):
+    """What to ask archive.org for the tapes of a stream-only tape's night that it hands over; '' for a tape that
+    isn't stream-only, or that doesn't say who played or on which day."""
+    ident, creator, collections, date = tape_says(item)
+    creator, day = str(creator).replace('"', " ").strip(), str(date)[:10]
+    if STREAM_ONLY not in collections or not creator or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        return ""
+    return f'creator:"{creator}" AND date:{day} AND collection:etree AND NOT collection:{STREAM_ONLY}'
+
+
+def archive_search(query, rows=200):
+    """The names of archive.org's items a query finds, in order."""
+    req = urllib.request.Request(ARCHIVE_SEARCH + urllib.parse.urlencode(
+        {"q": query, "fl[]": "identifier", "rows": rows, "output": "json"}),
+        headers={"User-Agent": "pickipedia-connectome/1.0 (https://pickipedia.xyz)"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return sorted(d["identifier"] for d in json.load(resp)["response"]["docs"] if d.get("identifier"))
+
+
+def night_path(raw, ident):
+    return os.path.join(raw, "lma-nights", f"{ident}.json")
+
+
+def keepable(raw, ident):
+    """The tapes of a stream-only tape's night that archive.org hands over, as it answered when asked: [] where it
+    named none, or hasn't been asked yet."""
+    try:
+        with open(night_path(raw, ident)) as f:
+            found = json.load(f).get("downloadable")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
+
+
+def from_lma(item, names, keep=()):
+    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given). `keep` is
+    the tapes of its night that archive.org hands over, where it is a stream-only one (keepable)."""
+    m = item.get("metadata", {})
+    ident, creator, collections, _ = tape_says(item)
     # The tape's collections, as archive.org lists them: the release tier is read from these (etree's
     # policy makes a tape a Permanent Release; connectome_graph.tier).
     # Where the tape was made, as the taper filled it in: archive.org's `venue` and `coverage` (the town).
     target = {"kind": "show", "id": f"lma:{ident}", "title": m.get("title", ""), "date": m.get("date", ""),
               "artist": creator, "group": f"lma-show:{creator}|{m.get('date', '')}",
-              "formats": [f"archive.org collection: {c}" for c in collections],
+              "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
     rows = []
     for name, readings in lma_lineup.read_item(item, names).items():
@@ -782,7 +839,11 @@ def from_lma(item, names):
 # ---------------------------------------------------------------------------
 
 MBID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID + r")$")
+# The record it is: a Discogs or a MusicBrainz one, or one of cryptograss's own as arthel has it ("arthel:vowel
+# sounds": Justin, #connectome, 4 Dec 2026, 07:26Z, of Vowel Sounds as the test: "preserve the link to the bandcamp
+# page"), whose name may have spaces in it.
+BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID +
+                           r"|arthel:[a-z0-9]+(?: [a-z0-9]+)*)$")
 SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb " + MBID +
                          r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+|bandcamp " + BANDCAMP_LINE.pattern[1:-1] + r")$")
 
@@ -841,7 +902,7 @@ def bandcamp_page(lines):
     """How fetch gets a `bandcamp` source: the record's own page, read by Sideman (recording_credits.bandcamp_reading:
     with curl, a page every 1.5 seconds, under the name it has always given), kept with the record its line says it
     is. Bandcamp's challenge page, or a page that is no record, is a failure, and waits for the next run."""
-    said = {bandcamp_ident(l): l.split(" ") for l in lines}
+    said = {bandcamp_ident(l): l.split(" ", 1) for l in lines}
 
     def get(ident):
         url, is_ = said[ident]
@@ -856,8 +917,8 @@ def bandcamp_named(raw, lines):
         path = os.path.join(raw, "bandcamp", bandcamp_ident(line) + ".json")
         if os.path.exists(path):
             doc = json.load(open(path))
-            if doc.get("is") != line.split(" ")[1]:
-                doc["is"] = line.split(" ")[1]
+            if doc.get("is") != line.split(" ", 1)[1]:
+                doc["is"] = line.split(" ", 1)[1]
                 with open(path + ".part", "w") as out:
                     json.dump(doc, out)
                 os.replace(path + ".part", path)
@@ -892,7 +953,8 @@ def bandcamp_says(rows, raw):
     return rows
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=()):
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=(),
+          search=None):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
@@ -908,6 +970,9 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
     every pickipedia deploy waiting 8 to 18 minutes.
 
     A fetch already started is not cut short: a run can go past its budget by one request's own timeout.
+
+    Last, each stream-only tape in the cache has archive.org asked, once, which tapes of its night can be kept
+    (night_query; `search` is the asking, archive_search unless a test hands in its own). Under the same budget.
 
     Returns (got, failed, waiting).
     """
@@ -944,6 +1009,33 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
                 json.dump(doc, out)
             os.replace(path + ".part", path)
             got += 1
+    for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
+        with open(fn, "rb") as f:
+            text = f.read()
+        if STREAM_ONLY.encode() not in text:            # most tapes: not worth reading as JSON to find out
+            continue
+        try:
+            item = json.loads(text)
+        except ValueError:
+            continue
+        query = night_query(item) if isinstance(item, dict) else ""
+        ident = tape_says(item)[0] if query else ""
+        if not ident or os.path.exists(night_path(raw, ident)):
+            continue
+        if budget is not None and clock() - start >= budget:
+            waiting += 1
+            continue
+        try:
+            found = (search or archive_search)(query)
+        except Exception as e:                          # asked again next time
+            failed.append(f"lma night {ident}: {e}")
+            continue
+        path = night_path(raw, ident)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w") as out:
+            json.dump({"item": ident, "asked": query, "downloadable": [i for i in found if i != ident]}, out)
+        os.replace(path + ".part", path)
+        got += 1
     return got, failed, waiting
 
 
@@ -970,8 +1062,61 @@ def build(raw, arthel=None, lma_names=(), releases=()):
             except ValueError:
                 continue
             if isinstance(item, dict) and "metadata" in item:
-                rows += from_lma(item, lma_names)
+                rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]))
     return bandcamp_says(rows, raw)
+
+
+# ---------------------------------------------------------------------------
+# Two pickers with one name (connectome_same_names.txt)
+# ---------------------------------------------------------------------------
+
+SAME_NAME_MARKS = ("name", "scene", "other")
+
+
+def read_same_names(path):
+    """The list that tells two pickers of one name apart (Justin, #connectome, 22 Nov 2026, 01:01Z: the Jeff White at
+    Pearl is not the Jeff White on the McCoury tapes; his yes to a list, by voice in #ramp, 11 Dec 2026, 17:20Z). A
+    line is `source | the name as the source writes it | in the brackets | name, scene or other | who says so`:
+    that source's credits of that name are a picker of their own, named the wiki's way, the name and then in
+    brackets what tells them apart. What the mark is, in his order: another name the person goes by, else the scene
+    they play in, else something else. Returns {(source, name): {"picker", "mark", "what", "says"}}.
+
+    A line that can't be read stops the build, with its number: a picker told apart by half a line is a picker named
+    wrong on every graph. The repo's own file is read by a test, so that is found before a merge."""
+    out = {}
+    with open(path) as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(" | ", 4)]
+            if len(parts) != 5 or not all(parts):
+                raise ValueError(f"{path}:{n}: five things, ' | ' between: source | name | in the brackets | "
+                                 f"name, scene or other | who says so")
+            source, name, mark, what, says = parts
+            if what not in SAME_NAME_MARKS:
+                raise ValueError(f"{path}:{n}: what the brackets hold is one of {', '.join(SAME_NAME_MARKS)}; not {what!r}")
+            if "(" in mark or ")" in mark:
+                raise ValueError(f"{path}:{n}: the brackets are written by the store; give only what goes in them")
+            if (source, name) in out:
+                raise ValueError(f"{path}:{n}: {name} of {source} is told apart twice")
+            out[(source, name)] = {"picker": f"{name} ({mark})", "mark": mark, "what": what, "says": says}
+    return out
+
+
+def told_apart(rows, same):
+    """Each credit a line of the list names, given its own picker: `person` is the picker, `as_written` the name the
+    source wrote. Every other credit of that name is left as it was: a line says who is not that picker, and
+    nothing of who the rest are. Returns (rows, the lines no credit answered to): such a line names a source the
+    store doesn't hold, or a name the source no longer writes."""
+    met = set()
+    for r in rows:
+        key = (r["target"]["id"], r["person"])
+        if key in same:
+            r["as_written"] = r["person"]
+            r["person"] = same[key]["picker"]
+            met.add(key)
+    return rows, sorted(k for k in same if k not in met)
 
 
 def fetched_at(raw, target_id):
@@ -1146,6 +1291,7 @@ def main(argv):
     b.add_argument("--out", required=True)
     b.add_argument("--db")
     b.add_argument("--releases", help="the ready tracks, as `releases` wrote them")
+    b.add_argument("--same-names", help="the list that tells two pickers of one name apart (connectome_same_names.txt)")
     r = sub.add_parser("releases", help="read the wiki's ready tracks (state: production), its videos, its show "
                                         "pages and its band pages into a file")
     r.add_argument("--wiki", default="https://pickipedia.xyz/")
@@ -1173,7 +1319,9 @@ def main(argv):
             names += [n for n in read_names(path) if n not in names]
         text = open(args.releases).read() if args.releases and os.path.exists(args.releases) else ""
         releases = json.loads(text) if text.strip() else []
-        rows = stamp_fetched(build(args.raw, args.arthel, names, releases), args.raw, time.time())
+        same = read_same_names(args.same_names) if args.same_names else {}
+        rows, idle = told_apart(build(args.raw, args.arthel, names, releases), same)
+        rows = stamp_fetched(rows, args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
                 out.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1191,6 +1339,10 @@ def main(argv):
         print(f"wrote: {len(wrote)} credits on {len({(w['target'], w['position'], w['title']) for w in wrote})} tracks, "
               f"{len({w['person'] for w in wrote})} writers, {len(joined)} pairs who wrote one track together, "
               f"{len({n for p in joined for n in (p['a'], p['b'])} - people)} of those writers credited as playing nowhere")
+        if same:
+            apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r})
+            print(f"same names: {len(same)} told apart" + "".join(f"\n  {p} on {t}" for p, t in apart)
+                  + "".join(f"\n  nothing answers to: {name} of {source}" for source, name in idle))
     elif args.cmd == "releases":
         rels = fetch_releases(args.wiki)
         with open(args.out + ".part", "w") as out:

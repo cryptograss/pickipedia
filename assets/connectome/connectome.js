@@ -351,7 +351,7 @@ let UP = ( () => {
 		return false;
 	}
 } )();
-const turnable = ( v ) => !!v && !v.walk && !v.way && ( !!v.x || ( v.b !== undefined && v.a !== undefined ) );
+const turnable = ( v ) => !!v && !v.walk && !v.way && ( !!v.x || ( v.b !== undefined && v.a !== undefined ) || twoView( v ) );
 
 function rawAddress0( v ) {
 	if ( v.x ) {
@@ -377,8 +377,9 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( { s: v.s } );
 	}
 	if ( v.m !== undefined ) {
-		const pc = M( v.m );
-		return '?' + new URLSearchParams( Object.assign( { m: G.music[ pc.m ].key }, pc.song ? { s: pc.song } : null ) );
+		const pc = M( v.m ), two = v.mb !== undefined ? M( v.mb ) : null;   // two: the other of two pieces (twoScene)
+		return '?' + new URLSearchParams( Object.assign( { m: G.music[ pc.m ].key }, pc.song ? { s: pc.song } : null,
+			two ? { m2: G.music[ two.m ].key } : null, two && two.song ? { s2: two.song } : null, two && v.turn ? { turn: v.turn } : null ) );
 	}
 	if ( v.b === undefined ) {
 		const q = { p: first( v.a ) };
@@ -423,9 +424,11 @@ function parse( q ) {
 // A show has a card too (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's have a card for the shows too, like we do
 // with pickers"); and so has a record or a track, which said where it came from nowhere a pointer could reach (29 Nov
 // 2026, 19:25Z: "'Life Goes On' for example - one can hover to get some metadata, but clicking doesn't give a card").
-const showView = ( v ) => v.m !== undefined && !!M( v.m ) && M( v.m ).kind === 'show';
+/** Two pieces of music and what is between them (twoScene): { m, mb }. Neither is the middle: no card, and a show among them is an end like any other. */
+const twoView = ( v ) => !!v && v.m !== undefined && v.mb !== undefined && !!M( v.m ) && !!M( v.mb );
+const showView = ( v ) => v.m !== undefined && v.mb === undefined && !!M( v.m ) && M( v.m ).kind === 'show';
 const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
-const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined &&
+const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined && v.mb === undefined &&
 	( v.cut !== undefined || v.a !== undefined || v.m !== undefined );
 /** Is the middle's card out? Asked for; or the view is a soloist's, the music's own, and nobody put it away. */
 // Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
@@ -478,7 +481,9 @@ function parse0( q ) {
 	}
 	const m = q.get( 'm' ) ? K.findPiece( G, q.get( 'm' ), q.get( 's' ) ) : null;
 	if ( m !== null ) {
-		return { m };
+		// two pieces, and what is between them (twoScene): the second by its own key, and its song where it is a track
+		const mb = q.get( 'm2' ) ? K.findPiece( G, q.get( 'm2' ), q.get( 's2' ) ) : null, round = parseInt( q.get( 'turn' ) || '', 10 );
+		return mb !== null && mb !== undefined && mb !== m ? Object.assign( { m, mb }, round > 0 ? { turn: round } : null ) : { m };
 	}
 	// Rabbithole's traverse (Justin, #connectome, 18 Nov 2026): a picker taking a solo, the song on now beside them.
 	// A soloist the graph doesn't know (a name it has under another, a guest): the song stays, in its own view.
@@ -4071,6 +4076,198 @@ function pieceScene( v ) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------
+ * Two pieces of music, and what is between them (Justin, #connectome, 11 Dec 2026, 00:24Z: "if I click a line between
+ * two records, I'd like to get a relationship graph of those records, rather than just getting centered on the picker
+ * who was selected to represent that connection"). A line between two pieces stands for the pickers on both, and a
+ * click on it went to the first of them (K.between's order), whom the reader had not asked for. Now it opens the two:
+ * { m, mb }, at ?m=<key>&m2=<key> (s and s2: the song, where one is a track).
+ *
+ * Inside out, as a piece's own graph is: the music is the marks and the pickers are the lines. The two stand at the
+ * ends. Each picker on both is a line of their own from the one to the other, with their name on it; where there
+ * are more than the frame has rows for, the rest are thin lines, and each still says who. Then the ways across by a
+ * third piece (K.thirds): a record or a show with a picker of the one and a picker of the other on it, on an arc of
+ * its own, each leg named for who is on both of its ends where a name finds room. "↻ others" brings round the next
+ * of those, as it does between two pickers. Left to right the arcs all stand over the straight line, since the two
+ * are named under their marks and an arc under the line would run through the names; top to bottom they stand either
+ * side, the first of the two named over its mark and the second under.
+ *
+ * A line here between the two is a picker, and goes to them as it always did. Any other line between two pieces, here
+ * or round a piece in the middle, opens its own two (aPickerBetween); the name on a line is still that picker.
+ * --------------------------------------------------------------------------------------------------------- */
+const TWO_MOST = 10;             // third pieces drawn in one turn, at the most
+function twoScene( v ) {
+	const { W, H } = frame(), sc = newScene();
+	const up = UP && !MINI, x = v.m, y = v.mb;
+	const both = K.between( G, x, y ), all = K.thirds( G, x, y );
+	const markOf = ( id, end ) => ( sleeveOn( G.music[ M( id ).m ] ) ? ( end ? 32 : 19 ) : ( end ? 24 : 15 ) );   // as drawPiece draws them
+	const under = ( R, sub, end ) => R + 17 + down( end ? 17 : 13 ) + ( sub ? tx( 14 ) : 0 ) + 8;                // how far a name under a mark reaches
+	const Rx = markOf( x, true ), Ry = markOf( y, true );
+	const foot = coarse || W < 560 ? 62 : 32;                        // the key's button and the code, in the frame's lower corners: a finger's are bigger
+	let A, B;
+	if ( up ) {
+		A = { x: Math.round( W / 2 ), y: Rx + 20 + tx( 30 ), below: false };
+		B = { x: Math.round( W / 2 ), y: H - under( Ry, true, true ) - foot, below: true };
+	} else {
+		const inset = Math.round( Math.max( 62, Math.min( W * 0.14, 170 ) ) );
+		const cy = Math.round( Math.max( H / 2, H - under( Math.max( Rx, Ry ), true, true ) - foot ) );   // low in the frame, the arcs over it
+		A = { x: inset, y: cy, below: true };
+		B = { x: W - inset, y: cy, below: true };
+	}
+	const span = Math.hypot( B.x - A.x, B.y - A.y );
+	const taken = [];                                                // what is set down: no name on a line goes on any of it
+	const free = ( box ) => box.x1 >= 2 && box.x2 <= W - 2 && !taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+
+	// The two ends, each named in its own half of the frame (left to right), or over and under (top to bottom).
+	const endOf = ( id, at, lo, hi, R ) => {
+		const pc = M( id ), c = K.called( G, pc ), play = pc.kind !== 'record' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
+		const name = fitName( K.clip( c.name, 24 ), at.x, lo, hi - ( play ? 40 : 0 ), FONT.own );
+		const sub = c.sub ? fitName( K.clip( c.sub, 24 ), at.x, lo, hi, FONT.sub ) : null;
+		// its mark, and its name: nothing on a line is set down on either
+		const nw = wide( name.label, FONT.own ) / 2, sw = sub ? wide( sub.label, FONT.sub ) / 2 : 0;
+		const x1 = Math.min( at.x + name.dx - nw, sub ? at.x + sub.dx - sw : Infinity ) - 4, x2 = Math.max( at.x + name.dx + nw + ( play ? 42 : 0 ), sub ? at.x + sub.dx + sw : -Infinity ) + 4;
+		taken.push( { x1: at.x - R - 8, x2: at.x + R + 8, y1: at.y - R - 8, y2: at.y + R + 8 },
+			at.below ? { x1, x2, y1: at.y + R + 4, y2: at.y + under( R, !!sub, true ) } : { x1, x2, y1: at.y - R - 12 - tx( 30 ), y2: at.y - R - 2 } );
+		addPiece( sc, id, at, 'subject', { below: at.below, who: both, label: name.label, dx: name.dx, sub: sub ? sub.label : '', sdx: sub ? sub.dx : 0, play } );
+	};
+	endOf( x, A, 6, up ? W - 6 : W / 2 - 8, Rx );
+	endOf( y, B, up ? 6 : W / 2 + 8, W - 6, Ry );
+
+	// Where each strand stands: the first on the straight line, the rest outward from it, over it only (left to right)
+	// or to the side less taken (top to bottom). `over` and `under`: how far what is on the strand reaches from its arc
+	// at the middle, away from the line and toward it. null: no room.
+	const room = up ? [ W / 2 - 6, W / 2 - 6 ] : [ A.y - 12, 0 ];
+	const seatIn = ( edge, over, toward ) => {
+		if ( edge.first ) {
+			edge.first = false;
+			edge[ 0 ] = over;
+			edge[ 1 ] = up ? toward : 0;
+			return over <= room[ 0 ] ? 0 : null;
+		}
+		for ( const side of ( up ? ( edge[ 0 ] <= edge[ 1 ] ? [ 0, 1 ] : [ 1, 0 ] ) : [ 0 ] ) ) {
+			if ( edge[ side ] + toward + over <= room[ side ] ) {
+				const at = edge[ side ] + toward;
+				edge[ side ] = at + over;
+				return side ? -at : at;
+			}
+		}
+		return null;
+	};
+	const edge = Object.assign( [ 0, 0 ], { first: true } );
+	const mid = ( hh, t ) => K.onArc( A, B, hh, t === undefined ? 0.5 : t );
+	const tagOf = ( who, most ) => {
+		const extra = who.length > 1 ? ' +' + ( who.length - 1 ) : '', ew = wide( extra, FONT.sub );
+		const label = cut( first( who[ 0 ] ), FONT.tag, most - 28 - ew );
+		return { label, extra, w: 28 + wide( label, FONT.tag ) + ew };
+	};
+	const putTag = ( key, who, px, py, at, tg, delay ) => {
+		const box = { x1: at.x - tg.w / 2 - 3, y1: at.y - 13, x2: at.x + tg.w / 2 + 3, y2: at.y + 13 };
+		if ( !free( box ) ) {
+			return false;
+		}
+		taken.push( box );
+		sc.pills.set( 'w' + key, { id: who[ 0 ], who, stands: 'picker', is: 'p' + who[ 0 ], tag: true, px, py, x: Math.round( at.x ), y: Math.round( at.y ),
+			w: tg.w, label: tg.label, extra: tg.extra, o: 1, delay } );
+		return true;
+	};
+
+	// What a third piece takes: its mark and its name under it.
+	const zName = ( id ) => {
+		const pc = M( id ), c = K.called( G, pc ), play = pc.kind !== 'record' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
+		const most = up ? ( W < 560 ? 96 : 150 ) : Math.min( 220, span - 40 );
+		const label = cut( K.clip( c.name, 24 ), FONT.piece, most - ( play ? 40 : 0 ) ), sub = c.sub ? cut( K.clip( c.sub, 24 ), FONT.sub, most ) : '';
+		const R = markOf( id, false ), lw = wide( label, FONT.piece ), sw = sub ? wide( sub, FONT.sub ) : 0, wideAs = Math.max( lw + ( play ? 80 : 0 ), sw );
+		return { label, dx: 0, sub, sdx: 0, play, R, lw, sw, wideAs, over: up ? Math.max( R + 10, wideAs / 2 ) + 7 : R + 18, toward: up ? Math.max( R + 10, wideAs / 2 ) + 7 : under( R, !!sub, false ) };
+	};
+	const zReach = all.length ? zName( all[ 0 ].id ) : null;
+	const keepFor = zReach ? Math.min( 2, all.length ) * ( zReach.over + zReach.toward ) : 0;   // room left for two ways across, where there are any, once two pickers are named
+
+	// Each picker on both: a line of their own, named; past the room for names, thin.
+	const tagMost = Math.max( 64, Math.min( tx( 176 ), up ? W * 0.42 : span - Rx - Ry - 40 ) );
+	let named = 0, thin = 0;
+	both.forEach( ( p, i ) => {
+		const tg = tagOf( [ p ], tagMost ), half = up ? tg.w / 2 + 6 : ROW();
+		const roomy = named < 2 || edge[ 0 ] + ( up ? edge[ 1 ] : 0 ) + 2 * half + keepFor <= room[ 0 ] + room[ 1 ];
+		let hh = thin === 0 && roomy ? seatIn( edge, half, half ) : null;
+		const key = threadKey( x, y ) + '.' + p;
+		if ( hh !== null ) {
+			named++;
+			putTag( key, [ p ], x, y, mid( hh ), tg, 140 + i * 30 );
+		} else if ( thin < 12 && ( hh = seatIn( edge, 3.5, 3.5 ) ) !== null ) {
+			thin++;
+		} else {
+			return;
+		}
+		sc.lines.set( key, { a: 'q' + x, b: 'q' + y, px: x, py: y, who: [ p ], stands: 'thread', w: thin ? 1.3 : 2.3, o: thin ? 0.6 : 0.95,
+			bow: K.arcBow( A, B, hh, 0, 1 ), delay: 100 + i * 30 } );
+	} );
+
+	// The ways across by a third piece: as many as there is room for, this turn's first.
+	const fit = ( list ) => {
+		const e = Object.assign( edge.slice(), { first: edge.first } ), out = [];
+		for ( const z of list.slice( 0, TWO_MOST ) ) {
+			const nm = zName( z.id ), hh = seatIn( e, nm.over, nm.toward );
+			if ( hh === null ) {
+				break;
+			}
+			out.push( { z, nm, hh } );
+		}
+		// with room to spare, they stand further apart, each a little more than the one before it, up to 36 between two
+		for ( const side of [ 1, -1 ] ) {
+			const mine = out.filter( ( w ) => ( w.hh < 0 ? -1 : 1 ) === side ), spare = room[ side > 0 ? 0 : 1 ] - e[ side > 0 ? 0 : 1 ];
+			const gap = mine.length ? Math.max( 0, Math.min( 36, spare / mine.length ) ) : 0;
+			mine.forEach( ( w, k ) => {
+				w.hh += side * Math.round( gap * ( k + 1 ) );
+			} );
+		}
+		return out;
+	};
+	let skip = 0;
+	for ( let i = 0; i < Math.min( turnNow, 60 ) && all.length; i++ ) {      // the turns before this one, laid out to see how many each held
+		const put = fit( all.slice( skip ).concat( all.slice( 0, skip ) ) ).length;
+		skip = put && skip + put < all.length ? skip + put : 0;
+	}
+	const ways = fit( all.slice( skip ).concat( all.slice( 0, skip ) ) );
+	ways.forEach( ( { z, nm, hh }, i ) => {
+		const at = mid( hh );
+		const half = Math.max( nm.lw, nm.sw ) / 2 + 4;                // its mark, and its name under it: a leg's name keeps off both
+		taken.push( { x1: at.x - nm.R - 8, x2: at.x + nm.R + 8, y1: at.y - nm.R - 10, y2: at.y + nm.R + 8 },
+			{ x1: at.x - half, x2: at.x + Math.max( half, nm.lw / 2 + ( nm.play ? 42 : 0 ) ), y1: at.y + nm.R + 4, y2: at.y + under( nm.R, !!nm.sub, false ) - 4 } );
+		addPiece( sc, z.id, { x: at.x, y: at.y, below: true }, 'named', { who: z.a.concat( z.b ), label: nm.label, dx: 0, sub: nm.sub, sdx: 0, play: nm.play, delay: 160 + i * 40 } );
+	} );
+	ways.forEach( ( { z, hh }, i ) => {
+		[ [ x, z.a, 0, 0.5 ], [ y, z.b, 0.5, 1 ] ].forEach( ( [ end, who, t1, t2 ] ) => {
+			const key = threadKey( end, z.id );
+			sc.lines.set( key, { a: 'q' + ( t1 ? z.id : end ), b: 'q' + ( t1 ? end : z.id ), px: end, py: z.id, who, stands: 'thread',
+				w: Math.min( 5.5, 1.5 + 0.8 * who.length ), o: 0.9, bow: K.arcBow( A, B, hh, t1, t2 ), delay: 200 + i * 40 } );
+			// who is on both ends of the leg, named on it where a name is clear of everything set down: as much of the name as goes
+			const tries = [ tagMost, 120, 86 ].filter( ( most ) => most <= tagMost ).flatMap( ( most ) => [ 0.5, 0.4, 0.6, 0.32 ].map( ( f ) => [ most, f ] ) );
+			// (a name cut to a few letters says less than the line does when asked: none is written)
+			tries.some( ( [ most, f ] ) => {
+				const tg = tagOf( who, most ), dots = tg.label.indexOf( '…' );
+				return ( dots < 0 || dots >= 9 ) && putTag( key, who, end, z.id, mid( hh, t1 ? 1 - f * 0.5 : f * 0.5 ), tg, 240 + i * 40 );
+			} );
+		} );
+	} );
+
+	const more = all.length - ways.length, turn = turnNow;
+	const others = ( more > 0 && ways.length ) || turn ? h( 'button', { type: 'button', class: 'turn',
+		title: more > 0 ? `Other ways across: ${ more } more than are drawn here` : 'Back round to the first of them',
+		onclick: () => go( { m: x, mb: y, turn: turn + 1 } ) }, '↻ others' ) : null;
+	const nameOf = ( id ) => h( 'a', { class: 'who', href: address( { m: id } ), title: 'Go to ' + label( { m: id } ),
+		onclick: ( ev ) => inApp( ev, () => go( { m: id, hand: both } ) ) }, label( { m: id } ) );
+	sc.upright = up;
+	sc.tagged = both;
+	sc.two = { both, named, thin, ways: ways.length, of: all.length };
+	sc.head = [ nameOf( x ), ' and ', nameOf( y ), others ];
+	sc.sub = both.length ? [ h( 'b', null, K.plural( both.length, 'picker' ) ), ' on both: each line between the two is one of them' ] :
+		[ 'Nobody is on both, so far as the sources here say' ];
+	if ( all.length ) {
+		sc.sub.push( ' · ', h( 'b', null, K.plural( all.length, 'way' ) + ' across' ), ' by another record or show' + ( ways.length < all.length ? `, ${ ways.length } of them drawn` : '' ) );
+	}
+	return sc;
+}
+
+/* ------------------------------------------------------------------------------------------------------------
  * A song: its cut's cast round it, each with what the cut's credits gave them, and the web among them of
  * everywhere else (Justin, #rabbithole, 15 Nov 2026, 00:23Z: the song-centred card; K.songcast has the cast).
  * --------------------------------------------------------------------------------------------------------- */
@@ -4891,7 +5088,12 @@ function playButton( m, song ) {
 
 const sig = {
 	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.note,
-		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say ].join( '|' ),   // a song's: which, and its name over or under it
+		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say,   // a song's: which, and its name over or under it
+		// A piece, a song or a page sets its name down by how big words are (T: drawPiece's down() and tx()), so it is
+		// drawn afresh when that changes. It was not: in a picture, whose words are bigger, a name that came out the
+		// same letters stayed where a screen's had it, on its mark and under the line below it (seen 11 Dec 2026, a
+		// record's own graph saved from production: "Old & In The Way" over its own second line).
+		d.stands === 'picker' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o ] :
 		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens() ].join( '|' )
@@ -5116,8 +5318,9 @@ function checkAt( id ) {
  * that says it, which is the record's own on Bandcamp. Gold is a claim, and this is where a reader checks it.
  */
 function licenceOut( id ) {
-	const l = G.music[ id ].licence;
-	return l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [];
+	const l = G.music[ id ].licence, at = onBandcamp( G.music[ id ] );
+	return ( at ? [ link( SUPPORT + ' ↗', at, 'source' ) ] : [] ).concat(
+		l && l.at ? [ link( 'Its licence, ' + K.licenceName( l.url ) + ', as ' + K.sourceName( l.at ) + ' states it ↗', l.at, 'source' ) ] : [] );
 }
 
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
@@ -5468,6 +5671,9 @@ function label( v ) {
 	if ( v.s !== undefined ) {
 		return v.s;
 	}
+	if ( twoView( v ) ) {
+		return K.called( G, M( v.m ) ).name + ' ⟷ ' + K.called( G, M( v.mb ) ).name;      // their names alone: a show's band and night are in its own graph
+	}
 	if ( v.m !== undefined ) {
 		const c = K.called( G, M( v.m ) );
 		return c.name + ( c.glyph === 'show' && c.sub ? ' · ' + c.sub : '' );
@@ -5475,7 +5681,7 @@ function label( v ) {
 	return v.b === undefined ? first( v.a ) : first( v.a ) + ' ⟷ ' + first( v.b );
 }
 
-const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.s === w.s && v.cut === w.cut && v.pg === w.pg &&
+const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.mb === w.mb && v.s === w.s && v.cut === w.cut && v.pg === w.pg &&
 	v.playing === w.playing && xKey( v ) === xKey( w );
 
 /** Where each thing in sight is now, by what it stands for: a picker ('p' and their number) or a piece ('m' and its). */
@@ -5575,8 +5781,8 @@ function show( quick, again ) {
 		words( kept.T );
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
-		turnNow = ( view.b !== undefined || view.x ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
-		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
+		turnNow = ( view.b !== undefined || view.x || twoView( view ) ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
+		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
 		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
@@ -5623,7 +5829,7 @@ function carry( v ) {
 		return v;                                                    // the same view with its card out, or put away: the way in as it was
 	}
 	if ( !view || !scene || v.walk || v.way || v.x || v.pg !== undefined || v.b !== undefined || v.cut !== undefined || v.s !== undefined ||
-		v.playing !== undefined ) {
+		v.playing !== undefined || v.mb !== undefined ) {
 		return v;                                                    // two pickers, a cut, a page or a solo: a view of its own, nothing brought along
 	}
 	if ( view.pg !== undefined ) {
@@ -5688,6 +5894,9 @@ function go( v, quiet, asWas ) {
 	}
 	if ( !v.walk && !v.way && v.pg === undefined && v.m === undefined && v.s === undefined && v.b === v.a ) {
 		v = { a: v.a };
+	}
+	if ( v.mb !== undefined && ( v.mb === v.m || !M( v.mb ) ) ) {
+		v = { m: v.m };                      // a piece and itself: the piece
 	}
 	if ( asWas ) {
 		bringBack( v );                      // a step of the way come back to, by the strip: as it was drawn
@@ -5962,6 +6171,9 @@ function stepOf( v ) {
 	if ( v.cut !== undefined || v.s !== undefined ) {
 		return { key: 'c' + ( v.cut !== undefined ? v.cut : v.s ), kind: 'music', label: label( v ), to: v.cut !== undefined ? { cut: v.cut, s: v.s } : { s: v.s } };
 	}
+	if ( twoView( v ) ) {
+		return { key: 'm' + v.m + '-' + v.mb, kind: 'pair', label: label( v ), to: { m: v.m, mb: v.mb } };
+	}
 	if ( v.m !== undefined ) {
 		return { key: 'm' + v.m, kind: 'music', label: label( v ), to: { m: v.m } };
 	}
@@ -6026,8 +6238,8 @@ function wayToPlay( steps ) {
 		if ( st.kind === 'picker' ) {
 			between( last, st.id );
 			last = st.id;
-		} else if ( st.kind === 'pair' && st.to.x ) {
-			last = null;                                             // several ways at once: no one picker to go on from
+		} else if ( st.kind === 'pair' && ( st.to.x || st.to.mb !== undefined ) ) {
+			last = null;                                             // several ways at once, or two pieces: no one picker to go on from
 		} else if ( st.kind === 'pair' ) {
 			between( last, st.to.a );
 			between( st.to.a, st.to.b );
@@ -6115,7 +6327,7 @@ function stepEl( st, i ) {
 	return h( 'li', { class: 'step ' + st.kind }, hop,
 		h( 'button', { type: 'button', title: 'Back to ' + st.label, onclick: () => pathBack( st ) },
 			face || h( 'span', { class: 'mark ' + st.kind, 'aria-hidden': 'true' } ), h( 'span', { class: 'nm' }, st.label ),
-			st.to && st.to.m !== undefined ? gemsInline( st.to.m ) : null ) );
+			st.to && st.to.m !== undefined && st.to.mb === undefined ? gemsInline( st.to.m ) : null ) );
 }
 
 /** A show's gems in a line of text (the path's steps): the same marks, in an svg of their own; null for none. */
@@ -6673,9 +6885,12 @@ function sourceLine( piece ) {
 	}
 	const s = all[ 0 ], pc = M( piece ), notes = pc ? sleeveLink( G.music[ pc.m ], "Folkways' liner notes" ) : null;
 	const stated = pc ? licenceAt( G.music[ pc.m ] ) : null;          // the line above names the licence; this is where it's stated
+	const support = pc ? supportAt( G.music[ pc.m ] ) : null;
 	return h( 'p', { class: 'card-src' }, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '',
 		all.length > 1 ? ` · and ${ all.length - 1 } more` : '', ...( notes ? [ ' · the sleeve, full size: ', notes ] : [] ),
-		...( stated ? [ ' · its licence, as stated at ', stated ] : [] ) );
+		// the line has two rows and no more: where the page that states the licence is the record's own on Bandcamp, the
+		// way to it is said as what a reader can do there
+		...( support ? [ ' · ', support ] : ( stated ? [ ' · its licence, as stated at ', stated ] : [] ) ) );
 }
 
 /**
@@ -6688,6 +6903,19 @@ function licenceAt( m ) {
 		return null;
 	}
 	return h( 'span', { class: 'src' }, h( 'a', { href: l.at, title: l.at, target: '_blank', rel: 'noopener' }, K.sourceName( l.at ) ) );
+}
+
+/**
+ * "Support this artist on Bandcamp", for a record whose licence its own Bandcamp page states (Justin, #connectome,
+ * 4 Dec 2026, 07:26Z: "In the card in bacon graphs, show these CC bandcamp records as 'Support this artist on
+ * bandcamp'"): the way to that page, where the record is given away or sold. A licence that lets anyone copy a
+ * record is no reason not to pay for it. null for music whose licence is stated somewhere else, or nowhere.
+ */
+const SUPPORT = 'Support this artist on Bandcamp';
+const onBandcamp = ( m ) => ( m && m.licence && m.licence.at && K.sourceName( m.licence.at ) === 'Bandcamp' ? m.licence.at : null );
+function supportAt( m ) {
+	const at = onBandcamp( m );
+	return at ? h( 'span', { class: 'src support' }, h( 'a', { href: at, title: at, target: '_blank', rel: 'noopener' }, SUPPORT ) ) : null;
 }
 
 function sourceLink( s ) {
@@ -6752,7 +6980,8 @@ function pieceZoom( id ) {
 			} }, P( p ).name ), role ? ' (' + role + ')' : '' ] ), '.' ) : null,
 		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ),
 			...( m.licence && m.licence.at ? [ h( 'li', null, 'Licence: ', h( 'a', { href: m.licence.url, title: m.licence.url, target: '_blank', rel: 'noopener' }, K.licenceName( m.licence.url ) ),
-				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ) ) : null ),
+				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ),
+			...( supportAt( m ) ? [ h( 'li', null, supportAt( m ) ) ] : [] ) ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
 	el.onclick = ( ev ) => {
@@ -7402,6 +7631,27 @@ function aPickerBetween( d ) {
 		hint: 'click: go to ' + name, choice: d.who.length > 1,
 		acts: d.who.slice( 0, 4 ).map( ( p ) => act( 'Go to ' + first( p ), () => go( { a: p, keep: d.who } ) ) ) };
 	w.acts.push( pageAct( id ) );
+	// A line between two pieces opens the two (Justin, #connectome, 11 Dec 2026, 00:24Z: "a relationship graph of those
+	// records, rather than just getting centered on the picker who was selected to represent that connection"). So
+	// does a name on a line that stands for several ("Peter Rowan +1"): one of them was chosen to be written there,
+	// and the two's own graph has a line for each. A name that stands for one picker is that picker, and goes to
+	// them, with the two as its next way on (blu's reading: he spoke of one "selected", which is the several).
+	// Between the two of a graph of two (twoScene), a line is one picker of the graph already open: it goes to them.
+	const own = twoView( view ) && ( ( d.px === view.m && d.py === view.mb ) || ( d.px === view.mb && d.py === view.m ) );
+	if ( !own && M( d.px ) && M( d.py ) ) {
+		const open = act( 'Open these two', () => go( { m: d.px, mb: d.py } ) );
+		if ( d.tag && d.who.length === 1 ) {
+			w.acts.splice( 1, 0, open );
+		} else {
+			const kinds = [ M( d.px ).kind, M( d.py ).kind ].map( ( k ) => ( k === 'show' ? 'show' : k === 'track' ? 'track' : 'record' ) );
+			w.kind = kinds[ 0 ] === kinds[ 1 ] ? 'two ' + kinds[ 0 ] + 's' : 'a ' + kinds[ 0 ] + ' and a ' + kinds[ 1 ];
+			w.title = w.tipTitle = K.clip( K.called( G, M( d.px ) ).name, 30 ) + ' & ' + K.clip( K.called( G, M( d.py ) ).name, 30 );
+			w.lines = [ listNames( d.who ) + ( d.who.length > 1 ? ' are on both' : instOf( id ) + ' is on both' ) ];
+			w.hint = 'click: open these two';
+			w.choice = false;
+			w.acts.unshift( open );
+		}
+	}
 	return w;
 }
 
@@ -7457,7 +7707,10 @@ function aPieceAmong( d ) {
 	const pc = M( d.piece ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const w = { kind: pc.kind === 'show' ? 'a show' : ( pc.kind === 'track' ? 'a track' : 'a record' ), title: c.name + ( pc.kind === 'show' && c.sub ? ' · ' + c.sub : '' ),
 		lines: [ pc.kind === 'track' ? 'on ' + c.long : ( pc.kind === 'show' ? c.long : c.sub ) ], hint: 'click: go to it', acts: [] };
-	if ( d.piece === view.m ) {
+	if ( twoView( view ) && ( d.piece === view.m || d.piece === view.mb ) ) {   // one of the two of a graph of two: its own graph
+		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
+		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who || [] } ) ) );
+	} else if ( d.piece === view.m ) {
 		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
 		w.hint = 'click a picker on a line: go to them';
 		if ( cardable( view ) ) {                                     // the piece in the middle: its card, out and away

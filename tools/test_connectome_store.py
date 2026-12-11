@@ -97,6 +97,77 @@ def test_a_record_keeps_the_formats_its_source_lists(tmp_path):
     assert db.execute("SELECT formats FROM targets").fetchall() == [("Vinyl (LP, Album); CD (Album, Copy Protected)",)]
 
 
+# A tape archive.org only streams, and the night it is of (Justin, by voice in #ramp, 11 Dec 2026, 20:09Z).
+BOARD = {"metadata": {"identifier": "gd1971-07-02.sbd.vault", "creator": "Grateful Dead", "date": "1971-07-02",
+                      "collection": ["GratefulDead", "etree", "stream_only"],
+                      "description": "Jerry Garcia - guitar; Bob Weir - guitar"}}
+
+
+def test_a_stream_only_tape_asks_for_its_night_and_no_other_tape_does():
+    assert S.night_query(BOARD) == ('creator:"Grateful Dead" AND date:1971-07-02 AND collection:etree '
+                                    'AND NOT collection:stream_only')
+    kept = {"metadata": dict(BOARD["metadata"], collection=["GratefulDead", "etree"])}
+    assert S.night_query(kept) == ""                                        # it can be kept: nothing to ask
+    for lacking in ("creator", "date"):
+        assert S.night_query({"metadata": {k: v for k, v in BOARD["metadata"].items() if k != lacking}}) == ""
+    assert S.night_query({"metadata": dict(BOARD["metadata"], date="1971")}) == ""      # a year is no night
+    # a day with a time on it is that day; a name is never let end the quote it is asked in
+    assert "date:1971-07-02 " in S.night_query({"metadata": dict(BOARD["metadata"], date="1971-07-02T00:00:00Z")})
+    assert S.night_query({"metadata": dict(BOARD["metadata"], creator='The "Dead"')}).startswith('creator:"The  Dead" AND')
+
+
+def test_fetch_asks_a_stream_only_tapes_night_once_and_the_store_says_a_tape_to_keep(tmp_path):
+    raw = tmp_path / "raw"
+    (raw / "lma" / "items").mkdir(parents=True)
+    (raw / "lma" / "items" / "gd1971-07-02.sbd.vault.json").write_text(json.dumps(BOARD))
+    kept = {"metadata": dict(BOARD["metadata"], identifier="gd1971-07-02.aud", collection=["GratefulDead", "etree"])}
+    (raw / "lma" / "items" / "gd1971-07-02.aud.json").write_text(json.dumps(kept))
+    asked = []
+
+    def search(query):
+        asked.append(query)
+        return ["gd1971-07-02.sbd.vault", "gd1971-07-02.prefm", "gd1971-07-02.aud"]    # itself too, were it to come back
+
+    assert S.fetch(str(raw), search=search) == (1, [], 0)
+    assert asked == [S.night_query(BOARD)]                                  # the board's night, and not the kept tape's
+    assert json.loads((raw / "lma-nights" / "gd1971-07-02.sbd.vault.json").read_text()) == {
+        "item": "gd1971-07-02.sbd.vault", "asked": asked[0], "downloadable": ["gd1971-07-02.prefm", "gd1971-07-02.aud"]}
+    assert S.fetch(str(raw), search=search) == (0, [], 0) and len(asked) == 1           # kept: not asked again
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == ["gd1971-07-02.prefm", "gd1971-07-02.aud"]
+    formats = {r["target"]["id"]: r["target"]["formats"] for r in S.build(str(raw), lma_names=["Jerry Garcia"])}
+    assert formats["lma:gd1971-07-02.sbd.vault"] == [
+        "archive.org collection: GratefulDead", "archive.org collection: etree", "archive.org collection: stream_only",
+        "archive.org same night, downloadable: gd1971-07-02.prefm"]         # one, for a reader to check
+    assert formats["lma:gd1971-07-02.aud"] == ["archive.org collection: GratefulDead", "archive.org collection: etree"]
+    # the answers are not tapes: the store reads none of them as one
+    assert sorted(formats) == ["lma:gd1971-07-02.aud", "lma:gd1971-07-02.sbd.vault"]
+
+
+def test_a_night_with_no_tape_to_keep_says_none_and_one_not_asked_yet_says_none(tmp_path):
+    raw = tmp_path / "raw"
+    (raw / "lma" / "items").mkdir(parents=True)
+    (raw / "lma" / "items" / "gd1971-07-02.sbd.vault.json").write_text(json.dumps(BOARD))
+    collections = ["archive.org collection: GratefulDead", "archive.org collection: etree", "archive.org collection: stream_only"]
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []             # not asked yet
+    assert S.build(str(raw), lma_names=["Jerry Garcia"])[0]["target"]["formats"] == collections
+    assert S.fetch(str(raw), budget=0) == (0, [], 1)                        # no time: it waits, and says so
+    down = lambda query: (_ for _ in ()).throw(OSError("no answer"))
+    got, failed, waiting = S.fetch(str(raw), search=down)
+    assert (got, waiting) == (0, 0) and failed == ["lma night gd1971-07-02.sbd.vault: no answer"]
+    assert not (raw / "lma-nights").exists()                                # nothing kept of a failure: asked next time
+    assert S.fetch(str(raw), search=lambda query: ["gd1971-07-02.sbd.vault"]) == (1, [], 0)     # only itself
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []
+    assert S.build(str(raw), lma_names=["Jerry Garcia"])[0]["target"]["formats"] == collections
+    (raw / "lma-nights" / "gd1971-07-02.sbd.vault.json").write_text("not json")
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []             # a broken answer is no answer
+
+
+def test_the_store_and_the_graph_say_a_tape_to_keep_in_the_same_words():
+    import connectome_graph
+    assert connectome_graph.KEEPABLE == S.KEEPABLE
+    assert connectome_graph.STREAM_ONLY == "archive.org collection: " + S.STREAM_ONLY
+
+
 # ---------------------------------------------------------------------------
 # fetch, and its budget
 # ---------------------------------------------------------------------------
@@ -673,7 +744,14 @@ def test_a_bandcamp_line_names_a_record_page_and_the_record_it_is(tmp_path):
     got = S.read_sources(str(f))
     assert got["bandcamp"] == [SIDEWAYS, "https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117"]
     assert S.bandcamp_ident(SIDEWAYS) == "thesteelwheels--album--sideways"
+    # one of cryptograss's own records, as arthel names it, spaces and all (Vowel Sounds, 4 Dec 2026)
+    f.write_text("bandcamp https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds\n")
+    own = S.read_sources(str(f))["bandcamp"]
+    assert own == ["https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds"]
+    assert S.bandcamp_ident(own[0]) == "justinholmes--album--vowel-sounds"
     for bad in ("bandcamp https://thesteelwheels.bandcamp.com/album/sideways",            # no record named
+                "bandcamp https://x.bandcamp.com/album/x arthel:",                        # nor one of ours with no name
+                "bandcamp https://x.bandcamp.com/album/x arthel:Vowel Sounds",            # arthel's names are lower case
                 "bandcamp https://bandcamp.com.example.org/album/x discogs:1",            # not Bandcamp
                 "bandcamp http://x.bandcamp.com/album/x discogs:1",
                 "bandcamp https://x.bandcamp.com/album/../x discogs:1",
@@ -871,3 +949,58 @@ def test_works_have_a_table_of_their_own_and_change_no_other(tmp_path):
                    ("John Barlow", "wrote", "Lyrics By", "discogs:77", "Ace", "B4", "Cassidy", "")]
     assert b.execute("SELECT count(*) FROM credits WHERE person = 'John Barlow'").fetchone() == (0,)
 
+
+# ---- two pickers with one name (connectome_same_names.txt) ----
+
+def _named(person, target_id, kind="show", scope="show"):
+    return S.credit(person, [], {"kind": kind, "id": target_id, "title": target_id, "date": ""}, scope, [],
+                    "https://example.org/" + target_id, "arthel", "test")
+
+
+def _same(tmp_path, text):
+    path = tmp_path / "same.txt"
+    path.write_text(text)
+    return S.read_same_names(str(path))
+
+
+def test_one_sources_name_is_a_picker_of_its_own_and_the_rest_stay(tmp_path):
+    same = _same(tmp_path, "# a note\n\narthel:show:pearl | Jeff White | Pearl | scene | Justin, 22 Nov 2026\n")
+    assert same == {("arthel:show:pearl", "Jeff White"): {"picker": "Jeff White (Pearl)", "mark": "Pearl", "what": "scene",
+                                                         "says": "Justin, 22 Nov 2026"}}
+    rows = [_named("Jeff White", "arthel:show:pearl"), _named("Justin Holmes", "arthel:show:pearl"),
+            _named("Jeff White", "lma:mcb2002"), _named("Ronnie McCoury", "lma:mcb2002")]
+    rows, idle = S.told_apart(rows, same)
+    assert idle == []
+    assert [(r["person"], r.get("as_written")) for r in rows] == [
+        ("Jeff White (Pearl)", "Jeff White"), ("Justin Holmes", None), ("Jeff White", None), ("Ronnie McCoury", None)]
+    # and so the two are tied to nobody the other played with
+    assert {(p["a"], p["b"]) for p in S.pairs(rows)} == {("Jeff White (Pearl)", "Justin Holmes"), ("Jeff White", "Ronnie McCoury")}
+
+
+def test_a_line_nothing_answers_to_is_said(tmp_path):
+    same = _same(tmp_path, "discogs:1 | Jeff White | Pearl | scene | somebody\narthel:show:pearl | Jeff Whyte | Pearl | scene | somebody\n")
+    rows, idle = S.told_apart([_named("Jeff White", "arthel:show:pearl")], same)
+    assert idle == [("arthel:show:pearl", "Jeff Whyte"), ("discogs:1", "Jeff White")]
+    assert rows[0]["person"] == "Jeff White" and "as_written" not in rows[0]
+
+
+def test_a_line_that_cant_be_read_stops_the_build_with_its_number(tmp_path):
+    import pytest
+    for text, word in [("arthel:show:pearl | Jeff White | Pearl | scene\n", "five things"),
+                       ("arthel:show:pearl | Jeff White |  | scene | somebody\n", "five things"),
+                       ("arthel:show:pearl | Jeff White | Pearl | town | somebody\n", "name, scene, other"),
+                       ("arthel:show:pearl | Jeff White | (Pearl) | scene | somebody\n", "brackets"),
+                       ("a | Jeff White | Pearl | scene | x\na | Jeff White | Texas | scene | y\n", "twice")]:
+        with pytest.raises(ValueError) as e:
+            _same(tmp_path, "# first line\n" + text)
+        assert word in str(e.value) and "same.txt:" in str(e.value)
+    with pytest.raises(ValueError) as e:
+        _same(tmp_path, "# one\n\na | Jeff White | Pearl | town | x\n")
+    assert "same.txt:3:" in str(e.value)
+
+
+def test_the_repos_own_list_reads_and_says_who_says_so():
+    same = S.read_same_names(os.path.join(os.path.dirname(__file__), "connectome_same_names.txt"))
+    assert same[("arthel:show:0-23955770", "Jeff White")]["picker"] == "Jeff White (Pearl)"
+    for line in same.values():
+        assert line["what"] in S.SAME_NAME_MARKS and len(line["says"]) > 10

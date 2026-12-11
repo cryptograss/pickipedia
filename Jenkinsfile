@@ -452,14 +452,14 @@ REQS
                         touch "${CACHE}/releases.json"
 
                         # The store, built again only when something it's built from has changed.
-                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
+                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt connectome_same_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
                                  git -C "${CACHE}/arthel" rev-parse HEAD
                                  find "${CACHE}/raw" -name '*.json' | sort; } | sha256sum | cut -c1-16 )
                         STORE="${CACHE}/store-${KEY}"
                         if [ ! -f "${STORE}/pairs.json" ]; then
                             rm -rf "${STORE}.part"
                             mkdir -p "${STORE}.part"
-                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt "${CACHE}/walked_names.txt" --releases "${CACHE}/releases.json" --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
+                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt "${CACHE}/walked_names.txt" --releases "${CACHE}/releases.json" --same-names connectome_same_names.txt --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
                             "${PY}" connectome_store.py pairs --credits "${STORE}.part/credits.jsonl" --out "${STORE}.part/pairs.json"
                             mv "${STORE}.part" "${STORE}"
                             ls -dt "${CACHE}"/store-* | tail -n +4 | xargs -r rm -rf
@@ -514,8 +514,12 @@ REQS
                         fi
                         rm -rf "${OUT}/cards"
                         mv "${CACHE}/cards.part/cards" "${OUT}/cards"
+                        # Each picker's page in words (connectome_words.py; Justin, #ramp, 11 Dec 2026), from the same
+                        # build as the cards, so a page's card and its words never disagree.
+                        rm -rf "${OUT}/words"
+                        mv "${CACHE}/cards.part/words" "${OUT}/words"
                         rm -rf "${CACHE}/cards.part"
-                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, store ${KEY}"
+                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, $(ls "${OUT}/words" | wc -l) pickers in words, store ${KEY}"
                     '''
                 }
             }
