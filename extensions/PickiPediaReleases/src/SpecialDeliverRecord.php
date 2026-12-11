@@ -42,7 +42,7 @@ class SpecialDeliverRecord extends SpecialPage {
 		$apiUrl = $this->getConfig()->get( 'DeliveryKidUrl' );
 		$username = $user->getName();
 		$timestamp = (int)( microtime( true ) * 1000 );
-		$token = hash_hmac( 'sha256', "upload:{$username}:{$timestamp}", $apiKey );
+		$token = DeliveryKidTokens::mint( $apiKey, 'upload', $username, $timestamp );
 
 		// Ask the chain for the current block, falling back to an estimate
 		// anchored on a recent verified block. The previous inline version

@@ -25,8 +25,9 @@ function lift(name) {
 }
 
 const scope = {};
-eval(lift('stripWikitext') + lift('findProposedTagBySource') + lift('findProposedTagContaining') +
-	lift('findTemplateContaining') + lift('verifiedMark') +
+eval(lift('decodeEntities') + 'var ENTITIES = ' + src.match(/var ENTITIES = (\{[\s\S]*?\});/)[1] + ';\n' + lift('stripWikitext') + lift('findProposedTagBySource') + lift('findProposedTagContaining') +
+	lift('findTemplateContaining') + lift('verifiedMark') + lift('verifiedContent') + lift('sourceLink') +
+	'\nscope.content = verifiedContent; scope.link = sourceLink;' +
 	'\nscope.mark = verifiedMark; scope.bySource = findProposedTagBySource; scope.byText = findProposedTagContaining;' +
 	' scope.byTemplate = findTemplateContaining;');
 
@@ -97,6 +98,44 @@ check('blank: by whoever verified', scope.mark('', 'JMyles') === '{{verified|by 
 check('"unspecified" is no basis', scope.mark('unspecified', 'JMyles') === '{{verified|by JMyles}}', scope.mark('unspecified', 'JMyles'));
 check('words: the basis', scope.mark('I was there', 'JMyles') === '{{verified|I was there}}');
 check('a link: a source', scope.mark('https://setlist.fm/x', 'JMyles') === '{{source|https://setlist.fm/x}}');
+
+console.log('\nA claim corrected before it is verified:');
+check('no box (an older marker): what was proposed', scope.content('He plays a Loar.', null) === 'He plays a Loar.');
+check('untouched: byte for byte, whitespace kept', scope.content(' He plays a Loar.\n', 'He plays a Loar.') === ' He plays a Loar.\n');
+check('corrected: the correction', scope.content('He plays a Loar.', 'He plays a 1924 Loar.') === 'He plays a 1924 Loar.');
+check('emptied: not a correction to nothing', scope.content('He plays a Loar.', '   ') === 'He plays a Loar.');
+
+console.log('\nShowing the source:');
+const lma = scope.link('https://archive.org/details/sgp2023-01-27.flac16');
+check('a link: its host', lma && lma.host === 'archive.org', JSON.stringify(lma));
+check('and the rest of it', lma && lma.rest === '/details/sgp2023-01-27.flac16');
+check('www. is not the place', scope.link('https://www.discogs.com/release/1').host === 'discogs.com');
+check('a bare host has no rest', scope.link('https://watertower.band/').rest === '');
+check('words are not a link', scope.link('I was there') === null);
+check('nor a host without a scheme', scope.link('watertower.band') === null);
+check('nor javascript:', scope.link('javascript:alert(1)') === null);
+
+console.log('\nEntities and escaped pipes read as the page shows them:');
+// Skyler, 13 Nov 2026: on Song:August, three {{Bot_proposes}} claims could
+// not be found -- &mdash; and &middot; in the source, a dash and a dot on the
+// page; and [[4masks{{!}}the record]], which read as a link only once the
+// pipe was back.
+const august = [
+	"{{Bot_proposes|'''4masks''' &mdash; [[4masks{{!}}the record]] &middot; [[Release:QmUW{{!}}the release]] &middot; eleven tracks:|by=Magent}}",
+	'',
+	'{{Bot_proposes|Silver 44 &middot; Paint Exchange &middot; Moon Factory &middot; Proximity|by=Magent}}',
+	'',
+	'{{Bot_proposes|One [[Template:Chartifact{{!}}chartifact]] per solo, so <code>sheet</code> stays blank.|by=Magent}}',
+].join('\n');
+const found = (text, want) => {
+	const f = scope.byTemplate(august, text);
+	return f !== null && f.content.includes(want);
+};
+check('dashes and dots', found('4masks — the record · the release · eleven tracks:', 'eleven tracks'));
+check('dots alone', found('Silver 44 · Paint Exchange · Moon Factory · Proximity', 'Silver 44'));
+check('a piped link written with {{!}}', found('One chartifact per solo, so sheet stays blank.', 'per solo'));
+check('a numeric entity', scope.byTemplate('{{Bot_proposes|caf&#233; &#x2014; ok|by=X}}', 'café — ok') !== null);
+check('an unknown entity is left as it is', scope.byTemplate('{{Bot_proposes|a &zz; b|by=X}}', 'a &zz; b') !== null);
 
 console.log(failures === 0 ? '\nAll checks passed.\n' : `\n${failures} FAILED\n`);
 process.exit(failures === 0 ? 0 : 1);

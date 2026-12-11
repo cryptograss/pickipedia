@@ -53,6 +53,9 @@
 	"APIModules": {
 		"releaselist": {
 			"class": "MediaWiki\\Extension\\PickiPediaReleases\\ApiReleaseList"
+		},
+		"deliverykidtokens": {
+			"class": "MediaWiki\\Extension\\PickiPediaReleases\\ApiDeliveryKidTokens"
 		}
 	},
 	"HookHandlers": {
@@ -66,13 +69,15 @@
 		"BeforePageDisplay": "main",
 		"OutputPageParserOutput": "main",
 		"PageForms::FormPrinterSetup": "main",
+		"ParserFirstCallInit": "main",
 		"BeforeDisplayNoArticleText": "main"
 	},
 	"MessagesDirs": {
 		"PickiPediaReleases": ["i18n"]
 	},
 	"ExtensionMessagesFiles": {
-		"PickiPediaReleasesAlias": "PickiPediaReleases.alias.php"
+		"PickiPediaReleasesAlias": "PickiPediaReleases.alias.php",
+		"PickiPediaReleasesMagic": "PickiPediaReleases.i18n.magic.php"
 	},
 	"ResourceModules": {
 		"ext.pickipediaReleases.releasePending": {
@@ -121,16 +126,6 @@
 				"ext.pickipediaReleases.instrumentForm.js"
 			]
 		},
-		"ext.pickipediaReleases.zine.styles": {
-			"styles": [
-				"ext.pickipediaReleases.zine.css"
-			]
-		},
-		"ext.pickipediaReleases.zine": {
-			"scripts": [
-				"ext.pickipediaReleases.zine.js"
-			]
-		},
 		"ext.pickipediaReleases.videoPlayer": {
 			"scripts": [
 				"ext.pickipediaReleases.videoPlayer.js"
@@ -162,6 +157,18 @@
 			"upload-to-delivery-kid": true,
 			"finalize-release": true
 		}
+	},
+	"GrantPermissions": {
+		"deliverykid": {
+			"upload-to-delivery-kid": true,
+			"finalize-release": true
+		}
+	},
+	"GrantPermissionGroups": {
+		"deliverykid": "file-interaction"
+	},
+	"GrantRiskGroups": {
+		"deliverykid": "vandalism"
 	},
 	"config": {
 		"PickiPediaReleasesBot": {

@@ -1,0 +1,179 @@
+/*
+ * The connectome card ({{#connectome:}}, src/Connectome.php): under the infobox, the same width as it.
+ * The card itself is drawn by tools/connectome_card.py; these are its looks, and its hover.
+ */
+.connectome-card {
+	float: right;
+	clear: right;
+	box-sizing: border-box;
+	width: 280px;
+	margin: 0 0 1em 1em;
+	padding: 6px;
+	border: 1px solid #a2a9b1;
+	background: #f8f9fa;
+	font-size: 88%;
+}
+
+.connectome-card .cc-head {
+	padding: 3px;
+	background: #eaecf0;
+	font-weight: bold;
+	text-align: center;
+}
+
+.connectome-card .cc-explore {
+	float: right;
+	font-weight: normal;
+}
+
+.connectome-card svg.cc {
+	display: block;
+	margin: 4px 0;
+}
+
+/* A dot's note, and its line lit, only while it's hovered. */
+svg.cc .cc-h .cc-tip,
+svg.cc .cc-h .cc-hi {
+	opacity: 0;
+	pointer-events: none;
+}
+
+svg.cc .cc-h:hover .cc-tip {
+	opacity: 1;
+}
+
+svg.cc .cc-h:hover .cc-hi {
+	opacity: 0.9;
+}
+
+svg.cc .cc-h:hover circle {
+	stroke-width: 3;
+}
+
+svg.cc .cc-lab {
+	paint-order: stroke;
+	stroke: #fcfcfb;
+	stroke-width: 4px;
+	stroke-linejoin: round;
+}
+
+/* A line is hard to hit; a wide invisible one over it isn't. */
+svg.cc .cc-hit {
+	stroke: transparent;
+	stroke-width: 9;
+	pointer-events: stroke;
+}
+
+/* A click that lands on nothing opens the big graph on whoever the card is about: the paper is a link (.cc-bg),
+   and a line that is no link of its own lets the click through to it. */
+svg.cc > line,
+svg.cc .cc-h .cc-hi,
+svg.cc .cc-h .cc-tip { pointer-events: none; }
+svg.cc .cc-bg { cursor: pointer; }
+
+svg.cc a {
+	text-decoration: none;
+}
+
+.connectome-card .cc-legend {
+	margin: 2px 0 4px;
+	font-size: 85%;
+}
+
+/* The legend's keys: the five lines, as the card and the big graph draw them. */
+.connectome-card .cc-key {
+	display: inline-block;
+	width: 18px;
+	vertical-align: middle;
+}
+
+.connectome-card .cc-gold {
+	border-top: 5px solid #eda100;
+}
+
+.connectome-card .cc-green {
+	margin-left: 6px;
+	border-top: 3px solid #2a9441;
+}
+
+.connectome-card .cc-blue {
+	border-top: 3px solid #2f6fb3;
+}
+
+.connectome-card .cc-ink {
+	margin-left: 6px;
+	border-top: 2px solid #52514e;
+}
+
+.connectome-card .cc-rest {
+	margin-left: 6px;
+	border-top: 2px dotted #898781;
+}
+
+.connectome-card table.cc-bacon {
+	width: 100%;
+	margin: 0;
+	font-size: 95%;
+}
+
+.connectome-card .cc-n {
+	font-weight: bold;
+	text-align: center;
+}
+
+/* The number is a link to the path in the big graph: the whole cell is, so a finger finds it. */
+.connectome-card .cc-n a {
+	display: block;
+}
+
+.connectome-card .cc-foot {
+	margin-top: 3px;
+	color: #54595d;
+	font-size: 80%;
+}
+
+@media screen and ( max-width: 720px ) {
+	.connectome-card {
+		float: none;
+		width: auto;
+		max-width: 360px;
+		margin: 1em auto;
+	}
+}
+
+/* A finger wants more of a line to land on than a pointer does. */
+@media ( pointer: coarse ) {
+	svg.cc .cc-hit {
+		stroke-width: 22;
+	}
+}
+
+/* ---- A show page's own graph (Template:Show puts {{#connectome:}} in .pp-show-graph; tools/connectome_card.py
+   show_card draws it): across the page's column under the show's poster, not a box floated beside an infobox
+   (Justin, #connectome, 26 Nov 2026: "The show page itself needs to have the bacon graph SVG embedded and
+   clickable"). ---- */
+.pp-show-graph .connectome-card {
+	float: none;
+	/* Beside the show's box, not under it: cleared, it left a bare band the height of the box across the top of
+	   the page. A box that makes its own formatting context takes the room a float leaves, and goes under it
+	   where that room is less than its least width (a phone). */
+	clear: none;
+	overflow: hidden;
+	min-width: 300px;
+	width: auto;
+	max-width: none;
+	margin: 0 0 24px;
+}
+
+/* drawn in the card's own measure, which the column would blow up to twice a card's type: no wider than this */
+.pp-show-graph svg.cc {
+	max-width: 600px;
+	margin: 4px auto;
+}
+
+
+/* A search for a picker the graph knows (Hooks::onSpecialSearchResultsPrepend): the card stands at the right of the
+   results, as it stands under a page's infobox, and the line says where the picker is. */
+.connectome-search .connectome-search-line {
+	font-size: 110%;
+}
