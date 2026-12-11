@@ -44,7 +44,8 @@ STEPS = (
     ('green', f'<a href="{RELEASE_TYPES}">Permanent</a> shows',
      "A tape in the Live Music Archive's etree collection, or Creative Commons."),
     ('blue', f'<a href="{RELEASE_TYPES}">Full</a> studio work', 'No DRM, by how its source says it was put out.'),
-    ('ink', 'Other shows', 'A tape kept outside etree, or a night nobody has a tape of here.'),
+    ('ink', 'Other shows',
+     'A tape kept outside etree, a night archive.org only streams, or a night nobody has a tape of here.'),
     ('rest', 'Other records', 'Not known to be free of DRM.'),
 )
 

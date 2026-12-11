@@ -702,20 +702,77 @@ def from_releases(releases, arthel=None):
     return rows
 
 
-def from_lma(item, names):
-    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given)."""
+# A tape archive.org plays and hands nobody the files of: its `stream_only` collection, which is every soundboard of
+# the Grateful Dead since December 2005 ([[Grateful Dead and the Internet Archive, 2005]] on the wiki). By itself that
+# is a step down, and a night is drawn by its best tape (Justin, by voice in #ramp, 11 Dec 2026, 20:09Z: "we do wanna
+# show that as degraded, impaired"; and "If there's an audience recording of a show that is copy left, then that show
+# qualifies on our graph as a permanently released vector for the connectome"). So archive.org is asked once, for each
+# such tape in the cache, which tapes of the same night it does hand over: the same creator and day (what the store
+# calls a night: a tape's `group`), in etree and out of stream_only. Its answer is kept as raw/lma-nights/<item>.json,
+# and the first of them is said among the tape's formats, for connectome_graph.tier to read and a reader to check.
+# "Hands over" is all that is asked: on 2 Jul 1971 the tapes to be had are radio and board tapes, not audience ones.
+# An answer is not asked for again: a night whose first tape to keep comes later stays a step down until its file
+# under lma-nights is taken away.
+STREAM_ONLY = "stream_only"
+KEEPABLE = "archive.org same night, downloadable: "
+ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php?"
+
+
+def tape_says(item):
+    """A tape's name on archive.org, who it says played, its collections and its day, as its metadata gives them."""
     m = item.get("metadata", {})
-    ident = m.get("identifier", "")
     creator = m.get("creator")
     creator = creator[0] if isinstance(creator, list) else (creator or "")
     collections = m.get("collection")
     collections = collections if isinstance(collections, list) else [collections] if collections else []
+    return m.get("identifier", ""), creator, collections, m.get("date", "")
+
+
+def night_query(item):
+    """What to ask archive.org for the tapes of a stream-only tape's night that it hands over; '' for a tape that
+    isn't stream-only, or that doesn't say who played or on which day."""
+    ident, creator, collections, date = tape_says(item)
+    creator, day = str(creator).replace('"', " ").strip(), str(date)[:10]
+    if STREAM_ONLY not in collections or not creator or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        return ""
+    return f'creator:"{creator}" AND date:{day} AND collection:etree AND NOT collection:{STREAM_ONLY}'
+
+
+def archive_search(query, rows=200):
+    """The names of archive.org's items a query finds, in order."""
+    req = urllib.request.Request(ARCHIVE_SEARCH + urllib.parse.urlencode(
+        {"q": query, "fl[]": "identifier", "rows": rows, "output": "json"}),
+        headers={"User-Agent": "pickipedia-connectome/1.0 (https://pickipedia.xyz)"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return sorted(d["identifier"] for d in json.load(resp)["response"]["docs"] if d.get("identifier"))
+
+
+def night_path(raw, ident):
+    return os.path.join(raw, "lma-nights", f"{ident}.json")
+
+
+def keepable(raw, ident):
+    """The tapes of a stream-only tape's night that archive.org hands over, as it answered when asked: [] where it
+    named none, or hasn't been asked yet."""
+    try:
+        with open(night_path(raw, ident)) as f:
+            found = json.load(f).get("downloadable")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
+
+
+def from_lma(item, names, keep=()):
+    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given). `keep` is
+    the tapes of its night that archive.org hands over, where it is a stream-only one (keepable)."""
+    m = item.get("metadata", {})
+    ident, creator, collections, _ = tape_says(item)
     # The tape's collections, as archive.org lists them: the release tier is read from these (etree's
     # policy makes a tape a Permanent Release; connectome_graph.tier).
     # Where the tape was made, as the taper filled it in: archive.org's `venue` and `coverage` (the town).
     target = {"kind": "show", "id": f"lma:{ident}", "title": m.get("title", ""), "date": m.get("date", ""),
               "artist": creator, "group": f"lma-show:{creator}|{m.get('date', '')}",
-              "formats": [f"archive.org collection: {c}" for c in collections],
+              "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
     rows = []
     for name, readings in lma_lineup.read_item(item, names).items():
@@ -848,7 +905,8 @@ def bandcamp_says(rows, raw):
     return rows
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=()):
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=(),
+          search=None):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
@@ -864,6 +922,9 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
     every pickipedia deploy waiting 8 to 18 minutes.
 
     A fetch already started is not cut short: a run can go past its budget by one request's own timeout.
+
+    Last, each stream-only tape in the cache has archive.org asked, once, which tapes of its night can be kept
+    (night_query; `search` is the asking, archive_search unless a test hands in its own). Under the same budget.
 
     Returns (got, failed, waiting).
     """
@@ -900,6 +961,33 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
                 json.dump(doc, out)
             os.replace(path + ".part", path)
             got += 1
+    for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
+        with open(fn, "rb") as f:
+            text = f.read()
+        if STREAM_ONLY.encode() not in text:            # most tapes: not worth reading as JSON to find out
+            continue
+        try:
+            item = json.loads(text)
+        except ValueError:
+            continue
+        query = night_query(item) if isinstance(item, dict) else ""
+        ident = tape_says(item)[0] if query else ""
+        if not ident or os.path.exists(night_path(raw, ident)):
+            continue
+        if budget is not None and clock() - start >= budget:
+            waiting += 1
+            continue
+        try:
+            found = (search or archive_search)(query)
+        except Exception as e:                          # asked again next time
+            failed.append(f"lma night {ident}: {e}")
+            continue
+        path = night_path(raw, ident)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w") as out:
+            json.dump({"item": ident, "asked": query, "downloadable": [i for i in found if i != ident]}, out)
+        os.replace(path + ".part", path)
+        got += 1
     return got, failed, waiting
 
 
@@ -926,7 +1014,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
             except ValueError:
                 continue
             if isinstance(item, dict) and "metadata" in item:
-                rows += from_lma(item, lma_names)
+                rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]))
     return bandcamp_says(rows, raw)
 
 

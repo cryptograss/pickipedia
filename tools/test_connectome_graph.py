@@ -18,6 +18,32 @@ def test_an_etree_tape_or_a_cryptograss_record_is_permanent():
     assert cg.tier('release:QmNogiUdf4xR98WZ3beGCUHJJ9RK9gkd91dsBKereUNVBd', []) == 1
 
 
+def test_a_stream_only_tape_is_full_unless_its_night_has_a_tape_to_keep():
+    # Justin, by voice in #ramp, 11 Dec 2026, 20:09Z: the board alone is "degraded, impaired"; a night with a tape
+    # that can be kept "qualifies on our graph as a permanently released vector"
+    board = ['archive.org collection: GratefulDead', 'archive.org collection: etree', 'archive.org collection: stream_only']
+    assert cg.tier('lma:gd1971-08-06.sbd', board) == 1
+    assert cg.tier('lma:gd1971-07-02.sbd', board + ['archive.org same night, downloadable: gd1971-07-02.prefm']) == 2
+    assert cg.tier('lma:gd1971-07-02.aud', board[:2]) == 2                   # the tape to keep, as before
+    # outside etree nothing lifts it: a night's other tape counts only for a tape etree holds
+    assert cg.tier('lma:x', ['archive.org collection: stream_only', 'archive.org same night, downloadable: y']) == 1
+
+
+def test_a_night_is_drawn_by_its_best_tape():
+    # two tapes of one night in the store, the pair on both: the line is the one that can be kept
+    board = ['archive.org collection: etree', 'archive.org collection: stream_only']
+    targets = {'lma:b.sbd': {'kind': 'show', 'title': 'Board', 'date': '1971-08-06', 'artist': 'Grateful Dead',
+                             'grp': 'lma-show:Grateful Dead|1971-08-06', 'formats': board},
+               'lma:a.aud': {'kind': 'show', 'title': 'Audience', 'date': '1971-08-06', 'artist': 'Grateful Dead',
+                             'grp': 'lma-show:Grateful Dead|1971-08-06', 'formats': board[:1]}}
+    pairs = [pair('Bob Weir', 'Jerry Garcia', 'show', t) for t in targets]
+    out = cg.export(pairs, targets, [], {}.get, {}, [], '', lambda t, n: n, {}, 'now')
+    assert [(m[0], m[5]) for m in out['music']] == [('lma:a.aud', 2)]
+    # the board by itself: a step down
+    out = cg.export(pairs[:1], targets, [], {}.get, {}, [], '', lambda t, n: n, {}, 'now')
+    assert [(m[0], m[5]) for m in out['music']] == [('lma:b.sbd', 1)]
+
+
 def test_a_tape_outside_etree_is_full():
     # Justin, #connectome, 15 Nov 2026: Frank Evans's and Luke Munday's tapes, full but not permanent
     assert cg.tier('lma:slocanramblers-2025-06-22', ['archive.org collection: taperssection']) == 1
