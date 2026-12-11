@@ -1,0 +1,18 @@
+# Two pickers with one name, told apart.
+#
+# The store takes one name for one picker. Where a person knows that one source's name is somebody else, a line
+# here gives that source's credits of that name a picker of their own, named the wiki's way: the name they go by
+# on a stage, and in brackets what tells them apart. Asked by Justin, #connectome, 22 Nov 2026, 01:01Z; his yes to
+# a list, by voice in #ramp, 11 Dec 2026, 17:20Z, with his order for what the brackets hold:
+#
+#   name    another name the person goes by, where there is one
+#   scene   else the scene they play in
+#   other   else something else: a scene alone won't split two Nashville fiddlers of one name. What, he left open.
+#
+# Every other credit of that name stays as it was. A line says who is not that picker; it says nothing of who the
+# rest are. A source is a record's or a show's key in the store (discogs:1291509, lma:<item>,
+# arthel:show:<its file's name>, wiki:Show:<page>). Who says so is a person, and where they said it.
+#
+# source | the name as the source writes it | in the brackets | name, scene or other | who says so, and where
+
+arthel:show:0-23955770 | Jeff White | Pearl | scene | Justin, #connectome, 22 Nov 2026, 01:01Z: the Jeff White who played bass at Pearl is not the Jeff White on the McCoury and Stringdusters tapes. The show's own file gives its host as Pearl Bluegrass, at Pearl, Texas.

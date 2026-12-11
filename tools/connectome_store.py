@@ -885,6 +885,59 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     return bandcamp_says(rows, raw)
 
 
+# ---------------------------------------------------------------------------
+# Two pickers with one name (connectome_same_names.txt)
+# ---------------------------------------------------------------------------
+
+SAME_NAME_MARKS = ("name", "scene", "other")
+
+
+def read_same_names(path):
+    """The list that tells two pickers of one name apart (Justin, #connectome, 22 Nov 2026, 01:01Z: the Jeff White at
+    Pearl is not the Jeff White on the McCoury tapes; his yes to a list, by voice in #ramp, 11 Dec 2026, 17:20Z). A
+    line is `source | the name as the source writes it | in the brackets | name, scene or other | who says so`:
+    that source's credits of that name are a picker of their own, named the wiki's way, the name and then in
+    brackets what tells them apart. What the mark is, in his order: another name the person goes by, else the scene
+    they play in, else something else. Returns {(source, name): {"picker", "mark", "what", "says"}}.
+
+    A line that can't be read stops the build, with its number: a picker told apart by half a line is a picker named
+    wrong on every graph. The repo's own file is read by a test, so that is found before a merge."""
+    out = {}
+    with open(path) as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(" | ", 4)]
+            if len(parts) != 5 or not all(parts):
+                raise ValueError(f"{path}:{n}: five things, ' | ' between: source | name | in the brackets | "
+                                 f"name, scene or other | who says so")
+            source, name, mark, what, says = parts
+            if what not in SAME_NAME_MARKS:
+                raise ValueError(f"{path}:{n}: what the brackets hold is one of {', '.join(SAME_NAME_MARKS)}; not {what!r}")
+            if "(" in mark or ")" in mark:
+                raise ValueError(f"{path}:{n}: the brackets are written by the store; give only what goes in them")
+            if (source, name) in out:
+                raise ValueError(f"{path}:{n}: {name} of {source} is told apart twice")
+            out[(source, name)] = {"picker": f"{name} ({mark})", "mark": mark, "what": what, "says": says}
+    return out
+
+
+def told_apart(rows, same):
+    """Each credit a line of the list names, given its own picker: `person` is the picker, `as_written` the name the
+    source wrote. Every other credit of that name is left as it was: a line says who is not that picker, and
+    nothing of who the rest are. Returns (rows, the lines no credit answered to): such a line names a source the
+    store doesn't hold, or a name the source no longer writes."""
+    met = set()
+    for r in rows:
+        key = (r["target"]["id"], r["person"])
+        if key in same:
+            r["as_written"] = r["person"]
+            r["person"] = same[key]["picker"]
+            met.add(key)
+    return rows, sorted(k for k in same if k not in met)
+
+
 def fetched_at(raw, target_id):
     """When a target's source was fetched: the time of the file fetch() wrote it into, once, and has kept since
     (raw/<kind>/<id>.json; a tape's under raw/lma/<collection>/). None for a target with no file of its own."""
@@ -1047,6 +1100,7 @@ def main(argv):
     b.add_argument("--out", required=True)
     b.add_argument("--db")
     b.add_argument("--releases", help="the ready tracks, as `releases` wrote them")
+    b.add_argument("--same-names", help="the list that tells two pickers of one name apart (connectome_same_names.txt)")
     r = sub.add_parser("releases", help="read the wiki's ready tracks (state: production), its videos, its show "
                                         "pages and its band pages into a file")
     r.add_argument("--wiki", default="https://pickipedia.xyz/")
@@ -1074,7 +1128,9 @@ def main(argv):
             names += [n for n in read_names(path) if n not in names]
         text = open(args.releases).read() if args.releases and os.path.exists(args.releases) else ""
         releases = json.loads(text) if text.strip() else []
-        rows = stamp_fetched(build(args.raw, args.arthel, names, releases), args.raw, time.time())
+        same = read_same_names(args.same_names) if args.same_names else {}
+        rows, idle = told_apart(build(args.raw, args.arthel, names, releases), same)
+        rows = stamp_fetched(rows, args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
                 out.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1085,6 +1141,10 @@ def main(argv):
         targets = {r["target"]["id"] for r in rows}
         print(f"{len(rows)} credits, {len(people)} names, {len(targets)} targets"
               + (f", {len(bands)} bands with {sum(len(b['stints']) for b in bands)} stints" if bands else ""))
+        if same:
+            apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r})
+            print(f"same names: {len(same)} told apart" + "".join(f"\n  {p} on {t}" for p, t in apart)
+                  + "".join(f"\n  nothing answers to: {name} of {source}" for source, name in idle))
     elif args.cmd == "releases":
         rels = fetch_releases(args.wiki)
         with open(args.out + ".part", "w") as out:

@@ -739,3 +739,59 @@ def test_a_release_that_states_a_licence_carries_it_onto_its_target():
     assert cg.tier("release:QmOne", ["licence: CC BY-ND 4.0"]) == 1
     assert cg.licence_of(["licence source: javascript:alert(1)", "licence: " + BY_ND]) == (BY_ND, "")
     assert cg.licence_of(["licence source: " + WHISKEY + '"><b>', "licence: " + BY_ND]) == (BY_ND, "")
+
+
+# ---- two pickers with one name (connectome_same_names.txt) ----
+
+def _named(person, target_id, kind="show", scope="show"):
+    return S.credit(person, [], {"kind": kind, "id": target_id, "title": target_id, "date": ""}, scope, [],
+                    "https://example.org/" + target_id, "arthel", "test")
+
+
+def _same(tmp_path, text):
+    path = tmp_path / "same.txt"
+    path.write_text(text)
+    return S.read_same_names(str(path))
+
+
+def test_one_sources_name_is_a_picker_of_its_own_and_the_rest_stay(tmp_path):
+    same = _same(tmp_path, "# a note\n\narthel:show:pearl | Jeff White | Pearl | scene | Justin, 22 Nov 2026\n")
+    assert same == {("arthel:show:pearl", "Jeff White"): {"picker": "Jeff White (Pearl)", "mark": "Pearl", "what": "scene",
+                                                         "says": "Justin, 22 Nov 2026"}}
+    rows = [_named("Jeff White", "arthel:show:pearl"), _named("Justin Holmes", "arthel:show:pearl"),
+            _named("Jeff White", "lma:mcb2002"), _named("Ronnie McCoury", "lma:mcb2002")]
+    rows, idle = S.told_apart(rows, same)
+    assert idle == []
+    assert [(r["person"], r.get("as_written")) for r in rows] == [
+        ("Jeff White (Pearl)", "Jeff White"), ("Justin Holmes", None), ("Jeff White", None), ("Ronnie McCoury", None)]
+    # and so the two are tied to nobody the other played with
+    assert {(p["a"], p["b"]) for p in S.pairs(rows)} == {("Jeff White (Pearl)", "Justin Holmes"), ("Jeff White", "Ronnie McCoury")}
+
+
+def test_a_line_nothing_answers_to_is_said(tmp_path):
+    same = _same(tmp_path, "discogs:1 | Jeff White | Pearl | scene | somebody\narthel:show:pearl | Jeff Whyte | Pearl | scene | somebody\n")
+    rows, idle = S.told_apart([_named("Jeff White", "arthel:show:pearl")], same)
+    assert idle == [("arthel:show:pearl", "Jeff Whyte"), ("discogs:1", "Jeff White")]
+    assert rows[0]["person"] == "Jeff White" and "as_written" not in rows[0]
+
+
+def test_a_line_that_cant_be_read_stops_the_build_with_its_number(tmp_path):
+    import pytest
+    for text, word in [("arthel:show:pearl | Jeff White | Pearl | scene\n", "five things"),
+                       ("arthel:show:pearl | Jeff White |  | scene | somebody\n", "five things"),
+                       ("arthel:show:pearl | Jeff White | Pearl | town | somebody\n", "name, scene, other"),
+                       ("arthel:show:pearl | Jeff White | (Pearl) | scene | somebody\n", "brackets"),
+                       ("a | Jeff White | Pearl | scene | x\na | Jeff White | Texas | scene | y\n", "twice")]:
+        with pytest.raises(ValueError) as e:
+            _same(tmp_path, "# first line\n" + text)
+        assert word in str(e.value) and "same.txt:" in str(e.value)
+    with pytest.raises(ValueError) as e:
+        _same(tmp_path, "# one\n\na | Jeff White | Pearl | town | x\n")
+    assert "same.txt:3:" in str(e.value)
+
+
+def test_the_repos_own_list_reads_and_says_who_says_so():
+    same = S.read_same_names(os.path.join(os.path.dirname(__file__), "connectome_same_names.txt"))
+    assert same[("arthel:show:0-23955770", "Jeff White")]["picker"] == "Jeff White (Pearl)"
+    for line in same.values():
+        assert line["what"] in S.SAME_NAME_MARKS and len(line["says"]) > 10
