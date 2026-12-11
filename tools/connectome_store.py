@@ -41,6 +41,7 @@ the cache still lacks wait for the next run, so a long list of new ones comes in
 over several builds and nothing queues behind it.
 """
 import argparse
+import datetime
 import glob
 import json
 import os
@@ -209,7 +210,7 @@ READY = "production"
 def fetch_releases(wiki, get=None):
     """What the wiki itself says was played, for the store: every Release whose /Metadata says `state: production`
     ({cid, title, ensemble}); every video Release that names two or more performers ({video: cid, title, performers,
-    venue, block}); every Show: page ({show: title, artist, venue, block, ensemble}); and every band's page
+    venue, block}); every Show: page ({show: title, artist, venue, block, day, ensemble}); and every band's page
     ({band: title, kind, leader, offshoot_of, billed_as, stints}), as far as a person has verified it. By cid, then
     by title."""
     import yaml
@@ -332,11 +333,48 @@ def fetch_show_pages(get):
     return sorted(out, key=lambda s: s["show"])
 
 
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+          "december")
+
+
+def day_said(said):
+    """The day a show page's date= names, as 1965-06-17: from that, from "17 June 1965" or "June 17, 1965", with or
+    without a weekday before it ("Thursday, 17 June 1965", as the pages write it). A year alone, or a year and a
+    month, are kept as far as they go ("1965", "1965-06"). '' for anything else, a day the calendar doesn't have
+    among them: a date nobody can read is no date."""
+    s = re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", said or "").replace("'", "").strip()
+    if re.fullmatch(r"\d{4}(-\d\d){0,2}", s):
+        y, mo, d = (s.split("-") + ["", ""])[:3]
+    else:
+        s = re.sub(r"^[A-Za-z]+,\s*", "", s)                               # the weekday
+        m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(\d{4})", s)
+        n = re.fullmatch(r"([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", s)
+        if not (m or n):
+            return ""
+        d, name, y = m.groups() if m else (n.group(2), n.group(1), n.group(3))
+        if name.lower() not in MONTHS:
+            return ""
+        mo = "%02d" % (MONTHS.index(name.lower()) + 1)
+    try:
+        datetime.date(int(y), int(mo or 1), int(d or 1))
+    except ValueError:
+        return ""
+    return y + ("-" + mo if mo else "") + ("-%02d" % int(d) if mo and d else "")
+
+
 def show_page(title, text):
     """One Show: page's {show, artist, venue, block, poster, ensemble: {name: [instruments]}, bands: [{title, members}]};
     None with nobody on stage. Each {{Ensemble}} block is a band of the night, in the page's order, under its title= (one
     per band: headliner, openers, sit-ins, as Template:Show says); names given otherwise (|ensemble=, an "== Ensemble =="
-    list) not in a band already are one more, untitled."""
+    list) not in a band already are one more, untitled.
+
+    A night with no block has `day`, the day its date= says (day_said): a night before the chain has no block to give
+    (Tex Logan's house, 17 June 1965; Justin, #connectome, 10 Dec 2026). With a block, the block is the night's date
+    and `day` is ''.
+
+    Who was on stage is read from what a person has verified, as a band's page is (verified_text): an {{Ensemble}} an
+    emergent proposed, whole inside its wrapper, puts nobody on a stage until someone verifies it. A list line in a
+    wrapper was never read; a block in one was, until 10 Dec 2026."""
     m = re.search(r"\{\{\s*Show\s*\|(.*?)\}\}", text, re.S)
     params = {}
     for part in (m.group(1).split("|") if m else []):
@@ -357,7 +395,8 @@ def show_page(title, text):
                 into.append(name)
     for entry in (params.get("ensemble") or "").split(";"):
         add(entry, loose)
-    for e in re.finditer(r"\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}", text):
+    stood = verified_text(text)
+    for e in re.finditer(r"\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}", stood):
         band = {"title": "", "members": []}
         for entry in e.group(1).split("|"):
             k, eq, v = entry.partition("=")
@@ -377,7 +416,7 @@ def show_page(title, text):
     # night's stage (Justin, #connectome, 28 Nov 2026, the Warblers at the Station Inn), and the names under such a
     # heading are an act of their own, named by it, as an {{Ensemble|title=...}} block would be: who sat in stood on
     # the stage, not in the band. (The show view puts anyone in no act into the main one, so "in no act" won't do.)
-    sec = re.search(r"^==\s*Ensemble\s*==\s*$(.*?)(?=^==?(?!=)|\Z)", text, re.M | re.S)
+    sec = re.search(r"^==\s*Ensemble\s*==\s*$(.*?)(?=^==?(?!=)|\Z)", stood, re.M | re.S)
     into, sub_acts = loose, []
     for line in (sec.group(1).splitlines() if sec else []):
         sub = re.match(r"^===+\s*(.*?)\s*=+\s*$", line.strip())
@@ -401,6 +440,7 @@ def show_page(title, text):
     block = re.sub(r"[^\d]", "", params.get("blockheight", ""))
     return {"show": title, "artist": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("artists", "")),
             "venue": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("venue", "")), "block": block,
+            "day": "" if block else day_said(params.get("date", "")),
             # its picture, a file on the wiki (Template:Show: official_poster, or the older image)
             "poster": re.sub(r"^(?:File|Image):", "", params.get("official_poster") or params.get("image") or "").strip(),
             "ensemble": ens, "bands": bands}
@@ -643,7 +683,8 @@ def from_releases(releases, arthel=None):
         if rel.get("show"):
             # a show page: the night it names, `wiki:<page>`, its ensemble on stage
             target = {"kind": "show", "id": "wiki:" + rel["show"], "title": rel["show"],
-                      "date": "block " + rel["block"] if rel.get("block") else "", "artist": rel.get("artist") or "",
+                      "date": "block " + rel["block"] if rel.get("block") else rel.get("day") or "",
+                      "artist": rel.get("artist") or "",
                       "group": "wiki:" + rel["show"], "venue": rel.get("venue") or "", "city": "",
                       "poster": rel.get("poster") or "", "bands": rel.get("bands") or []}
             for name, roles in rel["ensemble"].items():
