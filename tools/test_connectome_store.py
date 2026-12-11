@@ -673,7 +673,14 @@ def test_a_bandcamp_line_names_a_record_page_and_the_record_it_is(tmp_path):
     got = S.read_sources(str(f))
     assert got["bandcamp"] == [SIDEWAYS, "https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117"]
     assert S.bandcamp_ident(SIDEWAYS) == "thesteelwheels--album--sideways"
+    # one of cryptograss's own records, as arthel names it, spaces and all (Vowel Sounds, 4 Dec 2026)
+    f.write_text("bandcamp https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds\n")
+    own = S.read_sources(str(f))["bandcamp"]
+    assert own == ["https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds"]
+    assert S.bandcamp_ident(own[0]) == "justinholmes--album--vowel-sounds"
     for bad in ("bandcamp https://thesteelwheels.bandcamp.com/album/sideways",            # no record named
+                "bandcamp https://x.bandcamp.com/album/x arthel:",                        # nor one of ours with no name
+                "bandcamp https://x.bandcamp.com/album/x arthel:Vowel Sounds",            # arthel's names are lower case
                 "bandcamp https://bandcamp.com.example.org/album/x discogs:1",            # not Bandcamp
                 "bandcamp http://x.bandcamp.com/album/x discogs:1",
                 "bandcamp https://x.bandcamp.com/album/../x discogs:1",
