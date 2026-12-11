@@ -1143,6 +1143,54 @@ export function between( G, x, y ) {
 }
 
 /**
+ * The ways across between two pieces by a third (Justin, #connectome, 11 Dec 2026, 00:24Z: "if I click a line between
+ * two records, I'd like to get a relationship graph of those records"): every other piece that has on it a picker of
+ * the one and a picker of the other, neither of them on both. Those on both are the two's own lines (between), and
+ * say nothing new here: a third piece is a way from the one to the other by two pickers who met somewhere else.
+ *
+ * In the order a piece's leads are named (leads): the freest first; then the one the fewest of the two's pickers
+ * are on, since a band's next record shares everyone and says the least; then the newest. Those reached by a set of
+ * pickers no earlier one was reached by come before every repeat of a set. As with leads, a record's own tracks are
+ * not somewhere it leads.
+ *
+ * Returns [{ id, a, b }]: a, the first piece's pickers on the third; b, the second's.
+ */
+export function thirds( G, x, y ) {
+	const X = G.pieces[ x ], Y = G.pieces[ y ];
+	const both = new Set( between( G, x, y ) );
+	const order = ( p, q ) => ( G.on[ q ].length - G.on[ p ].length ) || G.people[ p ].name.localeCompare( G.people[ q ].name );
+	const own = ( z ) => z === x || z === y || ( X.kind !== 'track' && G.pieces[ z ].m === X.m ) || ( Y.kind !== 'track' && G.pieces[ z ].m === Y.m );
+	// where each one's pickers lead, as leads has it (G.on: a picker's own pieces), so the way is the same from either end
+	const reach = ( P ) => {
+		const to = new Map();
+		for ( const p of P.cast.filter( ( q ) => !both.has( q ) ).sort( order ) ) {
+			for ( const z of G.on[ p ] ) {
+				if ( !own( z ) ) {
+					to.set( z, ( to.get( z ) || [] ).concat( p ) );
+				}
+			}
+		}
+		return to;
+	};
+	const fromX = reach( X ), fromY = reach( Y ), via = new Map();
+	for ( const [ z, a ] of fromX ) {
+		if ( fromY.has( z ) ) {
+			via.set( z, { id: z, a, b: fromY.get( z ) } );
+		}
+	}
+	const tier = ( z ) => pieceStanding( G, G.pieces[ z.id ] ), day = ( z ) => roughly( G.music[ G.pieces[ z.id ].m ].date );
+	const all = [ ...via.values() ].sort( ( p, q ) => ( tier( q ) - tier( p ) ) ||
+		( ( p.a.length + p.b.length ) - ( q.a.length + q.b.length ) ) || ( day( q ) - day( p ) || 0 ) || ( p.id - q.id ) );
+	const said = new Set(), fresh = [], again = [];
+	for ( const z of all ) {
+		const key = z.a.join() + '|' + z.b.join();
+		( said.has( key ) ? again : fresh ).push( z );
+		said.add( key );
+	}
+	return fresh.concat( again );
+}
+
+/**
  * A step further out from a picker: for each of those round them (ring, in order), up to `per` pickers that one
  * has played with and the picker in the middle has no tie to at all, not even a shared record. Each is two hops
  * from the middle, and is given once, under the one of the ring they have played with the most loudly (see
@@ -3271,7 +3319,7 @@ const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /** The kind of view this is, as a kept graph's letter; null for a view that can't be kept yet (the walk). */
 export function kindOf( v ) {
-	if ( !v || v.walk || v.x ) {                         // several ways at once (x) are not kept yet: their address is their link
+	if ( !v || v.walk || v.x || v.mb !== undefined ) {   // several ways at once (x), and two pieces (mb), are not kept yet: their address is their link
 		return null;
 	}
 	if ( v.m !== undefined || v.s !== undefined || v.cut !== undefined ) {

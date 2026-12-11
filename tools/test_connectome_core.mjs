@@ -1212,6 +1212,30 @@ test( 'between two pieces: the pickers on both, those on the most pieces first',
 	assert.deepEqual( K.between( G, SILVER, old ).map( ( p ) => NAMES[ p ] ), [ 'Kyle' ] );
 	assert.deepEqual( K.between( G, duet, old ).map( ( p ) => NAMES[ p ] ), [ 'Molly' ] );
 } );
+test( 'the ways across between two pieces by a third: a picker of each on it, neither on both (Justin, 11 Dec 2026)', () => {
+	const sgp = K.findPiece( G, 'lma:sgp' ), old = K.findPiece( G, 'lma:old' ), duet = K.findPiece( G, 'discogs:7', 'A Duet' );
+	const unknown = K.findPiece( G, 'discogs:8', 'Unknown' ), girl = K.findPiece( G, 'discogs:7', 'Girl, Have Money When You\'re Old' );
+	const hello = K.findPiece( G, 'arthel:show:0-1' ), safe = K.findPiece( G, 'discogs:7' );
+	const said = ( x, y ) => K.thirds( G, x, y ).map( ( z ) => [ z.id, z.a.map( ( p ) => NAMES[ p ] ).join(), z.b.map( ( p ) => NAMES[ p ] ).join() ] );
+	// Kyle and Molly were at Grassfire, Justin and Sam are on Unknown, and nobody is on both. The freest way first: a
+	// Permanent track, a Permanent show, then a Full track; and a way by the same two pickers as one already said
+	// (Victory and the show, by Kyle and Justin as Silver 44 is) comes after every way by other pickers.
+	assert.deepEqual( said( sgp, unknown ), [ [ SILVER, 'Kyle', 'Justin' ], [ old, 'Kyle,Molly', 'Sam' ], [ duet, 'Molly', 'Justin' ],
+		[ VICTORY, 'Kyle', 'Justin' ], [ hello, 'Kyle', 'Justin' ] ] );
+	// the same ways from the other end, each one's pickers the other way round
+	assert.deepEqual( said( unknown, sgp ), said( sgp, unknown ).map( ( [ z, a, b ] ) => [ z, b, a ] ) );
+	// Those on both are the two's own lines, and no way across: two tracks with one cast have none.
+	assert.deepEqual( K.between( G, SILVER, VICTORY ).length, 2 );
+	assert.deepEqual( said( SILVER, VICTORY ), [] );
+	assert.deepEqual( said( old, sgp ), [] );                          // Sam alone is not on both, and nobody of the other is left to meet him
+	// A record's own tracks are not a way from it: from the whole of Safe, Sensible And Sane, neither A Duet nor Girl.
+	assert.ok( said( safe, old ).every( ( [ z ] ) => z !== duet && z !== girl ) );
+	assert.ok( said( SILVER, girl ).some( ( [ z, a, b ] ) => z === duet && a === 'Justin' && b === 'Molly' ) );
+	// two pieces, and what is between them, are not kept as a page yet: their address is their link
+	assert.equal( K.kindOf( { m: SILVER, mb: VICTORY } ), null );
+	assert.equal( K.kindOf( { m: SILVER } ), 'm' );
+} );
+
 
 /** Points along the curve from pa to pb whose control point is `off` from the middle of the straight line. */
 function along( pa, pb, off, steps = 48 ) {
