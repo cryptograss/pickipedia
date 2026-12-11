@@ -81,6 +81,7 @@ Two kinds, by what they need.
 
 ```
 php tests/check-classes.php        # Lua and CSS agree on class names; no style written in Lua
+php tests/check-night-grounds.php  # a pale ground in a stylesheet of ours is answered by night
 lua  tests/check-instruments.lua   # instrument name -> icon family
 lua  tests/check-studio.lua        # what identifies a cut
 ```

@@ -83,6 +83,38 @@ def test_song_key_meets_across_footnote_inline_and_file_title():
     assert L.song_key("My Mountain so High $@") == "mymountainsohigh"
 
 
+def test_a_line_about_a_player_puts_nobody_on_the_stage():
+    # The Arabesque tapes of 1980: their notes liken Mike Scap to two players and list his bassist's career
+    likened = ("Former band mate Tim O\u2019Brien places Scap \u201cin a class with David Grier, or Bryan Sutton, "
+               "or any of the top players in bluegrass\u201d. Pete Wernick says, \u201chis sound was different\u201d.")
+    for n in ("David Grier", "Bryan Sutton", "Tim O'Brien"):
+        assert L.classify([likened], 0, n)[1] == "none", n
+    career = ("In 1980 he moved to Colorado with the band Arabesque, and has since been a sought after sideman on "
+              "over 100 albums, including Grammy award winner Tim O'Brien, Tim and Mollie O'Brien.")
+    assert L.classify([career], 0, "Tim O'Brien")[1] == "none"
+    bio = "Reminiscent of genre-benders like Jack White, Chris Thile, and Sam Bush, Dead Winter Carpenters blends"
+    assert L.classify([bio], 0, "Sam Bush")[1] == "none"
+    # Larry Keel, 2019-06-30; Tyler Grant, 2017-11-10; a festival's Friday in a Saturday tape's notes
+    assert L.classify(["\u201cI love jamming with Keel. Larry does.\u201d \u2014 Sam Bush"], 0, "Sam Bush")[1] == "none"
+    assert L.classify(["Bill Monroe, Peter Rowan, and Danny Barnes to name a few."], 0, "Peter Rowan")[1] == "none"
+    assert L.classify(["In 2004 he joined Casey and Chris Henry and the Two-Stringers."], 0, "Chris Henry")[1] == "none"
+    day = ("Friday: the Wailers (4:30pm-5:45pm);  Peter Rowan w/ Sam Grisman Project (6:15pm-7:45pm);  "
+           "Dark Star Orchestra (8:30pm-10:30pm)")
+    assert L.classify([day], 0, "Sam Grisman")[1] == "festival"
+    assert L.classify(["Start of 1st song missing (I was at the Peter Rowan show)"], 0, "Peter Rowan")[1] == "none"
+
+
+def test_a_song_called_the_likes_of_me_is_not_a_comparison():
+    # Billy Strings, 2021-12-11: a description with no stops, a setlist with that song, then the lineup
+    line = ("02 The Likes Of Me >03 Meet Me At The Creek08 Wharf Rat >09 All Fall DownRoyal Masat - Bass And Vocals"
+            "Jarrod Walker - Mandolin And VocalsBilly Failing - BanJo And VocalsJohn Mailander - Fiddle")
+    assert L.about_a_player(line, "John Mailander") is None
+    assert L.classify(["William Apostle - Acoustic Guitar And Vocals", "John Mailander - Fiddle"], 1,
+                      "John Mailander")[1] == "show"
+    assert L.classify(["Peter Rowan-Guitar, Vocals Chris Henry-Mandolin, Vocals David Grier-Guitar"], 0,
+                      "David Grier")[1] == "show"
+
+
 def test_pairs_song_show_and_apart():
     found = {
         # SGP2025-07-05: "My Mountain so High $@", "$ with Kyle Tuttle", "@ With Molly Tuttle"
@@ -241,3 +273,53 @@ def test_narrowed_asks_only_about_names_in_the_item():
         L.mentions = real
     assert set(asked) == {"Kyle Tuttle"}                   # not 10 names on 200-odd strings
     assert len(asked) < 300
+
+
+@pytest.mark.parametrize("line, name", [
+    ("28: E.M.D.#~ (The David Grisman Quintet cover)", "David Grisman"),   # billystrings2025-06-14
+    ("[3] David Grisman cover", "David Grisman"),                          # smoothkentucky2009-05-30
+    ("14. I’m Yours (Jason Mraz cover)", "Jason Mraz"),                    # josie-sanken-2023-05-05
+    ("4 Rich Gal (Jeff White Country Version)", "Jeff White"),             # ymsb2001-10-14
+    ("Dawg After Dark (David Grisman Quintet)", "David Grisman"),          # SGP2025-02-16
+])
+def test_a_cover_is_not_a_sit_in(line, name):
+    # Justin, #connectome, 15 Nov 2026: "obviously a cover is not a sit-in"
+    assert L.classify([line], 0, name)[1] == "none"
+
+
+@pytest.mark.parametrize("line, name, scope", [
+    ("* Let's Go Hunting (Tim O'Brien sings lead on a Tim-written song)", "Tim O'Brien", "song?"),   # donna2011-08-12
+    ("13. Nashville Cats (Lovin' Spoonful cover) w/ Kyle Tuttle", "Kyle Tuttle", "song"),
+    ("w/ Kyle Tuttle on the Nashville Cats cover", "Kyle Tuttle", "show"),                          # the cover is someone else's
+    ("Kyle Tuttle (Kyle Tuttle Band, Jeff Austin Band, banjo, vocals)", "Kyle Tuttle", "song?"),     # jab2021-05-15
+    ("Sing Me Back Home (w Jim Lauderdale)", "Jim Lauderdale", "song?"),                            # SGP2024-03-28
+    ("8.  Cody Kilby tune", "Cody Kilby", "song?"),                       # travelinmccourys2022-08-06: his own, and he plays it
+    ("3.  unknown3 (Alison Brown song)", "Alison Brown", "song?"),         # cc2019-06-19
+])
+def test_a_player_beside_the_word_cover_still_plays(line, name, scope):
+    assert L.classify([line], 0, name)[1] == scope
+
+
+def test_a_cover_in_a_file_title_is_not_a_sit_in():
+    item = {"metadata": {"identifier": "billystrings2025-06-14", "creator": "Billy Strings"},
+            "files": [{"name": "t28.flac", "title": "E.M.D.#~ (The David Grisman Quintet cover)"}]}
+    assert {r[2] for r in L.read_item(item, ["David Grisman"])["David Grisman"]} == {"none"}
+
+
+
+def test_a_bands_biography_puts_neither_its_influences_nor_a_pickers_father_on_the_stage():
+    """Found 2 Dec 2026, reading the tapes for 59 more names: two biographies the reader took for lineups, because
+    each has an instrument in it."""
+    influences = ("Violinist John Brighton mentions some names familiar to the Compass roster as key influences, "
+                  "musicians like Darol Anger, Edgar Meyer, Mike Marshall and Mark O\u2019Connor, all of whom have "
+                  "collaborated with Brown in the past.")
+    for n in ("Darol Anger", "Edgar Meyer", "Mike Marshall"):
+        assert L.classify([influences], 0, n)[1] == "none", n
+    sons = ("No other band today has the same credentials for playing traditional and progressive music. As the sons "
+            "of bluegrass legend Del McCoury, Ronnie McCoury on mandolin and Rob McCoury on banjo continue their "
+            "father\u2019s work.")
+    assert L.classify([sons], 0, "Del McCoury")[1] == "none"
+    # a lineup is still a lineup, and a band's name is not a sentence about anybody
+    assert L.classify(["Ronnie McCoury on mandolin and Rob McCoury on banjo"], 0, "Ronnie McCoury")[1] == "show"
+    assert L.about_a_player("Sons Of The Pioneers with Sam Bush on mandolin", "Sam Bush") is None
+    assert L.about_a_player("Musicians Like Us (Sam Bush)", "Sam Bush") is None

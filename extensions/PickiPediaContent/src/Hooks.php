@@ -21,7 +21,9 @@ namespace MediaWiki\Extension\PickiPediaContent;
 use MediaWiki\Extension\PickiPediaContent\Posts\Post;
 use MediaWiki\Extension\PickiPediaContent\Posts\PostData;
 use MediaWiki\Hook\BeforePageDisplayHook;
+use MediaWiki\Html\Html;
 use MediaWiki\Hook\GetDoubleUnderscoreIDsHook;
+use MediaWiki\Hook\InternalParseBeforeLinksHook;
 use MediaWiki\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Hook\RequestContextCreateSkinHook;
 use MediaWiki\Page\Hook\PageDeleteCompleteHook;
@@ -30,12 +32,15 @@ use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\Hook\UploadCompleteHook;
 use MediaWiki\Storage\Hook\PageSaveCompleteHook;
 use MediaWiki\Hook\SkinAfterContentHook;
+use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
+use MediaWiki\Hook\LoginFormValidErrorMessagesHook;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Permissions\Hook\GetUserPermissionsErrorsHook;
 use MediaWiki\Preferences\Hook\GetPreferencesHook;
 use MediaWiki\User\Options\Hook\SaveUserOptionsHook;
 use MediaWiki\SpecialPage\Hook\ChangesListSpecialPageStructuredFiltersHook;
+use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IExpression;
 use Wikimedia\Rdbms\IReadableDatabase;
@@ -44,7 +49,44 @@ use Wikimedia\Rdbms\LikeValue;
 class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPermissionsErrorsHook,
 	ChangesListSpecialPageStructuredFiltersHook, SkinAfterContentHook, GetPreferencesHook, SaveUserOptionsHook,
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
-	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook {
+	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
+	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook {
+
+	/**
+	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
+	 * #emergence, 8 Dec 2026: "It's weird behavior if someone searches someone and gets no apparent response, even
+	 * if we have a bacon graph for them"). Most of the graph's pickers have no page here, so a search is where a
+	 * reader asking for one of them lands. The card is the one tools/connectome_card.py drew for the name, as a
+	 * page's card is; a picker with no card of their own still gets the way into the big graph.
+	 *
+	 * @param \MediaWiki\Specials\SpecialSearch $specialSearch
+	 * @param \MediaWiki\Output\OutputPage $output
+	 * @param string $term
+	 * @return bool
+	 */
+	public function onSpecialSearchResultsPrepend( $specialSearch, $output, $term ) {
+		$dir = Connectome::dir();
+		$name = Connectome::pickerNamed( Connectome::namesFile( $dir ), (string)$term );
+		if ( $name === '' ) {
+			return true;
+		}
+		$title = Title::newFromText( $name );
+		$known = $title && $title->exists();
+		$card = Connectome::cardFor( $dir, $name );
+		$line = $known ? '' : $output->msg( 'pickipediacontent-search-bacon' )->plaintextParams( $name )->escaped()
+			. ' ' . Html::element( 'a', [ 'href' => Connectome::graphUrl( $name ) ],
+				$output->msg( 'pickipediacontent-search-bacon-open' )->text() );
+		if ( $line === '' && $card === '' ) {
+			return true;
+		}
+		$output->addModuleStyles( [ 'ext.pickipediaContent.connectome.styles' ] );
+		if ( $card !== '' ) {
+			$output->addModules( [ 'ext.pickipediaContent.connectome' ] );
+		}
+		$output->addHTML( '<div class="connectome-search">' . $card
+			. ( $line === '' ? '' : '<p class="connectome-search-line">' . $line . '</p>' ) . '</div>' );
+		return true;
+	}
 
 	/**
 	 * A post is read in its own skin, Broadside (Posts/SkinBroadside.php): chosen here, on the server, so the
@@ -70,6 +112,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). */
 	public function onGetDoubleUnderscoreIDs( &$doubleUnderscoreIDs ) {
 		$doubleUnderscoreIDs[] = PostData::PROP_NOT;
+		$doubleUnderscoreIDs[] = PostData::PROP_UNLISTED;
 	}
 
 	/** A page under User:Name was saved and its links and properties written: what's kept of Name is read again. */
@@ -167,6 +210,35 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	}
 
 	/**
+	 * A line of its own, "/clips huh", plays the clip as it does in a Mood (Clips.php). Here, after the
+	 * templates and before the links, <nowiki> and <pre> are already set aside, so a line written inside
+	 * them stays words.
+	 *
+	 * @param \Parser $parser
+	 * @param string &$text
+	 * @param \StripState $stripState
+	 */
+	public function onInternalParseBeforeLinks( $parser, &$text, $stripState ) {
+		$text = Clips::lines( $text, static function ( string $name, string $width = '' ) use ( $parser ) {
+			$html = self::clipHtml( $parser, $name, $width );
+			return $html === null ? null : $parser->insertStripItem( $html );
+		} );
+	}
+
+	/** A clip's HTML for a page being parsed, its stylesheet asked for; null if magenta has no such clip. */
+	private static function clipHtml( $parser, string $name, string $width = '' ): ?string {
+		$clip = $name === '' ? null : Clips::find( $name );
+		$output = $parser->getOutput();
+		if ( $clip === null ) {
+			// Perhaps saved since, or magenta didn't answer: the page is parsed again within the hour.
+			$output->updateCacheExpiry( 3600 );
+			return null;
+		}
+		$output->addModuleStyles( [ 'ext.pickipediaContent.styles' ] );
+		return Clips::html( mb_strtolower( $name ), $clip['video'], $clip['still'], $width );
+	}
+
+	/**
 	 * <todo>: a to-do list kept as YAML, shown as a checklist (Todo.php).
 	 *
 	 * @param \Parser $parser
@@ -183,15 +255,30 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			$parser->getOutput()->updateCacheExpiry( 3600 );
 			return wfEscapeWikiText( self::timeZoneOf( trim( (string)$name ) ) );
 		} );
+		// {{#clip:huh}}: the clip saved as "huh" in magenta (Clips.php); a name it doesn't know, as written.
+		// {{#clip:huh|200px}}: no wider than that (Justin, #interfaces, 3 Dec 2026).
+		$parser->setFunctionHook( 'clip', static function ( $parser, $name = '', $width = '' ) {
+			$html = self::clipHtml( $parser, trim( (string)$name ), (string)$width );
+			return $html === null ? wfEscapeWikiText( '/clips ' . trim( (string)$name ) )
+				: [ $html, 'isHTML' => true, 'noparse' => true ];
+		} );
 		// {{#connectome:}}: the page's connectome card, or nothing (Connectome.php). The cards are rebuilt at each
 		// deploy, without an edit to the page, so a page takes its new card within a day.
-		$parser->setFunctionHook( 'connectome', static function ( $parser, $name = '' ) {
+		$parser->setFunctionHook( 'connectome', static function ( $parser, $name = '', ...$args ) {
 			$output = $parser->getOutput();
 			$output->updateCacheExpiry( 86400 );
 			$name = trim( (string)$name );
+			// A cut naming itself ({{#connectome:|record=…|number=…|cid=…}}) gets that cut's own card:
+			// the graph lives beside the {{Studio cut}} block that states it (Justin, #connectome, 15 Nov 2026).
+			$record = $number = $cid = '';
+			foreach ( $args as $arg ) {
+				if ( preg_match( '/^\s*(record|number|cid)\s*=\s*(.*)$/s', (string)$arg, $m ) ) {
+					$$m[1] = trim( $m[2] );
+				}
+			}
 			$page = $parser->getPage();
 			$title = $name !== '' ? Title::newFromText( $name ) : ( $page ? Title::newFromPageReference( $page ) : null );
-			$html = $title ? Connectome::cardFor( Connectome::dir(), $title->getPrefixedText() ) : '';
+			$html = $title ? Connectome::cardFor( Connectome::dir(), $title->getPrefixedText(), $record, $number, $cid ) : '';
 			if ( $html === '' ) {
 				return '';
 			}
@@ -373,6 +460,10 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	 */
 	public function onBeforePageDisplay( $out, $skin ): void {
 		$out->addModuleStyles( [ 'ext.pickipediaContent.styles' ] );
+		// Day or night, as the reader's system or their own choice says (Night.php).
+		Night::onPage( $out, $skin );
+		// One of the six drawings of the circle in the sidebar, a different one each page (Logo.php).
+		Logo::onPage( $out );
 		// A user page says whose pronouns are what, under its title.
 		$title = $out->getTitle();
 		if ( $title && $title->getNamespace() === NS_USER && !$title->isSubpage()
@@ -395,6 +486,74 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			|| ( $action === 'view' && $out->getUser()->isRegistered() ) ) {
 			$out->addModules( [ 'ext.pickipediaContent.chartifactButton' ] );
 		}
+		// The editor's [[ menu also offers shows by who played or where (Justin, #interfaces, 3 Dec 2026):
+		// wherever LinkSuggest is (an edit page, for whoever hasn't turned it off in their preferences).
+		if ( in_array( 'ext.LinkSuggest', $out->getModules(), true ) ) {
+			$out->addModules( [ 'ext.pickipediaContent.linkSuggestShows' ] );
+		}
+		self::addShowReport( $out );
+	}
+
+	/**
+	 * Reporting a show, where a reader signed in is likely to want to (Justin, #connectome, 2 Dec 2026: "make
+	 * the experience of reporting a show more seamless"): on a show page, the "who's on stage" box
+	 * (resources/showReport/onStage.js); under a venue's, a band's or a picker's title, a link to
+	 * Special:ReportShow with that name already filled in. Only on the page as it is, read by someone with a
+	 * name of their own, since what either makes is an edit in that name.
+	 *
+	 * @param \OutputPage $out
+	 */
+	private static function addShowReport( $out ): void {
+		$title = $out->getTitle();
+		$request = $out->getRequest();
+		if ( !$title || $title->getNamespace() !== NS_MAIN || !$title->exists() || !$out->getUser()->isNamed()
+			|| $request->getVal( 'action', 'view' ) !== 'view'
+			|| $request->getVal( 'oldid' ) !== null || $request->getVal( 'diff' ) !== null ) {
+			return;
+		}
+		if ( ShowReport::isShowPage( $title->getText() ) ) {
+			$out->addModuleStyles( [ 'ext.pickipediaContent.showReport.styles' ] );
+			$out->addModules( [ 'ext.pickipediaContent.onStage' ] );
+			return;
+		}
+		$prefill = ShowReport::prefillFrom( $title->getText(), $out->getCategories() );
+		if ( $prefill ) {
+			$words = isset( $prefill['venue'] )
+				? $out->msg( 'pickipediacontent-reportshow-here' )->text()
+				: $out->msg( 'pickipediacontent-reportshow-with', $title->getText() )->text();
+			$out->addSubtitle( '<a class="pp-report-show-link" href="'
+				. htmlspecialchars( SpecialPage::getTitleFor( 'ReportShow' )->getLocalURL( $prefill ) ) . '">'
+				. htmlspecialchars( $words ) . '</a>' );
+		}
+	}
+
+	/**
+	 * Special:ReportShow, opened signed out (a link kept on a phone, say): the login form, saying why, and then
+	 * back to the form with what the link filled in. A message is only shown there if it's named here.
+	 *
+	 * @param string[] &$messages
+	 */
+	public function onLoginFormValidErrorMessages( array &$messages ) {
+		$messages[] = 'pickipediacontent-reportshow-login';
+	}
+
+	/**
+	 * "Report a show" among a signed-in reader's own links, which a phone keeps one tap from the top of every
+	 * page (MonoBook puts the sidebar under the article there).
+	 *
+	 * @param \SkinTemplate $sktemplate
+	 * @param array &$links
+	 */
+	public function onSkinTemplateNavigation__Universal( $sktemplate, &$links ): void {
+		if ( !$sktemplate->getUser()->isNamed() ) {
+			return;
+		}
+		$page = SpecialPage::getTitleFor( 'ReportShow' );
+		$links['user-menu'] = [ 'reportshow' => [
+			'text' => $sktemplate->msg( 'pickipediacontent-reportshow-menu' )->text(),
+			'href' => $page->getLocalURL(),
+			'active' => $sktemplate->getTitle() && $sktemplate->getTitle()->isSpecial( 'ReportShow' ),
+		] ] + ( $links['user-menu'] ?? [] );
 	}
 
 	/**

@@ -1,91 +1,73 @@
 /*
- * The connectome card's clicks ({{#connectome:}}, src/Connectome.php): a dot, a line or the rabbit opens the big
- * graph over the page, lit on that connection, rather than leaving the page. Esc or × closes it. Without this
- * script, the same links open the big graph as a page of its own.
+ * The connectome card's clicks ({{#connectome:}}, src/Connectome.php): a dot, a line or the rabbit goes to the big
+ * graph at /bacon, the page itself, at the address a reader at /bacon has for the same view. So a card is a way into
+ * the one app, as /bacon's front page is, and both land in the same state at the same address (Justin, #connectome,
+ * 26 Nov 2026, 02:15Z: "It still seems like entering from a musician page on the wiki results in a very different
+ * state than entering from /bacon/. Even if I go 'full-screen' from the picker page entrance, they look nothing
+ * alike. I want for entering from either point to result in exactly the same state. Same URLs too."). Back comes
+ * back to this page.
  *
- * The big graph is its own page in a frame (assets/connectome/), so the keys go to it while it's open: it
- * tells this page when Esc was pressed in there. Its files are asked for as soon as the pointer comes near a
- * card, so the first click doesn't wait on them.
+ * Until then a click opened the explorer alone over the page in a frame (host=page), with a bar of its own and a
+ * "Full screen" button (18 Nov 2026): a second way of showing the graph, and the state /bacon never has.
+ *
+ * A card's links already name /bacon, as /bacon writes them (tools/connectome_card.py), and need no script to go
+ * there. A page parsed before the move (16 Nov 2026) still says the old address, /assets/connectome/, which the server
+ * sends on to /bacon with its query; this script writes /bacon on such a link as soon as the pointer comes near the
+ * card, so the click goes straight there (and a new tab with it), and asks for the graph's files then too, so the
+ * first click doesn't wait on them.
  */
 ( function () {
-	var VIEWER = '/assets/connectome/',
-		box, frame, from;
+	var PAGE = '/bacon',
+		FILES = '/assets/connectome/',
+		XLINK = 'http://www.w3.org/1999/xlink',
+		asked = false; // the graph's files, asked for ahead of the first click
 
-	function shut() {
-		if ( box && box.style.display !== 'none' ) {
-			box.style.display = 'none';
-			frame.src = 'about:blank';
-			if ( from && from.focus ) {
-				from.focus();
-			}
+	// A card's link at the old address, as /bacon's; null for any other link.
+	function moved( href ) {
+		var u;
+		try {
+			u = new URL( href, location.href );
+		} catch ( err ) {
+			return null;
 		}
+		if ( u.origin !== location.origin || u.pathname.indexOf( FILES ) !== 0 || /\.(json|js|css|png|svg)$/.test( u.pathname ) ) {
+			return null;
+		}
+		return PAGE + u.search;
 	}
 
-	function open( href ) {
-		if ( !box ) {
-			var bar = document.createElement( 'div' ),
-				close = document.createElement( 'button' );
-			box = document.createElement( 'div' );
-			box.id = 'cc-big';
-			bar.className = 'cc-bar';
-			bar.textContent = 'The connectome';
-			close.type = 'button';
-			close.className = 'cc-close';
-			close.setAttribute( 'aria-label', 'Close' );
-			close.textContent = '×';
-			close.addEventListener( 'click', shut );
-			bar.appendChild( close );
-			frame = document.createElement( 'iframe' );
-			frame.title = 'The connectome';
-			frame.addEventListener( 'load', function () {
-				if ( box.style.display !== 'none' ) {
-					frame.focus();
+	function fix( card ) {
+		Array.prototype.forEach.call( card.querySelectorAll( 'a' ), function ( a ) {
+			var href = a.getAttribute( 'href' ) || a.getAttributeNS( XLINK, 'href' ),
+				to = href && moved( href );
+			if ( to ) {
+				a.setAttribute( 'href', to );
+				if ( a.hasAttributeNS( XLINK, 'href' ) ) {
+					a.setAttributeNS( XLINK, 'href', to );
 				}
-			} );
-			box.appendChild( bar );
-			box.appendChild( frame );
-			document.body.appendChild( box );
-		}
-		frame.src = href;
-		box.style.display = 'block';
+			}
+		} );
 	}
 
-	document.addEventListener( 'keydown', function ( e ) {
-		if ( e.key === 'Escape' ) {
-			shut();
+	function near( e ) {
+		var card = e.target.closest && e.target.closest( '.connectome-card' );
+		if ( !card ) {
+			return;
 		}
-	} );
-
-	window.addEventListener( 'message', function ( e ) {
-		if ( e.origin === location.origin && e.data && e.data.connectome === 'close' ) {
-			shut();
-		}
-	} );
-
-	document.addEventListener( 'pointerover', function near( e ) {
-		if ( e.target.closest && e.target.closest( '.connectome-card' ) ) {
-			document.removeEventListener( 'pointerover', near, true );
+		fix( card );
+		if ( !asked ) {
+			asked = true;
 			[ 'graph.json', 'connectome.js', 'connectome-core.js', 'connectome.css' ].forEach( function ( file ) {
 				var link = document.createElement( 'link' );
 				link.rel = 'prefetch';
-				link.href = VIEWER + file;
+				link.href = FILES + file;
 				document.head.appendChild( link );
 			} );
 		}
-	}, true );
+	}
 
-	document.addEventListener( 'click', function ( e ) {
-		var a = e.target.closest && e.target.closest( '.connectome-card a' ),
-			href;
-		if ( !a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ) {
-			return;
-		}
-		href = a.getAttribute( 'href' ) || a.getAttributeNS( 'http://www.w3.org/1999/xlink', 'href' );
-		if ( !href || href.indexOf( VIEWER ) !== 0 ) {
-			return;
-		}
-		e.preventDefault();
-		from = a;
-		open( href );
-	}, true );
+	// A pointer near a card, or a finger on it, or the keyboard on one of its links: all come before the click.
+	document.addEventListener( 'pointerover', near, true );
+	document.addEventListener( 'pointerdown', near, true );
+	document.addEventListener( 'focusin', near, true );
 }() );

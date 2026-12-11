@@ -159,7 +159,7 @@ class Post {
 	 *   count: 0 for a post, the number of parts for a series
 	 */
 	public static function shelf( array $rows, string $current, int $limit ): array {
-		$paths = array_column( $rows, 'created', 'path' );
+		$paths = array_column( self::listed( $rows, $current ), 'created', 'path' );
 		$series = [];
 		foreach ( $paths as $path => $created ) {
 			$slash = strpos( $path, '/' );
@@ -193,6 +193,36 @@ class Post {
 		}
 		usort( $items, static fn ( $a, $b ) => strcmp( $b['created'], $a['created'] ) ?: strnatcasecmp( $a['title'], $b['title'] ) );
 		return [ 'items' => array_slice( $items, 0, $limit ), 'total' => count( $items ) ];
+	}
+
+	/**
+	 * The rows a writer's lists show: not those marked __UNLISTED__ (PostData::PROP_UNLISTED), nor
+	 * anything under one: foo unlisted, foo/2 is too (Justin, #interfaces, 3 Dec 2026). A mark over the
+	 * post being read hides nothing beneath it: read from inside an unlisted series, its parts still
+	 * lead from one to the next.
+	 *
+	 * @param string $current the path of the post being read, if any
+	 */
+	public static function listed( array $rows, string $current = '' ): array {
+		$marks = [];
+		foreach ( $rows as $row ) {
+			if ( !empty( $row['unlisted'] ) && !self::under( $current, $row['path'] ) ) {
+				$marks[] = $row['path'];
+			}
+		}
+		return array_values( array_filter( $rows, static function ( $row ) use ( $marks ) {
+			foreach ( $marks as $mark ) {
+				if ( self::under( $row['path'], $mark ) ) {
+					return false;
+				}
+			}
+			return true;
+		} ) );
+	}
+
+	/** Whether a path is another, or beneath it: "foo/2" is under "foo", and "foo" under itself. */
+	private static function under( string $path, string $top ): bool {
+		return $path === $top || str_starts_with( $path, $top . '/' );
 	}
 
 	/**
@@ -339,6 +369,35 @@ class Post {
 	public static function videoCids( string $html ): array {
 		preg_match_all( '#<div class="hls-video-player" data-cid="([A-Za-z0-9]{30,100})"#', $html, $m );
 		return array_values( array_unique( $m[1] ) );
+	}
+
+	/** A picture asked for this wide or wider is too wide to stand beside the words (widen()). */
+	public const WIDE = 340;
+
+	/**
+	 * A picture floated beside the words is held to 46% of the column, so words have room beside it
+	 * (prose.css). One asked for wider than that (WIDE: about half the column) was shrunk to fit, a 600px
+	 * picture drawn at 309 (Justin, #interfaces, 7 Dec 2026). Such a one is marked bs-wide: it stands on a
+	 * line of its own, on the side it was put, at the size it was given, up to the column's width.
+	 */
+	public static function widen( string $html ): string {
+		return preg_replace_callback(
+			'#<figure\b([^>]*)>(.*?)</figure>#is',
+			static function ( $m ) {
+				$attrs = $m[1];
+				$class = preg_match( '#\bclass="([^"]*)"#', $attrs, $c ) ? $c[1] : '';
+				$beside = preg_match( '#(?<![\w-])mw-halign-(left|right)(?![\w-])#', $class )
+					|| ( !str_contains( $class, 'mw-halign-' ) && preg_match( '#\btypeof="[^"]*mw:File/(Thumb|Frame)\b#', $attrs ) );
+				if ( !$beside || !preg_match( '#<img\b[^>]*\bwidth="(\d+)"#i', $m[2], $w ) || (int)$w[1] < self::WIDE ) {
+					return $m[0];
+				}
+				$attrs = $class !== ''
+					? preg_replace( '#\bclass="#', 'class="bs-wide ', $attrs, 1 )
+					: ' class="bs-wide"' . $attrs;
+				return '<figure' . $attrs . '>' . $m[2] . '</figure>';
+			},
+			$html
+		) ?? $html;
 	}
 
 	/**

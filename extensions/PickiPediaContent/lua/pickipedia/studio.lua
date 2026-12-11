@@ -323,6 +323,18 @@ function p.cut( frame )
 		if onRecord ~= "" then
 			table.insert( out, onRecord )
 		end
+		-- The flac, to keep: this track's, and its whole record's as one
+		-- tar ({{#downloadflac:}}, in PickiPediaReleases, which reads the
+		-- track's Release page for them). They stood under Rabbithole's
+		-- player for a day; a download is done once, from the page that says
+		-- what the cut is (Justin, #connectome, 8 Dec 2026, 23:07Z: "these
+		-- buttons are taking up real-estate that's much too valuable. Maybe
+		-- instead it belongs on the Studio Cut template?"). A cut whose
+		-- Release has no flac gets nothing.
+		local flac = trim( frame:callParserFunction( "#downloadflac", { cid } ) )
+		if flac ~= "" then
+			table.insert( out, flac )
+		end
 		table.insert( out, cutLinks( cid ) )
 	end
 
