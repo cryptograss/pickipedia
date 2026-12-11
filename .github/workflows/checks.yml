@@ -117,7 +117,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pytest
+      # PyYAML: the connectome store, Homeplace and the set stones read arthel's YAML. Without it 18 tests
+      # failed on every run from 15 Nov to 6 Dec, so a real failure could hide among them. The version Jenkins pins.
+      - run: pip install pytest pyyaml==6.0.3
       - name: Run the podcast tooling tests
         # blue-railroad-import is excluded deliberately, and loudly: its two
         # test files import blue_railroad_import.importer, .leaderboard and
