@@ -109,10 +109,12 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		}
 	}
 
-	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). */
+	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). __NOMAGENTALINKS__: no
+	 * "Linked from magenta" at the page's foot (MoodLinks::PROP_NONE). */
 	public function onGetDoubleUnderscoreIDs( &$doubleUnderscoreIDs ) {
 		$doubleUnderscoreIDs[] = PostData::PROP_NOT;
 		$doubleUnderscoreIDs[] = PostData::PROP_UNLISTED;
+		$doubleUnderscoreIDs[] = MoodLinks::PROP_NONE;
 	}
 
 	/** A page under User:Name was saved and its links and properties written: what's kept of Name is read again. */
@@ -362,6 +364,9 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			return;
 		}
 		$services = MediaWikiServices::getInstance();
+		if ( $services->getPageProps()->getProperties( $title, MoodLinks::PROP_NONE ) ) {
+			return;  // __NOMAGENTALINKS__
+		}
 		$dbr = $services->getConnectionProvider()->getReplicaDatabase();
 		$links = $services->getLinksMigration();
 		$info = $links->getQueryInfo( 'pagelinks' );
