@@ -797,3 +797,77 @@ def test_a_release_that_states_a_licence_carries_it_onto_its_target():
     assert cg.tier("release:QmOne", ["licence: CC BY-ND 4.0"]) == 1
     assert cg.licence_of(["licence source: javascript:alert(1)", "licence: " + BY_ND]) == (BY_ND, "")
     assert cg.licence_of(["licence source: " + WHISKEY + '"><b>', "licence: " + BY_ND]) == (BY_ND, "")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Work of other kinds than picking: wrote (Justin, #connectome, 10 Dec 2026)
+# ---------------------------------------------------------------------------------------------------------------
+CASSIDY = {"id": 77, "title": "Ace", "artists": [{"name": "Bob Weir"}], "tracklist": [
+    {"position": "A1", "title": "Greatest Story Ever Told", "extraartists": [
+        {"name": "Bob Weir", "role": "Guitar, Vocals, Written-By"}, {"name": "Robert Hunter", "role": "Written By"},
+        {"name": "Mickey Hart (2)", "role": "Songwriter"}, {"name": "Keith Godchaux", "role": "Piano"}]},
+    {"position": "B4", "title": "Cassidy", "extraartists": [
+        {"name": "Bob Weir", "role": "Guitar, Vocals"}, {"name": "Jerry Garcia", "role": "Guitar"}]},
+    {"position": "B5", "title": "A Medley", "extraartists": [
+        {"name": "Ann One", "role": "Written-By [Honey Babe]"}, {"name": "Woody Guthrie", "role": "Written-By [Pastures Of Plenty]"},
+        {"name": "Bob Two", "role": "Written-By [Honey Babe]"}, {"name": "Traditional", "role": "Written-By"},
+        {"name": "Cat Three", "role": "Written-By"}, {"name": "Dan Four", "role": "Written By [Miscredited]"},
+        {"name": "Eve Five", "role": "Written-By [Uncredited]"}]}],
+    "extraartists": [{"name": "Bob Weir", "role": "Music By", "tracks": "B4"},
+                     {"name": "John Barlow", "role": "Lyrics By", "tracks": "B4"},
+                     {"name": "Some Publisher", "role": "Written-By"},                # which track? it doesn't say
+                     {"name": "Phil Lesh", "role": "Bass", "tracks": "B4"}]}
+
+
+def test_who_wrote_a_track_is_read_apart_from_who_played_it():
+    rows = S.works_from_discogs(CASSIDY)
+    assert {r["work"] for r in rows} == {"wrote"} and {r["target"] for r in rows} == {"discogs:77"}
+    by = {}
+    for r in rows:
+        by.setdefault(r["title"], set()).add(r["person"])
+    assert by["Greatest Story Ever Told"] == {"Bob Weir", "Robert Hunter", "Mickey Hart"}   # 'Guitar, Vocals, Written-By'; "(2)" off
+    assert by["Cassidy"] == {"Bob Weir", "John Barlow"}                                   # release-level, with its tracks
+    # nobody (Traditional), the sleeve's mistake (Miscredited) and a credit that names no track are left out
+    assert by["A Medley"] == {"Ann One", "Bob Two", "Woody Guthrie", "Cat Three", "Eve Five"}
+    assert not {"Traditional", "Dan Four", "Some Publisher", "Keith Godchaux", "Jerry Garcia", "Phil Lesh"} & {r["person"] for r in rows}
+    assert [r["roles"] for r in rows if r["person"] == "Bob Weir" and r["title"] == "Cassidy"] == [["Music By"]]
+    # and the players are what they were: writing changes no credit
+    played = {(r["person"], tuple(r["roles"])) for r in S.from_discogs(CASSIDY)}
+    assert ("John Barlow", ("Lyrics By",)) not in played and not any(p == "John Barlow" for p, _ in played)
+    assert ("Bob Weir", ("Guitar", "Vocals")) in played and ("Jerry Garcia", ("Guitar",)) in played
+
+
+def test_two_who_wrote_one_song_are_joined_and_nobody_who_only_played_it():
+    pairs = {(p["a"], p["b"]): p for p in S.work_pairs(S.works_from_discogs(CASSIDY))}
+    assert pairs[("Bob Weir", "John Barlow")]["things"] == [["discogs:77", "B4", "Cassidy", ""]]
+    assert pairs[("Bob Weir", "John Barlow")]["work"] == "wrote"
+    # Garcia played Cassidy and Lesh played bass on it: neither is joined to Barlow, by this or by anything
+    assert not [k for k in pairs if "Jerry Garcia" in k or "Phil Lesh" in k or "Keith Godchaux" in k]
+    assert {k for k in pairs if "Robert Hunter" in k} == {("Bob Weir", "Robert Hunter"), ("Mickey Hart", "Robert Hunter")}
+    # a medley: the two who wrote Honey Babe are joined; Guthrie wrote another song of it, and is joined to nobody;
+    # the two whose credits name no part are joined to each other and to neither song's writers
+    assert ("Ann One", "Bob Two") in pairs and pairs[("Ann One", "Bob Two")]["things"][0][3] == "Honey Babe"
+    assert not [k for k in pairs if "Woody Guthrie" in k]
+    assert ("Cat Three", "Eve Five") in pairs and ("Ann One", "Cat Three") not in pairs
+    # the same song on a second record is a second thing, and still one pair
+    again = dict(CASSIDY, id=78, title="A cover band plays Ace")
+    both = S.work_pairs(S.works_from_discogs(CASSIDY) + S.works_from_discogs(again))
+    weir = [p for p in both if (p["a"], p["b"]) == ("Bob Weir", "John Barlow")]
+    assert len(weir) == 1 and [t[0] for t in weir[0]["things"]] == ["discogs:77", "discogs:78"]
+
+
+def test_works_have_a_table_of_their_own_and_change_no_other(tmp_path):
+    rows = S.from_discogs(CASSIDY)
+    S.to_sqlite(rows, str(tmp_path / "without.sqlite")).close()
+    S.to_sqlite(rows, str(tmp_path / "with.sqlite"), works=S.works_from_discogs(CASSIDY)).close()
+    import sqlite3
+    a, b = sqlite3.connect(str(tmp_path / "without.sqlite")), sqlite3.connect(str(tmp_path / "with.sqlite"))
+    for table in ("targets", "credits", "credit_tracks", "people", "bands", "stints"):
+        q = f"SELECT * FROM {table} ORDER BY 1, 2, 3"
+        assert a.execute(q).fetchall() == b.execute(q).fetchall(), table
+    assert a.execute("SELECT count(*) FROM works").fetchone() == (0,)
+    got = b.execute("SELECT person, work, roles, target, record, position, title, part FROM works WHERE title = 'Cassidy' ORDER BY person").fetchall()
+    assert got == [("Bob Weir", "wrote", "Music By", "discogs:77", "Ace", "B4", "Cassidy", ""),
+                   ("John Barlow", "wrote", "Lyrics By", "discogs:77", "Ace", "B4", "Cassidy", "")]
+    assert b.execute("SELECT count(*) FROM credits WHERE person = 'John Barlow'").fetchone() == (0,)
+
