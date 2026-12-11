@@ -83,6 +83,38 @@ def test_song_key_meets_across_footnote_inline_and_file_title():
     assert L.song_key("My Mountain so High $@") == "mymountainsohigh"
 
 
+def test_a_line_about_a_player_puts_nobody_on_the_stage():
+    # The Arabesque tapes of 1980: their notes liken Mike Scap to two players and list his bassist's career
+    likened = ("Former band mate Tim O\u2019Brien places Scap \u201cin a class with David Grier, or Bryan Sutton, "
+               "or any of the top players in bluegrass\u201d. Pete Wernick says, \u201chis sound was different\u201d.")
+    for n in ("David Grier", "Bryan Sutton", "Tim O'Brien"):
+        assert L.classify([likened], 0, n)[1] == "none", n
+    career = ("In 1980 he moved to Colorado with the band Arabesque, and has since been a sought after sideman on "
+              "over 100 albums, including Grammy award winner Tim O'Brien, Tim and Mollie O'Brien.")
+    assert L.classify([career], 0, "Tim O'Brien")[1] == "none"
+    bio = "Reminiscent of genre-benders like Jack White, Chris Thile, and Sam Bush, Dead Winter Carpenters blends"
+    assert L.classify([bio], 0, "Sam Bush")[1] == "none"
+    # Larry Keel, 2019-06-30; Tyler Grant, 2017-11-10; a festival's Friday in a Saturday tape's notes
+    assert L.classify(["\u201cI love jamming with Keel. Larry does.\u201d \u2014 Sam Bush"], 0, "Sam Bush")[1] == "none"
+    assert L.classify(["Bill Monroe, Peter Rowan, and Danny Barnes to name a few."], 0, "Peter Rowan")[1] == "none"
+    assert L.classify(["In 2004 he joined Casey and Chris Henry and the Two-Stringers."], 0, "Chris Henry")[1] == "none"
+    day = ("Friday: the Wailers (4:30pm-5:45pm);  Peter Rowan w/ Sam Grisman Project (6:15pm-7:45pm);  "
+           "Dark Star Orchestra (8:30pm-10:30pm)")
+    assert L.classify([day], 0, "Sam Grisman")[1] == "festival"
+    assert L.classify(["Start of 1st song missing (I was at the Peter Rowan show)"], 0, "Peter Rowan")[1] == "none"
+
+
+def test_a_song_called_the_likes_of_me_is_not_a_comparison():
+    # Billy Strings, 2021-12-11: a description with no stops, a setlist with that song, then the lineup
+    line = ("02 The Likes Of Me >03 Meet Me At The Creek08 Wharf Rat >09 All Fall DownRoyal Masat - Bass And Vocals"
+            "Jarrod Walker - Mandolin And VocalsBilly Failing - BanJo And VocalsJohn Mailander - Fiddle")
+    assert L.about_a_player(line, "John Mailander") is None
+    assert L.classify(["William Apostle - Acoustic Guitar And Vocals", "John Mailander - Fiddle"], 1,
+                      "John Mailander")[1] == "show"
+    assert L.classify(["Peter Rowan-Guitar, Vocals Chris Henry-Mandolin, Vocals David Grier-Guitar"], 0,
+                      "David Grier")[1] == "show"
+
+
 def test_pairs_song_show_and_apart():
     found = {
         # SGP2025-07-05: "My Mountain so High $@", "$ with Kyle Tuttle", "@ With Molly Tuttle"
@@ -140,3 +172,154 @@ def test_read_item_skips_a_longer_name():
     item = {"metadata": {"creator": "King Gizzard & The Lizard Wizard",
                          "description": "Lineup:\nStu Mackenzie - guitar\nAmbrose Kenny Smith - harmonica, keyboards"}}
     assert "Kenny Smith" not in L.read_item(item, ["Kenny Smith"])
+
+
+# narrowed(): read_item asks mentions() only about the names that are somewhere in the item (13 Nov 2026).
+# The store's build went from minutes to seconds by it, and must read exactly what it read before.
+
+def every_name_on_every_string(j, names):
+    """read_item as it was before narrowed(): mentions() asked about every name, on every string."""
+    m = j.get("metadata", {})
+    out = {}
+    creator = m.get("creator"); creator = creator[0] if isinstance(creator, list) else (creator or "")
+    fields = [("description", L.lines_of(m.get("description"))), ("notes", L.lines_of(m.get("notes")))]
+    for where, lines in fields:
+        for i, l in enumerate(lines):
+            for n in names:
+                if L.mentions(n, l, names):
+                    out.setdefault(n, []).append((where, *(L.classify(lines, i, n, creator) or (None, None, l))))
+    for f in j.get("files", []):
+        for key in ("comment", "artist", "creator", "title"):
+            v = str(f.get(key, ""))
+            for n in names:
+                if L.mentions(n, v, names):
+                    shape = ("file comment", "song", f.get("title") or f["name"]) if key == "comment" else \
+                            ("file " + key, "song" if " ft. " in v or " feat" in v.lower() else "show", v)
+                    out.setdefault(n, []).append(("files", *shape))
+    for key in ("creator", "title", "subject"):
+        v = m.get(key)
+        v = " / ".join(v) if isinstance(v, list) else str(v or "")
+        for n in names:
+            if L.mentions(n, v, names):
+                out.setdefault(n, []).append((key, "item " + key, "show", v))
+    return out
+
+
+NAMES = ["Kyle Tuttle", "Sam Bush", "Kenny Smith", "Honza Špringl", "Christian Ward", "Kim Lee", "Jason Carter",
+         "Bronwyn Keith-Hynes", "Molly Tuttle", "Jerry Douglas"]
+
+ITEMS = [
+    # plain ASCII, in three cases, with a footnote and a file title
+    {"metadata": {"identifier": "a", "creator": "Billy Strings", "title": "Billy Strings Live with KYLE TUTTLE",
+                  "description": "06. Home Of The Red Fox > %<br>07. Hobo Song %<br>% w/ kyle tuttle<br>Lineup: Sam Bush, Jerry Douglas, Molly Tuttle",
+                  "subject": ["bluegrass", "Sam Bush"]},
+     "files": [{"name": "t01.flac", "title": "Hobo Song ft. Sam Bush"}, {"name": "t02.flac", "artist": "Billy Strings"},
+               {"name": "t03.flac", "comment": "with Jerry Douglas", "title": "Freeborn Man"}]},
+    # lines that are not ASCII: a curly quote, a long dash, a name in capitals with its háček
+    {"metadata": {"identifier": "b", "creator": ["Kyle Tuttle Band"], "title": "Kyle Tuttle Band — Station Inn",
+                  "notes": "9.Reuben’s Train>*\n*w/ Jeff Austin and Kyle Tuttle\nSpecial guest: HONZA ŠPRINGL on banjo\nwith Honza Špringl"},
+     "files": [{"name": "x.flac", "title": "Reuben’s Train (w/ Molly Tuttle)"}]},
+    # letters a regex's re.I takes for i, s and k, and lower() does not
+    {"metadata": {"identifier": "c", "creator": "Somebody",
+                  "description": "with Jaſon Carter on fiddle\nwith Kİm Lee\nwith Kim Lee and Kım Lee\nwith ſam Buſh"},
+     "files": []},
+    # glued by stripped markup; a longer name that is not the shorter one; nobody known at all
+    {"metadata": {"identifier": "d", "creator": "King Gizzard",
+                  "description": "<b>Vocals</b>Christian Ward - Fiddle<br>Ambrose Kenny Smith - harmonica<br>Kyle Tuttle Bronwyn Keith-Hynes"},
+     "files": [{"name": "y.flac", "title": "The River", "creator": "Ambrose Kenny Smith"}]},
+    {"metadata": {"identifier": "e", "creator": "Nobody Here", "description": "A fine night.\nTaped by a friend."}, "files": [{"name": "z.flac"}]},
+    {"metadata": {}},
+]
+
+
+def test_read_item_reads_what_asking_every_name_on_every_string_reads():
+    found = 0
+    for j in ITEMS:
+        was, now = every_name_on_every_string(j, NAMES), L.read_item(j, NAMES)
+        assert now == was
+        assert list(now) == list(was)                      # and the names in the same order
+        found += len(was)
+    assert found >= 12                                     # the items do name people: the test isn't empty
+
+
+def test_narrowed_never_drops_a_name_the_regex_finds():
+    import re
+    texts = [l for j in ITEMS for l in L.lines_of(j["metadata"].get("description")) + L.lines_of(j["metadata"].get("notes"))]
+    texts += ["KENNY SMITH", "kenny smith", "Kenny  Smith", "", "sam bush\nJerry Douglas"]
+    worth = L.narrowed(NAMES, texts)
+    hits = 0
+    for t in texts:
+        for n in NAMES:
+            if re.search(re.escape(n), t, re.I):
+                assert n in worth(t), (n, t)
+                hits += 1
+    assert hits >= 15
+    # the letters only a regex folds: these are found, so they are asked about
+    assert "Jason Carter" in worth("with Jaſon Carter on fiddle")
+    assert "Kim Lee" in worth("with Kİm Lee") and "Kim Lee" in worth("with Kim Lee and Kım Lee")
+    assert "Honza Špringl" in worth("Special guest: HONZA ŠPRINGL on banjo")
+
+
+def test_narrowed_asks_only_about_names_in_the_item():
+    texts = ["01. Tune", "02. Song", "% w/ Kyle Tuttle", "Taped by a friend"]
+    worth = L.narrowed(NAMES, texts)
+    assert worth("% w/ Kyle Tuttle") == ["Kyle Tuttle"] and worth("01. Tune") == ["Kyle Tuttle"]
+    asked = []
+    real = L.mentions
+    L.mentions = lambda n, t, known=(): asked.append(n) or real(n, t, known)
+    try:
+        L.read_item({"metadata": {"description": "<br>".join(texts)}, "files": [{"name": "a.flac", "title": "Tune"}] * 50}, NAMES)
+    finally:
+        L.mentions = real
+    assert set(asked) == {"Kyle Tuttle"}                   # not 10 names on 200-odd strings
+    assert len(asked) < 300
+
+
+@pytest.mark.parametrize("line, name", [
+    ("28: E.M.D.#~ (The David Grisman Quintet cover)", "David Grisman"),   # billystrings2025-06-14
+    ("[3] David Grisman cover", "David Grisman"),                          # smoothkentucky2009-05-30
+    ("14. I’m Yours (Jason Mraz cover)", "Jason Mraz"),                    # josie-sanken-2023-05-05
+    ("4 Rich Gal (Jeff White Country Version)", "Jeff White"),             # ymsb2001-10-14
+    ("Dawg After Dark (David Grisman Quintet)", "David Grisman"),          # SGP2025-02-16
+])
+def test_a_cover_is_not_a_sit_in(line, name):
+    # Justin, #connectome, 15 Nov 2026: "obviously a cover is not a sit-in"
+    assert L.classify([line], 0, name)[1] == "none"
+
+
+@pytest.mark.parametrize("line, name, scope", [
+    ("* Let's Go Hunting (Tim O'Brien sings lead on a Tim-written song)", "Tim O'Brien", "song?"),   # donna2011-08-12
+    ("13. Nashville Cats (Lovin' Spoonful cover) w/ Kyle Tuttle", "Kyle Tuttle", "song"),
+    ("w/ Kyle Tuttle on the Nashville Cats cover", "Kyle Tuttle", "show"),                          # the cover is someone else's
+    ("Kyle Tuttle (Kyle Tuttle Band, Jeff Austin Band, banjo, vocals)", "Kyle Tuttle", "song?"),     # jab2021-05-15
+    ("Sing Me Back Home (w Jim Lauderdale)", "Jim Lauderdale", "song?"),                            # SGP2024-03-28
+    ("8.  Cody Kilby tune", "Cody Kilby", "song?"),                       # travelinmccourys2022-08-06: his own, and he plays it
+    ("3.  unknown3 (Alison Brown song)", "Alison Brown", "song?"),         # cc2019-06-19
+])
+def test_a_player_beside_the_word_cover_still_plays(line, name, scope):
+    assert L.classify([line], 0, name)[1] == scope
+
+
+def test_a_cover_in_a_file_title_is_not_a_sit_in():
+    item = {"metadata": {"identifier": "billystrings2025-06-14", "creator": "Billy Strings"},
+            "files": [{"name": "t28.flac", "title": "E.M.D.#~ (The David Grisman Quintet cover)"}]}
+    assert {r[2] for r in L.read_item(item, ["David Grisman"])["David Grisman"]} == {"none"}
+
+
+
+def test_a_bands_biography_puts_neither_its_influences_nor_a_pickers_father_on_the_stage():
+    """Found 2 Dec 2026, reading the tapes for 59 more names: two biographies the reader took for lineups, because
+    each has an instrument in it."""
+    influences = ("Violinist John Brighton mentions some names familiar to the Compass roster as key influences, "
+                  "musicians like Darol Anger, Edgar Meyer, Mike Marshall and Mark O\u2019Connor, all of whom have "
+                  "collaborated with Brown in the past.")
+    for n in ("Darol Anger", "Edgar Meyer", "Mike Marshall"):
+        assert L.classify([influences], 0, n)[1] == "none", n
+    sons = ("No other band today has the same credentials for playing traditional and progressive music. As the sons "
+            "of bluegrass legend Del McCoury, Ronnie McCoury on mandolin and Rob McCoury on banjo continue their "
+            "father\u2019s work.")
+    assert L.classify([sons], 0, "Del McCoury")[1] == "none"
+    # a lineup is still a lineup, and a band's name is not a sentence about anybody
+    assert L.classify(["Ronnie McCoury on mandolin and Rob McCoury on banjo"], 0, "Ronnie McCoury")[1] == "show"
+    assert L.about_a_player("Sons Of The Pioneers with Sam Bush on mandolin", "Sam Bush") is None
+    assert L.about_a_player("Musicians Like Us (Sam Bush)", "Sam Bush") is None

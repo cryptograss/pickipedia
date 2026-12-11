@@ -4,6 +4,9 @@ Tests for the connectome store. Canned Discogs and MusicBrainz documents shaped
 like the real ones (Julia Belle, discogs 34168519; Safe, Sensible And Sane,
 discogs 35460307); nothing touches the network.
 """
+import json
+import os
+
 import connectome_store as S
 
 JULIA = {"id": 34168519, "title": "Julia Belle", "year": 2025, "master_id": 1,
@@ -58,6 +61,15 @@ def test_lma_song_credit_carries_the_songs_and_the_line():
     assert rows["Kyle Tuttle"]["target"]["id"] == "lma:SGP2025-07-05"
 
 
+def test_a_tape_carries_its_collections():
+    item = {"metadata": {"identifier": "slocanramblers-2025-06-22", "creator": "The Slocan Ramblers",
+                         "collection": ["taperssection", "audio_music"], "description": "Frank Evans - banjo"}}
+    row = S.from_lma(item, ["Frank Evans"])[0]
+    assert row["target"]["formats"] == ["archive.org collection: taperssection", "archive.org collection: audio_music"]
+    item["metadata"]["collection"] = "etree"
+    assert S.from_lma(item, ["Frank Evans"])[0]["target"]["formats"] == ["archive.org collection: etree"]
+
+
 def test_pairs_track_record_show_apart():
     rows = S.from_discogs(JULIA) + S.from_discogs(SAFE)
     item = {"metadata": {"identifier": "X", "creator": "Band", "date": "2025",
@@ -68,3 +80,662 @@ def test_pairs_track_record_show_apart():
     assert got[("Maddie Denton", "Vickie Vaughn", "discogs:34168519")]["kind"] == "record"
     assert got[("Kyle Tuttle", "Molly Tuttle", "lma:X")]["kind"] == "show"
     assert got[("Jamie Burks", "Kyle Tuttle", "lma:X")]["kind"] == "apart"
+
+
+def test_a_record_keeps_the_formats_its_source_lists(tmp_path):
+    julia = dict(JULIA, formats=[{"name": "Vinyl", "qty": "2", "descriptions": ["LP", "Album"]},
+                                 {"name": "CD", "qty": "1", "descriptions": ["Album", "Copy Protected"]}])
+    target = S.from_discogs(julia)[0]["target"]
+    assert target["formats"] == ["Vinyl (LP, Album)", "CD (Album, Copy Protected)"]
+    assert S.from_discogs(JULIA)[0]["target"]["formats"] == []          # the source lists none: none is kept
+    rel = {"id": "x", "title": "R", "date": "2020", "artist-credit": [{"name": "A", "joinphrase": ""}],
+           "relations": [{"type": "instrument", "attributes": ["guitar"], "artist": {"name": "G", "id": "g"}}],
+           "media": [{"position": 1, "format": "CD", "tracks": []}, {"position": 2, "format": "CD", "tracks": []},
+                     {"position": 3, "tracks": []}]}
+    assert S.from_mb(rel)[0]["target"]["formats"] == ["CD"]
+    db = S.to_sqlite(S.from_discogs(julia), str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT formats FROM targets").fetchall() == [("Vinyl (LP, Album); CD (Album, Copy Protected)",)]
+
+
+# ---------------------------------------------------------------------------
+# fetch, and its budget
+# ---------------------------------------------------------------------------
+
+class Clock:
+    """Time that moves only when a fetch is made: each one takes a second."""
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        return self.t
+
+
+def a_net(monkeypatch, clock, down=()):
+    """The three services, answered from here; returns the list of what was asked for, in order."""
+    asked = []
+
+    def answer(kind, ident):
+        asked.append(f"{kind} {ident}")
+        clock.t += 1.0
+        if ident in down:
+            raise OSError("no answer")
+        return {"metadata": {"identifier": ident}} if kind == "lma" else {"id": ident}
+
+    monkeypatch.setattr(S.lma_lineup, "fetch", lambda ident: answer("lma", ident))
+    monkeypatch.setattr(S.sideman, "discogs_get", lambda path: answer("discogs", path.rsplit("/", 1)[-1]))
+    monkeypatch.setattr(S.sideman, "mb_get", lambda path, **params: answer("mb", path.rsplit("/", 1)[-1]))
+    return asked
+
+
+def cached(raw):
+    return sorted(str(p.relative_to(raw)) for p in raw.rglob("*.json"))
+
+
+TAPES = [f"tape{n}" for n in range(8)]
+
+
+def test_fetch_with_no_budget_takes_all_the_cache_lacks(tmp_path, monkeypatch):
+    clock = Clock()
+    asked = a_net(monkeypatch, clock)
+    assert S.fetch(str(tmp_path), ["34168519"], ["an-mbid"], TAPES, clock=clock) == (10, [], 0)
+    assert asked == ["discogs 34168519", "mb an-mbid"] + [f"lma {t}" for t in TAPES]
+    assert S.fetch(str(tmp_path), ["34168519"], ["an-mbid"], TAPES, clock=clock) == (0, [], 0)
+    assert len(asked) == 10                                 # the second run asks for nothing: it's all cached
+
+
+def test_a_budget_stops_the_run_and_the_next_one_goes_on(tmp_path, monkeypatch):
+    whole = tmp_path / "whole"
+    clock = Clock()
+    a_net(monkeypatch, clock)
+    S.fetch(str(whole), ["34168519"], ["an-mbid"], TAPES, clock=clock)     # what an unbudgeted fetch leaves
+    clock = Clock()
+    asked = a_net(monkeypatch, clock)
+    raw = tmp_path / "raw"
+    runs = []
+    for _ in range(5):                                      # a second a fetch, 2.5 seconds a run: three start
+        runs.append(S.fetch(str(raw), ["34168519"], ["an-mbid"], TAPES, budget=2.5, clock=clock))
+    assert runs == [(3, [], 7), (3, [], 4), (3, [], 1), (1, [], 0), (0, [], 0)]
+    assert asked == ["discogs 34168519", "mb an-mbid"] + [f"lma {t}" for t in TAPES]     # each once, in order
+    assert cached(raw) == cached(whole) and len(cached(raw)) == 10
+    for name in cached(raw):
+        assert (raw / name).read_bytes() == (whole / name).read_bytes()
+
+
+def test_what_the_cache_holds_is_never_counted_as_waiting(tmp_path, monkeypatch):
+    clock = Clock()
+    asked = a_net(monkeypatch, clock)
+    S.fetch(str(tmp_path), [], ["an-mbid"], ["tape7"], clock=clock)         # a release and the last tape: here already
+    del asked[:]
+    # Three records use the budget up. The release and tape 7 come after that, and are not waiting for anything.
+    assert S.fetch(str(tmp_path), ["1", "2", "3"], ["an-mbid"], TAPES, budget=2.5, clock=clock) == (3, [], 7)
+    assert asked == ["discogs 1", "discogs 2", "discogs 3"]
+
+
+def test_a_budget_of_no_seconds_fetches_nothing(tmp_path, monkeypatch):
+    clock = Clock()
+    asked = a_net(monkeypatch, clock)
+    assert S.fetch(str(tmp_path), ["34168519"], [], TAPES, budget=0, clock=clock) == (0, [], 9)
+    assert asked == [] and cached(tmp_path) == []
+
+
+def test_a_source_that_fails_is_failed_not_waiting_and_is_asked_for_again(tmp_path, monkeypatch):
+    clock = Clock()
+    asked = a_net(monkeypatch, clock, down={"tape1"})
+    got, failed, waiting = S.fetch(str(tmp_path), [], [], TAPES[:4], budget=3.5, clock=clock)
+    assert (got, waiting) == (3, 0) and len(failed) == 1 and "tape1" in failed[0]
+    assert S.fetch(str(tmp_path), [], [], TAPES[:4], budget=3.5, clock=clock)[0] == 0
+    assert asked == ["lma tape0", "lma tape1", "lma tape2", "lma tape3", "lma tape1"]
+    assert not list(tmp_path.rglob("*.part"))
+
+
+def test_fetch_says_how_many_wait(tmp_path, monkeypatch, capsys):
+    a_net(monkeypatch, Clock())
+    sources = tmp_path / "sources.txt"
+    sources.write_text("# three\ndiscogs 34168519\nlma tape0\nlma tape1\n")
+    raw = str(tmp_path / "raw")
+    assert S.main(["x", "fetch", "--raw", raw, "--sources", str(sources), "--budget", "0"]) == 0
+    assert capsys.readouterr().out == "fetched 0; 0 failed; 3 waiting for the next run\n"
+    assert S.main(["x", "fetch", "--raw", raw, "--sources", str(sources)]) == 0
+    assert capsys.readouterr().out == "fetched 3; 0 failed\n"                # no budget: the line it always printed
+
+
+def test_an_arthel_show_is_its_bands_where_the_id_is_known(tmp_path):
+    # Justin, #connectome, 15 Nov 2026: artist 0 is Justin Holmes and the Immutable String Band; not the venue
+    (tmp_path / "shows").mkdir()
+    (tmp_path / "shows" / "0-11908068.yaml").write_text(
+        'title: "Hello Decentralization"\nvenue: "chiva lounge"\nensemble:\n  "Justin Holmes": ["guitar"]\n  "Leify Green": ["fiddle"]\n')
+    (tmp_path / "shows" / "0_7-22575700.yaml").write_text(
+        'title: "ETHPrague 2025 First Show"\nvenue: "Burza #4"\nensemble:\n  "Justin Holmes": ["guitar"]\n  "Skyler Golden": ["bass"]\n')
+    artist = {r["target"]["title"]: r["target"]["artist"] for r in S.from_arthel(str(tmp_path))}
+    assert artist == {"Hello Decentralization": "Justin Holmes and the Immutable String Band",
+                      "ETHPrague 2025 First Show": ""}                      # an id nobody has named: no band, no venue
+
+
+def test_a_show_keeps_where_it_was_as_its_source_says(tmp_path):
+    # Justin, #connectome, 21 Nov 2026: "if the name of the show (festival or if the show itself has a name), city
+    # and venue are available, display them in various relevant places."
+    (tmp_path / "shows").mkdir()
+    (tmp_path / "shows" / "0-11908068.yaml").write_text(
+        'title: "Hello Decentralization"\nvenue: "chiva lounge"\nlocality: "Barcelona"\nregion1: "Catalonia"\nregion2: "Spain"\n'
+        'ensemble:\n  "Justin Holmes": ["guitar"]\n  "Leify Green": ["fiddle"]\n')
+    (tmp_path / "shows" / "0-14628177.yaml").write_text('title: "No place said"\nensemble:\n  "Justin Holmes": ["guitar"]\n  "Leify Green": ["fiddle"]\n')
+    where = {r["target"]["title"]: (r["target"]["venue"], r["target"]["city"]) for r in S.from_arthel(str(tmp_path))}
+    assert where == {"Hello Decentralization": ("chiva lounge", "Barcelona, Catalonia"), "No place said": ("", "")}
+    tape = {"metadata": {"identifier": "EastNashGrass2026-07-16", "creator": "East Nash Grass", "date": "2026-07-16",
+                         "venue": " Grey Fox Bluegrass Festival, High Meadow stage ", "coverage": ["Oak Hill, NY"],
+                         "description": "Harry Clark - mandolin"}}
+    target = S.from_lma(tape, ["Harry Clark"])[0]["target"]
+    assert (target["venue"], target["city"]) == ("Grey Fox Bluegrass Festival, High Meadow stage", "Oak Hill, NY")
+    tape["metadata"].update(venue="Unknown", coverage=None)              # a taper's placeholder is not a place
+    target = S.from_lma(tape, ["Harry Clark"])[0]["target"]
+    assert (target["venue"], target["city"]) == ("", "")
+    db = S.to_sqlite(S.from_arthel(str(tmp_path)), str(tmp_path / "s.sqlite"))
+    assert db.execute("SELECT venue, city FROM targets WHERE title = 'Hello Decentralization'").fetchall() == [("chiva lounge", "Barcelona, Catalonia")]
+
+
+def test_a_tape_poster_is_a_file_named_poster_or_flyer_first_then_its_cover_and_never_a_mere_photo():
+    def item(*names):
+        return {"metadata": {"identifier": "ld2016-04-07"},
+                "files": [{"name": n, "source": "original"} for n in names] + [{"name": "x_thumb.jpg", "source": "derivative"}]}
+    url = S.tape_poster(item("IMG_2754.jpeg", "folder.jpg", "FlyerFromJim.jpg"))
+    assert url == "https://iiif.archive.org/image/iiif/3/ld2016-04-07%2FFlyerFromJim.jpg/full/!240,240/0/default.jpg"
+    assert S.tape_poster(item("IMG_2754.jpeg", "Folder.JPG")).endswith("%2FFolder.JPG/full/!240,240/0/default.jpg")
+    assert S.tape_poster(item("IMG_2754.jpeg", "__ia_thumb.jpg", "setlist.jpg")) == ""
+    assert S.tape_poster(item("poster.txt")) == ""
+    assert "%2Fart%2Fcover%20one.png/" in S.tape_poster(item("art/cover one.png"))
+
+
+def test_an_arthel_poster_is_the_wiki_file_named_for_its_show():
+    assert S.arthel_poster("0-21940657", {"poster": "posters/SCHELLINGPOINTRC4.png"}) == "Show poster 0-21940657.png"
+    assert S.arthel_poster("0-20277935", {"poster": "posters/regens-brussels-2024.jpeg"}) == "Show poster 0-20277935.jpeg"
+    assert S.arthel_poster("0-1", {}) == ""
+
+
+def _wiki(pages, people=(), redirects=None):
+    """A wiki that answers the questions fetch_releases asks, from {title: text}: the Release pages, the pages that use
+    {{Show}}, and which names have a person's page (people; redirects: a name -> the page it goes to)."""
+    redirects = redirects or {}
+
+    def get(q):
+        if q.get("list") == "allpages":
+            return {"query": {"allpages": [{"title": t} for t in sorted(pages) if t.startswith("Release:")]}}
+        if q.get("list") == "embeddedin":
+            used = "{{" + q["eititle"][len("Template:"):]
+            return {"query": {"embeddedin": [{"title": t, "ns": 0} for t in sorted(pages) if used in pages[t]]}}
+        if q.get("redirects"):
+            asked = q["titles"].split("|")
+            return {"query": {"redirects": [{"from": n, "to": redirects[n]} for n in asked if n in redirects],
+                              "pages": [{"title": redirects.get(n, n), "ns": 0} if redirects.get(n, n) in people else
+                                        {"title": n, "ns": 0, "missing": True} for n in asked]}}
+        return {"query": {"pages": [{"title": t, "revisions": [{"slots": {"main": {"content": pages[t]}}}]}
+                                    for t in q["titles"].split("|") if t in pages]}}
+    return get
+
+
+# ---- videos and show pages: the wiki's own word on who played together (Justin, #connectome, 24 Nov 2026) ----
+
+def test_a_video_is_read_with_whoever_in_it_has_a_page():
+    pages = {
+        "Release:QmV": "release_type: video\ntitle: Station Inn sit in with\nvenue: Station Inn 12_8_23\nblockheight: 18773279\n"
+                       "performers:\n- Justin Holmes\n- Luke Monday\n- Tristan Scroggins\n",
+        "Release:QmM": "release_type: video\ntitle: A joke\nperformers:\n- Justin Holmes\n- Your mom\n",          # one real name
+        "Release:QmS": "release_type: video\ntitle: Alone\nperformers:\n- Skyler Golden\n",
+        "Release:QmT": "release_type: audio\ntitle: A track\nperformers:\n- Skyler Golden\n- Tristan Scroggins\n",  # not a video
+    }
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages, people={"Justin Myles Holmes", "Tristan Scroggins", "Skyler Golden"},
+                                                              redirects={"Justin Holmes": "Justin Myles Holmes"}))
+    assert got == [{"video": "QmV", "title": "Station Inn sit in with", "performers": ["Justin Myles Holmes", "Tristan Scroggins"],
+                    "venue": "Station Inn 12_8_23", "block": "18773279"}]
+
+
+def test_a_show_page_is_read_with_its_ensemble_however_it_is_written():
+    text = """{{Show
+|artists=[[Kyle Tuttle]]
+|venue=[[Dee's Country Cocktail Lounge]]
+|blockheight=26,482,267
+|ensemble=Ann One; Bob Two
+}}
+{{Ensemble
+|Cat Three:fiddle
+|title=Band
+}}
+== Ensemble ==
+* [[Kyle Tuttle]]
+* [[Geoff Saunders|Geoff]]: bass
+* {{Bot_proposes|[[Mary Mair]]: mandolin|by=Magent}}
+
+== When ==
+* [[Not A Picker]]
+"""
+    got = S.show_page("Show:KyleTuttle-26482267", text)
+    assert got == {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's Country Cocktail Lounge",
+                   "block": "26482267", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
+                                                     "Geoff Saunders": ["bass"]}}
+    assert S.show_page("Show:Nobody-1", "{{Show|artists=X|venue=Y|blockheight=1}}") is None     # nobody on stage
+    assert S.show_page("Show:A-1", "{{Show|artists=X|official_poster=File:Dees.jpg}}\n{{Ensemble|Ann}}")["poster"] == "Dees.jpg"
+    two = S.show_page("Show: BronwynAndJason-24401908", """{{Show
+|artists=[[Bronwyn Keith-Hynes]] and [[Jason Carter]]
+|venue=Bayboro Brewing
+|image=Whole thing.jpg
+}}
+{{Ensemble
+|Bronwyn Keith-Hynes
+|Jason Carter
+|title=BKH & JC
+}}
+{{Ensemble
+|Alexa Toro
+|Dani Jaye
+|title=Light the Wire
+}}""")
+    assert two["bands"] == [{"title": "BKH & JC", "members": ["Bronwyn Keith-Hynes", "Jason Carter"]},
+                            {"title": "Light the Wire", "members": ["Alexa Toro", "Dani Jaye"]}]      # each block a band, in order
+    assert two["poster"] == "Whole thing.jpg"
+    assert got["bands"] == [{"title": "Band", "members": ["Cat Three"]},
+                            {"title": "", "members": ["Ann One", "Bob Two", "Kyle Tuttle", "Geoff Saunders"]}]
+    pages = {"Show:KyleTuttle-26482267": text, "User:Someone/Sandbox": "{{Show|artists=Z}}\n{{Ensemble|Zed}}"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r["show"] for r in got] == ["Show:KyleTuttle-26482267"]        # only pages called Show:
+
+
+def test_blocks_of_one_title_are_one_act():
+    # What the show page's box writes beside a band whose block is an emergent's claim, once the claim is verified:
+    # the claim's wrapper gone, both blocks left (re, #connectome, 3 Dec 2026).
+    text = """{{Show|artists=Test Band}}
+{{Ensemble
+|Ann A
+|Bob B
+|title=Test Band
+}}
+
+{{Ensemble
+|Zed Z: guitar
+|Bob B: vocals
+|title=test band
+}}
+
+{{Ensemble
+|Cy C
+|title=Sit-ins
+}}
+"""
+    got = S.show_page("Show:TestBand-1", text)
+    assert got["bands"] == [{"title": "Test Band", "members": ["Ann A", "Bob B", "Zed Z"]},
+                            {"title": "Sit-ins", "members": ["Cy C"]}]
+    assert got["ensemble"]["Bob B"] == ["vocals"]
+    # Untitled blocks stay apart: nothing says they're one act.
+    two = S.show_page("Show:X-1", "{{Show|artists=X}}\n{{Ensemble|Ann}}\n{{Ensemble|Bob}}")
+    assert two["bands"] == [{"title": "", "members": ["Ann"]}, {"title": "", "members": ["Bob"]}]
+
+
+def test_a_show_pages_sit_ins_under_a_heading_are_an_act_of_their_own():
+    text = """{{Show
+|artists=The Tennessee Warblers
+|venue=The Station Inn
+|blockheight=26510890
+}}
+== Ensemble ==
+* [[John Beck]]: vocals, fiddle, mandolin
+* [[Luke Sands]]: upright bass
+
+===Sit-ins===
+* [[Allen Cooke]]: dobro
+* Laura Ray banjo
+* {{Bot_proposes|[[Erinn Peet-Lukes]]: vocals|by=Blu}}
+
+=== More of the band ===
+* [[Adam Dalton]]: vocals, guitar
+
+== When ==
+* [[Not A Picker]]
+"""
+    got = S.show_page("Show:TennesseeWarblers-26510890", text)
+    assert got["ensemble"] == {"John Beck": ["vocals, fiddle, mandolin"], "Luke Sands": ["upright bass"],
+                               "Allen Cooke": ["dobro"], "Adam Dalton": ["vocals, guitar"]}    # unlinked and proposed: not read
+    assert got["bands"] == [{"title": "", "members": ["John Beck", "Luke Sands"]},               # the band, by the page's artist
+                            {"title": "Sit-ins", "members": ["Allen Cooke"]},
+                            {"title": "More of the band", "members": ["Adam Dalton"]}]
+
+
+def test_videos_and_show_pages_put_their_people_on_stage_together():
+    rows = S.from_releases([
+        {"video": "QmV", "title": "Station Inn sit in with", "performers": ["Justin Myles Holmes", "Tristan Scroggins"],
+         "venue": "Station Inn 12_8_23", "block": "18773279"},
+        {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's", "block": "26482267",
+         "ensemble": {"Kyle Tuttle": [], "Geoff Saunders": ["bass"]}}])
+    v = [r for r in rows if r["target"]["id"] == "video:QmV"]
+    assert {r["person"] for r in v} == {"Justin Myles Holmes", "Tristan Scroggins"}
+    assert v[0]["target"]["kind"] == "show" and v[0]["target"]["date"] == "block 18773279" and v[0]["scope"] == "show"
+    assert v[0]["source"] == "https://pickipedia.xyz/wiki/Release:QmV"
+    s = [r for r in rows if r["target"]["id"] == "wiki:Show:KyleTuttle-26482267"]
+    assert {r["person"]: r["roles"] for r in s} == {"Kyle Tuttle": [], "Geoff Saunders": ["bass"]}
+    assert s[0]["target"]["artist"] == "Kyle Tuttle" and s[0]["source"] == "https://pickipedia.xyz/wiki/Show:KyleTuttle-26482267"
+    kinds = {(p["a"], p["b"]): p["kind"] for p in S.pairs(rows)}
+    assert kinds == {("Justin Myles Holmes", "Tristan Scroggins"): "show", ("Geoff Saunders", "Kyle Tuttle"): "show"}
+
+
+def test_a_ready_track_is_read_with_its_ensemble_and_its_release_title():
+    pages = {
+        "Release:QmA": "title: Immutable Strings - Reuben's Train (from web3summit 2024)\n",
+        "Release:QmA/Metadata": "State: production\nensemble:\n  Kuba Hejhal: [fiddle]\n  Justin Holmes: [guitar, vocals]\n",
+        "Release:QmB/Metadata": "state: beta\nensemble:\n  Someone: [banjo]\n",            # not ready
+        "Release:QmC/Metadata": "ensemble:\n  Someone: [banjo]\n",                         # no state: alpha
+        "Release:QmD": "title: Paint Exchange\n",
+        "Release:QmD/Metadata": "state: production\ntitle: QmD/Metadata\nensemble:\n  Cory Walker: banjo\n",
+        "Release:QmE/Metadata": "state: production\ntitle: QmE/Metadata\nensemble:\n  Nobody Named: [bass]\n",
+    }
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r["cid"] for r in got] == ["QmA", "QmD", "QmE"]
+    assert got[0]["title"] == "Immutable Strings - Reuben's Train (from web3summit 2024)"
+    assert got[0]["ensemble"] == {"Kuba Hejhal": ["fiddle"], "Justin Holmes": ["guitar", "vocals"]}
+    assert got[1] == {"cid": "QmD", "title": "Paint Exchange", "ensemble": {"Cory Walker": ["banjo"]}}
+    assert got[2]["title"] == ""                     # its only title is its own path: no name to give it
+
+
+def test_a_ready_track_is_a_record_of_its_own_unless_arthel_holds_the_cut(tmp_path):
+    songs = tmp_path / "songs_and_tunes"
+    songs.mkdir()
+    (songs / "paint-exchange.yaml").write_text("title: Paint Exchange\n")
+    rels = [{"cid": "QmA", "title": "Reuben's Train (live)", "ensemble": {"Kuba Hejhal": ["fiddle"], "Justin Holmes": ["guitar"]}},
+            {"cid": "QmD", "title": "Paint Exchange", "ensemble": {"Cory Walker": ["banjo"]}},
+            {"cid": "QmE", "title": "", "ensemble": {"Nobody Named": ["bass"]}}]
+    rows = S.from_releases(rels, str(tmp_path))
+    assert {r["person"] for r in rows} == {"Kuba Hejhal", "Justin Holmes"}
+    r = rows[0]
+    assert r["target"] == {"kind": "record", "id": "release:QmA", "title": "Reuben's Train (live)", "date": "", "artist": "",
+                           "group": "release:QmA"}
+    assert r["scope"] == "track" and r["tracks"] == [{"position": "", "title": "Reuben's Train (live)"}]
+    assert r["source"] == "https://pickipedia.xyz/wiki/Release:QmA/Metadata"
+    pair = S.pairs(rows)
+    assert len(pair) == 1 and pair[0]["kind"] == "track"
+
+
+# ---- bands: a page, its stints, and the lineups worked out of them (Justin, #connectome, 27 Nov 2026) ----
+
+MCCOURYS = """<proposed by="Blu">
+{{BandInfo
+|kind=regular
+|offshoot_of=Del McCoury Band
+}}
+</proposed>
+== Members ==
+{{Band member|Ronnie McCoury|mandolin|source=https://www.thetravelinmccourys.com/about|checked=2026-11-27}}
+{{Band member|[[Rob McCoury|Robbie]]|banjo}}
+{{Band member|1=Alan Bartram|2=bass}}
+{{Band member|Jason Carter|fiddle|until=2025-02-10|source=https://example.com/story?id=7&x=y}}
+<proposed by="Blu">
+{{Band member|Cody Kilby|guitar|from=2015-11-10}}
+</proposed>
+* {{Bot_proposes|{{Band member|Christian Ward|fiddle|from=2025-02-24}}|by=Blu}}
+{{Band member|Somebody Else|dobro|status=proposed}}
+<proposed by="Re" action="remove">
+{{Band member|Still Here|guitar|from=2019}}
+</proposed>
+"""
+
+
+def test_a_band_page_is_read_only_as_far_as_a_person_has_verified_it():
+    got = S.band_page("The Travelin' McCourys", MCCOURYS)
+    # the infobox still waits for a person, so its kind and what it grew out of aren't read
+    assert (got["band"], got["kind"], got["offshoot_of"], got["billed_as"]) == ("The Travelin' McCourys", "", "", [])
+    # nor a stint in a <proposed> block, in {{Bot_proposes}}, or marked status=proposed; one whose removal is only
+    # proposed still stands
+    assert [s["name"] for s in got["stints"]] == ["Ronnie McCoury", "Rob McCoury", "Alan Bartram", "Jason Carter", "Still Here"]
+    assert got["stints"][0] == {"name": "Ronnie McCoury", "plays": "mandolin", "from": "", "until": "",
+                                "source": "https://www.thetravelinmccourys.com/about", "checked": "2026-11-27"}
+    assert got["stints"][3]["until"] == "2025-02-10" and got["stints"][3]["source"] == "https://example.com/story?id=7&x=y"
+    assert S.band_page("Nobody Yet", '<proposed by="Blu">\n{{BandInfo|kind=regular}}\n{{Band member|Ann}}\n</proposed>') is None
+
+
+def test_a_verified_infobox_says_the_kind_the_leader_and_the_other_names():
+    got = S.band_page("Billy Strings (band)", "{{BandInfo\n|kind=Regular\n|leader=[[Billy Strings]]\n"
+                      "|billed_as=Billy Strings; [[Billy Strings Band]]\n|website=https://x.example/?a=b\n}}")
+    assert (got["kind"], got["leader"], got["billed_as"], got["stints"]) == ("regular", "Billy Strings",
+                                                                          ["Billy Strings", "Billy Strings Band"], [])
+    assert S.band_page("Odd", "{{BandInfo|kind=supergroup}}")["kind"] == ""        # a kind the model doesn't have is not guessed at
+
+
+def test_a_stint_with_a_date_nobody_can_read_is_left_out_and_named():
+    got = S.band_page("A Band", "{{BandInfo}}\n{{Band member|Ann|fiddle|from=2015}}\n{{Band member|Bob|bass|from=November 2015}}\n"
+                      "{{Band member|Cat|banjo|from=2015-13}}\n{{Band member|Dee|guitar|from=2019|until=2017}}\n"
+                      "{{Band member|Eve|mandolin|from=2015-11|until=2015-11-30}}")
+    assert [s["name"] for s in got["stints"]] == ["Ann", "Eve"]
+    assert got["unread"] == ["Bob: November 2015 to ?", "Cat: 2015-13 to ?", "Dee: 2019 to 2017"]
+
+
+def test_a_part_date_is_read_at_its_widest():
+    assert [S.day_from(d) for d in ("", "2015", "2015-11", "2015-11-10")] == ["", "2015-01-01", "2015-11-01", "2015-11-10"]
+    assert [S.day_until(d) for d in ("", "2015", "2015-11", "2015-12", "2015-11-10")] == [
+        "", "2016-01-01", "2015-12-01", "2016-01-01", "2015-11-10"]
+
+
+STINTS = [{"name": "Ronnie", "from": "", "until": ""}, {"name": "Jason", "from": "", "until": "2025-02-10"},
+          {"name": "Cody", "from": "2015-11-10", "until": ""}, {"name": "Christian", "from": "2025-02-24", "until": ""}]
+
+
+def test_lineups_are_worked_out_of_the_stints():
+    assert S.lineups(STINTS) == [("", "2015-11-10", ["Ronnie", "Jason"]),
+                                 ("2015-11-10", "2025-02-10", ["Ronnie", "Jason", "Cody"]),
+                                 ("2025-02-10", "2025-02-24", ["Ronnie", "Cody"]),       # the two weeks between two stories
+                                 ("2025-02-24", "", ["Ronnie", "Cody", "Christian"])]
+    assert S.lineup_at(STINTS, "2014-05-24") == ["Ronnie", "Jason"]
+    assert S.lineup_at(STINTS, "2025-02-10") == ["Ronnie", "Cody"]                      # gone the day the leaving was news
+    assert S.lineup_at(STINTS, "2025-02-24") == ["Ronnie", "Cody", "Christian"]
+    assert S.lineups([]) == []
+
+
+def test_a_change_of_instrument_is_a_second_stint_and_the_same_lineup():
+    stints = [{"name": "Ann", "plays": "fiddle", "from": "2015", "until": "2019"},
+              {"name": "Ann", "plays": "mandolin", "from": "2020", "until": ""},
+              {"name": "Bob", "plays": "bass", "from": "2015", "until": "2017"},
+              {"name": "Bob", "plays": "bass", "from": "2022", "until": ""}]      # left, and came back
+    assert S.lineups(stints) == [("2015-01-01", "2018-01-01", ["Ann", "Bob"]), ("2018-01-01", "2022-01-01", ["Ann"]),
+                                 ("2022-01-01", "", ["Ann", "Bob"])]
+    assert S.lineups([{"name": "Ann", "from": "2001", "until": "2003"}, {"name": "Bob", "from": "2010", "until": ""}]) == [
+        ("2001-01-01", "2004-01-01", ["Ann"]), ("2010-01-01", "", ["Bob"])]       # the years with nobody are no lineup
+
+
+def test_the_wikis_band_pages_come_with_the_ready_tracks_and_put_nobody_on_a_stage(tmp_path):
+    pages = {"The Travelin' McCourys": MCCOURYS, "Arkansauce": "{{BandInfo|kind=regular}}",
+             "Waiting": '<proposed by="Blu">{{BandInfo}}</proposed>'}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [(b["band"], b["kind"], len(b["stints"])) for b in got] == [("Arkansauce", "regular", 0), ("The Travelin' McCourys", "", 5)]
+    assert S.from_releases(got) == []                                       # a stint is no credit
+    db = S.to_sqlite([], str(tmp_path / "c.sqlite"), got)
+    assert db.execute("SELECT name, kind FROM bands ORDER BY name").fetchall() == [("Arkansauce", "regular"), ("The Travelin' McCourys", "")]
+    on = lambda day: [r[0] for r in db.execute(
+        "SELECT member FROM stints WHERE band = :band AND (from_day = '' OR from_day <= :day) "
+        "AND (until_day = '' OR :day < until_day) ORDER BY n", {"band": "The Travelin' McCourys", "day": day})]
+    assert on("2017-07-03") == ["Ronnie McCoury", "Rob McCoury", "Alan Bartram", "Jason Carter"]
+    assert on("2025-03-01") == ["Ronnie McCoury", "Rob McCoury", "Alan Bartram", "Still Here"]
+
+
+def test_a_verified_bands_members_and_its_names_are_given_to_the_tape_reader(tmp_path):
+    bands = [{"band": "The Band", "billed_as": ["Band, The", "Ann Leader"], "leader": "Ann Leader",
+              "stints": [{"name": "Bob Member"}, {"name": "Cher"}, {"name": "Bob Member"}]},
+             {"band": "Arkansauce", "stints": []}]
+    # a member of one word is too loose; a band billed as its leader doesn't put the leader on the list
+    assert S.band_names(bands) == ["Bob Member", "The Band", "Band, The", "Arkansauce"]
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
+        "description": "Bob Member - bass\nKyle Tuttle - banjo\nw/ Arkansauce"}}))
+    read = lambda releases: sorted({r["person"] for r in S.build(str(tmp_path), None, ["Kyle Tuttle"], releases)})
+    assert read([]) == ["Kyle Tuttle"]
+    assert read([dict(b, kind="", offshoot_of="") for b in bands]) == ["Arkansauce", "Bob Member", "Kyle Tuttle"]
+
+
+def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_store_was_built(tmp_path):
+    import os
+    raw = tmp_path / "raw"
+    for rel, t in (("discogs/34168519.json", 1763000000), ("lma/items/22-true-life-blues.json", 1762000000)):
+        (raw / rel).parent.mkdir(parents=True, exist_ok=True)
+        (raw / rel).write_text("{}")
+        os.utime(raw / rel, (t, t))
+    tape = {"person": "X", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "LMA", "read_by": "",
+            "target": {"kind": "show", "id": "lma:22-true-life-blues", "title": "", "date": ""}}
+    ours = {"person": "Y", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "arthel", "read_by": "",
+            "target": {"kind": "show", "id": "arthel:show:0-21940657", "title": "", "date": ""}}
+    odd = {"person": "Z", "roles": [], "scope": "show", "tracks": [], "source": "", "source_kind": "", "read_by": "",
+           "target": {"kind": "show", "id": "lma:../../etc/passwd", "title": "", "date": ""}}
+    rows = S.stamp_fetched(S.from_discogs(JULIA) + [tape, ours, odd], str(raw), 1764400000)
+    when = {r["target"]["id"]: r["target"]["fetched"] for r in rows}
+    assert when == {"discogs:34168519": "2025-11-13T02:13:20Z",          # its file's time: fetched once and kept
+                    "lma:22-true-life-blues": "2025-11-01T12:26:40Z",    # a tape's file, under its collection
+                    "arthel:show:0-21940657": "2025-11-29T07:06:40Z",    # read again at each build: the build's time
+                    "lma:../../etc/passwd": "2025-11-29T07:06:40Z"}      # no path out of the cache is looked at
+    db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT fetched FROM targets WHERE id = 'discogs:34168519'").fetchone() == ("2025-11-13T02:13:20Z",)
+
+
+# ---------------------------------------------------------------------------
+# Bandcamp: a record's own page, and what it says of the record
+# ---------------------------------------------------------------------------
+
+SIDEWAYS = "https://thesteelwheels.bandcamp.com/album/sideways discogs:34168519"
+CC_ND = "https://creativecommons.org/licenses/by-nc-nd/4.0/"
+
+
+def a_bandcamp(monkeypatch, pages, asked=None):
+    """Bandcamp, answered from here: url -> (rights, licence); a url not in pages is its challenge page."""
+    def reading(url):
+        if asked is not None:
+            asked.append(url)
+        if url not in pages:
+            raise S.sideman.NotABandcampRecord(url)
+        return {"source": "Bandcamp", "url": url, "artist": "The Steel Wheels", "title": "Sideways", "people": {},
+                "credits_text": "Trent Wagler: guitar", "rights": pages[url][0], "licence": pages[url][1]}
+    monkeypatch.setattr(S.sideman, "bandcamp_reading", reading)
+
+
+def test_a_bandcamp_line_names_a_record_page_and_the_record_it_is(tmp_path):
+    f = tmp_path / "sources.txt"
+    f.write_text("discogs 34168519\nbandcamp " + SIDEWAYS + "\n"
+                 "bandcamp https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117\n")
+    got = S.read_sources(str(f))
+    assert got["bandcamp"] == [SIDEWAYS, "https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117"]
+    assert S.bandcamp_ident(SIDEWAYS) == "thesteelwheels--album--sideways"
+    for bad in ("bandcamp https://thesteelwheels.bandcamp.com/album/sideways",            # no record named
+                "bandcamp https://bandcamp.com.example.org/album/x discogs:1",            # not Bandcamp
+                "bandcamp http://x.bandcamp.com/album/x discogs:1",
+                "bandcamp https://x.bandcamp.com/album/../x discogs:1",
+                "bandcamp https://x.bandcamp.com/music discogs:1",                        # a band's page, not a record's
+                "bandcamp https://x.bandcamp.com/album/x lma:tape0"):
+        f.write_text(bad + "\n")
+        try:
+            S.read_sources(str(f))
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_a_bandcamp_page_is_fetched_once_and_kept_with_the_record_it_is(tmp_path, monkeypatch):
+    asked, raw = [], tmp_path / "raw"
+    a_bandcamp(monkeypatch, {SIDEWAYS.split(" ")[0]: ("some rights reserved", CC_ND)}, asked)
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS]) == (1, [], 0)
+    doc = json.load(open(raw / "bandcamp" / "thesteelwheels--album--sideways.json"))
+    assert doc["is"] == "discogs:34168519" and doc["licence"] == CC_ND and doc["credits_text"] == "Trent Wagler: guitar"
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS]) == (0, [], 0) and len(asked) == 1       # kept: not asked for again
+    # the line now says another record: the cache says so too, and the page is not fetched again
+    assert S.fetch(str(raw), bandcamp=[SIDEWAYS.replace("discogs:34168519", "discogs:7")]) == (0, [], 0)
+    assert json.load(open(raw / "bandcamp" / "thesteelwheels--album--sideways.json"))["is"] == "discogs:7"
+    assert len(asked) == 1
+
+
+def test_bandcamps_challenge_page_is_a_failure_that_waits_and_a_budget_holds_it_too(tmp_path, monkeypatch):
+    a_bandcamp(monkeypatch, {})
+    got, failed, waiting = S.fetch(str(tmp_path), bandcamp=[SIDEWAYS])
+    assert (got, waiting) == (0, 0) and failed[0].startswith("bandcamp thesteelwheels--album--sideways")
+    assert not (tmp_path / "bandcamp" / "thesteelwheels--album--sideways.json").exists()
+    assert S.fetch(str(tmp_path), bandcamp=[SIDEWAYS], budget=0) == (0, [], 1)
+
+
+def page_kept(raw, name, **doc):
+    os.makedirs(os.path.join(raw, "bandcamp"), exist_ok=True)
+    with open(os.path.join(raw, "bandcamp", name + ".json"), "w") as out:
+        json.dump(dict({"url": "https://thesteelwheels.bandcamp.com/album/" + name, "is": "discogs:34168519"}, **doc), out)
+
+
+def test_what_a_records_bandcamp_page_says_goes_onto_the_record_and_onto_nobody(tmp_path):
+    raw = str(tmp_path)
+    julia = dict(JULIA, formats=[{"name": "CD", "descriptions": ["Album"]}])
+    page_kept(raw, "sideways", rights="some rights reserved", licence=CC_ND)
+    rows = S.bandcamp_says(S.from_discogs(julia) + S.from_discogs(SAFE), raw)
+    ours = [r for r in rows if r["target"]["id"] == "discogs:34168519"]
+    assert ours and all(r["target"]["formats"] == ["CD (Album)", "Bandcamp: https://thesteelwheels.bandcamp.com/album/sideways",
+                                                    "licence: " + CC_ND] for r in ours)      # said once, on every row
+    assert {tuple(r["target"]["formats"]) for r in rows if r["target"]["id"] == "discogs:35460307"} == {()}   # the other record: untouched
+    assert len(rows) == len(S.from_discogs(julia) + S.from_discogs(SAFE))                    # and nobody new is on anything
+    db = S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    assert db.execute("SELECT formats FROM targets WHERE id = 'discogs:34168519'").fetchone()[0].endswith("; licence: " + CC_ND)
+
+
+def test_a_page_with_all_rights_reserved_says_only_that_bandcamp_sells_it_and_one_with_no_word_says_nothing(tmp_path):
+    raw = str(tmp_path / "a")
+    page_kept(raw, "sideways", rights="all rights reserved", licence="")
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == [
+        "Bandcamp: https://thesteelwheels.bandcamp.com/album/sideways"]
+    raw = str(tmp_path / "b")
+    page_kept(raw, "sideways", rights="", licence="")                 # a page that sells only a pressing
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == []
+    raw = str(tmp_path / "c")
+    page_kept(raw, "sideways", rights="some rights reserved", licence=CC_ND, **{"is": "discogs:999"})
+    assert S.bandcamp_says(S.from_discogs(JULIA), raw)[0]["target"]["formats"] == []      # a record the store lacks: no one's
+
+
+def test_build_reads_the_bandcamp_pages_in_the_cache_and_fetch_takes_them_from_a_sources_file(tmp_path, monkeypatch, capsys):
+    raw = tmp_path / "raw"
+    (raw / "discogs").mkdir(parents=True)
+    (raw / "discogs" / "34168519.json").write_text(json.dumps(JULIA))
+    a_bandcamp(monkeypatch, {SIDEWAYS.split(" ")[0]: ("some rights reserved", CC_ND)})
+    sources = tmp_path / "sources.txt"
+    sources.write_text("bandcamp " + SIDEWAYS + "\n")
+    assert S.main(["x", "fetch", "--raw", str(raw), "--sources", str(sources)]) == 0
+    assert capsys.readouterr().out == "fetched 1; 0 failed\n"
+    rows = S.build(str(raw))
+    assert rows and all(r["target"]["formats"][-1] == "licence: " + CC_ND for r in rows)
+
+
+# ---- a Release that states its licence (magent, #connectome, 2 Dec 2026, 00:35Z: `license`, `license_source`) ----
+
+BY_ND = "https://creativecommons.org/licenses/by-nd/4.0/"
+WHISKEY = "https://railyardghosts.bandcamp.com/album/medicinal-whiskey"
+
+
+def test_a_ready_track_has_its_own_licence_or_its_records_and_a_video_has_its_own():
+    pages = {
+        "Release:QmRecord": "title: Medicinal Whiskey\nlicense: " + BY_ND + "\nlicense_source: " + WHISKEY + "\n",
+        "Release:QmOne": "title: One\nparent_release: QmRecord\ntrack_number: 1\n",
+        "Release:QmOne/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        # a track that says its own: a page that sends the reader to each track's licence
+        "Release:QmTwo": "title: Two\nparent_release: QmRecord\nlicense: https://creativecommons.org/licenses/by-sa/4.0/\n",
+        "Release:QmTwo/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmLone": "title: Lone\n",                                        # no licence, no record: none
+        "Release:QmLone/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmSelf": "title: Self\nparent_release: QmSelf\n",                # a record that is its own parent
+        "Release:QmSelf/Metadata": "state: production\nensemble:\n  A B: [banjo]\n  C D: [fiddle]\n",
+        "Release:QmVid": "title: A Night\nrelease_type: video\nperformers: [A B, C D]\nlicense: " + BY_ND + "\n",
+    }
+    got = {r.get("cid") or r.get("video"): r for r in S.fetch_releases("https://wiki.example/", get=_wiki(pages, people={"A B", "C D"}))}
+    assert (got["QmOne"]["licence"], got["QmOne"]["licence_source"]) == (BY_ND, WHISKEY)             # its record's
+    assert (got["QmTwo"]["licence"], got["QmTwo"]["licence_source"]) == ("https://creativecommons.org/licenses/by-sa/4.0/", "")
+    assert "licence" not in got["QmLone"] and "licence" not in got["QmSelf"]
+    assert (got["QmVid"]["licence"], got["QmVid"]["licence_source"]) == (BY_ND, "")
+
+
+def test_a_release_that_states_a_licence_carries_it_onto_its_target():
+    import connectome_graph as cg
+    rels = [{"cid": "QmOne", "title": "One", "ensemble": {"A B": ["banjo"], "C D": ["fiddle"]}, "licence": BY_ND, "licence_source": WHISKEY},
+            {"cid": "QmLone", "title": "Lone", "ensemble": {"A B": ["banjo"], "C D": ["fiddle"]}},
+            {"video": "QmVid", "title": "A Night", "performers": ["A B", "C D"], "venue": "", "block": "", "licence": BY_ND, "licence_source": ""}]
+    targets = {r["target"]["id"]: r["target"] for r in S.from_releases(rels)}
+    assert targets["release:QmOne"]["formats"] == ["licence source: " + WHISKEY, "licence: " + BY_ND]
+    assert "formats" not in targets["release:QmLone"]
+    assert cg.tier("release:QmOne", targets["release:QmOne"]["formats"]) == 2          # delivered, and free to copy: Permanent
+    assert cg.tier("release:QmLone", targets["release:QmLone"].get("formats")) == 1    # ours to take, licence unsaid: Full
+    assert cg.licence_of(targets["release:QmOne"]["formats"]) == (BY_ND, WHISKEY)
+    assert cg.tier("video:QmVid", targets["video:QmVid"]["formats"]) == 2 and cg.licence_of(targets["video:QmVid"]["formats"]) == (BY_ND, "")
+    # what a person typed is read, not trusted: a licence only at Creative Commons, a page only where it is one
+    assert cg.tier("release:QmOne", ["licence: CC BY-ND 4.0"]) == 1
+    assert cg.licence_of(["licence source: javascript:alert(1)", "licence: " + BY_ND]) == (BY_ND, "")
+    assert cg.licence_of(["licence source: " + WHISKEY + '"><b>', "licence: " + BY_ND]) == (BY_ND, "")

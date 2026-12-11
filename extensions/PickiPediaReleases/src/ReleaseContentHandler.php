@@ -13,7 +13,9 @@ use MediaWiki\Content\ContentHandler;
 use MediaWiki\Content\Renderer\ContentParseParams;
 use MediaWiki\Content\ValidationParams;
 use MediaWiki\Html\Html;
+use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Title\Title;
 use StatusValue;
 
 class ReleaseContentHandler extends ContentHandler {
@@ -46,6 +48,22 @@ class ReleaseContentHandler extends ContentHandler {
 	 */
 	public function unserializeContent( $text, $format = null ): ReleaseContent {
 		return new ReleaseContent( $text );
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function supportsRedirects(): bool {
+		return true;
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function makeRedirectContent( Title $destination, $text = '' ) {
+		return new ReleaseContent(
+			ReleaseContent::formatRedirectYaml( $destination->getPrefixedText() )
+		);
 	}
 
 	/**
@@ -86,6 +104,22 @@ YAML;
 	): void {
 		if ( !$content instanceof ReleaseContent ) {
 			$output->setRawText( '<p>Invalid content type</p>' );
+			return;
+		}
+
+		$redir = $content->getRedirectTarget();
+		if ( $redir ) {
+			$output->addLink( $redir );
+			if ( $cpoParams->getGenerateHtml() ) {
+				$services = MediaWikiServices::getInstance();
+				$output->setRedirectHeader(
+					$services->getLinkRenderer()->makeRedirectHeader(
+						$services->getContentLanguage(), $redir, false
+					)
+				);
+				$output->addModuleStyles( [ 'mediawiki.action.view.redirectPage' ] );
+			}
+			$output->setRawText( '' );
 			return;
 		}
 
@@ -177,7 +211,8 @@ YAML;
 		// what the uploader, and whoever released it, have to say about it,
 		// and whether it has captions (Release:<CID>/captions, which the
 		// player reads) and where to write them.
-		$afterPlayer = $this->renderCommentary( $data['commentary'] ?? null );
+		$afterPlayer = $this->renderCredits( $data, $output )
+			. $this->renderCommentary( $data['commentary'] ?? null );
 		if ( $cid && $isVideo && $pageRef ) {
 			$afterPlayer .= $this->renderCaptionsLink( $pageRef, $output );
 		}
@@ -403,6 +438,9 @@ YAML;
 		}
 		$html .= $afterPlayer;
 
+		// How to get it: BitTorrent first and loudest, IPFS beside it.
+		$html .= ReleaseDownload::render( $cid, $data, $isVideo );
+
 		$html .= Html::openElement( 'table', [ 'class' => 'release-metadata wikitable' ] );
 
 		// What it warns of: shown before it plays, wherever it plays (Justin, #interfaces, 13 Nov 2026).
@@ -410,6 +448,22 @@ YAML;
 			$html .= Html::openElement( 'tr' );
 			$html .= Html::element( 'th', [], 'Content warning' );
 			$html .= Html::element( 'td', [], self::contentWarning( $data ) );
+			$html .= Html::closeElement( 'tr' );
+		}
+
+		// BitTorrent infohash if present: first, as the way most people can get it
+		if ( !empty( $data['bittorrent_infohash'] ) ) {
+			$html .= Html::openElement( 'tr' );
+			$html .= Html::element( 'th', [], 'BitTorrent' );
+			$html .= Html::rawElement( 'td', [],
+				$this->renderTorrentLink(
+					$data['bittorrent_infohash'],
+					$data['title'] ?? $cid,
+					$data['bittorrent_trackers'] ?? [],
+					$data['bittorrent_webseeds'] ?? [],
+					$data['bittorrent_torrent_url'] ?? null
+				)
+			);
 			$html .= Html::closeElement( 'tr' );
 		}
 
@@ -429,22 +483,6 @@ YAML;
 				? implode( ', ', $data['pinned_on'] )
 				: (string)$data['pinned_on'];
 			$html .= Html::element( 'td', [ 'class' => 'release-pinned' ], $pinnedList );
-			$html .= Html::closeElement( 'tr' );
-		}
-
-		// BitTorrent infohash if present
-		if ( !empty( $data['bittorrent_infohash'] ) ) {
-			$html .= Html::openElement( 'tr' );
-			$html .= Html::element( 'th', [], 'BitTorrent' );
-			$html .= Html::rawElement( 'td', [],
-				$this->renderTorrentLink(
-					$data['bittorrent_infohash'],
-					$data['title'] ?? $cid,
-					$data['bittorrent_trackers'] ?? [],
-					$data['bittorrent_webseeds'] ?? [],
-					$data['bittorrent_torrent_url'] ?? null
-				)
-			);
 			$html .= Html::closeElement( 'tr' );
 		}
 
@@ -520,6 +558,49 @@ YAML;
 			return '';
 		}
 		return Html::rawElement( 'div', [ 'class' => 'release-byline' ], implode( ' · ', $parts ) );
+	}
+
+	/**
+	 * Who plays on it and where, each linked to their page: "Performers
+	 * Justin Holmes, Luke Monday" and "Venue Dee's", under the description.
+	 * From the YAML's performers (a list, or one comma-separated line) and
+	 * venue, as Special:DeliverVideo writes them or a person adds them
+	 * afterwards (Justin, #interfaces, 8 Dec 2026).
+	 *
+	 * @param array $data
+	 * @param ParserOutput $output
+	 * @return string
+	 */
+	private function renderCredits( array $data, ParserOutput $output ): string {
+		$names = ReleaseCredits::names( $data['performers'] ?? null );
+		$venue = ReleaseCredits::names( $data['venue'] ?? null, false );
+		if ( !$names && !$venue ) {
+			return '';
+		}
+		$linkRenderer = MediaWikiServices::getInstance()->getLinkRenderer();
+		// Each name links its page, blue or red, and is recorded as a link,
+		// so a person's or a venue's "What links here" lists the release.
+		$link = static function ( string $name ) use ( $linkRenderer, $output ): string {
+			$title = Title::newFromText( $name );
+			if ( !$title || $title->isExternal() || $title->getNamespace() !== NS_MAIN ) {
+				return htmlspecialchars( $name );
+			}
+			$output->addLink( $title );
+			return $linkRenderer->makeLink( $title, $name );
+		};
+		$rows = '';
+		if ( $names ) {
+			$rows .= Html::rawElement( 'div', [ 'class' => 'release-performers' ],
+				Html::element( 'span', [ 'class' => 'release-credits-label' ],
+					count( $names ) === 1 ? 'Performer' : 'Performers' )
+				. ' ' . implode( ', ', array_map( $link, $names ) ) );
+		}
+		if ( $venue ) {
+			$rows .= Html::rawElement( 'div', [ 'class' => 'release-venue' ],
+				Html::element( 'span', [ 'class' => 'release-credits-label' ], 'Venue' )
+				. ' ' . implode( ', ', array_map( $link, $venue ) ) );
+		}
+		return Html::rawElement( 'div', [ 'class' => 'release-credits' ], $rows );
 	}
 
 	/**
@@ -788,9 +869,7 @@ YAML;
 	 * @return string
 	 */
 	private function renderIpfsLink( string $cid ): string {
-		// CIDv1 (bafy...) is Base32 lowercase; MediaWiki capitalizes page titles,
-		// so we must lowercase it back. CIDv0 (Qm...) is Base58, case-sensitive.
-		$normalizedCid = str_starts_with( $cid, 'Bafy' ) ? strtolower( $cid ) : $cid;
+		$normalizedCid = ReleaseDownload::normalizeCid( $cid );
 		$gatewayUrl = "https://ipfs.io/ipfs/" . $normalizedCid;
 		$dweb = "ipfs://{$normalizedCid}";
 
@@ -811,16 +890,7 @@ YAML;
 	 * @return string
 	 */
 	private function renderTorrentLink( string $infohash, string $name, array $trackers = [], array $webseeds = [], ?string $torrentUrl = null ): string {
-		$magnetUri = "magnet:?xt=urn:btih:{$infohash}";
-		if ( $name ) {
-			$magnetUri .= "&dn=" . urlencode( $name );
-		}
-		foreach ( $trackers as $tracker ) {
-			$magnetUri .= "&tr=" . urlencode( $tracker );
-		}
-		foreach ( $webseeds as $webseed ) {
-			$magnetUri .= "&ws=" . urlencode( $webseed );
-		}
+		$magnetUri = ReleaseDownload::magnetUri( $infohash, $name, $trackers, $webseeds );
 
 		$links = Html::element( 'a', [ 'href' => $magnetUri ], '[magnet]' );
 		if ( $torrentUrl ) {

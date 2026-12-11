@@ -11,12 +11,18 @@ namespace MediaWiki\Extension\PickiPediaReleases;
 use MediaWiki\Installer\Hook\LoadExtensionSchemaUpdatesHook;
 use MediaWiki\Installer\DatabaseUpdater;
 use MediaWiki\Hook\BeforePageDisplayHook;
+use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\Html\Html;
 use MediaWiki\Output\Hook\OutputPageParserOutputHook;
 use MediaWiki\Output\OutputPage;
 use Skin;
 
-class Hooks implements LoadExtensionSchemaUpdatesHook, BeforePageDisplayHook, OutputPageParserOutputHook {
+class Hooks implements
+	LoadExtensionSchemaUpdatesHook,
+	BeforePageDisplayHook,
+	OutputPageParserOutputHook,
+	ParserFirstCallInitHook
+{
 
 	/**
 	 * Handle schema updates
@@ -25,6 +31,23 @@ class Hooks implements LoadExtensionSchemaUpdatesHook, BeforePageDisplayHook, Ou
 	 */
 	public function onLoadExtensionSchemaUpdates( $updater ): void {
 		// No schema updates needed at this time
+	}
+
+	/**
+	 * {{#ontherecord:<track CID>|<record page>}}: the record a track is on, as
+	 * a row of its tracks (OnTheRecord.php). Its output is wikitext, so the
+	 * record's page and its Release page are real links.
+	 *
+	 * @param \Parser $parser
+	 */
+	public function onParserFirstCallInit( $parser ): void {
+		$parser->setFunctionHook( 'ontherecord', static function ( $parser, $track = '', $record = '' ) {
+			return OnTheRecord::forTrack( $parser, (string)$track, (string)$record );
+		} );
+		// {{#downloadflac:<track CID>}}: the track's flac and its record's, to keep (CutFlac.php)
+		$parser->setFunctionHook( 'downloadflac', static function ( $parser, $track = '' ) {
+			return CutFlac::forTrack( $parser, (string)$track );
+		} );
 	}
 
 	/**
@@ -60,12 +83,8 @@ class Hooks implements LoadExtensionSchemaUpdatesHook, BeforePageDisplayHook, Ou
 		$out->addModules( 'ext.pickipediaReleases.blocksAgo' );
 		$out->addModules( 'ext.pickipediaReleases.instrumentForm' );
 
-		// The zine look for user subpages (User:Name/Post), sent by the server
-		// so the page arrives styled instead of flashing the default skin
-		// first. See Zine.php.
-		if ( Zine::applies( $out ) ) {
-			Zine::addTo( $out );
-		}
+		// A user's subpages (User:Name/Post) used to be dressed here as a "zine". They are posts now, read in
+		// a skin of their own: PickiPediaContent's src/Posts/SkinBroadside.php.
 
 		// Also inject tokens on Special:FormEdit pages and any page using
 		// the deliveryKidInput module (PageForms forms).
@@ -89,7 +108,7 @@ class Hooks implements LoadExtensionSchemaUpdatesHook, BeforePageDisplayHook, Ou
 		$timestamp = (int)( microtime( true ) * 1000 );
 
 		// Upload token — any logged-in user can upload to staging
-		$uploadToken = hash_hmac( 'sha256', "upload:{$username}:{$timestamp}", $apiKey );
+		$uploadToken = DeliveryKidTokens::mint( $apiKey, 'upload', $username, $timestamp );
 
 		$jsVars = [
 			'wgDeliveryKidUrl' => $apiUrl,
@@ -103,7 +122,7 @@ class Hooks implements LoadExtensionSchemaUpdatesHook, BeforePageDisplayHook, Ou
 		if ( $isReleaseDraft ) {
 			$canFinalize = $user->isAllowed( 'finalize-release' );
 			if ( $canFinalize ) {
-				$finalizeToken = hash_hmac( 'sha256', "finalize:{$username}:{$timestamp}", $apiKey );
+				$finalizeToken = DeliveryKidTokens::mint( $apiKey, 'finalize', $username, $timestamp );
 				$jsVars['wgFinalizeToken'] = $finalizeToken;
 				$jsVars['wgCanFinalize'] = true;
 			}

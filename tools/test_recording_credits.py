@@ -185,6 +185,21 @@ def test_render_separates_track_from_release():
     ("Banjo Tech", []),
     ("Guitar, Guitar Technician", ["Guitar"]),
     ("Engineer [Assistant]", []),
+    # The walk of 15 Nov 2026: people a record's Discogs page credits who didn't play on it.
+    ("Stylist [Glam By]", []),
+    ("Stylist [Wardrobe Styling By]", []),
+    ("Promotion [Publicity]", []),
+    ("Luthier [Instrument Set-up]", []),
+    ("Orchestrated By", []),
+    ("Hair, Makeup", []),
+    # A job's bracketed note is part of that job: the studio's town is nobody's instrument.
+    ("Recorded At [Fantasy Studios, Berkeley / Oceanway Recording]", []),
+    ("Mandolin [F-5, 1923 / Loar], Vocals", ["Mandolin [F-5, 1923 / Loar]", "Vocals"]),
+    ("Guitar [Acoustic, Lead], Producer", ["Guitar [Acoustic, Lead]"]),
+    # Still playing: a conductor is on the session; a koto is an instrument whatever a list of ours forgot.
+    ("Conductor", ["Conductor"]),
+    ("Koto", ["Koto"]),
+    ("Banjo, Stylist", ["Banjo"]),
 ])
 def test_composite_roles(role, performing):
     assert rc.performance_roles(role) == performing
@@ -412,3 +427,40 @@ def test_is_bandcamp(url, ok):
 def test_main_bandcamp_needs_album_and_a_bandcamp_url():
     assert rc.main(["x", "A", "T", "--bandcamp", "https://x.bandcamp.com/album/w"]) == 2
     assert rc.main(["x", "--album", "A", "T", "--bandcamp", "https://example.org/album/w"]) == 2
+
+
+# Bandcamp's own word on a record's rights: the block at the foot of the page's right-hand column, as it was served
+# on 1 Dec 2026 (The Blind Owl Band's Stimulus Package; Fireside Collective's The Seven; The Steel Wheels' record of
+# the same name, whose tracks are licensed one by one).
+BC_SOME = ('<div id="license" class="info license">\n\n \n      <a class="cc-icons" '
+           'href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank"><span class="attribution"></span>'
+           '<span class="non-commercial"></span><span class="no-derivatives"></span></a>'
+           '<a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank">some rights reserved</a>\n  \n\n</div>')
+BC_ALL = '<div id="license" class="info license">\n\n  <span class="cc-icons commercial"></span>all rights reserved\n\n\n\n</div>'
+BC_BY_TRACK = ('<div id="license" class="info license">\n  Some rights reserved. Please refer to individual track pages '
+               'for license info.\n</div>')
+
+
+def test_a_bandcamp_page_says_its_rights_and_links_its_licence():
+    assert rc.bandcamp_licence(BC_SOME) == ("some rights reserved", "https://creativecommons.org/licenses/by-nc-nd/4.0/")
+    assert rc.bandcamp_licence(BC_ALL) == ("all rights reserved", "")
+    said, licence = rc.bandcamp_licence(BC_BY_TRACK)
+    assert said.startswith("Some rights reserved.") and licence == ""       # words, and no licence for the record
+    assert rc.bandcamp_licence("<html>a pressing, and nothing to download</html>") == ("", "")
+    assert rc.bandcamp_licence("") == ("", "")
+    # a link elsewhere on the page is not the record's licence: only the block's own
+    elsewhere = '<a href="https://creativecommons.org/licenses/by/4.0/">our photos</a>' + BC_ALL
+    assert rc.bandcamp_licence(elsewhere) == ("all rights reserved", "")
+    # and only Creative Commons' own address is one
+    assert rc.bandcamp_licence(BC_SOME.replace("creativecommons.org", "creativecommons.org.example"))[1] == ""
+
+
+def test_a_bandcamp_reading_carries_the_rights_and_the_printout_says_them():
+    r = rc.bandcamp_reading("https://x.bandcamp.com/album/w", get=lambda url: (url, bc_page(BC_ALBUM) + BC_SOME))
+    assert (r["rights"], r["licence"]) == ("some rights reserved", "https://creativecommons.org/licenses/by-nc-nd/4.0/")
+    out = rc.render_album("Rayna Gellert", "Workin's Too Hard", [r])
+    assert ("  Rights, as the page says: some rights reserved (https://creativecommons.org/licenses/by-nc-nd/4.0/)"
+            in out.splitlines())
+    plain = rc.bandcamp_reading("https://x.bandcamp.com/album/w", get=lambda url: (url, bc_page(BC_ALBUM)))
+    assert (plain["rights"], plain["licence"]) == ("", "")
+    assert "Rights" not in rc.render_album("Rayna Gellert", "Workin's Too Hard", [plain])
