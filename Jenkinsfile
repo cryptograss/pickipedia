@@ -424,6 +424,25 @@ REQS
                         fi
                         touch "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt"
 
+                        # Album art (Justin, #ramp, 12 Dec 2026, 02:12Z: "I do wanna gather album art whenever we
+                        # need it ... I want that all done via Artificial Dumb"). A record page whose box has no
+                        # art= gets its cover from a page already tied to the record (album_art.py): whole where the
+                        # page states a Creative Commons licence, 1024 on its long side otherwise. The file is
+                        # uploaded with a page saying where it came from, and the box gains its art line, by the
+                        # dumb itself: no emergent and no person uploads a cover (Justin, #ramp, 12 Dec 2026, 02:30Z).
+                        # Its login is Harvest-bot's (HARVEST_BOT_USER, HARVEST_BOT_PASSWORD; maybelle-config), a
+                        # bot password with the grant "Upload new files". Without the login, or without that grant,
+                        # it lists what wants art and why, and fetches nothing; where the wiki refuses a file, the
+                        # reason is said here and the record is tried again a day later. A run that fails leaves
+                        # the build to go on.
+                        ARTED=0
+                        timeout 90 "${PY}" album_art.py gather --sources connectome_sources.txt --cache "${CACHE}" --budget 20 || ARTED=$?
+                        if [ "${ARTED}" -eq 124 ]; then
+                            echo "Album art: ran past 90 seconds and was stopped"
+                        elif [ "${ARTED}" -ne 0 ]; then
+                            echo "Album art: failed (${ARTED}); the build goes on without it"
+                        fi
+
                         FETCHED=0
                         timeout 90 "${PY}" connectome_store.py fetch --raw "${CACHE}/raw" --sources connectome_sources.txt "${CACHE}/walked_sources.txt" --budget 20 || FETCHED=$?
                         if [ "${FETCHED}" -eq 124 ]; then

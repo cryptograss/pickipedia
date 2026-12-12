@@ -245,6 +245,8 @@ def wiki_editor(wiki, user, password, opener=None, sleep=time.sleep):
         return done.get("newrevid")
     prepend.swap = swap
     prepend.talk = talk
+    # For another Artificial Dumb that writes as this login does (album_art.py): the same session, asked its own way.
+    prepend.api, prepend.call, prepend.login, prepend.opener = api, call, login, opener
     return prepend
 
 
