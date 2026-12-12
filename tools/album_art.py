@@ -20,7 +20,7 @@ No search and no guess: a record with neither is listed as having no known sourc
 How big, by the licence its page here states (the box's license=):
   Creative Commons or public domain   the file as the artist uploaded it, whole (Bandcamp's _0)
   anything else, or nothing stated     1024 on its long side (Bandcamp's _20)
-Bandcamp serves a cover uncropped at 300, 1024 and 1200 and as uploaded; its 350, 380 and 700 are cut square, and a
+Bandcamp serves a cover uncropped at 300, 1024 and 1200 and as uploaded; its 350, 380 and 700 come square whatever the cover's shape, and a
 sleeve is never cropped (Justin, #connectome, 29 Nov 2026, of the Folkways sleeves). The Record box draws art 300
 wide, so 300 is soft on a phone's screen; 1024 is the next one up. That size is blu's pick, for Justin to change.
 
