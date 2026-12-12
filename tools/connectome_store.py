@@ -98,6 +98,54 @@ def from_discogs(release):
             for r in sideman.discogs_credit_rows(release)]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Work of other kinds than picking (Justin, #connectome, 10 Dec 2026, 23:40Z: "'picked with' is special and
+# sacred - I don't want to create a situation where 'picked with' gets mistaken for any other kind of connection.
+# However... other connections are extremely meaningful as well"; 23:53Z, of the rule below: "Go with it").
+#
+# The rule: a line joins two people who did the same work on the same thing. Two who wrote one song are joined, by
+# writing; whoever plays that song is joined to the others who played it, never to its writers.
+#
+# So this work is kept apart by construction: its own rows (never a credit), its own table (`works`), its own
+# pairs (work_pairs). Nothing that reads credits, targets or pairs sees any of it, and no Bacon number counts it.
+# The first kind is `wrote`, from what Discogs says of a track; nothing draws it yet.
+# ---------------------------------------------------------------------------------------------------------------
+def works_from_discogs(release):
+    """Who wrote which track of one Discogs release: [{person, work: "wrote", roles, target, record, position, title,
+    part, source, source_kind, read_by}]. `target` is the release's id as the store names it, whether or not anybody
+    is credited as playing on it; `part` is the song of a medley's track a credit names, '' otherwise."""
+    rid = str(release["id"])
+    return [{"person": r["name"], "work": "wrote", "roles": r["roles"], "target": f"discogs:{rid}",
+             "record": release.get("title", ""), "position": r["position"], "title": r["title"], "part": r["part"],
+             "source": DISCOGS_PAGE + rid, "source_kind": "Discogs", "read_by": "recording_credits.discogs_writing_rows"}
+            for r in sideman.discogs_writing_rows(release)]
+
+
+def works(raw):
+    """Every work of another kind than picking that the raw files say, in the files' order."""
+    rows = []
+    for fn in sorted(glob.glob(os.path.join(raw, "discogs", "*.json"))):
+        rows += works_from_discogs(json.load(open(fn)))
+    return rows
+
+
+def work_pairs(rows):
+    """Each two people who did the same work on the same thing: [{a, b, work, things: [[target, position, title,
+    part]]}], names sorted, one row a pair a kind of work. The thing is one track of one release as its source numbers
+    it (one song of it, where the track is a medley and the credits say which): the same song on another record is
+    another thing, and the pair is still one row."""
+    by_thing = {}
+    for r in rows:
+        by_thing.setdefault((r["work"], r["target"], r["position"], r["title"], r.get("part", "")), set()).add(r["person"])
+    found = {}
+    for (work, target, position, title, part), people in sorted(by_thing.items()):
+        names = sorted(people)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                found.setdefault((work, a, b), []).append([target, position, title, part])
+    return [{"a": a, "b": b, "work": work, "things": things} for (work, a, b), things in sorted(found.items())]
+
+
 def from_mb(release):
     rg = release.get("release-group") or {}
     formats = [carrier(m.get("format")) for m in release.get("media") or []]
@@ -1110,6 +1158,12 @@ CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT,
                       scope TEXT, source TEXT, source_kind TEXT, read_by TEXT, excerpt TEXT);
 CREATE TABLE credit_tracks (credit INTEGER REFERENCES credits(n), position TEXT, title TEXT);
 CREATE TABLE people (name TEXT PRIMARY KEY, person TEXT, decided_by TEXT);  -- filled by a person, never by a reader
+-- Work of another kind than picking, kept apart from credits: no reader of credits, targets or pairs sees these
+-- rows (Justin, #connectome, 10 Dec 2026). `work` says the kind ("wrote"); the thing is (target, position, title,
+-- part): one track of one release as its source numbers it, and one song of it where the track is a medley;
+-- `record` is the release's title, since a record nobody is credited as playing on has no row in targets.
+CREATE TABLE works (n INTEGER PRIMARY KEY, person TEXT, work TEXT, roles TEXT, target TEXT, record TEXT,
+                    position TEXT, title TEXT, part TEXT, source TEXT, source_kind TEXT, read_by TEXT);
 CREATE INDEX credits_person ON credits(person);
 CREATE INDEX credits_target ON credits(target);
 -- A band's page, as far as a person has verified it (Cryptograss:Bacon graphs/Bands). A stint is one picker in one
@@ -1139,12 +1193,16 @@ def bands_into(db, bands):
                         day_from(s.get("from")), day_until(s.get("until")), s.get("source", ""), s.get("checked", "")))
 
 
-def to_sqlite(rows, path, bands=()):
+def to_sqlite(rows, path, bands=(), works=()):
     if os.path.exists(path):
         os.remove(path)
     db = sqlite3.connect(path)
     db.executescript(SCHEMA)
     bands_into(db, bands)
+    for i, w in enumerate(works):
+        db.execute("INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (i, w["person"], w["work"], "; ".join(w["roles"]), w["target"], w["record"], w["position"],
+                    w["title"], w.get("part", ""), w["source"], w["source_kind"], w["read_by"]))
     for i, r in enumerate(rows):
         t = r["target"]
         db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1268,12 +1326,19 @@ def main(argv):
             for r in rows:
                 out.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
         bands = [r for r in releases if r.get("band")]
+        other = works(args.raw)
         if args.db:
-            to_sqlite(rows, args.db, bands)
+            to_sqlite(rows, args.db, bands, other)
         people = {r["person"] for r in rows}
         targets = {r["target"]["id"] for r in rows}
         print(f"{len(rows)} credits, {len(people)} names, {len(targets)} targets"
               + (f", {len(bands)} bands with {sum(len(b['stints']) for b in bands)} stints" if bands else ""))
+        # work of other kinds, kept apart: counted here so a build says what it holds before anything draws it
+        wrote = [w for w in other if w["work"] == "wrote"]
+        joined = work_pairs(wrote)
+        print(f"wrote: {len(wrote)} credits on {len({(w['target'], w['position'], w['title']) for w in wrote})} tracks, "
+              f"{len({w['person'] for w in wrote})} writers, {len(joined)} pairs who wrote one track together, "
+              f"{len({n for p in joined for n in (p['a'], p['b'])} - people)} of those writers credited as playing nowhere")
         if same:
             apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r})
             print(f"same names: {len(same)} told apart" + "".join(f"\n  {p} on {t}" for p, t in apart)
