@@ -258,6 +258,30 @@ test( 'across three hops, a chain of Permanent Releases comes before a stronger 
 	assert.deepEqual( r.chains.map( free ), [ [ 'S', 'M1', 'N1', 'T' ], [ 'S', 'M2', 'N2', 'T' ] ] );
 } );
 
+// A night nobody can keep a tape of (the build gives its tape the Full tier: connectome_graph.tier, a stream-only
+// soundboard with no other tape of its night) is lower in priority too, and by the tier alone (Justin, by voice in
+// #ramp, 11 Dec 2026, 20:27Z: "we are gonna show a downgraded line there, and we're gonna lower the priority of that
+// connection"): it is one of the "other shows", after a Full studio track.
+test( 'a way over a night nobody can keep comes after one over a night that can be kept, and after a Full studio track', () => {
+	const g = K.build( {
+		people: [ 'A', 'B', 'Kept', 'Board', 'Pressed' ].map( ( n ) => [ n, 0, '' ] ),
+		music: [ [ 'lma:kept', 'show', 'Band', '1971-07-02', 'A night with a tape to keep', 2, '', '' ],
+			[ 'lma:board', 'show', 'Band', '1971-08-06', 'A night only streamed', 1, '', '' ],
+			[ 'discogs:1', 'record', 'X', '1971', 'A CD', 1, '', '' ] ],
+		ties: [
+			[ 0, 2, [ [ 0, 2, 0.2, [] ] ] ], [ 1, 2, [ [ 0, 2, 0.2, [] ] ] ],
+			[ 0, 3, [ [ 1, 2, 1, [] ] ] ], [ 1, 3, [ [ 1, 2, 1, [] ] ] ],             // a duo each time: the closest there is
+			[ 0, 4, [ [ 2, 3, 0.5, [ 'a' ] ] ] ], [ 1, 4, [ [ 2, 3, 0.5, [ 'a' ] ] ] ]
+		]
+	} );
+	const named = ( list ) => list.map( ( x ) => g.people[ x.id === undefined ? x : x.id ].name );
+	assert.deepEqual( named( K.mutuals( g, 0, 1 ) ), [ 'Kept', 'Pressed', 'Board' ] );
+	assert.deepEqual( K.routes( g, 0, 1 ).chains.map( named ), [ [ 'A', 'Kept', 'B' ], [ 'A', 'Pressed', 'B' ], [ 'A', 'Board', 'B' ] ] );
+	assert.deepEqual( named( K.company( g, 0 ) ), [ 'Kept', 'Pressed', 'Board' ] );
+	assert.equal( K.tieShade( g.adj[ 0 ].get( 3 ), g.music ), 'fs' );            // and its line is the Full show's, ink
+	assert.equal( K.tieShade( g.adj[ 0 ].get( 2 ), g.music ), 'ps' );
+} );
+
 test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
 	const A = { x: 200, y: 100 }, B = { x: 200, y: 500 };
 	const spots = K.hopLens( A, B, 9, 400, 12, 30, 108, 122 );

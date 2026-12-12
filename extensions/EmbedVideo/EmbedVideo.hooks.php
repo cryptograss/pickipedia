@@ -613,6 +613,12 @@ class EmbedVideoHooks {
 			return self::error('unknown', $service);
 		}
 
+		// On a page (not the API, whose evl player is already loaded on a press), the
+		// player is asked for only when the reader presses play.
+		if ($parser) {
+			$html = self::facade($html);
+		}
+
 		if ($autoResize) {
 			$html = self::generateWrapperHTML($html, null, "autoResize");
 		} else {
@@ -631,6 +637,37 @@ class EmbedVideoHooks {
 			'noparse' => true,
 			'isHTML' => true
 		];
+	}
+
+	/**
+	 * PickiPedia: nothing is asked of another site until the reader presses play.
+	 *
+	 * The iframe is kept, at its size, with its address moved to data-ev-src and nothing
+	 * loaded; a link to the same address lies over it. Pressed, js/facade.js gives the
+	 * iframe its address (and YouTube autoplay=1, since the press was the asking).
+	 * Without JavaScript, the link opens the player on its own site.
+	 *
+	 * @param  string	$html	The service's embed HTML.
+	 * @return string
+	 */
+	public static function facade($html) {
+		if (!preg_match('#<iframe\b[^>]*?\ssrc="((?:https?:)?//[^"]+)"#i', $html, $m)) {
+			return $html;
+		}
+		$src = $m[1];
+		if (strpos($src, '//') === 0) {
+			$src = 'https:' . $src;
+		}
+		$iframe = preg_replace('#(<iframe\b[^>]*?\s)src="[^"]+"#i', '$1data-ev-src="' . $src . '"', $html, 1);
+		$title = preg_match('#<iframe\b[^>]*?\stitle="([^"]*)"#i', $html, $t) ? html_entity_decode($t[1], ENT_QUOTES) : '';
+		$label = ($title === '' || stripos($title, 'play') === 0) ? ($title !== '' ? $title : 'Play') : "Play: $title";
+		$host = parse_url(html_entity_decode($src), PHP_URL_HOST) ?: '';
+		$host = preg_replace('#^www\.#', '', $host);
+		return "<div class='embedvideo-facade-wrap'>" . $iframe
+			. "<a class='embedvideo-facade' href='" . htmlspecialchars(html_entity_decode($src, ENT_QUOTES), ENT_QUOTES) . "' target='_blank' rel='noopener' aria-label='" . htmlspecialchars($label, ENT_QUOTES) . "'>"
+			. "<span class='embedvideo-facade-play' aria-hidden='true'></span>"
+			. "<span class='embedvideo-facade-word'>press to load · " . htmlspecialchars($host, ENT_QUOTES) . "</span>"
+			. "</a></div>";
 	}
 
 	/**
