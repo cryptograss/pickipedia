@@ -8684,7 +8684,7 @@ function pictureKey( cx, rows, top, left, right, u, ink ) {
 		let x = left + Math.max( 0, ( right - left - all ) / 2 );
 		for ( const { k, w } of row ) {
 			cx.strokeStyle = k.stroke;
-			cx.lineWidth = Math.max( 2, Math.min( 9, k.width * u ) );
+			cx.lineWidth = Math.max( 3, Math.min( 9, k.width * u ) );
 			cx.setLineDash( k.dash.map( ( d ) => d * u ) );
 			cx.lineCap = k.cap || 'round';
 			cx.beginPath();
