@@ -8501,9 +8501,9 @@ if ( $( 'allbox' ) ) {
  *
  * Its words are for a stranger (Justin, #connectome, 13 Dec 2026, 06:28Z: "Presume that a) people haven't seen these
  * before, b) aren't familiar with our ecosystem, c) are looking at a place where they can't click (ie, social media).
- * 'permanent show' is perhaps confusing"): no word of ours (Permanent, Full, tier), only what a line says of two
- * musicians and whether anyone may share what they played on. A few words lead each part: "Lines: played together
- * on", then each kind; "Circles:", inside out.
+ * 'permanent show' is perhaps confusing"), and few (06:41Z: "Don't overcomplicate. Just 'shows', 'tracks'. And I
+ * guess it can say, 'copyleft sources have priority.'"). So one word a kind of thing, beside every colour that kind is
+ * drawn in here, and his one line on what the colours are for at the end.
  */
 const PIC_SIZES = [
 	{ key: 'portrait', name: 'Instagram portrait', w: 1080, h: 1350, px: 2, up: true },
@@ -8514,16 +8514,13 @@ const PIC_SIZES = [
 	{ key: 'poster-wide', name: 'Poster, wide', w: 2700, h: 2160, px: 1, far: true, up: false }
 ];
 const PIC_DETAIL = [ 640, 800, 1000, 1300, 1800 ], PIC_FAR = [ 600, 900, 1000, 1100, 1200 ], PIC_WORDS = 1.7, PIC_TALL = 1.25, PIC_FOOT = 32, PIC_HEAD = 88, PIC_QR = 150, PIC_QUIET = 3;
-const PIC_KEY_ROW = 60, PIC_KEY_PAD = 14, PIC_KEY_SW = 72, PIC_KEY_GAP = 50, PIC_KEY_FONT = 36;
-// What a kind of line says in a picture's key, after PIC_KEY_LEAD.lines, in the order the graph puts them first: a
-// line's hue (draw.line, K.shade). Permanent is free to share (Creative Commons, or a tape on etree); Full is DRM-free
-// from the artist, and a show's Full is a tape no licence lets anyone pass on, or a night only streamed (PickiPedia:Release_Types)
-const PIC_KEY_LINES = [ [ 'pt', 'a track, free to share' ], [ 'ps', 'a show, free to share' ], [ 'ft', 'a track, DRM-free' ],
-	[ 'fs', 'a show, not free to share' ], [ 'pr', 'a record, free to share' ], [ 'fr', 'a record, DRM-free' ], [ 't0', 'music not known to be free' ] ];
-// and a piece's ring, inside out (drawPiece), after PIC_KEY_LEAD.rings: its tier, and whether it is a show; and the line between two pieces
-const PIC_KEY_RINGS = [ [ 't2', true, 'a show, free to share' ], [ 't2', false, 'a record, free to share' ], [ 't1', true, 'a show, not free to share' ],
-	[ 't1', false, 'a record, DRM-free' ], [ 't0', null, 'not known to be free' ] ];
-const PIC_KEY_LEAD = { lines: 'Lines: played together on', rings: 'Circles:', between: 'Lines:' }, PIC_KEY_BETWEEN = 'musicians in common';
+const PIC_KEY_ROW = 60, PIC_KEY_PAD = 14, PIC_KEY_SW = 56, PIC_KEY_MARKS = 10, PIC_KEY_GAP = 50, PIC_KEY_FONT = 36;
+// The key's kinds, each a word and the marks it stands beside, in the order the graph puts them first: a line's hue
+// (draw.line, K.shade: gold and blue a track, green and ink a show, dashed a record, dotted not known to be free), and
+// inside out a piece's ring (drawPiece: its tier, and whether it is a show), then the line between two pieces
+const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'others', [ 't0' ] ] ];
+const PIC_KEY_RINGS = [ [ 'records', [ 't2', 't1', 't0' ] ], [ 'shows', [ 't2 sh', 't1 sh', 't0 sh' ] ] ];
+const PIC_KEY_BETWEEN = 'shared musicians', PIC_KEY_NOTE = 'copyleft sources have priority';
 /*
  * The Oracle's name as it stands across the top of a picture: Cinzel Decorative Bold (Natanael Gama; SIL Open Font
  * Licence), set once and kept as its outline, so a picture needs no font fetched and reads the same in every
@@ -8640,9 +8637,10 @@ function picUnseen() {
 	return unseen;
 }
 /**
- * What the picture's key says: one entry for each kind of line, and of ring, that the graph now draws in sight, in
- * the key's order, each with the stroke of the first mark of that kind found: { say, ring, stroke, width, dash, cap,
- * fill } (width and dash in the frame's units).
+ * What the picture's key says: for each kind of thing the graph now draws in sight, its word and a mark for each
+ * colour it is drawn in here, in the key's order; then PIC_KEY_NOTE. An entry is { say, marks }, a mark { ring,
+ * stroke, width, dash, cap, fill } taken from the first line or ring of that colour (width and dash in the frame's
+ * units); the note is { say, note }.
  */
 function picKeyFound() {
 	const unseen = picUnseen(), lines = new Map(), rings = new Map();
@@ -8655,88 +8653,81 @@ function picKeyFound() {
 	}
 	for ( const el of svg.querySelectorAll( '.mu circle.ring:not(.rim):not(.frame)' ) ) {
 		const g = el.closest( '.mu' ), t = [ 't2', 't1', 't0' ].find( ( x ) => g.classList.contains( x ) );
-		const k = t + ( t === 't0' ? '' : g.classList.contains( 'sh' ) ? ' sh' : '' );
+		const k = t + ( g.classList.contains( 'sh' ) ? ' sh' : '' );
 		if ( t && !rings.has( k ) && !unseen( el ) ) {
 			rings.set( k, el );
 		}
 	}
-	const stroke = ( el, say, ring ) => {
+	const mark = ( el, ring ) => {
 		const cs = getComputedStyle( el ), dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray.split( /[\s,]+/ ).map( parseFloat ).filter( ( x ) => x >= 0 ) : [];
-		return { say, ring, stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
+		return { ring, stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
 	};
-	// each part led by its few words, which stand on the row of the first of the part (picKeyRows)
-	const part = ( lead, list ) => ( list.length ? [ { say: lead, lead: true }, ...list ] : [] );
-	return [ ...part( PIC_KEY_LEAD.lines, PIC_KEY_LINES.filter( ( [ hue ] ) => lines.has( hue ) ).map( ( [ hue, say ] ) => stroke( lines.get( hue ), say, false ) ) ),
-		...part( PIC_KEY_LEAD.rings, PIC_KEY_RINGS.filter( ( [ t, sh ] ) => rings.has( t + ( sh ? ' sh' : '' ) ) ).map( ( [ t, sh, say ] ) => stroke( rings.get( t + ( sh ? ' sh' : '' ) ), say, true ) ) ),
-		...part( PIC_KEY_LEAD.between, lines.has( 'th' ) ? [ stroke( lines.get( 'th' ), PIC_KEY_BETWEEN, false ) ] : [] ) ];
+	const kinds = ( list, found, ring ) => list.map( ( [ say, of ] ) => ( { say, marks: of.filter( ( x ) => found.has( x ) ).map( ( x ) => mark( found.get( x ), ring ) ) } ) )
+		.filter( ( e ) => e.marks.length );
+	const out = [ ...kinds( PIC_KEY_LINES, lines, false ), ...kinds( PIC_KEY_RINGS, rings, true ),
+		...( lines.has( 'th' ) ? [ { say: PIC_KEY_BETWEEN, marks: [ mark( lines.get( 'th' ), false ) ] } ] : [] ) ];
+	return out.length ? [ ...out, { say: PIC_KEY_NOTE, note: true } ] : [];
 }
-/**
- * The key's entries laid in rows no wider than room (canvas pixels), each { k, w }: the font must be set on cx. A lead's
- * words have no mark, are set bold, and never end a row: they go to the next with the first of their part.
- */
+const PIC_KEY_ITALIC = () => 'italic ' + PIC_KEY_FONT + 'px Georgia, serif';
+/** How wide an entry of the key is drawn (canvas pixels): its marks side by side, then its word; the note, italic, alone. */
+function picKeyWide( cx, k ) {
+	const font = cx.font;
+	cx.font = k.note ? PIC_KEY_ITALIC() : font;
+	const w = ( k.marks ? k.marks.length * PIC_KEY_SW + ( k.marks.length - 1 ) * PIC_KEY_MARKS + 14 : 0 ) + cx.measureText( k.say ).width;
+	cx.font = font;
+	return w;
+}
+/** The key's entries laid in rows no wider than room (canvas pixels), each { k, w }: the font must be set on cx. */
 function picKeyRows( cx, keys, room ) {
-	const rows = [], font = cx.font, wide = ( k ) => {
-		cx.font = k.lead ? 'bold ' + font : font;
-		const w = ( k.lead ? 0 : PIC_KEY_SW + 14 ) + cx.measureText( k.say ).width;
-		cx.font = font;
-		return w;
-	};
+	const rows = [];
 	let x = 0;
-	keys.forEach( ( k, i ) => {
-		const w = wide( k ), need = w + ( k.lead && keys[ i + 1 ] ? PIC_KEY_GAP / 2 + wide( keys[ i + 1 ] ) : 0 );
-		if ( !rows.length || ( rows[ rows.length - 1 ].length && x + PIC_KEY_GAP + need > room ) ) {
+	for ( const k of keys ) {
+		const w = picKeyWide( cx, k );
+		if ( !rows.length || ( rows[ rows.length - 1 ].length && x + PIC_KEY_GAP + w > room ) ) {
 			rows.push( [] );
 			x = -PIC_KEY_GAP;
 		}
 		rows[ rows.length - 1 ].push( { k, w } );
-		x += ( k.lead ? PIC_KEY_GAP / 2 : PIC_KEY_GAP ) + w;
-	} );
+		x += PIC_KEY_GAP + w;
+	}
 	return rows;
 }
 /** The key, drawn in the band from top, its rows centred between left and right; u: canvas pixels to the frame's one. */
 function pictureKey( cx, rows, top, left, right, u, ink ) {
 	cx.save();
-	cx.font = PIC_KEY_FONT + 'px Georgia, serif';
 	cx.textBaseline = 'middle';
 	cx.textAlign = 'left';
 	rows.forEach( ( row, i ) => {
-		const gap = ( e ) => ( e.k.lead ? PIC_KEY_GAP / 2 : PIC_KEY_GAP );
-		const all = row.reduce( ( n, e, j ) => n + e.w + ( j < row.length - 1 ? gap( e ) : 0 ), 0 ), y = top + PIC_KEY_PAD / 2 + ( i + 0.5 ) * PIC_KEY_ROW;
+		const all = row.reduce( ( n, e ) => n + e.w, 0 ) + PIC_KEY_GAP * ( row.length - 1 ), y = top + PIC_KEY_PAD / 2 + ( i + 0.5 ) * PIC_KEY_ROW;
 		let x = left + Math.max( 0, ( right - left - all ) / 2 );
-		for ( const e of row ) {
-			const { k, w } = e;
-			if ( k.lead ) {                                          // a part's few words: bold, no mark
-				cx.font = 'bold ' + PIC_KEY_FONT + 'px Georgia, serif';
-				cx.fillStyle = ink;
-				cx.globalAlpha = 0.9;
-				cx.fillText( k.say, x, y + 1 );
-				cx.globalAlpha = 1;
-				cx.font = PIC_KEY_FONT + 'px Georgia, serif';
-				x += w + gap( e );
-				continue;
-			}
-			cx.strokeStyle = k.stroke;
-			cx.lineWidth = Math.max( 3, Math.min( 9, k.width * u ) );
-			cx.setLineDash( k.dash.map( ( d ) => d * u ) );
-			cx.lineCap = k.cap || 'round';
-			cx.beginPath();
-			if ( k.ring ) {
-				cx.fillStyle = k.fill;
-				cx.arc( x + PIC_KEY_SW / 2, y, 17, 0, 2 * Math.PI );
-				if ( k.fill && k.fill !== 'none' ) {
-					cx.fill();
+		for ( const { k, w } of row ) {
+			let at = x;
+			for ( const m of k.marks || [] ) {
+				cx.strokeStyle = m.stroke;
+				cx.lineWidth = Math.max( 3, Math.min( 9, m.width * u ) );
+				cx.setLineDash( m.dash.map( ( d ) => d * u ) );
+				cx.lineCap = m.cap || 'round';
+				cx.beginPath();
+				if ( m.ring ) {
+					cx.fillStyle = m.fill;
+					cx.arc( at + PIC_KEY_SW / 2, y, 17, 0, 2 * Math.PI );
+					if ( m.fill && m.fill !== 'none' ) {
+						cx.fill();
+					}
+				} else {
+					cx.moveTo( at + 4, y );
+					cx.lineTo( at + PIC_KEY_SW - 4, y );
 				}
-			} else {
-				cx.moveTo( x + 4, y );
-				cx.lineTo( x + PIC_KEY_SW - 4, y );
+				cx.stroke();
+				cx.setLineDash( [] );
+				at += PIC_KEY_SW + PIC_KEY_MARKS;
 			}
-			cx.stroke();
-			cx.setLineDash( [] );
+			cx.font = k.note ? PIC_KEY_ITALIC() : PIC_KEY_FONT + 'px Georgia, serif';
 			cx.fillStyle = ink;
-			cx.globalAlpha = 0.8;
-			cx.fillText( k.say, x + PIC_KEY_SW + 14, y + 1 );
+			cx.globalAlpha = k.note ? 0.7 : 0.85;
+			cx.fillText( k.say, k.marks ? at - PIC_KEY_MARKS + 14 : x, y + 1 );
 			cx.globalAlpha = 1;
-			x += w + gap( e );
+			x += w + PIC_KEY_GAP;
 		}
 	} );
 	cx.restore();
