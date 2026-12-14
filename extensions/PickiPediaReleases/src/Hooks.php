@@ -58,7 +58,7 @@ class Hooks implements
 		}
 		$gateway = str_replace( '://delivery-kid', '://ipfs.delivery-kid',
 			rtrim( (string)$config->get( 'DeliveryKidUrl' ), '/' ) )
-			?: 'https://ipfs.delivery-kid.cryptograss.live';
+			?: 'https://ipfs.delivery-kid.pickipedia.xyz';
 		$out->addHTML( ReleasePending::notice(
 			$cid, $finalize, $bot, $gateway ) );
 		$out->addModules( 'ext.pickipediaReleases.releasePending' );

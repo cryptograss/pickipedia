@@ -180,7 +180,7 @@
 			"description": "JSON-RPC endpoint used to read the current Ethereum block height. Empty string skips the network call and relies on BlockHeight's offline estimate."
 		},
 		"DeliveryKidUrl": {
-			"value": "https://delivery-kid.cryptograss.live",
+			"value": "https://delivery-kid.pickipedia.xyz",
 			"description": "Base URL for the delivery-kid pinning service API"
 		},
 		"DeliveryKidApiKey": {
@@ -188,7 +188,7 @@
 			"description": "Shared API key for authenticating with delivery-kid pinning service"
 		},
 		"DeliveryKidAuditUrl": {
-			"value": "https://delivery-kid.cryptograss.live/audit-latest.json",
+			"value": "https://delivery-kid.pickipedia.xyz/audit-latest.json",
 			"description": "URL of the JSON blob written by maybelle's audit cron, rendered by Special:DeliveryKidAudit"
 		}
 	},

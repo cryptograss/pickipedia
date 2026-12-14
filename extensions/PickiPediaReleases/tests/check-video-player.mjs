@@ -230,7 +230,7 @@ console.log('PickiPedia video player path selection:');
 	);
 	check(
 		'iPhone (ManagedMediaSource only) hands master.m3u8 to native <video>',
-		res.video && res.video.src === 'https://ipfs.delivery-kid.cryptograss.live/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1/master.m3u8',
+		res.video && res.video.src === 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1/master.m3u8',
 		`video.src: ${res.video && res.video.src}`
 	);
 }
@@ -249,7 +249,7 @@ console.log('PickiPedia video player path selection:');
 		'iPhone with preloaded Hls still uses native HLS and lowercases Bafy CID',
 		res.hlsInstances.length === 0 &&
 			res.video &&
-			res.video.src === 'https://ipfs.delivery-kid.cryptograss.live/ipfs/bafybeiavz2kvaf4rfv7q46hxse4fk2tcqpzm4mgr67jbdqa2wpdarcie5y/master.m3u8',
+			res.video.src === 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/bafybeiavz2kvaf4rfv7q46hxse4fk2tcqpzm4mgr67jbdqa2wpdarcie5y/master.m3u8',
 		`instances=${res.hlsInstances.length} src=${res.video && res.video.src}`
 	);
 }
@@ -270,7 +270,7 @@ console.log('PickiPedia video player path selection:');
 	check(
 		'Desktop/iPad with classic MediaSource attaches Hls to master.m3u8',
 		res.hlsInstances.length === 1 &&
-			res.hlsInstances[0].loadedSource === 'https://ipfs.delivery-kid.cryptograss.live/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1/master.m3u8',
+			res.hlsInstances[0].loadedSource === 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1/master.m3u8',
 		`instances=${res.hlsInstances.length}`
 	);
 }
@@ -287,7 +287,7 @@ console.log('PickiPedia video player path selection:');
 		'Browser without MediaSource or native HLS falls back to direct CID',
 		res.hlsInstances.length === 0 &&
 			res.video &&
-			res.video.src === 'https://ipfs.delivery-kid.cryptograss.live/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1',
+			res.video.src === 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/QmPQbCpdWbjNuXXb11vCx8NKiNR4vwYvJVG3Rgfpkatpb1',
 		`src=${res.video && res.video.src}`
 	);
 }

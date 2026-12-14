@@ -27,7 +27,7 @@ check( 'a save: title, revision, user, kind, when', $payload['title'] === 'Magen
 $moved = MagentaPush::payload( 'Magenta:Clips', null, 'Magent', 'move', 'Cryptograss:Clips' );
 check( 'a move carries the title it had', $moved['from'] === 'Cryptograss:Clips' && $moved['revid'] === null );
 check( 'the URL is magenta plus the hook path',
-	MagentaPush::url( 'https://memory-lane.maybelle.cryptograss.live/' ) === 'https://memory-lane.maybelle.cryptograss.live/api/wiki/hook/' );
+	MagentaPush::url( 'https://memory-lane.maybelle.pickipedia.xyz/' ) === 'https://memory-lane.maybelle.pickipedia.xyz/api/wiki/hook/' );
 // The same vector memory-lane's tests use: HMAC-SHA256, hex, prefixed sha256=.
 $body = '{"title":"X"}';
 check( 'the signature is sha256=<hmac hex>',

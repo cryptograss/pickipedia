@@ -38,7 +38,7 @@ $data = [
 	'title' => 'Victory',
 	'bittorrent_infohash' => $ih,
 	'bittorrent_trackers' => [ 'udp://t.example:6969' ],
-	'bittorrent_torrent_url' => "https://delivery-kid.cryptograss.live/torrent/$ih.torrent",
+	'bittorrent_torrent_url' => "https://delivery-kid.pickipedia.xyz/torrent/$ih.torrent",
 ];
 $html = ReleaseDownload::render( $cid, $data );
 $button = strpos( $html, 'Download with BitTorrent' );
@@ -67,7 +67,7 @@ check( str_contains( $html, 'On IPFS: ' ) && !str_contains( $html, 'Also on IPFS
 // from delivery-kid (Justin, #interfaces, 8 Dec 2026); BitTorrent beside them.
 $vid = 'QmUdQW5KDBQ1wezXRXMRWukWosxi9wDD5zWyQTQ7CEfPwZ';
 $vdata = [ 'title' => "Amazing little jam at Dee's", 'bittorrent_infohash' => $ih,
-	'bittorrent_torrent_url' => "https://delivery-kid.cryptograss.live/torrent/$ih.torrent" ];
+	'bittorrent_torrent_url' => "https://delivery-kid.pickipedia.xyz/torrent/$ih.torrent" ];
 $html = ReleaseDownload::render( $vid, $vdata, true );
 $v = strpos( $html, '>Download video</a>' );
 $a = strpos( $html, '>Download audio</a>' );
@@ -75,7 +75,7 @@ $bt = strpos( $html, '>BitTorrent</a>' );
 check( $v !== false && $a !== false && $v < $a, 'video then audio buttons' );
 check( $bt !== false && $a < $bt, 'BitTorrent after them' );
 check( !str_contains( $html, 'Download with BitTorrent' ), 'BitTorrent is not the big button on a video' );
-check( str_contains( $html, 'href="https://delivery-kid.cryptograss.live/download/' . $vid . '/video?name=Amazing%20little%20jam%20at%20Dee%27s"' ),
+check( str_contains( $html, 'href="https://delivery-kid.pickipedia.xyz/download/' . $vid . '/video?name=Amazing%20little%20jam%20at%20Dee%27s"' ),
 	'video button: delivery-kid, named for the title' );
 check( str_contains( $html, '/download/' . $vid . '/audio?name=' ), 'audio button: delivery-kid' );
 check( str_contains( $html, 'Also on IPFS' ), 'IPFS still beside' );

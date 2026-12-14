@@ -24,7 +24,7 @@ class ReleaseContentHandler extends ContentHandler {
 	public const CARD_KEY = 'pickipedia-release-card';
 
 	/** Where a release's still is, beside its stream, once delivery-kid has made one */
-	private const IPFS_GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live/ipfs/';
+	private const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/';
 
 	/**
 	 * @param string $modelId

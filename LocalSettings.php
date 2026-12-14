@@ -532,7 +532,7 @@ wfLoadExtension( 'EmbedVideo' );
 # PickiPediaReleases - Release namespace with YAML content model
 # Stores IPFS CIDs and BitTorrent infohashes for pinning service sync
 wfLoadExtension( 'PickiPediaReleases' );
-$wgDeliveryKidUrl = getenv('DELIVERY_KID_URL') ?: 'https://delivery-kid.cryptograss.live';
+$wgDeliveryKidUrl = getenv('DELIVERY_KID_URL') ?: 'https://delivery-kid.pickipedia.xyz';
 if ( getenv('DELIVERY_KID_API_KEY') ) {
 	$wgDeliveryKidApiKey = getenv('DELIVERY_KID_API_KEY');
 }

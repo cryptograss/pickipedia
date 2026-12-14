@@ -2022,7 +2022,7 @@ test( 'a piece says where its sources are, by name, their site where it isn’t 
 	assert.equal( K.hostOf( '/wiki/Show:_X-1' ), '' );
 	assert.equal( K.sourceName( 'https://www.si.edu/object/siris_arc_324623' ), "the Smithsonian's Folklife catalog" );
 	assert.equal( K.hostOf( 'https://www.discogs.com/release/7' ), 'discogs.com' );
-	assert.equal( K.hostOf( 'https://connectome0.hunter.cryptograss.live/x', 'https://connectome0.hunter.cryptograss.live' ), '' );
+	assert.equal( K.hostOf( 'https://connectome0.hunter.pickipedia.xyz/x', 'https://connectome0.hunter.pickipedia.xyz' ), '' );
 	// a night's tapes: the one in the middle first, then each other tape of it
 	const night = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 );
 	assert.deepEqual( K.sourcesOf( G, night.id ).map( ( s ) => [ s.name, s.host, s.fetched ] ).slice( 0, 1 ),

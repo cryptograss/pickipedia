@@ -227,7 +227,7 @@ same( 'a timeline that is only a word is no chart', Post::charted( [ 'timeline' 
 same( 'nor is nothing, or what is no YAML map', [ Post::charted( null ), Post::charted( 'timeline' ), Post::charted( [] ) ], [ false, false, false ] );
 
 echo "\nWhat magenta says of its tiding\n";
-$magenta = 'https://magenta.cryptograss.live';
+$magenta = 'https://magenta.pickipedia.xyz';
 $tiding = $magenta . '/tidings/3f0c5a52-1111-4222-8333-444455556666/';
 same( 'not a tiding', Post::tiding( [ 'tiding' => null ], $magenta ), null );
 same( 'no answer at all', [ Post::tiding( null, $magenta ), Post::tiding( 'tiding', $magenta ) ], [ null, null ] );

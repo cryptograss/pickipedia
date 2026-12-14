@@ -64,7 +64,7 @@ class AudioPlayerAdapter {
 	}
 }
 
-const IPFS_GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live';
+const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz';
 
 async function fetchParentEncodings( parentTitle ) {
 	if ( !parentTitle ) {

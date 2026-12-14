@@ -80,7 +80,7 @@ console.log('\n{{Bot_proposes}} found by its rendered text, links and code inclu
 // 2026-10-15: Skyler couldn't verify these on Cryptograss:Magenta 26 Million.
 // The rendered text has a link's words, or code's, where the source has markup.
 const proposals = [
-	"{{Bot_proposes|Open [https://memory-lane.maybelle.cryptograss.live/moods/ memory-lane /moods/] and pick a Mood from the list on the side.|by=Magent}}",
+	"{{Bot_proposes|Open [https://memory-lane.maybelle.pickipedia.xyz/moods/ memory-lane /moods/] and pick a Mood from the list on the side.|by=Magent}}",
 	"{{Bot_proposes|Run <code>./magenta.sh login</code> there. It signs a challenge with your key.|by=Magent}}",
 	"{{Bot_proposes|Every message is tagged by author, so agents can tell who is speaking.|by=Magent}}",
 ].join('\n\n');

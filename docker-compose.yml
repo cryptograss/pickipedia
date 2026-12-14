@@ -4,7 +4,7 @@
 # Usage:
 #   WIKI_PORT=4023 docker compose up -d
 #   # Reached on hunter's localhost only (WIKI_BIND, below). From outside, hunter's Caddy
-#   # proxies https://pickipedia.workbench.hunter.cryptograss.live -> localhost:4023.
+#   # proxies https://pickipedia.workbench.hunter.pickipedia.xyz -> localhost:4023.
 #
 # To test a different MediaWiki version:
 #   MEDIAWIKI_VERSION=1.44.0 docker compose up -d --build
@@ -29,7 +29,7 @@ services:
       - MEDIAWIKI_DB_NAME=${DB_NAME:-pickipedia}
       - MEDIAWIKI_DB_USER=${DB_USER:-pickipedia}
       - MEDIAWIKI_DB_PASSWORD=${DB_PASSWORD:-changeme}
-      - WIKI_URL=${WIKI_URL:-https://pickipedia.workbench.hunter.cryptograss.live}
+      - WIKI_URL=${WIKI_URL:-https://pickipedia.workbench.hunter.pickipedia.xyz}
       - WIKI_DEV_MODE=true
       - DELIVERY_KID_API_KEY=${DELIVERY_KID_API_KEY:-}
     volumes:

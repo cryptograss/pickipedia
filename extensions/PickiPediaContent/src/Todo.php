@@ -32,7 +32,7 @@ use Symfony\Component\Yaml\Yaml;
 
 class Todo {
 
-	public const MAGENTA = 'https://magenta.cryptograss.live';
+	public const MAGENTA = 'https://magenta.pickipedia.xyz';
 
 	/** Where Mood to-do lists live: Cryptograss:Moods/<mood>/todo. */
 	public const NAMESPACE = 3000;  // NS_CRYPTOGRASS (LocalSettings.php)
