@@ -195,6 +195,36 @@
 	.mw-json .mw-json-empty { color: var( --night-muted ); }
 	.mw-json .mw-json-value { background-color: var( --night-add ); }
 
+	/* The OAuth extension's lists (Special:OAuthConsumerRegistration/list, OAuthManageConsumers,
+	   OAuthManageMyGrants): each application a row tinted by its status, holding a table of its facts on
+	   notice-grey, all of them day's pale grounds under night's pale words (Justin, 14 Dec 2026). By night,
+	   each status takes night's own tint for the same meaning, and the table night's panel. */
+	.mw-mwoauthconsumerregistration-body,
+	.mw-mwoauthmanageconsumers-body,
+	.mw-mwoauthconsumerregistration-body td,
+	.mw-mwoauthmanageconsumers-body td {
+		border-color: var( --night-line );
+		background-color: var( --night-panel );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-proposed, .mw-mwoauthmanageconsumers-proposed, .mw-mwoauthmanagemygrants-proposed,
+	.mw-mwoauthconsumerregistration-disabled, .mw-mwoauthmanageconsumers-disabled, .mw-mwoauthmanagemygrants-disabled {
+		background-color: var( --night-wash );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-approved, .mw-mwoauthmanageconsumers-approved, .mw-mwoauthmanagemygrants-approved {
+		background-color: var( --night-add );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-rejected, .mw-mwoauthmanageconsumers-rejected, .mw-mwoauthmanagemygrants-rejected {
+		background-color: var( --night-del );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-expired, .mw-mwoauthmanageconsumers-expired, .mw-mwoauthmanagemygrants-expired {
+		background-color: var( --night-warn );
+		color: var( --night-ink );
+	}
+
 	.mw-message-box, .cdx-message {
 		border-color: var( --night-line );
 		background-color: var( --night-wash );
