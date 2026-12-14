@@ -31,6 +31,7 @@ use MediaWiki\Hook\PageMoveCompleteHook;
 use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\Hook\UploadCompleteHook;
 use MediaWiki\Storage\Hook\PageSaveCompleteHook;
+use MediaWiki\Hook\SidebarBeforeOutputHook;
 use MediaWiki\Hook\SkinAfterContentHook;
 use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
 use MediaWiki\Hook\LoginFormValidErrorMessagesHook;
@@ -50,7 +51,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	ChangesListSpecialPageStructuredFiltersHook, SkinAfterContentHook, GetPreferencesHook, SaveUserOptionsHook,
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
 	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
-	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook {
+	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook, SidebarBeforeOutputHook {
 
 	/**
 	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
@@ -557,6 +558,19 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	 */
 	public function onLoginFormValidErrorMessages( array &$messages ) {
 		$messages[] = 'pickipediacontent-reportshow-login';
+	}
+
+	/**
+	 * magenta where "Main Page" was in the sidebar's navigation (src/Sidebar.php).
+	 *
+	 * @param \Skin $skin
+	 * @param array &$sidebar
+	 */
+	public function onSidebarBeforeOutput( $skin, &$sidebar ): void {
+		if ( isset( $sidebar['navigation'] ) && is_array( $sidebar['navigation'] ) ) {
+			$sidebar['navigation'] = Sidebar::magentaForMainPage( $sidebar['navigation'],
+				$skin->msg( 'pickipediacontent-sidebar-magenta' )->text() );
+		}
 	}
 
 	/**

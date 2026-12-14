@@ -129,5 +129,6 @@
 	"pickipediacontent-onstage-error": "That didn't save: $1. What you typed is still here.",
 	"pickipediacontent-onstage-offline": "no connection",
 	"pickipediacontent-search-bacon": "$1 has no page here yet, but is on the bacon graph.",
-	"pickipediacontent-search-bacon-open": "⤢ Open the graph"
+	"pickipediacontent-search-bacon-open": "⤢ Open the graph",
+	"pickipediacontent-sidebar-magenta": "magenta"
 }

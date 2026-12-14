@@ -39,7 +39,8 @@
 		"SpecialSearchResultsPrepend": "main",
 		"UploadComplete": "main",
 		"SkinTemplateNavigation::Universal": "main",
-		"LoginFormValidErrorMessages": "main"
+		"LoginFormValidErrorMessages": "main",
+		"SidebarBeforeOutput": "main"
 	},
 	"MessagesDirs": {
 		"PickiPediaContent": [
