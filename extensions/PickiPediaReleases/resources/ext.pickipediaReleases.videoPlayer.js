@@ -27,7 +27,7 @@
 (function() {
     'use strict';
 
-    var IPFS_GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live/ipfs';
+    var IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs';
     // Pinned, and checked by its hash: '@latest' ran whatever the CDN served
     // that day on every page with a video, signed-in editors' included.
     // Moving it is a deliberate edit: the new version, and its sha384.

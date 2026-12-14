@@ -320,7 +320,7 @@ expect "and they can be shown alone" "RC only todo=shown other=hidden"
 echo
 echo "Pages list the magenta messages that link them (MoodLinks.php):"
 expect "a page shows its links from every Mood's ledger, newest first" \
-    "FOOT Bill_Monroe rows=2 justin in #magenta-interface, 19 Oct 2026, 15:44 UTC -> https://magenta.cryptograss.live/moods/magenta-interface/#m-0f132ada-1111-4222-8333-444455556666 | skyler in #general, 2 Sep 2026, 10:00 UTC -> https://magenta.cryptograss.live/moods/general/#m-7a7a7a7a-1111-4222-8333-444455556666"
+    "FOOT Bill_Monroe rows=2 justin in #magenta-interface, 19 Oct 2026, 15:44 UTC -> https://magenta.pickipedia.xyz/moods/magenta-interface/#m-0f132ada-1111-4222-8333-444455556666 | skyler in #general, 2 Sep 2026, 10:00 UTC -> https://magenta.pickipedia.xyz/moods/general/#m-7a7a7a7a-1111-4222-8333-444455556666"
 expect "another page only its own" "FOOT Tony_Rice rows=1 justin in #magenta-interface"
 expect "a moved page keeps what was said of its old title" "FOOT Earl_Scruggs rows=1 re in #magenta-interface"
 expect "a page no message links shows nothing" "FOOT Cryptograss:Banjo_setups rows=0"

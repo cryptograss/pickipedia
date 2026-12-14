@@ -64,7 +64,7 @@ echo "\nThe ledger page:\n";
 $html = MoodLinks::render( $ledger, 'magenta-interface', static fn ( string $t ) => '/wiki/' . str_replace( ' ', '_', $t ) );
 check( 'each page linked here', str_contains( $html, '<a href="/wiki/Bill_Monroe">Bill Monroe</a>' ) );
 check( 'each message linked in magenta',
-	str_contains( $html, 'href="https://magenta.cryptograss.live/moods/magenta-interface/#m-0f132ada-1111-4222-8333-444455556666"' ) );
+	str_contains( $html, 'href="https://magenta.pickipedia.xyz/moods/magenta-interface/#m-0f132ada-1111-4222-8333-444455556666"' ) );
 check( 'who and when', str_contains( $html, '>justin, 19 Oct 2026, 15:44 UTC</a>' ) );
 check( 'nothing in it becomes markup', !str_contains( $html, '<script>' ) && !str_contains( $html, '<b>' )
 	&& str_contains( $html, '&lt;script&gt;' ) );
@@ -81,7 +81,7 @@ $foot = MoodLinks::footer( $found, 'Linked from magenta' );
 check( 'headed', str_contains( $foot, '<h2>Linked from magenta</h2>' ) );
 check( 'newest first', strpos( $foot, 'Newer' ) < strpos( $foot, 'Older' ) );
 check( 'naming each one\'s Mood', str_contains( $foot, '>justin in #magenta-interface, 19 Oct 2026, 15:44 UTC</a>' )
-	&& str_contains( $foot, 'href="https://magenta.cryptograss.live/moods/general/#m-aaaaaaaa"' ) );
+	&& str_contains( $foot, 'href="https://magenta.pickipedia.xyz/moods/general/#m-aaaaaaaa"' ) );
 check( 'nothing at all with none', MoodLinks::footer( [], 'Linked from magenta' ) === '' );
 $many = array_fill( 0, MoodLinks::SHOWN + 3, $found[0] );
 $foot = MoodLinks::footer( $many, 'Linked from magenta' );

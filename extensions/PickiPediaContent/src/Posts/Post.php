@@ -535,7 +535,7 @@ class Post {
 	 * so nothing magenta sends is trusted as markup here.
 	 *
 	 * @param mixed $found the decoded answer
-	 * @param string $magenta magenta's public address, e.g. https://magenta.cryptograss.live
+	 * @param string $magenta magenta's public address, e.g. https://magenta.pickipedia.xyz
 	 * @return array|null null: not a tiding
 	 */
 	public static function tiding( $found, string $magenta ): ?array {

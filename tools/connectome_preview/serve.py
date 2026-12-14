@@ -4,7 +4,7 @@ connectome0's preview server: this directory as it is, /bacon as the explorer's 
 it), and the wiki's own paths passed through to pickipedia.xyz, so Rabbithole (built into rabbithole/) runs here as it
 does there. A file here wins over the wiki's: assets/connectome/ is the branch being previewed.
 
-    python3 serve.py [port]        15080 is https://connectome0.hunter.cryptograss.live (.previews, one level up)
+    python3 serve.py [port]        15080 is https://connectome0.hunter.pickipedia.xyz (.previews, one level up)
 
 Passed through anonymously: no cookie or login goes to the wiki, so nothing here can write to it.
 Standard library only, so it runs in workbench as it is.
