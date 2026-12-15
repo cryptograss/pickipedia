@@ -80,6 +80,10 @@ class Hooks implements
 		$parser->setFunctionHook( 'downloadflac', static function ( $parser, $track = '' ) {
 			return CutFlac::forTrack( $parser, (string)$track );
 		} );
+		// {{#latestvideos:4}}: the newest video Releases, as thumbs (LatestVideos.php)
+		$parser->setFunctionHook( 'latestvideos', static function ( $parser, $limit = '' ) {
+			return LatestVideos::forPage( $parser, (string)$limit );
+		} );
 	}
 
 	/**

@@ -1,7 +1,8 @@
 <?php
 /**
  * Magic words of the PickiPediaReleases extension: {{#ontherecord:<track CID>|<record page>}}
- * (src/OnTheRecord.php), and {{#downloadflac:<track CID>}} (src/CutFlac.php).
+ * (src/OnTheRecord.php), {{#downloadflac:<track CID>}} (src/CutFlac.php), and
+ * {{#latestvideos:<how many>}} (src/LatestVideos.php).
  *
  * @file
  * @ingroup Extensions
@@ -13,4 +14,5 @@ $magicWords = [];
 $magicWords['en'] = [
 	'ontherecord' => [ 0, 'ontherecord' ],
 	'downloadflac' => [ 0, 'downloadflac' ],
+	'latestvideos' => [ 0, 'latestvideos' ],
 ];
