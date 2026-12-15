@@ -46,7 +46,6 @@
 <body>
 <header class="bar">
 	<button type="button" id="back" title="Back to where you were" hidden>←</button>
-	<button type="button" id="share" title="Keep this graph as it is now, and copy a link to it" aria-label="Keep this graph, and copy its link" hidden>🔗</button>
 	<a id="faqlink" href="/wiki/Cryptograss:Bacon_graphs/FAQ" target="_top" aria-controls="faq" aria-expanded="false" title="Questions and answers about the bacon graph">FAQ</a>
 	<a id="home" href="/wiki/Main_Page" target="_top" title="PickiPedia: the front page"><img src="/assets/connectome/pickipedia-mark.png" alt="" width="36" height="36"><span>PickiPedia</span></a>
 </header>
@@ -67,7 +66,10 @@
 		<aside id="card" aria-label="The one in the middle" hidden></aside>
 		<div id="zoom" role="dialog" aria-modal="true" aria-label="A closer look" hidden></div>
 		<div id="picbox" role="dialog" aria-modal="true" aria-label="A picture of this graph" hidden></div>
-		<button type="button" id="qr" hidden title="Scan it to pick up here on a phone; click to make it bigger"><svg aria-hidden="true"><path></path></svg><span>scan to pick up here</span></button>
+		<div id="qrbox">
+			<button type="button" id="share" title="Keep this graph as it is now, and copy a link to it" aria-label="Keep this graph, and copy its link" hidden>🔗<span> copy a link to this graph</span></button>
+			<button type="button" id="qr" hidden title="Scan it to pick up here on a phone; click to make it bigger"><svg aria-hidden="true"><path></path></svg><span>scan to pick up here</span></button>
+		</div>
 		<svg id="g" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="The connectome"></svg>
 		<div id="tip" role="status" hidden></div>
 		<div id="sheet" role="dialog" aria-label="What you're holding" hidden></div>
@@ -135,7 +137,7 @@
 		<div id="wayplay" hidden></div>
 	</section>
 	<section id="oracle" aria-labelledby="oracle-h" hidden><div class="card">
-		<h1 id="oracle-h">The Oracle of Bluegrass Bacon <span class="beta">beta 2</span></h1>
+		<h1 id="oracle-h">The Oracle of Bluegrass Bacon <span class="beta">beta 3</span></h1>
 		<div class="rocker" role="radiogroup" aria-label="What to do">
 			<label><input type="radio" name="oracle-mode" value="challenge"><b>challenge</b><span>the six degrees of bluegrass bacon</span></label>
 			<label><input type="radio" name="oracle-mode" value="explore"><b>explore</b><span>find music and connections and pickers</span></label>

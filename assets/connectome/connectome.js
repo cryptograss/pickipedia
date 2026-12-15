@@ -6506,18 +6506,38 @@ function onShare() {
 			box.replaceChildren( h( 'span', null, SHARED[ done.value.how ][ ok ? 0 : 1 ] ),
 				h( 'input', { readonly: true, value: done.value.url, 'aria-label': 'The link', onfocus: ( e ) => e.target.select() } ) );
 		}
-		box.hidden = false;
-		clearTimeout( onShare.t );
-		onShare.t = setTimeout( () => {
-			box.hidden = true;
-		}, 15000 );
+		sharedSay( box );
 	} );
 }
 
 /**
- * The shell's bar, pressed (BARLESS): its link button does what 🔗 does here, its FAQ what FAQ does. What they show
- * is this page's own, under where the bar was: the line with the link, the answers over the graph. With no graph
- * to keep (the Oracle), the link is the front page's own, or the challenge's.
+ * The note that says the link, shown for a quarter of a minute: just above the QR code's corner, where the 🔗 is
+ * (Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area - to the left at first, and then
+ * in the QR code area if you click."), whether the code is small or opened. Where no code is in sight (the Oracle's
+ * front page), it keeps the place the stylesheet gives it, under where the bar is.
+ */
+function sharedSay( box ) {
+	const corner = $( 'qrbox' ).getBoundingClientRect();
+	box.classList.toggle( 'by-qr', corner.width > 0 );
+	box.style.right = box.style.bottom = '';
+	box.hidden = false;
+	if ( corner.width > 0 ) {
+		// Above the corner, and never out of the top of the window: an opened code on a short screen leaves less than the note's height over it.
+		box.style.right = Math.max( 4, innerWidth - corner.right ) + 'px';
+		box.style.bottom = Math.max( 4, Math.min( innerHeight - corner.top + 6, innerHeight - box.offsetHeight - 4 ) ) + 'px';
+	}
+	clearTimeout( onShare.t );
+	onShare.t = setTimeout( () => {
+		box.hidden = true;
+	}, 15000 );
+}
+
+/**
+ * The shell's bar, pressed (BARLESS): its FAQ does what FAQ does here, and the answers come up over the graph. The
+ * bar had a link button too until 15 Dec 2026, when the 🔗 came to stand beside the QR code in every graph (Justin,
+ * #rabbithole, 20:07Z: "Move the link to the QR code area"); a shell from before then, still in a reader's browser,
+ * asks `share` as it did, and gets what it got: what 🔗 does here, or with no graph to keep (the Oracle) the link
+ * to the front page, or to the challenge.
  */
 function barAct( act ) {
 	if ( act === 'faq' ) {
@@ -6536,11 +6556,7 @@ function barAct( act ) {
 		copied.then( () => true, () => false ).then( ( ok ) => {
 			box.replaceChildren( h( 'span', null, ok ? 'Copied: the link to this page.' : 'The link to this page:' ),
 				h( 'input', { readonly: true, value: url, 'aria-label': 'The link', onfocus: ( e ) => e.target.select() } ) );
-			box.hidden = false;
-			clearTimeout( onShare.t );
-			onShare.t = setTimeout( () => {
-				box.hidden = true;
-			}, 15000 );
+			sharedSay( box );
 		} );
 	}
 }
@@ -6607,6 +6623,7 @@ function qrSay() {
 	const box = $( 'qr' );
 	box.hidden = MINI || !view || !!view.walk || !!view.way;            // the way found is a moment, not a place to pick up
 	if ( box.hidden ) {
+		$( 'qrbox' ).classList.remove( 'big' );                        // no code to have opened: the corner is the 🔗's alone, if it is anyone's
 		return;
 	}
 	const url = viewUrl();
@@ -7247,8 +7264,8 @@ let qrLook = 0;
 function qrRoom( quick ) {
 	clearTimeout( qrLook );
 	const look = () => {
-		const box = $( 'qr' );
-		if ( box.hidden || box.classList.contains( 'big' ) ) {
+		const box = $( 'qrbox' );                                      // the code and the 🔗 beside it: one corner, out of the way together
+		if ( ( $( 'qr' ).hidden && $( 'share' ).hidden ) || box.classList.contains( 'big' ) ) {
 			return;
 		}
 		box.classList.remove( 'tight' );
@@ -8329,7 +8346,8 @@ $( 'pathx' ).firstElementChild.addEventListener( 'click', () => {
 } );
 $( 'share' ).addEventListener( 'click', onShare );
 $( 'qr' ).addEventListener( 'click', () => {
-	$( 'qr' ).classList.toggle( 'big' );
+	$( 'qrbox' ).classList.toggle( 'big' );
+	$( 'shared' ).hidden = true;                                     // the note stood by the corner as it was
 	qrRoom( true );
 } );
 // The key: open while its button is pressed in (a finger, a keyboard), and for a mouse while it is on it.
@@ -8719,9 +8737,9 @@ function roundBox( cx, x, y, w, h, r ) {
 	cx.arcTo( x, y, x + w, y, r );
 	cx.closePath();
 }
-/** The Oracle's name across the top of a picture, "beta 2" after it as wherever it stands, and a rule under both. */
+/** The Oracle's name across the top of a picture, "beta 3" after it as wherever it stands, and a rule under both. */
 function pictureTitle( cx, pic, ink, soft, edge ) {
-	const across = 0.74 * Math.min( pic.wide, 2160 ), k = across / ORACLE_MARK.w, cap = ORACLE_MARK.cap * k, label = 'BETA 2';
+	const across = 0.74 * Math.min( pic.wide, 2160 ), k = across / ORACLE_MARK.w, cap = ORACLE_MARK.cap * k, label = 'BETA 3';
 	cx.save();
 	cx.font = '600 24px system-ui, -apple-system, "Segoe UI", sans-serif';
 	if ( 'letterSpacing' in cx ) {
