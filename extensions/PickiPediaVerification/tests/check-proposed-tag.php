@@ -138,6 +138,17 @@ namespace MediaWiki\Extension\PickiPediaVerification {
 		attribute( render( $multi ), 'data-pv-claim' ) === $multi,
 		var_export( attribute( render( $multi ), 'data-pv-claim' ), true ) );
 
+	// The parser's block-level pass runs over what the tag returns, line by line, and began a paragraph
+	// at a line break inside the attribute: the claim came back as "{{MusicianInfo\n<p>|name=...", and
+	// every proposed infobox's Verify answered "could not find the claim" (Skyler, 15 Dec 2026).
+	check( 'the opening tag is one line, its line breaks written as references',
+		!preg_match( '/[\r\n]/', attributeRegion( render( $multi ) ) )
+			&& str_contains( attributeRegion( render( $multi ) ), '{{Podcast&#10;|name=' ),
+		attributeRegion( render( $multi ) ) );
+	check( 'and a note with a line break keeps to one line too',
+		!preg_match( '/[\r\n]/', attributeRegion( render( 'x', [ 'note' => "page 9\npage 16" ] ) ) )
+			&& attribute( render( 'x', [ 'note' => "page 9\npage 16" ] ), 'data-note' ) === "page 9\npage 16" );
+
 	$quoted = '{{Podcast|description=The show they call "the picky one"}}';
 	check( 'double quotes do not break out of the attribute',
 		attribute( render( $quoted ), 'data-pv-claim' ) === $quoted );
