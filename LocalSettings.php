@@ -503,7 +503,9 @@ $wgPickiPediaVerificationBotGroups = [ 'bot', 'emergent' ];
 # person has read whole. The runner reads only such revisions there.
 # VersionControl: too (Justin, #ramp, 15 Dec 2026), where contemplations, the
 # Moods' to-do lists and the machine's copies of version control live together.
-# Its prose is gated like the main namespace's; the pages below are not.
+# Its prose is gated like the main namespace's; the pages below are not. Not
+# strict: as in the main namespace, a bot may take a verified line out of a
+# working document (a contemplation) without proposing the removal.
 $wgPickiPediaVerificationNamespaces = [ NS_MAIN, NS_INSTRUCTIONS, NS_VERSIONCONTROL ];
 $wgPickiPediaVerificationStrictNamespaces = [ NS_INSTRUCTIONS ];
 # Exempt by title: magenta's copies of pull requests, branches, issues and

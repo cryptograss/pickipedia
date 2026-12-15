@@ -282,7 +282,7 @@ namespace {
 
 	check( 'VersionControl is a gated namespace',
 		strpos( $gated[1] ?? '', 'NS_VERSIONCONTROL' ) !== false, $gated[0] ?? 'no line' );
-	check( 'and not a strict one: a copy may take back its own lines',
+	check( 'and not a strict one: a working document may lose a line, as in the main namespace',
 		strpos( $strictNs[1] ?? '', 'NS_VERSIONCONTROL' ) === false, $strictNs[0] ?? 'no line' );
 	foreach ( [
 		'VersionControl:PRs/magenta/436',            // pr_cards.py's own title
