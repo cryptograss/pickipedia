@@ -2299,7 +2299,9 @@ test( 'cardColumn: a column beside the graph where the frame is wide enough, thr
 	assert.equal( K.cardColumn( 895, 734 ), 280 );                       // Rabbithole's pane on a 1366px laptop
 	assert.equal( K.cardColumn( 1075, 734 ), 323 );
 	assert.equal( K.cardColumn( 1449, 1046 ), 400 );                     // and on a 1920px screen
-	assert.equal( K.cardColumn( 819, 734 ), 0 );                         // narrower: the corner
+	assert.equal( K.cardColumn( 809, 766 ), 280 );                       // the pane on a 1280px laptop: a column too (15 Dec 2026)
+	assert.equal( K.cardColumn( 680, 734 ), 280 );                       // and down to where the graph keeps 400 beside it
+	assert.equal( K.cardColumn( 679, 734 ), 0 );                         // narrower: the corner
 	assert.equal( K.cardColumn( 1449, 479 ), 0 );                        // too low for a column
 	assert.equal( K.cardColumn( 412, 860 ), 0 );                         // a phone
 } );

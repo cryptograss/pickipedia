@@ -1367,7 +1367,9 @@ body.mini #g { cursor: pointer; }
 	right: 6px;
 	display: block;
 	padding: 10px 12px 12px;
-	background: var( --surface );
+	/* see-through too, a little less than the corner's, its words being many (Justin, #connectome, 15 Dec 2026, 21:08Z:
+	   "Make the entire card slightly transparent"); whole again while it's pointed at or in use */
+	background: color-mix( in srgb, var( --surface ) 86%, transparent );
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -1375,12 +1377,16 @@ body.mini #g { cursor: pointer; }
 	/* the words and the picture grow with the column: 12.5px and 84px in the narrowest, 14px and 116px in the widest */
 	font-size: clamp( 12.5px, calc( var( --card-col, 280px ) / 28 ), 14px );
 }
-#card.column .col-head { display: flex; gap: 10px; align-items: flex-start; }
+#card.column:hover, #card.column:focus-within { background: var( --surface ); }
+/* the name, and what they play on the track on now where they're on it, in the middle of the picture's height */
+#card.column .col-head { display: flex; gap: 10px; align-items: center; }
 #card.column .card-face img { width: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); height: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); }
 #card.column .col-who { flex: 1 1 auto; min-width: 0; }
 #card.column .card-name { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; font-size: 1.5em; }
 #card.column .col-inst { margin: 1px 0 0; color: var( --link ); font: 400 1.12em var( --name ); }
-#card.column .col-sums { margin: 5px 0 0; color: var( --ink2 ); }
+#card.column .col-inst[hidden] { display: none; }
+#card.column .col-sums { margin: 0; color: var( --ink ); }
+#card.column .col-years { white-space: nowrap; }
 #card.column .col-sec { margin-top: 11px; padding-top: 8px; border-top: 1px solid var( --hair ); }
 #card.column .col-sec[hidden] { display: none; }
 #card.column h3 { margin: 0 0 4px; color: var( --ink2 ); font: 600 .84em/1.2 var( --ui ); letter-spacing: .06em; text-transform: uppercase; }
@@ -1535,7 +1541,14 @@ body.mini #g { cursor: pointer; }
 /* The rabbit in a picker's card's upper right, inside Rabbithole (connectome.js cardRabbit): an outline where a press
    sends the rabbit to them, green where the automatic rabbit is on them for now; the white rabbit on green where
    the reader put it there. */
-#card .card-rabbit { position: absolute; top: 4px; right: 4px; box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
+/* The card's corner (cardActs): the x that puts it away, and the rabbit under it. In a column they float at its top
+   right and keep there as it scrolls. */
+#card .card-acts { position: absolute; top: 4px; right: 4px; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#card.column .card-acts { position: sticky; top: 0; float: right; margin: -6px -8px 2px 6px; }
+#card .card-x { box-sizing: border-box; width: 28px; height: 28px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); font: 400 24px/1 var( --ui ); cursor: pointer; }
+#card .card-x:hover, #card .card-x:focus-visible { color: var( --ink ); background: color-mix( in srgb, var( --ink ) 10%, transparent ); }
+#card .card-x:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
+#card .card-rabbit { box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
 #card .card-rabbit:hover, #card .card-rabbit:focus-visible { opacity: 1; background: color-mix( in srgb, var( --green ) 16%, transparent ); }
 #card .card-rabbit:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
 #card .card-rabbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -1545,9 +1558,14 @@ body.mini #g { cursor: pointer; }
 #card .card-rabbit.set { background: var( --green ); color: var( --green ); opacity: 1; }
 #card .card-rabbit.set .rab { fill: #fff; stroke: none; }
 #card .card-rabbit.set .rab .eye { fill: var( --green ); }
-#card.has-rabbit .card-name { padding-right: 26px; }
-#card.compact .card-rabbit { top: 2px; right: 2px; width: 22px; height: 22px; padding: 2px; }
-#card.compact.has-rabbit .card-name { padding-right: 20px; }
+#card .card-name { padding-right: 26px; }
+#card.column .card-name { padding-right: 0; }
+#card.has-rabbit:not( .column ) .card-does { padding-right: 26px; }
+#card.compact .card-acts { top: 2px; right: 2px; gap: 2px; }
+#card.compact .card-x { width: 22px; height: 22px; font-size: 19px; }
+#card.compact .card-rabbit { width: 22px; height: 22px; padding: 2px; }
+#card.compact .card-name { padding-right: 20px; }
+#card.compact.has-rabbit .card-does { padding-right: 20px; }
 /* A song's card: what the headline's second line says of it. */
 #card .card-more { grid-area: does; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* A card's last line: where what it says came from, and when the build read it (sourceLine; Justin, #connectome, 29 Nov
