@@ -179,30 +179,28 @@ svg.cc a {
 }
 
 /*
- * A picker's page in words ({{#connectome:|words}}, src/Connectome.php): every record and show the bacon graphs
- * have them on, step by step in the graphs' own order. tools/connectome_words.py writes it; each line is a row as a
- * record's is anywhere on the wiki (.pp-row, ext.pickipediaContent.css), and each step's key is the line the graph
- * draws for it, as the card's legend draws it.
+ * A picker's page in words ({{#connectome:|words}}, src/Connectome.php): the records and shows the bacon graphs have
+ * them on, in the graphs' own order, a line each (tools/connectome_words.py). Quiet and close-set (Justin, #interfaces,
+ * 15 Dec 2026: "messy and loud ... much more compact"): each line's key is the line the graph draws for it, as the
+ * card's legend draws it; its name is a link, in no extra weight; the rest is muted, and cut short where it runs over.
  */
-.connectome-words .cw-lead {
-	margin: .3em 0 .2em;
+.connectome-words .cw-line {
+	padding: .12em 0;
+	line-height: 1.45;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.connectome-words .cw-step {
-	margin: 1.1em 0 0;
-	font-size: 1.08em;
-	font-weight: 600;
-}
-
-.connectome-words .cw-count {
-	font-size: .85em;
-	font-weight: 400;
+.connectome-words .cw-by,
+.connectome-words .cw-when,
+.connectome-words .cw-roles {
+	font-size: .88em;
 	color: #6b7566;
 }
 
-.connectome-words .cw-what {
-	padding-bottom: .25em;
-	border-bottom: 1px solid #d4dacd;
+.connectome-words .cw-roles::before {
+	content: '\00b7\00a0';
 }
 
 .connectome-words .cw-key {
@@ -232,15 +230,9 @@ svg.cc a {
 	border-top: 2px dotted #898781;
 }
 
-/* A day and a source's name are each said whole: "28 Aug 2026" broke after its 28 on a phone. */
-.connectome-words .cw-when,
-.connectome-words .cw-source {
-	white-space: nowrap;
-}
-
-/* What a step folds away: its summary is the way in, so it looks like one. */
+/* What folds away: its summary is the way in, so it looks like one. */
 .connectome-words .cw-more > summary {
-	padding: .45em .2em;
+	padding: .2em 0;
 	color: #0645ad;
 	cursor: pointer;
 }

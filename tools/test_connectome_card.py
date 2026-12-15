@@ -1095,7 +1095,7 @@ def test_build_says_each_pickers_page_in_words_beside_the_cards(tmp_path):
     cc.write(result, str(tmp_path), {'today': '2026-12-11'})
     said = (tmp_path / 'words' / cc.card_file('Kyle Tuttle')).read_text()            # named as its card is
     assert said.startswith('<div class="connectome-words" data-picker="Kyle Tuttle">')
-    assert 'Vowel Sounds' in said and 'banjo' in said and '1 record' in said
+    assert 'Vowel Sounds' in said and 'banjo' in said and 'class="cw-line"' in said
     assert not (tmp_path / 'cards' / cc.card_file('Kyle Tuttle')).read_text().startswith('<div class="connectome-words"')
     # a store with no whole (cards alone) says nothing, and still leaves the folder the build moves
     bare = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 11))
