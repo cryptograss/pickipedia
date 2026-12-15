@@ -69,45 +69,42 @@ def test_a_line_is_drawn_in_its_own_colour():
     assert [cw.key_of(k, t) for k, t in (('record', 2), ('show', 2), ('record', 1), ('show', 1), ('show', 0), ('record', 0))] \
         == ['gold', 'green', 'blue', 'ink', 'rest', 'rest']
     html = cw.words_for(G, 0, GRP)
-    assert html.count('cw-key cw-gold') == 2             # the step's heading and its one line
+    assert html.count('cw-key cw-gold') == 1             # its one line, and no heading
     assert 'cw-key cw-rest"></span> <a href="/bacon?m=wiki%3AShow%3AKyleTuttle-26482267"' in html
 
 
-def test_the_tapes_of_one_night_are_one_line_and_each_is_a_source():
+def test_the_tapes_of_one_night_are_one_line():
     lines = cw.pieces_of(G, 0, GRP)
     night = next(ln for ln in lines if ln['key'] == 'lma:lo2024-03-30.a')
     assert night['rows'] == [3, 4]
     assert night['roles'] == ['banjo']                      # the bracketed aside and "guest" left off
-    html = cw.words_for(G, 0, GRP)
-    assert ('the Live Music Archive: <a href="https://archive.org/details/lo2024-03-30.a">tape 1</a>, '
-            '<a href="https://archive.org/details/lo2024-03-30.b">tape 2</a>') in html
+    assert cw.words_for(G, 0, GRP).count('class="cw-line"') == 6
     # with no groups given, each tape is a line of its own
     assert len(cw.pieces_of(G, 0)) == 7
 
 
-def test_it_counts_what_it_lists():
+def test_no_preamble_and_no_headings():
+    # Justin, #interfaces, 15 Dec 2026: "Take out the description ... I never asked for that."
     said = text(cw.words_for(G, 0, GRP))
-    assert said.startswith('What the bacon graphs know of Kyle Tuttle: 3 records and 3 shows, 1998 to 2026, in the order')
-    one = graph([MUSIC[2]], [[[0, 'Banjo']]])
-    assert 'know of Kyle Tuttle: 1 record, 2024, in' in text(cw.words_for(one, 0))
+    assert said.startswith('4masks by Justin Myles Holmes 3 April, 2024')
+    assert 'bacon graphs' not in said and 'studio work' not in said and 'Creative Commons' not in said
 
 
-def test_a_line_says_whose_when_what_and_where_to_check():
+def test_a_line_says_whose_when_and_what_on_one_line():
     html = cw.words_for(G, 0, GRP)
     own = html[html.index('/bacon?m=arthel%3A4masks'):]
-    own = own[:own.index('</div></div>')]
+    own = own[:own.index('</div>')]
     assert '>4masks</a>' in own
     assert 'by <a href="/wiki/Justin_Myles_Holmes">Justin Myles Holmes</a>' in own      # a picker with a page
-    assert '<span class="pp-qualifier cw-when">3 April, 2024</span>' in own
-    assert '<span class="pp-chip">CC BY-SA 4.0</span>' in own
-    # the longest list of songs first, and a song with a page is a way to it
-    assert '5-string banjo &middot; Silver 44, <a href="/wiki/Song%3AAugust">August</a>, Victory &middot; ' in own
-    assert '<a href="/wiki/4masks">its page on PickiPedia</a>' in own
+    assert '<span class="cw-when">3 April, 2024</span>' in own
+    assert '<span class="cw-roles">5-string banjo</span>' in own
+    # the songs are the name's hover, the longest list first; the licence and the sources are the graph's to say
+    assert 'title="Silver 44, August, Victory"' in own
+    assert 'pp-chip' not in own and 'its page on PickiPedia' not in own
     # a record of the picker's own doesn't say "by" them; Discogs's month with no day is a month
     lust = html[html.index('/bacon?m=discogs%3A1"'):]
-    lust = lust[:lust.index('</div></div>')]
-    assert 'pp-by' not in lust and 'May 2024' in lust and 'banjo, vocals' in lust
-    assert '<a href="https://www.discogs.com/release/1">Discogs</a>' in lust
+    lust = lust[:lust.index('</div>')]
+    assert 'cw-by' not in lust and 'May 2024' in lust and 'banjo, vocals' in lust and 'Discogs' not in lust
     # an artist with no page here is named, not linked
     assert 'by Somebody</span>' in html
 
@@ -116,31 +113,50 @@ def test_a_show_is_named_as_a_person_would():
     assert cw.show_name(MUSIC[1]) == "Kyle Tuttle at Dee's Country Cocktail Lounge"
     assert cw.show_name(MUSIC[3]) == 'Leftover Salmon Live at Woodward Theatre'
     html = cw.words_for(G, 0, GRP)
-    assert '<span class="pp-qualifier cw-when">30 Mar 2024</span>' in html
-    assert '<span class="pp-qualifier cw-when">2026</span>' in html                 # a block says its year
-    assert 'archive.org</a>' in html                                        # a tape outside etree is archive.org's
+    assert '<span class="cw-when">30 Mar 2024</span>' in html
+    assert '<span class="cw-when">2026</span>' in html                     # a block says its year
 
 
-def test_a_long_step_shows_ten_and_folds_the_rest():
-    def many(n):
-        music = [row(f'lma:t{i:03d}', 'show', f'Band Live at Hall {i:03d} on 2020-01-{i + 1:02d}', f'2020-01-{i + 1:02d}', 'Band', 2,
-                     f'https://archive.org/details/t{i:03d}') for i in range(n)]
-        return graph(music, [[[0, '']] for _ in range(n)])
-    twelve = cw.words_for(many(12), 0)
-    assert '<details' not in twelve and twelve.count('class="pp-row"') == 12
-    thirteen = cw.words_for(many(13), 0)
-    head, fold = thirteen.split('<details class="cw-more">')
-    assert head.count('class="pp-row"') == 10 and fold.count('class="pp-row"') == 3
-    assert '<summary>and 3 more</summary>' in fold
-    assert 'Hall 012' in head and 'Hall 000' in fold                         # the newest are the ones in sight
+def test_ten_in_sight_five_of_a_colour_the_rest_folded():
+    # Justin, #interfaces, 15 Dec 2026: "10 total, 5 at most of each color, by priority, and then the 'more' button"
+    def many(n, tier=2, kind='show', at=0):
+        return [row(f'k{tier}{kind}{i:03d}', kind, f'{kind} {tier} {i:03d}', f'2020-01-{i + 1:02d}', 'Band', tier)
+                for i in range(at, at + n)]
+
+    def page(music):
+        return cw.words_for(graph(music, [[[0, '']] for _ in music]), 0)
+
+    def keys(part):
+        return re.findall(r'/bacon\?m=k(\d)(record|show)', part)
+    # one colour alone: five in sight, the newest, and the rest folded
+    head, fold = page(many(13)).split('<details class="cw-more">')
+    assert head.count('class="cw-line"') == 5 and fold.count('class="cw-line"') == 8
+    assert '<summary>8 more</summary>' in fold
+    assert 'show 2 012' in head and 'show 2 000' in fold
+    # four colours of plenty: five gold, five green, and nothing further down in sight
+    music = many(7, 2, 'record') + many(7, 2, 'show') + many(7, 1, 'record') + many(7, 1, 'show')
+    head, fold = page(music).split('<details class="cw-more">')
+    assert keys(head) == [('2', 'record')] * 5 + [('2', 'show')] * 5
+    # in the fold, the rest in the same order
+    assert keys(fold) == [('2', 'record')] * 2 + [('2', 'show')] * 2 + [('1', 'record')] * 7 + [('1', 'show')] * 7
+    # a thin colour leaves room for the next: two gold, five green, three blue
+    music = many(2, 2, 'record') + many(7, 2, 'show') + many(7, 1, 'record')
+    head, fold = page(music).split('<details class="cw-more">')
+    assert keys(head) == [('2', 'record')] * 2 + [('2', 'show')] * 5 + [('1', 'record')] * 3
+    # a colour, not a step: the dotted shows and the dotted records share their five
+    music = many(4, 1, 'show') + many(4, 0, 'show', 10) + many(4, 0, 'record')
+    head, fold = page(music).split('<details class="cw-more">')
+    assert keys(head).count(('0', 'show')) + keys(head).count(('0', 'record')) == 5 and len(keys(head)) == 9
+    # ten or fewer, five of a colour at most: no fold
+    assert '<details' not in page(many(5, 2, 'record') + many(5, 2, 'show'))
 
 
 def test_songs_past_the_most_are_counted():
     songs = [f'Song {i}' for i in range(15)]
     g = graph([MUSIC[2], MUSIC[6]], [[[0, ''], [1, '']], [[0, ''], [1, '']]], [[0, 1, [[0, 3, 1.0, songs], [1, 2, 1.0, songs]]]])
     html = cw.words_for(g, 0)
-    assert 'Song 11 and 3 more' in html                                      # a record names twelve
-    assert 'Song 3 and 11 more' in html                                      # a show, four
+    assert 'Song 11 and 3 more"' in html                                     # a record names twelve
+    assert 'Song 3 and 11 more"' in html                                     # a show, four
 
 
 def test_nobody_on_nothing_and_nothing_unescaped():
@@ -184,16 +200,11 @@ def test_a_night_stands_at_its_freest_tape():
     assert '/bacon?m=lma%3Ab-etree' in html and 'cw-key cw-green' in html and 'Other shows' not in html
 
 
-def test_a_line_with_only_its_source_says_it_beside_its_name():
+def test_every_line_is_one_line():
     html = cw.words_for(G, 0, GRP)
-    old = html[html.index('/bacon?m=lma%3Aold1998'):]
-    old = old[:old.index('</div></div>')]
-    assert 'pp-row-detail' not in old
-    assert '<span class="pp-qualifier cw-source">&middot; <a href="https://archive.org/details/old1998">archive.org</a></span>' in old
-    # a line that says what was played keeps its second line, the source at its end
-    lust = html[html.index('/bacon?m=discogs%3A1"'):]
-    lust = lust[:lust.index('</div></div>')]
-    assert 'cw-source' not in lust and '<div class="pp-row-detail">banjo, vocals &middot; <a href="https://www.discogs.com/release/1">Discogs</a>' in lust
+    assert 'pp-row' not in html and 'archive.org' not in html
+    for line in re.findall(r'<div class="cw-line">(.*?)</div>', html):
+        assert '<div' not in line
 
 
 def test_the_wikis_own_song_pages_say_a_lines_songs_first():
@@ -208,7 +219,7 @@ def test_the_wikis_own_song_pages_say_a_lines_songs_first():
     assert own['songs'] == [('Silver 44', '/wiki/Song%3ASilver_44'), ('Victory', '/wiki/Song%3AVictory'),
                             ('Hell or High Water', '/wiki/Song%3AHell_or_High_Water')]
     html = cw.words_for(g, 0, GRP)
-    assert 'Hohw' not in html and '<a href="/wiki/Song%3ASilver_44">Silver 44</a>, <a href="/wiki/Song%3AVictory">Victory</a>' in html
+    assert 'Hohw' not in html and 'title="Silver 44, Victory, Hell or High Water"' in html
     # a record no song page states keeps the ties' songs, each by its page's name where it has a page
     g2 = graph(MUSIC, CAST, [[0, 1, [[2, 3, 1.0, ['Barlows Jig', 'No Page Tune']]]]], songs={'Barlows Jig': '/wiki/Song%3ABarlow%27s_Jig'})
     lust = next(ln for ln in cw.pieces_of(g2, 0, GRP) if ln['key'] == 'discogs:1')

@@ -13,9 +13,10 @@ as a card is (the md5 of the page's title); {{#connectome:|words}} puts it in th
 The order is the graphs' own (Cryptograss:Bacon graphs/Priority, rule 2): Permanent studio work, Permanent shows,
 Full studio work, other shows; then what he didn't name, the records not known to be free of DRM. Inside a step the
 newest is first, as on a picker's card in the graph (connectome-core.js, career): Justin hasn't said how a step is
-ordered within itself, and this is blu's reading. A step with more than a dozen lines shows ten and folds the rest.
+ordered within itself, and this is blu's reading. Ten lines are in sight, at most five of one colour, the first by that
+order; the rest fold under "more" (Justin, #interfaces, 15 Dec 2026, 21:24Z).
 
-Every line is a way into its own graph, and names the source a reader can check it at.
+Every line is a way into its own graph, where its sources are.
 """
 import hashlib
 import html
@@ -24,12 +25,10 @@ from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlencode
 
 VIEWER = '/bacon'
-PRIORITY = '/wiki/Cryptograss:Bacon_graphs/Priority'
-RELEASE_TYPES = '/wiki/PickiPedia:Release_Types'
 OPENING = '<div class="connectome-words"'       # how every file here begins (Connectome.php reads nothing else)
-SHOWN = 10                                      # how many lines of a step are in sight ...
-FOLD_PAST = 12                                  # ... once it has more than this ("more than ten or so")
-MOST_SONGS = {'record': 12, 'show': 4}          # the most songs one line names; the rest are counted
+SHOWN = 10                                      # how many lines are in sight before "more" ...
+PER_COLOUR = 5                                  # ... and how many of them one colour may have
+MOST_SONGS = {'record': 12, 'show': 4}          # the most songs one line's hover names; the rest are counted
 
 MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 MERGE_BLOCK, MERGE_TIME, GENESIS_TIME = 15537394, 1663224162, 1438269973
@@ -37,21 +36,10 @@ SPELLED = re.compile(r'^(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|ju
                      r'(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?\s+(\d{4})$', re.I)
 NO_ROLE = {'featuring', 'guest', 'musician', 'performer', 'additional', 'other'}   # says nothing of what was played
 
-# The steps, in the graphs' order: the key's class (the line's colour in the graph), what the step is called, and
-# what puts a record or a show in it.
-STEPS = (
-    ('gold', f'<a href="{RELEASE_TYPES}">Permanent</a> studio work', 'Creative Commons: anybody may share it.'),
-    ('green', f'<a href="{RELEASE_TYPES}">Permanent</a> shows',
-     "A tape in the Live Music Archive's etree collection, or Creative Commons."),
-    ('blue', f'<a href="{RELEASE_TYPES}">Full</a> studio work', 'No DRM, by how its source says it was put out.'),
-    ('ink', 'Other shows',
-     'A tape kept outside etree, a night archive.org only streams, or a night nobody has a tape of here.'),
-    ('rest', 'Other records', 'Not known to be free of DRM.'),
-)
-
 
 def step_of(kind, tier):
-    """Which step a record or a show stands at: 0 to 4, as STEPS."""
+    """Which step a record or a show stands at, 0 to 4: Permanent studio work, Permanent shows, Full studio work, other
+    shows, other records."""
     if kind == 'show':
         return 1 if tier == 2 else 3
     return 0 if tier == 2 else (2 if tier == 1 else 4)
@@ -110,36 +98,6 @@ def roughly(date):
             pass
     y = year_of(s) or (re.search(r'\b(1[89]\d\d|20\d\d)\b', s) or [''])[0]
     return datetime(int(y), 1, 1, tzinfo=timezone.utc).timestamp() if y else None
-
-
-def licence_name(url):
-    """A Creative Commons licence by the name people know it by (connectome-core.js, licenceName)."""
-    m = re.search(r'creativecommons\.org/(licenses|publicdomain)/([a-z-]+)/([0-9.]+)', str(url or ''), re.I)
-    if not m:
-        return 'Creative Commons'
-    if m.group(1).lower() == 'publicdomain':
-        return ('CC0 ' if m.group(2).lower() == 'zero' else 'Public Domain Mark ') + m.group(3)
-    return 'CC ' + m.group(2).upper() + ' ' + m.group(3)
-
-
-def source_name(url, key='', tier=0):
-    """A source by its own name, from its address (connectome-core.js, sourceName)."""
-    u = str(url or '')
-    if 'archive.org' in u:
-        return 'archive.org' if tier != 2 and key.startswith('lma:') else 'the Live Music Archive'
-    if 'discogs.com' in u:
-        return 'Discogs'
-    if 'musicbrainz.org' in u:
-        return 'MusicBrainz'
-    if re.match(r'^https://[a-z0-9-]+\.bandcamp\.com/', u):
-        return 'Bandcamp'
-    if 'github.com/cryptograss/arthel' in u:
-        return "cryptograss's own notes"
-    if re.match(r'^https://(?:www\.)?si\.edu/object/', u):
-        return "the Smithsonian's Folklife catalog"
-    if re.match(r'^https://pickipedia\.xyz/|^/wiki/', u):
-        return 'its page on PickiPedia'
-    return 'the source'
 
 
 def roles_said(said):
@@ -278,82 +236,57 @@ def pieces_of(graph, who, grp=None, idx=None):
 
 
 def line_html(graph, who, ln, paged=None):
-    """One record or one show, as a row of the page: a head line and a detail line (ext.pickipediaContent.css).
-    paged: the pickers who have a page here, by name (found from the graph where not given)."""
-    music, people = graph['music'], graph['people']
+    """One record or one show, as one line: its colour, its name (a way into its own graph), whose it is where not the
+    picker's own, when, and what they played there, quietly. The songs are the line's hover; the sources are its graph's
+    to say (Justin, #interfaces, 15 Dec 2026, 21:24Z: "much more compact"). paged: the pickers who have a page here."""
+    people = graph['people']
     if paged is None:
         paged = {p[0] for p in people if p[1]}
     m = ln['m']
-    key, kind, artist, date, title, tier, source, page = m[:8]
+    key, kind, artist, date, title, tier = m[:6]
     name = show_name(m) if kind == 'show' else (title or key)
-    head = [f'<span class="cw-key cw-{key_of(kind, tier)}"></span>', link(graph_of(key), name)]
-    me = people[who][0]
-    if kind != 'show' and artist and artist != me:
-        head.append('<span class="pp-by">by '
-                    + (link('/wiki/' + quote(artist.replace(' ', '_')), artist) if artist in paged else e(artist)) + '</span>')
+    songs = [s for s, _ in ln['songs'][:MOST_SONGS.get(kind, 4)]]
+    more = len(ln['songs']) - len(songs)
+    hover = ', '.join(songs) + (f' and {more} more' if more > 0 else '')
+    out = [f'<span class="cw-key cw-{key_of(kind, tier)}"></span>',
+           f'<a href="{e(graph_of(key))}"' + (f' title="{e(hover)}"' if hover else '') + f'>{e(name)}</a>']
+    if kind != 'show' and artist and artist != people[who][0]:
+        out.append('<span class="cw-by">by '
+                   + (link('/wiki/' + quote(artist.replace(' ', '_')), artist) if artist in paged else e(artist)) + '</span>')
     if when(date):
-        head.append(f'<span class="pp-qualifier cw-when">{e(when(date))}</span>')
-    licence = (graph.get('licences') or {}).get(str(ln['rows'][0]))
-    if licence and licence[0]:
-        head.append(f'<span class="pp-chip">{e(licence_name(licence[0]))}</span>')
-    detail = []
+        out.append(f'<span class="cw-when">{e(when(date))}</span>')
     if ln['roles']:
-        detail.append(e(', '.join(ln['roles'])))
-    if ln['songs']:
-        named = [link(at, s) if at else e(s) for s, at in ln['songs'][:MOST_SONGS.get(kind, 4)]]
-        more = len(ln['songs']) - len(named)
-        detail.append(', '.join(named) + (f' and {more} more' if more > 0 else ''))
-    # Where a reader checks it: its page here, where it has one; else each source that says it. The tapes of one
-    # night are each their own source.
-    if page:
-        detail.append(link(page, 'its page on PickiPedia'))
-    else:
-        srcs = [(music[i][6], music[i]) for i in ln['rows'] if music[i][6]]
-        if len(srcs) == 1:
-            detail.append(link(srcs[0][0], source_name(srcs[0][0], key, tier)))
-        elif srcs:
-            detail.append(e(source_name(srcs[0][0], key, tier)) + ': '
-                          + ', '.join(link(u, f'tape {n}') for n, (u, _) in enumerate(srcs, 1)))
-    # A line with nothing to say but its source says it beside its name: seventy tapes are seventy lines, not twice that.
-    if len(detail) == 1 and not ln['roles'] and not ln['songs']:
-        head.append(f'<span class="pp-qualifier cw-source">&middot; {detail.pop()}</span>')
-    return ('<div class="pp-row"><div class="pp-row-head">' + ' '.join(head) + '</div>'
-            + (f'<div class="pp-row-detail">{" &middot; ".join(detail)}</div>' if detail else '') + '</div>')
+        out.append(f'<span class="cw-roles">{e(", ".join(ln["roles"]))}</span>')
+    return '<div class="cw-line">' + ' '.join(out) + '</div>'
 
 
-def plural(n, one, many=None):
-    return f'{n} {one if n == 1 else (many or one + "s")}'
+def in_sight(lines):
+    """Which lines are in sight before "more": the first by priority, at most PER_COLOUR of one colour and SHOWN in all
+    (Justin, #interfaces, 15 Dec 2026, 21:24Z: "10 total, 5 at most of each color, by priority")."""
+    taken, shown = {}, []
+    for ln in lines:
+        if len(shown) == SHOWN:
+            break
+        hue = key_of(ln['m'][1], ln['m'][5])
+        if taken.get(hue, 0) < PER_COLOUR:
+            taken[hue] = taken.get(hue, 0) + 1
+            shown.append(ln)
+    return shown
 
 
 def words_for(graph, who, grp=None, idx=None, paged=None):
-    """The page's words for picker `who`; '' for a picker the graph has on nothing."""
+    """The page's words for picker `who`; '' for a picker the graph has on nothing. No preamble and no headings: the
+    lines, each in its graph colour, in the graphs' order; the rest behind "more", in the same order."""
     lines = pieces_of(graph, who, grp, idx)
     if not lines:
         return ''
-    name = graph['people'][who][0]
-    records = sum(1 for ln in lines if ln['m'][1] != 'show')
-    shows = len(lines) - records
-    years = sorted(int(y) for y in (year_of(ln['m'][3]) for ln in lines) if y)
-    span = '' if not years else (f', {years[0]}' if years[0] == years[-1] else f', {years[0]} to {years[-1]}')
-    count = ' and '.join(x for x in (plural(records, 'record') if records else '', plural(shows, 'show') if shows else '') if x)
-    out = [f'{OPENING} data-picker="{e(name)}">',
-           f'<p class="cw-lead">What the {link(VIEWER + "?" + urlencode({"p": name}), "bacon graphs")} know of {e(name)}: '
-           f'{count}{span}, in {link(PRIORITY, "the order the graphs draw from")}. '
-           'Each name opens its own graph, and each line says where a reader can check it.</p>']
-    for n, (cls, called, what) in enumerate(STEPS):
-        mine = [ln for ln in lines if ln['step'] == n]
-        if not mine:
-            continue
-        out.append(f'<div class="cw-step"><span class="cw-key cw-{cls}"></span> {called} '
-                   f'<span class="cw-count">{len(mine)}</span></div>'
-                   f'<div class="pp-row-note cw-what">{e(what)}</div>')
-        rows = [line_html(graph, who, ln, paged) for ln in mine]
-        if len(rows) > FOLD_PAST:
-            out.append(''.join(rows[:SHOWN]))
-            out.append(f'<details class="cw-more"><summary>and {len(rows) - SHOWN} more</summary>'
-                       + ''.join(rows[SHOWN:]) + '</details>')
-        else:
-            out.append(''.join(rows))
+    shown = in_sight(lines)
+    rest = [ln for ln in lines if not any(ln is s for s in shown)]
+    out = [f'{OPENING} data-picker="{e(graph["people"][who][0])}">']
+    out.extend(line_html(graph, who, ln, paged) for ln in shown)
+    if rest:
+        out.append(f'<details class="cw-more"><summary>{len(rest)} more</summary>'
+                   + ''.join(line_html(graph, who, ln, paged) for ln in rest) + '</details>')
     out.append('</div>')
     return ''.join(out)
 
