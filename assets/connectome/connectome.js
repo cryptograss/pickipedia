@@ -487,13 +487,13 @@ function parse0( q ) {
 	}
 	// Rabbithole's traverse (Justin, #connectome, 18 Nov 2026): a picker taking a solo, the song on now beside them.
 	// A soloist the graph doesn't know (a name it has under another, a guest): the song stays, in its own view.
-	const playing = q.get( 'playing' );
+	const playing = K.cutFrom( G.songcast, q.get( 'playing' ) );     // whole, or as a link says it short (K.cutFrom)
 	if ( playing && G.songcast && G.songcast[ playing ] ) {
 		const p = K.find( G, q.get( 'p' ) || q.get( 'a' ) );
 		return p !== null ? { a: p, playing } : { s: G.songcast[ playing ].song, cut: playing };
 	}
 	const s = q.get( 's' );                                      // a song, by name: its cut's cast (the song card's explore)
-	const cut = q.get( 'cut' );                                  // a cut, by its cid: its own graph (Justin, #connectome, 01:58Z)
+	const cut = K.cutFrom( G.songcast, q.get( 'cut' ) );         // a cut, by its cid, or the beginning of it: its own graph (Justin, #connectome, 01:58Z)
 	if ( cut && G.songcast && G.songcast[ cut ] && ( !s || G.songcast[ cut ].song === s ) ) {
 		return { s: G.songcast[ cut ].song, cut };
 	}
@@ -6485,7 +6485,7 @@ async function share() {
 	const doc = keptDoc( kind ), text = K.keptText( doc ), id = await K.keptId( kind, text );
 	const who = await wiki( { action: 'query', meta: 'userinfo|tokens', type: 'csrf' } );
 	if ( who.query.userinfo.anon ) {
-		return { url: location.origin + '/bacon' + doc.view, how: 'today' };
+		return { url: location.origin + '/bacon' + K.shortLink( doc.view ), how: 'today' };
 	}
 	const r = await wiki( { action: 'edit', title: 'Bacon:' + id, text: keptPage( id, doc, text ), summary: 'A bacon graph, kept as shared',
 		createonly: 1, assert: 'user', token: who.query.tokens.csrftoken }, true );
@@ -6634,7 +6634,7 @@ let qrFor = '';
 /** The view in sight as a reader would open it: what its QR code says, on the screen and on a picture. */
 function viewUrl() {
 	const here = /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname.replace( /[^/]*$/, '' );
-	return location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + rawAddress( view ) );
+	return location.origin + ( KEPT ? '/bacon/' + KEPT.id : here + K.shortLink( rawAddress( view ) ) );   // a cut said short: this is the link to hand on
 }
 function qrSay() {
 	const box = $( 'qr' );

@@ -2353,3 +2353,30 @@ test( 'career: in order by the day, however the source wrote it: in words, by bl
 	assert.deepEqual( c.shows.map( ( m ) => m.title ), [ 'After', 'MOOS Space', 'Before' ] );
 	assert.deepEqual( c.years, [ 2013, 2024 ] );
 } );
+
+test( 'a cut is said short in a link, and read back from its beginning', () => {
+	const AUGUST = 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a', PAINT = 'QmcBuh5HCvVCCdCz6KqWf891QkXeKc3T7QBaToYE8mSLtS';
+	const VIDEO = 'bafybeiavz2kvaf4rfv7q46hxse4fk2tcqpzm4mgr67jbdqa2wpdarcie5y';
+	const songcast = { [ AUGUST ]: { song: 'August' }, [ PAINT ]: { song: 'Paint Exchange' } };
+	// 12 characters, as git takes the beginning of a hash; 16 of a bafy… one, whose first seven are every one's
+	assert.equal( K.shortCid( AUGUST ), 'QmS3QEZFa1c7' );
+	assert.equal( K.shortCid( VIDEO ), 'bafybeiavz2kvaf4' );
+	assert.equal( K.shortCid( 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
+	assert.equal( K.shortCid( 'lma:sgp' ), 'lma:sgp' );
+	// the link the QR code and the 🔗 hand out: the cut short, the rest as it was
+	assert.equal( K.shortLink( '?s=August&cut=' + AUGUST ), '?s=August&cut=QmS3QEZFa1c7' );
+	assert.equal( K.shortLink( '?p=Cory+Walker&playing=' + AUGUST + '&card=0' ), '?p=Cory+Walker&playing=QmS3QEZFa1c7&card=0' );
+	assert.equal( K.shortLink( 'https://pickipedia.xyz/bacon?s=August&cut=' + AUGUST ), 'https://pickipedia.xyz/bacon?s=August&cut=QmS3QEZFa1c7' );
+	assert.equal( K.shortLink( '?p=Kyle+Tuttle' ), '?p=Kyle+Tuttle' );
+	assert.equal( K.shortLink( '/bacon' ), '/bacon' );
+	// read: the whole CID stands, a beginning is the one cut that begins so
+	assert.equal( K.cutFrom( songcast, AUGUST ), AUGUST );
+	assert.equal( K.cutFrom( songcast, 'QmS3QEZFa1c7' ), AUGUST );
+	assert.equal( K.cutFrom( songcast, 'QmcBuh5H' ), PAINT );
+	// none begins so, or two do, or it is no beginning of a CID: as said, and the graph holds no such cut
+	assert.equal( K.cutFrom( songcast, 'QmZZZZZZZZZZ' ), 'QmZZZZZZZZZZ' );
+	assert.equal( K.cutFrom( { QmAbCdEf12aaaa: {}, QmAbCdEf12bbbb: {} }, 'QmAbCdEf12' ), 'QmAbCdEf12' );
+	assert.equal( K.cutFrom( songcast, 'Qm' ), 'Qm' );
+	assert.equal( K.cutFrom( songcast, null ), null );
+	assert.equal( K.cutFrom( null, 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
+} );
