@@ -3125,9 +3125,13 @@ export function foxZoom( r, least ) {
  * (career), and the graph has everything beside it, top to bottom, with every place of its ring.
  *
  * From CARD_COL.from wide (Rabbithole's pane on a 1366px laptop is 895, and keeps 607 for the graph): three tenths of
- * the frame, 280 to 400px.
+ * the frame, 280 to 400px. It was 820, and below that the card sat in the corner, over the drawing's upper right
+ * (Justin, #connectome, 15 Dec 2026, 21:08Z: "With the card open, it's very easy for it to cover the graph ... I'd
+ * really like the graph to somewhat prefer not appearing under the card; if the card is present, then let's increase
+ * the information density on the left side of the pane"). From 680 (the pane on a 1280px laptop is 809) the graph
+ * keeps 400px or more beside the column, as much as a phone gives it; under that, the corner.
  */
-export const CARD_COL = { from: 820, tall: 480, part: 0.3, least: 280, most: 400 };
+export const CARD_COL = { from: 680, tall: 480, part: 0.3, least: 280, most: 400 };
 export function cardColumn( wide, tall ) {
 	return wide >= CARD_COL.from && tall >= CARD_COL.tall
 		? Math.round( Math.max( CARD_COL.least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) ) : 0;
