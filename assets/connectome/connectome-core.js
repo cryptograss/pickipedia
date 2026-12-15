@@ -3744,6 +3744,49 @@ function qrPenalty( rows ) {
 	return p;
 }
 
+/*
+ * A cut's CID, said short in a link (Justin, #rabbithole, 15 Dec 2026, 22:29Z: "urls by default are outrageously
+ * long, including two full UUIDs"; 22:51Z: "sounds good to take truncated UUIDs for uris. And we need a way to
+ * harvest them for sharing too"). A link the graph hands out (its QR code, its 🔗) says a cut by its first 12
+ * characters, as git takes the beginning of a hash: 16 of a bafy… one, whose first seven every one of them shares.
+ * Read, a beginning is the one cut the graph holds that begins so. Rabbithole says the same in its own address
+ * (rabbithole, src/cid.js). Inside the graph, and in what it tells the shell, a cut is its whole CID.
+ */
+const CID_WHOLE = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/, CID_START = /^(Qm[1-9A-HJ-NP-Za-km-z]{6,43}|baf[a-z2-7]{9,})$/;
+
+/** A CID as a link says it; anything else as it is. */
+export function shortCid( cid ) {
+	return CID_WHOLE.test( cid || '' ) ? cid.slice( 0, cid[ 0 ] === 'Q' ? 12 : 16 ) : cid;
+}
+
+/**
+ * The cut a link names, out of those the graph holds (songcast's keys): itself where the graph holds it, else the
+ * one that begins so. As said, where none does or two do (git refuses a short hash two commits share), or where it
+ * is no beginning of a CID at all: the graph then holds no such cut, as it always could.
+ */
+export function cutFrom( songcast, said ) {
+	if ( !said || !songcast || songcast[ said ] || !CID_START.test( said ) ) {
+		return said;
+	}
+	const found = Object.keys( songcast ).filter( ( cid ) => cid.startsWith( said ) );
+	return found.length === 1 ? found[ 0 ] : said;
+}
+
+/** A link to a view with its cut said short: the query of a view's address (rawAddress), or a whole URL. */
+export function shortLink( link ) {
+	const at = link.indexOf( '?' );
+	if ( at < 0 ) {
+		return link;
+	}
+	const q = new URLSearchParams( link.slice( at + 1 ) );
+	for ( const key of [ 'cut', 'playing' ] ) {
+		if ( q.get( key ) ) {
+			q.set( key, shortCid( q.get( key ) ) );
+		}
+	}
+	return link.slice( 0, at + 1 ) + q;
+}
+
 /** A QR code as one SVG path, a module a unit, inside a quiet zone of four. */
 export function qrPath( code ) {
 	let d = '';
