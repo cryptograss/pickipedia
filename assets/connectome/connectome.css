@@ -1035,20 +1035,10 @@ body.mini #g { cursor: pointer; }
 
 /* A bacon graph kept as shared (connectome.js, keptSay and onShare): the 🔗 that keeps it, the note that says
    the link, and over a kept one, what it is and what has changed since; a line that has lost a source since is
-   dashed, one that has lost them all dotted and faint. */
-#share {
-	margin-left: auto;
-	padding: 2px 9px;
-	border: 1px solid var( --axis );
-	border-radius: 6px;
-	background: var( --surface );
-	color: var( --ink );
-	font: 15px var( --ui );
-	cursor: pointer;
-}
-#share:hover { background: var( --hover ); }
+   dashed, one that has lost them all dotted and faint. The 🔗 itself was in the bar until 15 Dec 2026, and is
+   beside the QR code now (#qrbox, below). */
 
-/* The FAQ's link in the bar, at its right end (beside the 🔗 when that shows), and the FAQ over the graph
+/* The FAQ's link in the bar, at its right end, and the FAQ over the graph
    (connectome.js, openFaq): the wiki page's words in the graph's own type. */
 #faqlink {
 	margin-left: auto;
@@ -1061,7 +1051,6 @@ body.mini #g { cursor: pointer; }
 	text-decoration: none;
 	white-space: nowrap;
 }
-#share:not( [hidden] ) + #faqlink { margin-left: 0; }
 /* Whose graph this is, at the bar's right end, and the way to the wiki's front page (Justin, #connectome, 20 Nov
    2026: "Full-screen bacon graphs need to have a nice pickipedia logo in the top-right"): the mark, which is the
    logo's art with no word under it, and the word set beside it at a size it can be read. On a phone, where the
@@ -1170,8 +1159,9 @@ body.mini #g { cursor: pointer; }
 	margin-top: 1.5em;
 	font-size: 13px;
 }
-#share:disabled { opacity: .5; cursor: progress; }
-#share[hidden] { display: none; }
+/* The note that says the link: over everything, and beside the QR code where the 🔗 was pressed (onShare puts it
+   just above that corner, `right` and `bottom` set on it). Where there is no code to stand by (the Oracle's front
+   page, asked by a shell's bar from before the 🔗 moved), under where the bar is, as it was. */
 #shared {
 	position: fixed;
 	top: 46px;
@@ -1190,6 +1180,7 @@ body.mini #g { cursor: pointer; }
 	box-shadow: 0 4px 18px rgba( 0, 0, 0, .18 );
 }
 #shared[hidden] { display: none; }
+#shared.by-qr { top: auto; }
 #shared input {
 	width: 100%;
 	box-sizing: border-box;
@@ -1223,12 +1214,23 @@ body.mini #g { cursor: pointer; }
    corner is where a graph has least, but a name or a mark does come to stand there in some views, and the code
    lay over them once (Justin, 20 Nov, 01:03Z: "the cards need to do a better job of staying out of the way"). So
    where anything of the drawing would be under it, it folds to a mark of itself (.tight, set by qrRoom()). A
-   click makes it big enough to scan across a table, for as long as that is wanted, and another puts it back. */
-#qr {
+   click makes it big enough to scan across a table, for as long as that is wanted, and another puts it back.
+
+   The link to this graph is here with it: the two are one thing, this view to pick up somewhere else, said two
+   ways (Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area - to the left at first, and
+   then in the QR code area if you click."). So the 🔗 stands to the code's left while the code is small, and
+   once the code is opened they are one plate: the code, and under it the 🔗 with its words. The note that says
+   the link comes up just above (#shared). #qrbox is the corner; .tight and .big are its, for both. */
+#qrbox {
 	position: absolute;
 	right: 8px;
 	bottom: calc( var( --path, 0px ) + 6px );
 	z-index: 6;
+	display: flex;
+	align-items: flex-end;
+	gap: 5px;
+}
+#qr {
 	display: flex;
 	flex-direction: row-reverse;
 	align-items: center;
@@ -1247,9 +1249,42 @@ body.mini #g { cursor: pointer; }
 #qr svg { display: block; flex: 1 1 0; min-width: 0; aspect-ratio: 1; }
 #qr path { fill: #111; }
 #qr span { flex: none; writing-mode: vertical-rl; transform: rotate( 180deg ); }
-#qr:not( .big ) span { display: none; }
-#qr.tight:not( .big ) { width: 26px; padding: 2px; border-radius: 4px; opacity: .8; }
-#qr.big { width: min( 70vmin, 380px ); padding: 4px 4px 4px 2px; cursor: zoom-out; font-size: 13px; box-shadow: 0 6px 24px rgba( 0, 0, 0, .25 ); }
+#qrbox:not( .big ) #qr span { display: none; }
+#qrbox.tight:not( .big ) #qr { width: 26px; padding: 2px; border-radius: 4px; opacity: .8; }
+#share {
+	flex: none;
+	min-width: 28px;
+	height: 26px;
+	padding: 0 6px;
+	border: 1px solid var( --axis );
+	border-radius: 6px;
+	background: var( --surface );
+	color: var( --ink );
+	font: 14px/1 var( --ui );
+	white-space: nowrap;
+	cursor: pointer;
+}
+#share:hover { background: var( --hover ); }
+#share:disabled { opacity: .5; cursor: progress; }
+#share[hidden] { display: none; }
+#qrbox:not( .big ) #share span { display: none; }
+#qrbox.tight:not( .big ) #share { min-width: 24px; height: 24px; padding: 0 4px; font-size: 12px; opacity: .8; }
+/* Opened: one white plate, whatever the paper, so the code scans. The code first, the link under it. */
+#qrbox.big {
+	z-index: 7;                              /* over the key, the options and "others" (6), which it reaches on a phone */
+	flex-direction: column-reverse;
+	align-items: stretch;
+	gap: 4px;
+	width: min( 70vmin, 380px );
+	padding: 4px;
+	border: 1px solid var( --hair );
+	border-radius: 6px;
+	background: #fff;
+	box-shadow: 0 6px 24px rgba( 0, 0, 0, .25 );
+}
+#qrbox.big #qr { width: auto; padding: 0 0 0 2px; border: 0; cursor: zoom-out; font-size: 13px; }
+#qrbox.big #share { height: 30px; border-color: #bbb; background: #f4f4f4; color: #111; font-size: 13px; }
+#qrbox.big #share:hover { background: #e8e8e8; }
 @media ( max-width: 760px ), ( max-height: 480px ) {
 	#qr { width: 54px; }
 	#legend .lg { white-space: normal; }
@@ -1327,7 +1362,7 @@ body.mini #g { cursor: pointer; }
    The drawing gives up the column's width and has all its own height; the card is as tall as what it says, to the
    frame's foot, and scrolls past that. The code in the corner stands beside it. */
 #stage.card-col #g { width: calc( 100% - var( --card-col, 0px ) ); }
-#stage.card-col #qr { right: calc( var( --card-col, 0px ) + 8px ); }
+#stage.card-col #qrbox { right: calc( var( --card-col, 0px ) + 8px ); }
 #card.column {
 	right: 6px;
 	display: block;
@@ -1910,8 +1945,9 @@ body.in-rabbithole:not(.steering) #path { display: none; }
 	font-variant: small-caps;
 	letter-spacing: .06em;
 }
-/* "beta 2", after the Oracle's name wherever it stands (Justin, #connectome, 4 Dec 2026, 06:30Z): small, in the
-   interface's own letters, level with the name's capitals. */
+/* "beta 3" (it was "beta 2" until Justin, #rabbithole, 15 Dec 2026, 20:07Z), after the Oracle's name wherever it
+   stands (Justin, #connectome, 4 Dec 2026, 06:30Z): small, in the interface's own letters, level with the name's
+   capitals. */
 #oracle h1 .beta {
 	display: inline-block;
 	margin-left: 6px;
