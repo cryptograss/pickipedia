@@ -501,8 +501,18 @@ $wgPickiPediaVerificationBotGroups = [ 'bot', 'emergent' ];
 # a line away or move it either without proposing that
 # (<proposed action="remove">), so a page with nothing proposed on it is one a
 # person has read whole. The runner reads only such revisions there.
-$wgPickiPediaVerificationNamespaces = [ NS_MAIN, NS_INSTRUCTIONS ];
+# VersionControl: too (Justin, #ramp, 15 Dec 2026), where contemplations, the
+# Moods' to-do lists and the machine's copies of version control live together.
+# Its prose is gated like the main namespace's; the pages below are not.
+$wgPickiPediaVerificationNamespaces = [ NS_MAIN, NS_INSTRUCTIONS, NS_VERSIONCONTROL ];
 $wgPickiPediaVerificationStrictNamespaces = [ NS_INSTRUCTIONS ];
+# Exempt by title: magenta's copies of pull requests, branches, issues and
+# deploys (rewritten whole at every sync: a verify there is wiped at the next),
+# and each Mood's to-do list, as pickipedia-mcp exempts them (verification.ts).
+$wgPickiPediaVerificationExemptTitles = [
+	'#^VersionControl:(PRs|Branches|Issues|Deploys)/#',
+	'#^VersionControl:Todo/[^/]+$#',
+];
 
 # PickiPediaContent - article styling, and the Lua behind the Module: pages
 # Must load after Scribunto, whose library paths it adds to. A Module: page
