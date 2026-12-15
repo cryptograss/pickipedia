@@ -103,6 +103,8 @@ pipeline {
                     php tests/check-night.php
                     # The sidebar's mark: each drawing the server may choose has its pictures and its rules.
                     php tests/check-logo.php
+                    # The sidebar: magenta where the Main Page link was.
+                    php tests/check-sidebar.php
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
