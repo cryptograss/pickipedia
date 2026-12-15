@@ -102,8 +102,14 @@ function init() {
 
 	const yamlText = mw.config.get( 'wgRecordingMetadataYaml' ) || '';
 	let trackData;
+	// What the page says that this editor doesn't edit (a track's `state`; `music_starts`, where its music begins
+	// past any talk at its head): written back as it was. A save used to write the editor's four keys and no others,
+	// so a production track went back to alpha at its next edit here. Rabbithole's own editor keeps them so too.
+	let kept = {};
 	try {
 		const parsed = jsYaml.load( yamlText ) || {};
+		kept = Object.fromEntries( Object.entries( parsed && typeof parsed === 'object' && !Array.isArray( parsed ) ? parsed : {} )
+			.filter( ( [ key ] ) => [ 'title', 'timeline', 'ensemble', 'standardSectionLength' ].indexOf( key ) === -1 ) );
 		trackData = {
 			title: parsed.title || mw.config.get( 'wgTitle' ) || 'untitled',
 			timeline: parsed.timeline || {},
@@ -243,6 +249,7 @@ function init() {
 		if ( data.title ) {
 			out.title = data.title;
 		}
+		Object.assign( out, kept );
 		return jsYaml.dump( out, { sortKeys: false, lineWidth: 120 } );
 	}
 }
