@@ -148,9 +148,18 @@ class ParserHooks implements ParserFirstCallInitHook, BeforePageDisplayHook {
 			$attributes['data-pv-action'] = 'remove';
 		}
 
+		// Line breaks go in as character references, so the opening tag is one line. What a tag hook
+		// returns still goes through the parser's block-level pass, which works line by line: a line
+		// break inside data-pv-claim began a paragraph there, and every proposed infobox carried
+		// "{{MusicianInfo\n<p>|name=..." for a claim, which matches nothing in the page source. Its
+		// Verify answered "Could not find the claim in page source" (Skyler, #connectome, 15 Dec 2026,
+		// on Samson Grisman; the same on every proposed MusicianInfo, BandInfo and Record box). The
+		// browser reads &#10; back as the line break, so the gadget gets the wikitext as written.
 		$open = '<' . $element;
 		foreach ( $attributes as $name => $value ) {
-			$open .= ' ' . $name . '="' . htmlspecialchars( $value, ENT_QUOTES ) . '"';
+			$open .= ' ' . $name . '="'
+				. str_replace( [ "\r", "\n" ], [ '&#13;', '&#10;' ], htmlspecialchars( $value, ENT_QUOTES ) )
+				. '"';
 		}
 		$open .= '>';
 
