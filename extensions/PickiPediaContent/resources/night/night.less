@@ -371,14 +371,12 @@
 		background-color: var( --night-panel );
 		color: var( --night-ink );
 	}
-	/* A box of ours that stays pale by night keeps day's ink and day's links on it. */
-	.bot-proposal, .claim-unverified, .pp-record-box, .pp-record-box .pp-record-meta,
-	.pp-song-card, .pp-connectome-card { color: #261c15; }
-	.bot-proposal a:not( .new ), .claim-unverified a:not( .new ),
-	.pp-record-box a:not( .new ), .pp-song-card a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
+	/* A box of ours that stays pale by night keeps day's ink and day's links on it. (The infoboxes were
+	   here too, until they went dark: "Infoboxes, drawn for night", below.) */
+	.bot-proposal, .claim-unverified, .pp-connectome-card { color: #261c15; }
+	.bot-proposal a:not( .new ), .claim-unverified a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
 	/* A red link on a pale box: darker than day's (#c2372d is 4.1:1 on the grey of an unverified claim). */
-	.bot-proposal a.new, .claim-unverified a.new,
-	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new { color: #a82a22; }
+	.bot-proposal a.new, .claim-unverified a.new, .pp-connectome-card a.new { color: #a82a22; }
 
 	/* ---- A proposal (<proposed>, PickiPediaVerification), drawn for night ----
 	   It was one of the pale boxes above (magent, 15 Nov 2026). But a proposal is often a whole block: a new
@@ -458,12 +456,31 @@
 	   night gives any drawing (img[src$=".svg"], below). */
 	svg.cc circle[fill="#fcfcfb"]:has( + image ) { fill: #f1e9db; }
 
-	/* Template:Show's box sets a pale ground and, for its words, one of the inks below; night made that ink
-	   pale too, so the box read pale on pale, 1.1:1 (the same message of Justin's). A pale box keeps day's
-	   ink and day's links. */
-	.show-infobox { color: #261c15 !important; }
-	.show-infobox a:not( .new ), .show-infobox a:not( .new ):visited { color: #2c5cb5 !important; }
-	.show-infobox a.new { color: #a82a22 !important; }
+	/* ---- Infoboxes, drawn for night ----
+	   Each infobox template set its own pale ground (#f9f9f9, #f8f9fa, Template:Show's cream, the record's
+	   card) and a coloured band for its name, and night left them lit: a white box down the right of nearly
+	   every article (Justin, #interfaces, 15 Dec 2026: "Do we like the bright infoboxes in dark mode? Feels
+	   like they'd be better in a dark mode color."). Template:Show's box had been kept pale on purpose, with
+	   day's ink, after night made its words pale on pale (6 Dec); it goes dark with the rest now. The box is
+	   night's wash. A band or a section row inside keeps its hue under a veil of night's paper, so a
+	   festival's is still green and a venue's still rose. Words, rules and links are night's. A show page with
+	   a hero is left to its gadget (MediaWiki:Gadget-pickipedia-show.css), which draws its lineup with no box. */
+	body:not( .has-show-hero ) .mw-parser-output :is( .infobox, .ensemble-infobox, .show-infobox, .pp-record-box, .pp-song-card ) {
+		border-color: var( --night-line ) !important;
+		background-color: var( --night-wash ) !important;
+		background-image: none !important;
+		color: var( --night-ink ) !important;
+		:is( [style*="background"], [bgcolor] ) {
+			background-image: linear-gradient( rgba( 24, 21, 26, 0.74 ), rgba( 24, 21, 26, 0.74 ) ) !important;
+			color: var( --night-ink ) !important;
+		}
+		:is( [style*="border"], hr, .pp-record-listen ) { border-color: var( --night-line ) !important; }
+		.pp-record-head { color: var( --night-ink ) !important; }
+		.pp-record-meta { color: var( --night-soft ) !important; }
+		a:not( .new ) { color: var( --night-link ) !important; }
+		a:not( .new ):visited { color: var( --night-link-seen ) !important; }
+		a.new { color: var( --night-link-new ) !important; }
+	}
 	.pp-listen-rh, .pp-listen-rh a, .pp-listen-rh span, .plainlinks [style*="background"] span { color: #fff; }
 
 	/* Reporting a show (resources/showReport): the box on a show page, Special:ReportShow, and the link to it
