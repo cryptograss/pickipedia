@@ -3130,12 +3130,22 @@ export function foxZoom( r, least ) {
  * (Justin, #connectome, 15 Dec 2026, 21:08Z: "With the card open, it's very easy for it to cover the graph ... I'd
  * really like the graph to somewhat prefer not appearing under the card; if the card is present, then let's increase
  * the information density on the left side of the pane"). From 680 (the pane on a 1280px laptop is 809) the graph
- * keeps 400px or more beside the column, as much as a phone gives it; under that, the corner.
+ * keeps 400px or more beside the column, as much as a phone gives it.
+ *
+ * And from 520 by 340: under 680 the corner's card was the one with a line of each of the page's lines, "...is the
+ * current touring…" (Justin, #connectome, 16 Dec 2026, 02:13Z: "Somehow the card reverted to a very primitive form,
+ * with extremely truncated summaries. I hated this version. How did it come back?"; his frame was some 540 by 380,
+ * by the size his card was drawn at). There the column narrows to 240 (CARD_COL.thin), so the graph keeps 400 beside
+ * it down to a 640 frame, and 280 at the least; a column lower than 480 scrolls, as a long one always has. Under
+ * that, a phone held upright, the corner as before.
  */
-export const CARD_COL = { from: 680, tall: 480, part: 0.3, least: 280, most: 400 };
+export const CARD_COL = { from: 520, tall: 340, part: 0.3, least: 280, thin: 240, most: 400, graph: 400 };
 export function cardColumn( wide, tall ) {
-	return wide >= CARD_COL.from && tall >= CARD_COL.tall
-		? Math.round( Math.max( CARD_COL.least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) ) : 0;
+	if ( wide < CARD_COL.from || tall < CARD_COL.tall ) {
+		return 0;
+	}
+	const least = Math.max( CARD_COL.thin, Math.min( CARD_COL.least, wide - CARD_COL.graph ) );
+	return Math.round( Math.max( least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) );
 }
 
 /**
