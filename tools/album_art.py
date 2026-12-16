@@ -35,8 +35,10 @@ gains.
 `gather` is the whole of it, and what the build runs: each record wanting art, from its known page, onto the wiki.
 The file is uploaded under that name with that text, and the record's box gains its |art= line, so nobody uploads a
 cover by hand and nobody is asked record by record. It needs a bot password that may upload, in the environment
-(HARVEST_BOT_USER, HARVEST_BOT_PASSWORD, Harvest-bot's; never printed), with the grant "Upload new files" beside
-the ones that edit.
+(CONNECTOME_WALK_BOT_USER, CONNECTOME_WALK_BOT_PASSWORD: the walk's own login, ConnectomeWalk-bot's; never printed),
+with the grant "Upload new files" beside the ones that edit. The walk's login, not one of its own: the build already
+has it, so the grant is the one thing to add (Justin, #connectome, 16 Dec 2026, 01:43Z, rather than a Harvest-bot
+made and vaulted for it).
 Without a login it lists what wants art and fetches nothing.
   - It never replaces a file: a name the wiki already has is used as it is when the picture is the same, byte for
     byte, and left alone, with a word said, when it is another.
@@ -76,7 +78,7 @@ BANDCAMP_PICTURE = re.compile(r"^(https://f4\.bcbits\.com/img/a\d+)_\d+\.(jpg|pn
 OURS = re.compile(r"^bandcamp (\S+) arthel:(.+)$")
 WHOLE, FAIR = "0", "20"                 # Bandcamp's own names for a cover's sizes: as uploaded; 1024 on its long side
 FREE = re.compile(r"^\s*(cc\b|cc0|creative commons|public domain)", re.I)
-BOT_USER, BOT_PASSWORD = "HARVEST_BOT_USER", "HARVEST_BOT_PASSWORD"   # Harvest-bot: the dumb that archives a record
+BOT_USER, BOT_PASSWORD = walk.BOT_USER, walk.BOT_PASSWORD   # ConnectomeWalk-bot's: the walk's login, with Upload new files
 RETRY = 86400                           # seconds before a record that could not be finished is tried again
 NO_UPLOAD = "the login may not upload: its bot password wants the grant Upload new files"
 SUMMARY = "Album art (Artificial Dumb)"

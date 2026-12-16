@@ -137,7 +137,7 @@ class Wiki:
             name = q["titles"][len("File:"):]
             return {"query": {"pages": [{"imageinfo": [{"sha1": self.files[name]}]} if name in self.files else {"missing": True}]}}
         if q.get("meta") == "userinfo":
-            return {"query": {"userinfo": {"name": "Harvest-bot", "rights": self.rights}}}
+            return {"query": {"userinfo": {"name": "ConnectomeWalk-bot", "rights": self.rights}}}
         if q.get("meta") == "tokens":
             return {"query": {"tokens": {"csrftoken": "t+\\"}}}
         if q.get("prop") == "revisions":

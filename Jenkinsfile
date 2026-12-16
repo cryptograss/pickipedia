@@ -430,8 +430,8 @@ REQS
                         # page states a Creative Commons licence, 1024 on its long side otherwise. The file is
                         # uploaded with a page saying where it came from, and the box gains its art line, by the
                         # dumb itself: no emergent and no person uploads a cover (Justin, #ramp, 12 Dec 2026, 02:30Z).
-                        # Its login is Harvest-bot's (HARVEST_BOT_USER, HARVEST_BOT_PASSWORD; maybelle-config), a
-                        # bot password with the grant "Upload new files". Without the login, or without that grant,
+                        # Its login is the walk's (CONNECTOME_WALK_BOT_USER, CONNECTOME_WALK_BOT_PASSWORD), whose bot
+                        # password has the grant "Upload new files" too. Without the login, or without that grant,
                         # it lists what wants art and why, and fetches nothing; where the wiki refuses a file, the
                         # reason is said here and the record is tried again a day later. A run that fails leaves
                         # the build to go on.
