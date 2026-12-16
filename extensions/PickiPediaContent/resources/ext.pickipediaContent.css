@@ -376,29 +376,22 @@ body.pp-logo-4 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day
 body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-5.png ); background-size: 135px 135px; }
 body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-6.png ); background-size: 135px 135px; }
 
-/* The mark on a phone (Skyler, #interfaces, 11 and 16 Dec 2026: "on the mobile - we are missing the logo").
-   MonoBook's phone layout (550px and narrower) gives #p-logo no size, so it never showed there. Now it sits at
-   the right of the page's title, 76px, and the title keeps clear of it; that costs no scrolling. The Main
-   Page wears no title, so there it stands over the page, centred, 120px. Which of the six drawings, and its
-   night version, come from the rules above and night/night.less: only the size and the place are set here. */
+/* The mark on a phone (Skyler, #interfaces, 11 and 16 Dec 2026: "on the mobile - we are missing the logo";
+   then "small and off to the side above the title letterings", and "a little smaller"). MonoBook's phone layout (550px and narrower)
+   gives #p-logo no size, so it never showed there. Now it sits small, 30px, in the top-left corner of the
+   page, above the title, and the page starts 44px lower to make room; the Main Page, which wears no title,
+   gets the same. Which of the six drawings, and its night version, come from the rules above and
+   night/night.less: only the size and the place are set here. */
 @media screen and ( max-width: 550px ) {
-	#p-logo { top: 84px; right: 10px; left: auto; width: 76px; height: 76px; }
+	#p-logo { position: absolute; top: 84px; left: 10px; right: auto; width: 30px; height: 30px; z-index: 2; }
 	#p-logo a,
 	#p-logo a:hover {
-		width: 76px !important;
-		height: 76px !important;
-		background-size: 76px 76px !important;
+		width: 30px !important;
+		height: 30px !important;
+		background-size: 30px 30px !important;
 		background-position: center !important;
 	}
-	#firstHeading { padding-right: 82px; min-height: 64px; box-sizing: border-box; }
-	body.page-Main_Page #p-logo { right: auto; left: 50%; margin-left: -60px; width: 120px; height: 120px; }
-	body.page-Main_Page #p-logo a,
-	body.page-Main_Page #p-logo a:hover {
-		width: 120px !important;
-		height: 120px !important;
-		background-size: 120px 120px !important;
-	}
-	body.page-Main_Page.action-view #content { padding-top: 136px; }
+	#content { padding-top: 44px !important; }
 }
 
 /* The Main Page wears no title (Justin, #interfaces, 14 Dec 2026): the masthead says what this is. Only on
