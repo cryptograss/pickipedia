@@ -6835,7 +6835,7 @@ function cardFit( el ) {
  * and what the headline's second line says. It is the soloist's card in Rabbithole, where the music's own view has
  * no headline and Rabbithole no band under the graph.
  *
- * In a frame 680px wide or more (K.CARD_COL) a picker's card is no longer in the corner: it is a column down the drawing's right
+ * In a frame 520px wide or more (K.CARD_COL) a picker's card is no longer in the corner: it is a column down the drawing's right
  * side, with much more in it, and the graph has all the room beside it (colOf, columnCard; Justin, 8 Dec 2026).
  */
 let cardFor = null;              // whose lines the card is waiting on

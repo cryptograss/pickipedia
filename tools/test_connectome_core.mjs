@@ -2297,14 +2297,19 @@ test( "an address the graph doesn't hold: a show page is said to be unread, anyt
 
 /* ---- a picker's card as a column, and what it says of them (Justin, #connectome, 8 Dec 2026, 08:32Z) ---- */
 
-test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 280 to 400', () => {
+test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 240 to 400', () => {
 	assert.equal( K.cardColumn( 895, 734 ), 280 );                       // Rabbithole's pane on a 1366px laptop
 	assert.equal( K.cardColumn( 1075, 734 ), 323 );
 	assert.equal( K.cardColumn( 1449, 1046 ), 400 );                     // and on a 1920px screen
 	assert.equal( K.cardColumn( 809, 766 ), 280 );                       // the pane on a 1280px laptop: a column too (15 Dec 2026)
 	assert.equal( K.cardColumn( 680, 734 ), 280 );                       // and down to where the graph keeps 400 beside it
-	assert.equal( K.cardColumn( 679, 734 ), 0 );                         // narrower: the corner
-	assert.equal( K.cardColumn( 1449, 479 ), 0 );                        // too low for a column
+	// narrower, the column narrows, to 240 (16 Dec 2026: the corner's card there was the one Justin hated)
+	assert.equal( K.cardColumn( 679, 734 ), 279 );
+	assert.equal( K.cardColumn( 640, 734 ), 240 );
+	assert.equal( K.cardColumn( 540, 380 ), 240 );                       // his frame of 16 Dec, by his card's size
+	assert.equal( K.cardColumn( 520, 340 ), 240 );
+	assert.equal( K.cardColumn( 519, 734 ), 0 );                         // narrower still: the corner
+	assert.equal( K.cardColumn( 1449, 339 ), 0 );                        // too low for a column
 	assert.equal( K.cardColumn( 412, 860 ), 0 );                         // a phone
 } );
 
