@@ -2228,10 +2228,11 @@ function trackLike( G, m, song ) {
 	return like.length === 1 ? like[ 0 ] : undefined;
 }
 
-/** What a walk comes to: how many songs, how many of them reached by following someone, and since when. */
+/** What a walk comes to: how many songs, how many of them reached by following someone, and since when. A warp is
+ *  the rabbit sent where nothing connects (walkScene): nobody on the song before led there. */
 export function walkSum( steps ) {
 	const at = steps.map( ( s ) => s.at ).filter( ( t ) => t !== null );
-	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName ).length, since: at.length ? Math.min( ...at ) : null };
+	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName && s.why !== 'warp' ).length, since: at.length ? Math.min( ...at ) : null };
 }
 
 /**

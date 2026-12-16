@@ -1000,6 +1000,8 @@ a.out:focus { text-decoration: underline; }
 g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .04em; text-transform: uppercase; }
 /* The roads it didn't take: a bead on a thin line, behind the walk, plain when pointed at. */
 .ln.road .core.th { stroke: var( --ink2 ); }
+/* a warp in the walk: no connection, the rabbit sent across (connectome.js walkScene) */
+.ln.th.warp .core.th { stroke-dasharray: 2 6; stroke-linecap: round; }
 #stage:not( .walking ) #legend .wk { display: none; }
 .pill.rn { pointer-events: none; }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }

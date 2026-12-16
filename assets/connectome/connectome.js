@@ -2752,13 +2752,17 @@ function egoScene( v ) {
 	const beads = K.seat( spots, ring.slice( n, shown ).map( ( c ) => wantOf( 'p' + c.id ) ) );
 	// Where the line the reader came by says what it is: a little past halfway out, or further, until its band
 	// is clear of the middle's own name (Justin, #connectome, 15 Nov 2026: a label never on the middle's name).
+	// And beside the middle's name, the way to play their music, where any of it plays (pickerPlay): the name is that
+	// much shorter, and the box no label goes on that much wider
+	const play = MINI ? '' : pickerPlay( a );
+	const midName = cut( first( a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) - ( play ? 76 : 0 ) );
 	const midBox = ( () => {
-		const half = wide( cut( first( a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) ), FONT.subject ) / 2;
+		const half = wide( midName, FONT.subject ) / 2;
 		const R = G.people[ a ].img ? 26 : 22, base = lay.C.y + R + 10 + down( 17 );        // as draw.node sets the subject's name
-		return { x1: lay.C.x - half - 4, y1: base - tx( 16 ), x2: lay.C.x + half + 4, y2: base + 6 };
+		return { x1: lay.C.x - half - 4, y1: base - tx( 16 ), x2: lay.C.x + half + 4 + ( play ? 40 : 0 ), y2: base + 6 };
 	} )();
 	// The one in the middle is named there too, as on the cards, though the headline says who it is (Justin, #connectome, 15 Nov 2026).
-	addNode( sc, a, lay.C, 'subject', { rabbit: true, label: cut( first( a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) ) } );
+	addNode( sc, a, lay.C, 'subject', { rabbit: true, label: midName, play, playSay: play ? 'Play ' + first( a ) + '’s music in Rabbithole, the rabbit on ' + first( a ) : '' } );
 	// The song's name, over it: between whatever is named to either side of it in its own row, the card's corner
 	// among them, and cut short where that leaves it less room than it takes.
 	const songName = ( () => {
@@ -2812,8 +2816,8 @@ function egoScene( v ) {
 			settled.push( nameBox( pos, names[ i ].dx || 0, wide( names[ i ].label, FONT.named ) / 2, pos.below ? 18 : -18 - tx( 18 ), pos.below ? 18 + tx( 18 ) : -18 ) );
 		} );
 	}
-	const midName = wide( cut( first( a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) ), FONT.subject ) / 2;
-	settled.push( { x1: lay.C.x - midName, y1: lay.C.y + 22, x2: lay.C.x + midName, y2: lay.C.y + 22 + tx( 19 ) } );
+	const midHalf = wide( midName, FONT.subject ) / 2;
+	settled.push( { x1: lay.C.x - midHalf, y1: lay.C.y + 22, x2: lay.C.x + midHalf + ( play ? 40 : 0 ), y2: lay.C.y + 22 + tx( 19 ) } );
 	if ( songAt ) {                                                  // the song's mark and its name over it
 		settled.push( { x1: songAt.x + songDx - songHalf, y1: songAt.y - 40 - tx( 17 ), x2: songAt.x + Math.max( songDx + songHalf, 34 ), y2: songAt.y + 34 } );
 	}
@@ -3027,7 +3031,10 @@ const WALK = { R: 15, side: 78, bend: 58, top: 92, pitch: 186, reach: 54 };
  *  hop; the one you followed yourself says so by being a name alone. In the dock, too tight, the name says it. */
 // warp: the reader sent the rabbit to a picker nothing playable connects the song before to (Justin, #connectome,
 // 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole").
-const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', road: 'down the road', warp: 'warped to' };
+// show: the next song of a night played whole, whoever is on it (Justin, #connectome, 15 Dec 2026, 23:12Z: a show's graph
+// needs a play button)
+const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', show: 'next that night',
+	road: 'down the road', warp: 'warped to' };
 function whyWord( why ) {
 	return ( !MINI && why && WORDS[ why ] ) || '';
 }
@@ -3129,13 +3136,18 @@ function walkScene() {
 		if ( i ) {                                                   // the way from the one before: the picker followed, said on it
 			const prev = shown[ i - 1 ], a = lay.at[ i - 1 ];
 			const turn = snaking && a.row !== p.row;                 // from a row's end down to the next: round the outside
-			sc.lines.set( 'wl' + st.i, { a: 'w' + prev.i, b: 'w' + st.i, stands: 'thread', who: st.via !== null ? [ st.via ] : [], w: st.viaName ? 2.6 : 1.4,
-				o: st.viaName ? 0.95 : 0.5, quiet: !st.viaName, emph: now, delay: 60 + i * 20, step: st.i, id: st.via,
+			// A warp is no connection: nothing playable joins the two, the reader sent the rabbit across (Justin, #connectome,
+			// 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole"). Its line is dashed and faint, and
+			// says so first: "warped to Sharon Gilchrist" (15 Dec 2026, 23:12Z: "Can I see what it looks like?").
+			const warp = st.why === 'warp';
+			sc.lines.set( 'wl' + st.i, { a: 'w' + prev.i, b: 'w' + st.i, stands: 'thread', who: st.via !== null ? [ st.via ] : [], w: st.viaName && !warp ? 2.6 : 1.4,
+				o: st.viaName && !warp ? 0.95 : 0.5, quiet: !st.viaName || warp, warp, emph: now, delay: 60 + i * 20, step: st.i, id: st.via,
 				label: st.via !== null ? first( st.via ) : st.viaName, bend: turn ? { x: a.dir * WALK.bend, y: 0 } : null } );
 			const word = whyWord( st.why );
 			const name = st.via !== null ? first( st.via ) : st.viaName;
 			if ( name || word ) {
-				const label = cut( name ? name + ( word ? ' · ' + word : '' ) : word, FONT.tag, ( turn ? 170 : ( snaking ? lay.S - 2 * R + 6 : Math.max( 60, W - p.x - 60 ) ) ) - 28 );
+				const said = name ? ( warp && word ? word + ' ' + name : name + ( word ? ' · ' + word : '' ) ) : word;
+				const label = cut( said, FONT.tag, ( turn ? 170 : ( snaking ? lay.S - 2 * R + 6 : Math.max( 60, W - p.x - 60 ) ) ) - 28 );
 				const w = 28 + wide( label, FONT.tag );
 				// on a turn, where it bows out furthest, kept in the frame; in a row, halfway; in a column, between the two
 				const at = turn ? { x: Math.min( Math.max( a.x + a.dir * 0.75 * WALK.bend, w / 2 + 4 ), W - w / 2 - 4 ), y: ( a.y + p.y ) / 2 } :
@@ -3622,7 +3634,19 @@ if ( HOST ) {
 		if ( u.origin !== location.origin && !( HOME && u.origin === new URL( HOME ).origin ) ) {
 			return;
 		}
-		if ( u.pathname.indexOf( '/rabbithole/' ) === 0 && u.searchParams.get( 'track' ) ) {
+		if ( u.pathname.indexOf( '/rabbithole/' ) === 0 && ( u.searchParams.get( 'rabbit' ) || u.searchParams.get( 'record' ) || u.searchParams.get( 'whole' ) ) ) {
+			// A play button where the graph is about one thing (pickerPlay, wholePlay): a picker's music now, the rabbit
+			// on them; a show or a record whole, from the top
+			ev.preventDefault();
+			ev.stopPropagation();
+			if ( u.searchParams.get( 'rabbit' ) ) {
+				tell( { rabbit: u.searchParams.get( 'rabbit' ), now: true } );
+			} else if ( u.searchParams.get( 'record' ) ) {
+				tell( { way: [ { play: u.searchParams.get( 'record' ), whole: true } ], why: 'show' } );
+			} else {
+				tell( { way: String( u.searchParams.get( 'tracks' ) || '' ).split( '|' ).filter( Boolean ).map( ( cid ) => ( { play: cid } ) ), why: 'record' } );
+			}
+		} else if ( u.pathname.indexOf( '/rabbithole/' ) === 0 && u.searchParams.get( 'track' ) ) {
 			ev.preventDefault();
 			ev.stopPropagation();
 			const cid = u.searchParams.get( 'track' );
@@ -3742,15 +3766,16 @@ function showScene( v ) {
 	const atVenue = !named.named && !!m.venue;
 	const whose = ( acts[ 0 ] && acts[ 0 ].title ) || m.artist || '';
 	const called = named.named ? named.who : ( whose ? whose + ' live' : 'Live' ) + ( atVenue ? ' at ' + m.venue : ( night ? ' · ' + night : '' ) );
-	addPiece( sc, v.m, S, 'subject', { below: true, big: posterR, label: K.clip( called, narrowFrame ? 34 : 56 ),
-		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: 0, sdx: 0, delay: 0 } );
+	const whole = MINI ? null : wholePlay( me.m );                   // the whole night, from the top, by its name
+	addPiece( sc, v.m, S, 'subject', { below: true, big: posterR, label: K.clip( called, narrowFrame ? ( whole ? 28 : 34 ) : 56 ),
+		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: whole ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '' } );
 	// Nobody sits in the row of the show's name closer than its ends: the name is as long as who played and where
 	// ("Kyle Tuttle live at Dee's Country Cocktail Lounge"), and a seat the ring gave beside the poster was inside it.
 	// Out past the end on their side; where the frame has no room there, up over the row or down under it. The same
 	// for the row of the venue's name (and its town's). K.clearRow.
 	const own0 = sc.nodes.get( 'q' + v.m );
 	const seatsOf = lay.named.concat( lay.dots );
-	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2, y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
+	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
 		K.clearRow( seatsOf, { x: venueAt.x, half: venueHalf - 8, y1: venueAt.y + 18, y2: venueAt.y + 18 + tx( m.city ? 34 : 19 ) }, 26, { W, H } );
@@ -3794,7 +3819,7 @@ function showScene( v ) {
 	// acts, and those of the stage it doesn't end at; a strand with no clear way is left out
 	const most = narrowFrame ? 5 : 9, gap = narrowFrame ? 4.5 : 6;
 	const halfOf = ( text, px ) => Math.max( 34, String( text || '' ).length * px / 2 + 6 );   // a name's half width, roughly, px a letter
-	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 );   // each mark's circle, and its name under it (as written), a box each
+	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( whole ? 20 : 0 ) );   // each mark's circle, and its name under it (as written), a box each
 	const ownR = posterR + 4;
 	const marks = [ { k: 'q' + v.m, x1: S.x - ownR, x2: S.x + ownR, y1: S.y - ownR, y2: S.y + ownR },
 		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: S.y + ownR - 6, y2: S.y + posterR + tx( own.sub ? 44 : 28 ) } ];   // as tall as it is written
@@ -4033,6 +4058,11 @@ function pieceScene( v ) {
 	const all = L.named.concat( L.rest ).slice( 0, n + spots.length );
 	const beads = K.seat( spots, all.slice( n ).map( ( x ) => wanted( 'm' + x.id, pan ) ) );
 	const own = pieceLabel( v.m, { x: lay.C.x, y: lay.C.y }, W, true );
+	// A record or a show in the middle: the whole of it, from the top, by its name (wholePlay); a track, its own play
+	const whole = MINI || me.kind === 'track' ? null : wholePlay( me.m );
+	if ( whole ) {
+		Object.assign( own, pieceLabel( v.m, { x: lay.C.x, y: lay.C.y }, W - 40, true ), { play: whole.to, playSay: whole.say } );
+	}
 	addPiece( sc, v.m, lay.C, 'subject', Object.assign( { below: true }, own ) );
 	// The middle's name and the line under it (whose a cut is, its record's artist: Justin, #connectome, 15 Nov
 	// 2026), as drawPiece sets them: no tag goes on them.
@@ -4482,9 +4512,46 @@ function rabbit( scale ) {
 		s( 'ellipse', { cx: -2, cy: 11, rx: 4.5, ry: 1.8 } ), s( 'circle', { class: 'eye', cx: -7.6, cy: -3, r: 1 } ) );
 }
 
-/** The way into Rabbithole, on the graph: a green chip with the rabbit and a play mark, its left end at x. */
-function playChip( x, y, to, song ) {
-	const say = 'Play ' + ( song || 'a song of this show' ) + ' in Rabbithole', r = rabbit( 0.4 );   // a tape named whole: one of its songs
+/*
+ * A play button where a graph is about one thing (Justin, #connectome, 15 Dec 2026, 23:12Z: "From ... the page on Sharon
+ * Gilchrist: I see a bunch of green lines! Great! That's music I can listen to! On rabbithole! OK, but there's no play
+ * button. Let's add one", and "If I click on the show, I go to its bacon graph! ... But again, no play button. Needs
+ * one."): by a picker's name in the middle, their music, the rabbit sent to them; by a show's or a record's, the whole
+ * of it from the top, each song after the first joined to the one before by the night or the record, whoever is on it
+ * ("full records that are anthologies and might not have a common picker from one track to the next").
+ */
+/** Where a picker's music plays: Rabbithole with the rabbit on them, which plays their studio work first and then their
+ *  green tapes (Rabbithole's stores/picker.js, nextFor). '' where nothing of theirs plays there. */
+function pickerPlay( id ) {
+	const has = ( G.on[ id ] || [] ).some( ( pc ) => {
+		const p = G.pieces[ pc ], m = G.music[ p.m ];
+		return ( !!K.tapeOf( m ) && m.tier >= K.PERMANENT ) || ( p.kind === 'track' && !!K.playOf( G, m, p.song ) );
+	} );
+	return has ? '/rabbithole/?rabbit=' + encodeURIComponent( P( id ).name ) : '';
+}
+
+/** A show's tape or a record played whole: { to, way, why, say }, `to` the address, `way` the word Rabbithole is told
+ *  (its walk.js drawerDoes); null where it doesn't play whole. A record's are the tracks of ours on it, in running order. */
+function wholePlay( mi ) {
+	const m = G.music[ mi ], item = K.tapeOf( m );
+	if ( item ) {
+		return { to: '/rabbithole/?record=' + encodeURIComponent( 'archive.org/' + item ), way: [ { play: 'archive.org/' + item, whole: true } ],
+			why: 'show', say: 'Play this show from the top in Rabbithole' };
+	}
+	if ( !m || m.kind !== 'record' ) {
+		return null;
+	}
+	const ours = new Set( Object.values( G.plays || {} ) );
+	const tracks = Object.entries( G.songcast || {} ).filter( ( [ cid, c ] ) => ours.has( cid ) && ( c.on || [] ).includes( mi ) )
+		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
+	return tracks.length ? { to: '/rabbithole/?tracks=' + tracks.map( ( [ cid ] ) => cid ).join( '|' ) + '&whole=record',
+		way: tracks.map( ( [ cid, c ] ) => ( { play: cid, song: c.song } ) ), why: 'record', say: 'Play this record from the top in Rabbithole' } : null;
+}
+
+/** The way into Rabbithole, on the graph: a green chip with the rabbit and a play mark, its left end at x. `said`: what it
+ *  says it does, where that is more than one song (wholePlay, pickerPlay). */
+function playChip( x, y, to, song, said ) {
+	const say = said || 'Play ' + ( song || 'a song of this show' ) + ' in Rabbithole', r = rabbit( 0.4 );   // a tape named whole: one of its songs
 	r.setAttribute( 'transform', `translate(${ ( x + 10.5 ).toFixed( 1 ) } ${ y + 0.5 }) scale(0.4)` );
 	return s( 'a', { class: 'play', href: HOME + to, target: '_top', 'aria-label': say }, s( 'title', null, say ),
 		s( 'rect', { x: x.toFixed( 1 ), y: y - 9, width: 33, height: 18, rx: 9 } ), r,
@@ -4733,7 +4800,7 @@ function drawPiece( g, d ) {
 	}
 	g.appendChild( name );
 	if ( d.play ) {
-		g.appendChild( playChip( ( d.dx || 0 ) + wide( d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song ) );
+		g.appendChild( playChip( ( d.dx || 0 ) + wide( d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
 	}
 }
 
@@ -4891,11 +4958,14 @@ const draw = {
 		text.dataset.up = d.at || d.below ? 0 : ( d.side ? INST_LH / 2 : INST_LH );
 		instLine( text, d.inst || '' );
 		g.appendChild( s( 'a', { href: address( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, text ) );
+		if ( d.play && big && !d.at && !d.side ) {                   // their music, by their name (pickerPlay)
+			g.appendChild( playChip( ( d.dx || 0 ) + wide( label, FONT.subject ) / 2 + 6, at.y - tx( 5.5 ), d.play, '', d.playSay ) );
+		}
 	},
 	line( g, d ) {
 		if ( d.stands === 'thread' ) {                               // pickers, between two pieces: ink, thicker the more of them
 			g.textContent = '';
-			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
+			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.warp ? 'warp ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
 			( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 			g.appendChild( s( 'path', { class: 'core th' + ( d.emph ? ' on' : '' ),
 				'stroke-width': ( d.role === 'web' ? Math.max( 1, d.w * 0.28 ) : d.w + ( d.emph ? 1 : 0 ) ).toFixed( 1 ) } ) );

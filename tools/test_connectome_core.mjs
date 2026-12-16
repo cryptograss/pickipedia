@@ -1038,6 +1038,8 @@ test( 'a rabbithole walk, as the graph knows it: each cut, who was followed to i
 	assert.equal( steps[ 2 ].piece, undefined );                              // a cut the graph doesn't know: its name, as the walk wrote it
 	assert.equal( steps[ 2 ].viaName, 'Nobody Here' );
 	assert.deepEqual( K.walkSum( steps ), { songs: 4, followed: 3, since: 1000 } );
+	// a warp is the rabbit sent where nothing connects (Justin, #connectome, 7 Dec 2026): nobody on the song before led there
+	assert.equal( K.walkSum( K.walkSteps( g, [ { cid: 'QmAug', at: 1 }, { cid: 'QmVic', via: { name: 'Kyle Tuttle' }, why: 'warp', at: 2 } ] ) ).followed, 0 );
 	assert.deepEqual( K.walkSteps( g, null ), [] );
 	// a Song page and a record's track list may spell a song two ways: the same track either way
 	assert.deepEqual( [ 'Barlow\'s Jig', 'Barlows Jig', 'Gm☕', 'GM', 'Señor', 'Senor' ].map( K.songKey ), [ 'barlows jig', 'barlows jig', 'gm', 'gm', 'senor', 'senor' ] );
