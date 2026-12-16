@@ -3099,7 +3099,9 @@ function walkScene() {
 		// a long walk scrolls: the frame is as tall as the walk, and the stage scrolls it; the ensemble of the
 		// song on now hangs under the last circle, and wants its room
 		const need = !lay.rows ? 60 : lay.at[ lay.at.length - 1 ].y + ( lay.cols > 1 ? R + 15 + 28 + 26 : 50 ) + ( !MINI && steps.length ? 48 : 0 );
-		svg.style.height = MINI ? '' : Math.max( need, stage.clientHeight - ( $( 'say' ).offsetHeight || 0 ) ) + 'px';
+		svg.style.height = MINI ? '' : Math.max( need, stage.clientHeight - ( $( 'say' ).offsetHeight || 0 ) -
+			( parseFloat( getComputedStyle( svg ).marginBottom ) || 0 ) ) + 'px';    // the foot kept clear of the key
+		                                                                                // (#stage.walking #g)
 		return { shown, lay, W };
 	};
 	let { W, H } = frame( true ), fit = place( W, H );
@@ -3228,6 +3230,9 @@ function walkScene() {
 	walkGlint = null;
 	if ( !MINI && walkFoot ) {
 		requestAnimationFrame( () => {
+			// the headline stays over the walk as it scrolls (#stage.walking #say): a step brought into sight comes
+			// to stand under it, not behind it
+			stage.style.scrollPaddingTop = getComputedStyle( $( 'say' ) ).position === 'sticky' ? $( 'say' ).offsetHeight + 'px' : '';
 			if ( standing >= steps.length - 1 ) {
 				stage.scrollTop = stage.scrollHeight;                // the song on now is at the foot: in sight
 			} else {

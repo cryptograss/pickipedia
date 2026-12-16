@@ -244,6 +244,19 @@ main {
 	cursor: pointer;
 }
 #optbtn:hover, #optbtn[aria-expanded="true"], #optbtn.set { border-color: var( --axis ); color: var( --ink ); }
+/* On a bacon graph in Rabbithole, the options are in the graph's top left corner, and open down from it (Justin,
+   #connectome, 16 Dec 2026, 02:03Z: "let's move options to the upper-left on bacon graphs"): there the graph has no
+   headline (body.shell #say), so the corner is the drawing's own, and the key's row along the foot keeps the key and
+   "↻ others". A strip over the graph (#astray) leaves the button its room. Elsewhere the headline is in that corner,
+   and the options stay by the key. */
+body.shell #optbtn { left: 8px; top: 8px; bottom: auto; }
+body.shell #opts { top: 38px; bottom: auto; }
+body.shell #more { left: 58px; }
+body.shell #astray:not( [hidden] ) { padding-left: 84px; }
+/* Not in your rabbithole: what the options change (what is shown, the lens, the way's turn) is how a graph is drawn,
+   and the walk draws none of it (Justin, 02:03Z: "I'm looking at my rabbithole here, so I'm not even sure what
+   'options' is supposed to do?"). */
+#stage.walking #optbtn, #stage.walking #opts { display: none; }
 /* What a headline's buttons do, where there is no headline: in Rabbithole the graph has none (body.shell #say, below),
    and "↻ others", another turn of a picker's company, went out of sight with it on 21 Nov 2026 (Justin, #connectome,
    4 Dec 2026, 06:30Z: "what happened to the 'others' button with the refresh-like icon?"). There it stands in this
@@ -978,6 +991,10 @@ a.out:focus { text-decoration: underline; }
 	#key { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#optbtn { left: 68px; padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#more { left: 152px; }
+	body.shell #optbtn { left: 8px; }
+	body.shell #opts { top: 50px; }
+	body.shell #more { left: 68px; }
+	body.shell #astray:not( [hidden] ) { padding-left: 104px; }
 	#more button.turn { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#opts { bottom: calc( var( --path, 0px ) + 50px ); font-size: 15px; }
 	#opts > * { padding: 9px 10px; }
@@ -995,6 +1012,21 @@ a.out:focus { text-decoration: underline; }
 /* ---- your rabbithole: the walk, top to bottom (Justin, #connectome, 15 Nov 2026) ---- */
 #stage.walking { overflow-y: auto; }
 #stage.walking #g { flex: none; }
+/* The walk scrolls, and so did what stood on it: scrolled to the song on now, the headline was cut through its last
+   line and the key's button stood over a song's name (Justin, #connectome, 16 Dec 2026, 02:03Z: "'Constellation' is
+   cut off"). So the headline stays at the top while the walk scrolls under it (where the frame is tall enough to
+   spare it), the key's button and its box stay in the frame's bottom left corner, and the walk ends a button's
+   height above that corner. */
+@media ( min-height: 480px ) {               /* a phone's drawer is too short to give the headline that much for good */
+	#stage.walking #say { position: sticky; top: 0; z-index: 4; padding-bottom: 8px; background: var( --surface ); }
+}
+#stage.walking #key { position: fixed; bottom: 6px; }
+#stage.walking #legend { position: fixed; bottom: 34px; max-height: calc( 100% - 44px ); }
+body:not( .mini ) #stage.walking #g { margin-bottom: 40px; }
+@media ( pointer: coarse ) {                 /* the key's button is a finger's size there */
+	#stage.walking #legend { bottom: 48px; max-height: calc( 100% - 58px ); }
+	body:not( .mini ) #stage.walking #g { margin-bottom: 52px; }
+}
 .pk text.note { font: 600 11.5px var( --ui ); fill: var( --ink2 ); stroke-width: 0; }
 .pk text.note.now { fill: var( --play ); }
 g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .04em; text-transform: uppercase; }
