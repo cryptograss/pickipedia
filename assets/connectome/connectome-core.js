@@ -383,6 +383,34 @@ export function stoneParts( st ) {
 }
 
 /**
+ * Who holds a show's set stones, each once, as marks on its own graph: [{ holder, name, stones }], holder the address
+ * in small letters (or the stone's own number, where the build had no address), name as bearerOf says, stones in the
+ * order stonesOf gives them. Justin, #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the
+ * graph ... I can't, for example, click one and get an infobox about it"; and the rule he took on 10 Dec, 23:53Z:
+ * holders of one show's stones are joined by holding it, and a holder and a picker both stand on the show's own
+ * graph, with no line between them. A stone still gives no tie and no Bacon number. Pure.
+ */
+export function holdersOf( G, piece ) {
+	const out = new Map();
+	for ( const st of stonesOf( G, piece ) ) {
+		const key = String( st.holder || '' ).toLowerCase() || 'stone ' + st.token;
+		if ( !out.has( key ) ) {
+			out.set( key, { holder: key, name: bearerOf( st ), stones: [] } );
+		}
+		out.get( key ).stones.push( st );
+	}
+	return [ ...out.values() ];
+}
+
+/** Every stone one holder holds, at every show the graph has: [{ m, stone }], m the music's number. Pure. */
+export function heldBy( G, holder ) {
+	const want = String( holder || '' ).toLowerCase();
+	return Object.entries( G.stones || {} ).flatMap( ( [ m, list ] ) => list
+		.filter( ( st ) => want && String( st.holder || '' ).toLowerCase() === want )
+		.map( ( stone ) => ( { m: Number( m ), stone } ) ) );
+}
+
+/**
  * Whose each record is, and who wrote each song (Justin, #connectome, 15 Nov 2026, 07:29Z: at the other end of a
  * song's line, its recording artist first, then its writer). made, for each record: the pickers who made it,
  * graph.json's own list (each picker its artist credit names, as the wiki knows them) or, from a file without

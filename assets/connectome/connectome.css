@@ -470,6 +470,20 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.mark.venue .ring { stroke-dasharray: 3 2.5; }
 .pk.mark.nopage text { fill: var( --ink2 ); }
 
+/* Who holds a show's set stones (showScene): their stone's gem, big, named as a picker is; how many, where more than one.
+   The line to the show is dotted, in the stone's own colour: holding it, never playing it. */
+.pk.mark.holder .gem path { stroke: none; }
+.pk.mark.holder .gem path.cut { stroke: var( --ink ); stroke-width: 0.6px; stroke-linejoin: round; }
+.pk.mark.holder.hot .gem path.cut,
+.pk.mark.holder.lit .gem path.cut { stroke-width: 1.3px; }
+.pk.mark.holder text.n { font: 700 calc( 11px * var( --t, 1 ) ) var( --ui ); fill: var( --ink ); stroke: var( --surface ); stroke-width: 3px; paint-order: stroke; }
+.ln.holding .hold { fill: none; stroke-width: 2.2px; stroke-dasharray: 0.5 5; stroke-linecap: round; }
+#card .card-holder { display: flex; align-items: center; gap: 8px; }
+#card .card-holder .card-gem { flex: none; }
+#card .card-holder .card-who { display: flex; flex-direction: column; min-width: 0; }
+#card .card-holder .card-addr { font-size: 12px; color: var( --ink2 ); }
+#card .card-holder .card-gem .gem path.cut { stroke: var( --ink ); stroke-width: 0.6px; }
+
 /* What kind of thing a headline names, when it isn't a picker. */
 #say .kind svg { vertical-align: -2px; margin-right: 6px; }
 
