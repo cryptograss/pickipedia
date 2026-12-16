@@ -519,6 +519,10 @@ REQS
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
                         cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
+                        # Every tape's songs by name, for Rabbithole's search box (song_index.py; Justin, #connectome, 16 Dec
+                        # 2026, 03:51Z, of a hankering for Terrapin Station: "yes want it"). graph.json names a tape, never
+                        # its songs; the store's raw answers from archive.org do. No network. Where it fails, the last stands.
+                        "${PY}" song_index.py --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" --graph "${OUT}/graph.json" --names "${OUT}/names.json" --out "${OUT}/songs-index.json" || echo "Connectome: the songs' index wasn't written; the last one stands"
 
                         # What a shared /bacon link's card is called (Justin, #interfaces, 28 Nov 2026: "the
                         # social card for a link to the show needs to use the show name as the title"). A

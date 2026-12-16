@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""The songs of every tape the connectome holds, by name, for Rabbithole's search box.
+
+Justin, #connectome, 16 Dec 2026, 03:10Z: "if I'm listening on rabbithole, and I suddenly have a hankering for
+Terrapin Station ... how can I reliably find it in order to chase there? Maybe we need a search box." And 03:51Z:
+"yes want it." graph.json names a tape, never its songs: those are in the tape's own answer from archive.org, which
+the store keeps under raw/lma/<collection>/<item>.json. This reads them, the way Rabbithole reads one
+(rabbithole src/wiki/archive.js tracksOf and tapeSongs), and writes one file the box fetches the first time it is
+used:
+
+    {"built": "<iso>", "tapes": [[item, tier, [title, ...]], [item, tier, [title, ...], artist, date, venue,
+                                  city, [name, ...]], ...]}
+
+A song goes by its title alone: Rabbithole, asked for `archive.org/<item>` and a song's name, settles on the song
+of that title (archive.js settleArchive and songOfTape, by titleKey), so the files' names need not ride along;
+they were half the file. A tape graph.json draws is just that; the box takes who and where from the graph. One it
+doesn't draw carries its own: who made it, when, where, and the names the store read off it, as the wiki calls
+them. A tape that names one picker makes no line, but it can still be played, and a rabbithole can still reach it
+through that picker (the Sam Grisman Project's two Terrapins of 2025 name only Sam). Only tapes a browser can
+play: a stream-only tape is left out, whatever its night's tier. No network; the standard library and connectome_graph.tier.
+"""
+
+import argparse
+import datetime
+import glob
+import json
+import os
+import re
+import sqlite3
+import sys
+
+import connectome_graph
+
+AUDIO = re.compile(r"\.(flac|shn|wav|aiff?|mp3|ogg|oga|m4a)$", re.I)
+PLAYS = re.compile(r"\.(mp3|og[ga]|flac|m4a|wav)$", re.I)
+OGG = re.compile(r"\.og[ga]$", re.I)
+MP3 = re.compile(r"\.mp3$", re.I)
+# What is on a tape between its songs (archive.js BETWEEN): under two minutes, no place for a rabbithole to stand.
+BETWEEN = re.compile(r"\b(intro(duction)?|tuning|banter|crowd|encore break|set ?break|stage announcements?|soundcheck)\b",
+                     re.I)
+
+
+def seconds_of(length):
+    """A length as archive.org writes one, "248.41" or "04:08" or "1:02:03", in seconds; 0 where it says none."""
+    s = str(length if length is not None else "").strip()
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return float(s)
+    if re.fullmatch(r"\d+(:\d{1,2}){1,2}", s):
+        total = 0
+        for part in s.split(":"):
+            total = total * 60 + int(part)
+        return total
+    return 0
+
+
+def without_extension(name):
+    return re.sub(r"\.[^./]+$", "", name)
+
+
+def songs_of(item):
+    """A tape's songs in running order, [(file, title)], as Rabbithole's tracksOf + tapeSongs give them."""
+    files = [f for f in (item.get("files") or []) if isinstance(f, dict) and isinstance(f.get("name"), str)]
+    out = []
+    for i, original in enumerate(f for f in files if f.get("source") == "original" and AUDIO.search(f["name"])):
+        derived = [f for f in files if f.get("original") == original["name"]]
+        plays = (next((f for f in derived if f.get("format") == "VBR MP3"), None)
+                 or next((f for f in derived if MP3.search(f["name"])), None)
+                 or next((f for f in derived if OGG.search(f["name"])), None)
+                 or (original if PLAYS.search(original["name"]) else None))
+        if not plays:
+            continue
+
+        def said(key):
+            return original.get(key) or next((f.get(key) for f in derived if f.get(key)), None)
+
+        file = without_extension(original["name"])
+        title = str(said("title") or re.sub(r"^.*/", "", file)).strip()
+        try:
+            number = int(str(said("track") or "").split("/")[0])
+        except ValueError:
+            number = i + 1
+        secs = seconds_of(original.get("length")) or seconds_of(plays.get("length"))
+        if BETWEEN.search(title) and secs < 120:
+            continue
+        out.append((number, file, title))
+    out.sort(key=lambda t: (t[0], t[1]))
+    return [(f, t) for _, f, t in out]
+
+
+def one(value):
+    return (value[0] if isinstance(value, list) and value else value) or ""
+
+
+def build(raw, db, graph, names):
+    """The index, from the store's raw tapes, its targets and credits, graph.json and names.json."""
+    drawn = {row[0] for row in graph.get("music", []) if row and str(row[0]).startswith("lma:")}
+    called = {}                                                 # a source's spelling -> the name the wiki uses
+    for name, spellings in (names or {}).items():
+        for s in spellings:
+            called.setdefault(s, name)
+    known = {p[0] for p in graph.get("people", []) if p}
+    con = sqlite3.connect(db)
+    formats = {t: (f or "").split("; ") for t, f in con.execute("SELECT id, formats FROM targets WHERE id LIKE 'lma:%'")}
+    cast = {}
+    for person, target in con.execute("SELECT DISTINCT person, target FROM credits WHERE target LIKE 'lma:%'"):
+        name = called.get(person, person)
+        if name in known:
+            cast.setdefault(target, set()).add(name)
+    con.close()
+
+    tapes, seen = [], set()
+    for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
+        try:
+            with open(fn, encoding="utf-8") as f:
+                item = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(item, dict):
+            continue
+        meta = item.get("metadata") or {}
+        ident = one(meta.get("identifier")) or os.path.basename(fn)[:-len(".json")]
+        target = "lma:" + ident
+        if ident in seen or target not in formats:
+            continue
+        seen.add(ident)
+        tier = connectome_graph.tier(target, formats[target])
+        if tier < 1 or connectome_graph.STREAM_ONLY in formats[target]:   # archive.org lets nobody have its files
+            continue
+        songs = songs_of(item)
+        if not songs:
+            continue
+        tape = [ident, tier, [t for _, t in songs]]
+        if target not in drawn:
+            tape += [one(meta.get("creator")), one(meta.get("date"))[:10], one(meta.get("venue")),
+                     one(meta.get("coverage")), sorted(cast.get(target, ()))]
+        tapes.append(tape)
+    return {"built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "tapes": tapes}
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--raw", required=True, help="the store's raw cache (raw/lma/<collection>/<item>.json)")
+    ap.add_argument("--db", required=True, help="the store's connectome.sqlite")
+    ap.add_argument("--graph", required=True, help="graph.json, as built")
+    ap.add_argument("--names", required=True, help="names.json, as built")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    with open(a.graph, encoding="utf-8") as f:
+        graph = json.load(f)
+    with open(a.names, encoding="utf-8") as f:
+        names = json.load(f)
+    index = build(a.raw, a.db, graph, names)
+    with open(a.out + ".part", "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(a.out + ".part", a.out)
+    songs = sum(len(t[2]) for t in index["tapes"])
+    print(f"Songs: {songs} songs on {len(index['tapes'])} tapes, {os.path.getsize(a.out)} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
