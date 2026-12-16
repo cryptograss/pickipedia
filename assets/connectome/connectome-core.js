@@ -188,7 +188,8 @@ export function build( g ) {
 		adj[ b ].set( a, tie );
 	}
 	const byName = new Map( people.map( ( p ) => [ p.name.toLowerCase(), p.id ] ) );
-	return Object.assign( { people, music, adj, byName, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
+	const byFolded = foldedNames( people.map( ( p ) => [ p.name, p.id ] ) );
+	return Object.assign( { people, music, adj, byName, byFolded, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
 		away: new Set( g.away || [] ),                                 // who has no tie left where only part is shown (shownPart)
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
@@ -691,9 +692,44 @@ export function loudness( tie ) {
 	return ( inTie( tie ) ? 1e9 : 0 ) + tie.rank * 1e6 + ( tie.played ? 0 : tie.tier * 1e5 ) + Math.min( tie.stones || 0, 9 ) * 1e4 + Math.min( tie.eff, 9e3 );
 }
 
+/**
+ * A name without its accents, as somebody types it who hasn't them on their keyboard: "Béla Fleck" is "Bela Fleck"
+ * (Justin, #connectome, 16 Dec 2026, 23:12Z: "can we have plain characters also match for characters with
+ * diacritics?"). Its case stays. Rabbithole's search box compares names so (its wiki/search.js words()). Pure.
+ */
+export function plain( name ) {
+	return String( name || '' ).normalize( 'NFD' ).replace( /[\u0300-\u036f]/g, '' ).normalize( 'NFC' );
+}
+
+/** A name as a box compares it: without accents, case or the spaces around it. Pure. */
+export function folded( name ) {
+	return plain( name ).trim().toLowerCase();
+}
+
+/**
+ * Names by folded(), each to what it names; null where two of them fold alike ("Ondra Kozák" and "Ondra Kozak"
+ * are two pickers in the graph), so that a name typed plain finds nobody rather than the wrong one. Pure.
+ *
+ * @param {Array<[string, *]>} named [name, what it names] pairs.
+ * @return {Map<string, *>}
+ */
+export function foldedNames( named ) {
+	const out = new Map();
+	for ( const [ name, what ] of named ) {
+		const key = folded( name );
+		out.set( key, out.has( key ) && out.get( key ) !== what ? null : what );
+	}
+	return out;
+}
+
+/** A picker by name: as the graph spells it, in any case; else as typed without accents, where that is one picker. */
 export function find( G, name ) {
 	const id = G.byName.get( String( name || '' ).trim().toLowerCase() );
-	return id === undefined ? null : id;
+	if ( id !== undefined ) {
+		return id;
+	}
+	const plainly = G.byFolded ? G.byFolded.get( folded( name ) ) : undefined;
+	return plainly === undefined || plainly === null ? null : plainly;
 }
 
 /** The pickers someone has played with (or, with loose, also shared a record with), the loudest first. */
