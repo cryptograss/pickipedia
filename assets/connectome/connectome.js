@@ -3572,6 +3572,9 @@ window.addEventListener( 'message', ( ev ) => {
 	cardRabbitSay();                                                 // the card's rabbit says where the rabbit is now
 	if ( SHELL && typeof d.steering === 'boolean' && d.steering !== steering ) {
 		steering = d.steering;                                       // the reader steers, or the music does: the bar and the way come, or neither
+		if ( steering ) {
+			wheelTaken();
+		}
 		document.body.classList.toggle( 'steering', steering );
 	document.body.classList.toggle( 'shell', !!SHELL );
 		if ( G && view ) {
@@ -6347,6 +6350,18 @@ function wayToPlay( steps ) {
 		}
 	}
 	return out;
+}
+
+/**
+ * The reader takes the wheel from the music: the way come starts here. The places the music took the graph to are
+ * the songs it played, and "Play this rabbithole" over them offered to play again what had just been played (Justin,
+ * #connectome, 16 Dec 2026, 04:10Z: "if I'm in bacon traverse mode, and I go away and do things in other tabs for a
+ * while, and come back, I see the 'Play this rabbithole' button. But that's weird... because I just _did_ play the
+ * rabbithole that it's talking about digging"). So the trail keeps only where the graph stands; the way, and its
+ * bar, are the places the reader goes from here.
+ */
+function wheelTaken() {
+	trail.splice( 0, Math.max( 0, trail.length - 1 ) );
 }
 
 /** The bar under the way come: there from the third place on, while something along the way plays. */
