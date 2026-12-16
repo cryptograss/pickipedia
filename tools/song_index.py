@@ -17,7 +17,7 @@ they were half the file. A tape graph.json draws is just that; the box takes who
 doesn't draw carries its own: who made it, when, where, and the names the store read off it, as the wiki calls
 them. A tape that names one picker makes no line, but it can still be played, and a rabbithole can still reach it
 through that picker (the Sam Grisman Project's two Terrapins of 2025 name only Sam). Only tapes a browser can
-play: a stream-only tape is left out, whatever its night's tier. No network; the standard library and connectome_graph.tier.
+play: a stream-only tape is left out, whatever its night's tier, and so is one nobody the graph knows is on. No network; the standard library and connectome_graph.tier.
 """
 
 import argparse
@@ -128,6 +128,10 @@ def build(raw, db, graph, names):
             continue
         songs = songs_of(item)
         if not songs:
+            continue
+        # A tape nobody known is on has no graph to show and no way to chase to: the search leaves it out (Justin,
+        # #connectome, 16 Dec 2026, 05:53Z: "I presume because nobody known is on it - so why is it appearing?").
+        if target not in drawn and not cast.get(target):
             continue
         tape = [ident, tier, [t for _, t in songs]]
         if target not in drawn:
