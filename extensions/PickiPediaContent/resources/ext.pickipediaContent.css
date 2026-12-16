@@ -377,21 +377,21 @@ body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day
 body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-6.png ); background-size: 135px 135px; }
 
 /* The mark on a phone (Skyler, #interfaces, 11 and 16 Dec 2026: "on the mobile - we are missing the logo";
-   then "small and off to the side above the title letterings"). MonoBook's phone layout (550px and narrower)
-   gives #p-logo no size, so it never showed there. Now it sits small, 44px, in the top-left corner of the
-   page, above the title, and the page starts 60px lower to make room; the Main Page, which wears no title,
+   then "small and off to the side above the title letterings", and "a little smaller"). MonoBook's phone layout (550px and narrower)
+   gives #p-logo no size, so it never showed there. Now it sits small, 30px, in the top-left corner of the
+   page, above the title, and the page starts 44px lower to make room; the Main Page, which wears no title,
    gets the same. Which of the six drawings, and its night version, come from the rules above and
    night/night.less: only the size and the place are set here. */
 @media screen and ( max-width: 550px ) {
-	#p-logo { position: absolute; top: 86px; left: 12px; right: auto; width: 44px; height: 44px; z-index: 2; }
+	#p-logo { position: absolute; top: 84px; left: 10px; right: auto; width: 30px; height: 30px; z-index: 2; }
 	#p-logo a,
 	#p-logo a:hover {
-		width: 44px !important;
-		height: 44px !important;
-		background-size: 44px 44px !important;
+		width: 30px !important;
+		height: 30px !important;
+		background-size: 30px 30px !important;
 		background-position: center !important;
 	}
-	#content { padding-top: 60px !important; }
+	#content { padding-top: 44px !important; }
 }
 
 /* The Main Page wears no title (Justin, #interfaces, 14 Dec 2026): the masthead says what this is. Only on
