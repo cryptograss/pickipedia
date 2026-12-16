@@ -74,3 +74,11 @@ def test_stream_only_and_unheld_tapes_are_left_out(tmp_path):
     out = make(tmp_path, [tape("gd1972", files), tape("stray", files)],
                [("lma:gd1972", ETREE + "; " + STREAM)], [], {"music": [], "people": []}, {})
     assert out["tapes"] == []
+
+
+def test_a_tape_nobody_known_is_on_is_left_out(tmp_path):
+    files = [f("a.flac", source="original", title="Terrapin Station", track="1", length="900")]
+    out = make(tmp_path, [tape("nobody2020", files), tape("drawn2020", files)],
+               [("lma:nobody2020", ETREE), ("lma:drawn2020", ETREE)], [("Somebody Unknown", "lma:nobody2020")],
+               {"music": [["lma:drawn2020", "show"]], "people": [["Maggie Rose", 0, ""]]}, {})
+    assert [t[0] for t in out["tapes"]] == ["drawn2020"]
