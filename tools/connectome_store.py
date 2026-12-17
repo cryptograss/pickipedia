@@ -863,6 +863,105 @@ def from_lma(item, names, keep=(), lineup_only=(), acts=()):
 
 
 # ---------------------------------------------------------------------------
+# 78s: the Great 78 Project's sides on archive.org, each a record
+# ---------------------------------------------------------------------------
+
+# Justin, #connectome, 17 Dec 2026, of the 78s a walk finds (blu, 07:10Z: "when a walked page's act has 78s on
+# archive.org, the walk reads each one as a record, with its sides as tracks. If the band page is verified, its
+# members go on as presumed players"); 07:21Z: "yes that sounds good; build it". archive.org holds a disc as one item
+# a side, each with its own files, so a side is a record of one track here: "78:<item>", and it plays from its item
+# as a tape does. Who played is what the label says: George Blood's transfers write it as "<b>Performer:</b>"
+# (several, ';' between) and "<b>Writer:</b>"; a performer that is a person is credited on the side, and one that is
+# an act is the record's artist. A writer is not a player and is left out.
+GREAT78 = "78rpm"
+G78_FIELD = r"<b>\s*{}\s*:?\s*</b>\s*:?\s*(.*?)(?=<br\s*/?>|</p>|<b>|$)"
+# "WALT SHRUM and His Colorado Hillbillies": the leader, then the band; "Jeannie Akers and Trio": the singer
+G78_LEADS = re.compile(r"^(.*?)\s+(?:and|&|with)\s+(?:his|her|their|the)\s+(.+)$", re.I)
+G78_BACKED = re.compile(r"^(.*?)\s+(?:and|&|with)\s+(?:trio|quartet|orchestra|chorus|band|string band|"
+                        r"guitar|banjo|fiddle|piano|accompaniment|instrumental accomp\.?)\b.*$", re.I)
+
+
+def is_78(item):
+    """Is this archive.org item a side of a 78 (the Great 78 Project's collection)?"""
+    c = item.get("metadata", {}).get("collection")
+    return GREAT78 in (c if isinstance(c, list) else [c])
+
+
+def public_domain_us(date, today=None):
+    """Whether a US sound recording published on `date` (a year at least) is in the public domain today: before 1923,
+    or (Music Modernization Act) 1923 to 1946 once its 100 years are out, on 1 January after. None for no year."""
+    year = re.match(r"\s*(\d{4})", date or "")
+    if not year:
+        return None
+    year, now = int(year.group(1)), (today or datetime.date.today()).year
+    return year < 1923 or (year <= 1946 and year + 100 < now)
+
+
+def label_says(item, field):
+    """What a 78's description gives for a field ("Performer", "Writer"), each one of them, as written."""
+    desc = item.get("metadata", {}).get("description")
+    desc = "".join(desc) if isinstance(desc, list) else str(desc or "")
+    m = re.search(G78_FIELD.format(field), html.unescape(desc), re.I | re.S)
+    out = [re.sub(r"<[^>]+>", "", x).strip(" .") for x in (m.group(1).split(";") if m else [])]
+    return [x for x in out if x]
+
+
+def g78_name(name):
+    """A name as a label prints it, cased as a name: "WALT SHRUM" is Walt Shrum."""
+    name = re.sub(r"\s+", " ", name).strip(" .,")
+    if name.isupper():
+        name = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m.group(1).upper(), name.title())
+    return name
+
+
+def g78_performers(item):
+    """(people, acts): who a 78's label says performed it, the persons and the acts apart. A performer is a person
+    where it is a name of two words or more and no act's (lma_lineup's test for a lineup's name); "X and his Y" is X,
+    with Y the act; "X and Trio" is X."""
+    names = label_says(item, "Performer")
+    if not names:
+        c = item.get("metadata", {}).get("creator")
+        names = [said(c)] if said(c) else []
+    people, acts = [], []
+    for n in names:
+        n = g78_name(n)
+        lead = G78_LEADS.match(n) or G78_BACKED.match(n)
+        if lead and lma_lineup._a_name(g78_name(lead.group(1))):
+            people.append(g78_name(lead.group(1)))
+            acts.append(n)
+        elif not re.match(r"(?i)the\s", n) and lma_lineup._a_name(n):
+            people.append(n)
+        else:
+            acts.append(n)
+    return list(dict.fromkeys(people)), list(dict.fromkeys(acts))
+
+
+def from_78(item, bands=()):
+    """One side of a 78, as a record of one track: its performers who are people on it, and where the act it is by
+    has a verified band page (bands: the names, casefolded, band_names gives), the act too, so the band's page can
+    say who of it is presumed there (connectome_card.presume)."""
+    m = item.get("metadata", {})
+    ident = m.get("identifier", "")
+    title = said(m.get("title"))
+    people, acts = g78_performers(item)
+    date = said(m.get("date"))[:10]
+    pd = public_domain_us(date)
+    formats = [f"archive.org collection: {GREAT78}"] + \
+        ([f"78 rpm: {said(m.get('publisher'))} {said(m.get('publisher-catalog-number'))}".strip()] if said(m.get("publisher")) else []) + \
+        ([f"public domain in the US (published {date[:4]})"] if pd else [])
+    target = {"kind": "record", "id": f"78:{ident}", "title": title, "date": date,
+              "artist": "; ".join(acts) or "; ".join(people), "group": f"78:{ident}", "formats": formats}
+    url = f"https://archive.org/details/{ident}"
+    track = [{"position": "", "title": title}]
+    rows = [credit(p, [], target, "track", track, url, "Great 78", "connectome_store.from_78",
+                   excerpt="Performer: " + "; ".join(label_says(item, "Performer") or [said(m.get("creator"))]))
+            for p in people]
+    rows += [credit(a, [], target, "track", track, url, "Great 78", "connectome_store.from_78", excerpt="Performer: " + a)
+             for a in acts if a.casefold() in bands]
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Fetch (raw, once) and build
 # ---------------------------------------------------------------------------
 
@@ -1104,8 +1203,14 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     # the acts the tapes are by, so a band listed under a tape's "Special Guests:" isn't taken for a person; read in
     # a pass of its own, so the tapes aren't all held at once
     acts = {tape_says(item)[1].casefold() for item in tapes()} - {""}
+    # a 78's side is a record, not a night (from_78); the acts with a verified band page are credited on it, so the
+    # page can say who of the band is presumed there
+    banded = {n.casefold() for r in releases if r.get("band") for n in [r["band"]] + list(r.get("billed_as") or []) if n}
     for item in tapes():
-        rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only, acts)
+        if is_78(item):
+            rows += from_78(item, banded)
+        else:
+            rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only, acts)
     return bandcamp_says(rows, raw)
 
 

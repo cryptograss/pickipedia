@@ -1205,3 +1205,27 @@ def test_with_no_verified_band_page_nothing_is_presumed():
     assert 'presumed' not in g
     assert all(h != 0 for h in ties.values())
 
+
+
+STRING_BAND = {'band': 'Some String Band', 'kind': '', 'leader': '', 'offshoot_of': '', 'billed_as': [],
+               'stints': [{'name': 'Picker One', 'plays': 'fiddle', 'from': '', 'until': ''},
+                          {'name': 'Picker Two', 'plays': 'banjo', 'from': '', 'until': ''}]}
+
+
+def test_a_78_side_billed_to_a_band_has_its_members_presumed_by_the_year_its_label_gives():
+    # Justin, #connectome, 17 Dec 2026, 07:21Z, of "if the band page is verified, its members go on as presumed
+    # players" on the 78s a walk finds: "yes that sounds good; build it"
+    side = lambda t, date, band: {'kind': 'record', 'title': t, 'date': date, 'artist': band, 'grp': t,
+                                  'formats': ['archive.org collection: 78rpm']}
+    whole = {'78:a': side('78:a', '2019-05', 'Full Cord'),                 # the band that month: Todd, not the old bassist
+             '78:b': side('78:b', '', 'Full Cord'),                        # no date, and the page gives two lineups: nobody
+             '78:c': side('78:c', '', 'Some String Band'),                 # no date, one lineup: that one
+             'discogs:9': {'kind': 'record', 'title': 'A Record', 'date': '2020-05-01', 'artist': 'Full Cord', 'grp': 'discogs:9',
+                           'formats': []}}
+    g, names, music, ties = presumed_graph([('Full Cord', '', '78:a', 'track', 'u'), ('Full Cord', '', '78:b', 'track', 'u'),
+                                            ('Some String Band', '', '78:c', 'track', 'u'), ('Full Cord', '', 'discogs:9', 'track', 'u')],
+                                           whole=whole, bands=(FULL_CORD, STRING_BAND))
+    got = {music[int(m)]: (band, sorted(names[p] for p in who)) for m, (band, who) in g['presumed'].items()}
+    assert got == {'78:a': ('Full Cord', ['Brian Oberlin', 'Eric Langejans', 'Todd Kirchner']),
+                   '78:c': ('Some String Band', ['Picker One', 'Picker Two'])}
+    assert 'discogs:9' not in music                                       # another record's players are a session's

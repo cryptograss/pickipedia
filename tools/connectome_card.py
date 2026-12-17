@@ -1636,7 +1636,10 @@ def presume(bands, named_on, whole, credits, alias):
     members, presumed on that stage (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup'
     thing for now - it's better than listing nothing. Just make sure it's clearly marked where appropriate"). Eight of
     Full Cord's eleven tapes name the band and nobody in it; a tape that names any member of the band is the source's
-    word on who of it was there, and nothing is presumed of it. Shows only: a record's players are a session's.
+    word on who of it was there, and nothing is presumed of it. Shows, and the sides of 78s (connectome_store.from_78:
+    Justin, #connectome, 17 Dec 2026, 07:21Z, of "if the band page is verified, its members go on as presumed
+    players": "yes that sounds good; build it"); another record's players are a session's. A 78's label gives a year
+    or a month at most, read as its middle; a side with none is presumed only where the band's page gives one lineup.
 
     bands: verified pages only (load_bands), each member by their stints that day (connectome_store.lineup_at, read
     generously at both ends); named_on: band -> the targets a source names it on; credits: (person, roles, target,
@@ -1668,14 +1671,23 @@ def presume(bands, named_on, whole, credits, alias):
         for t in sorted(named_on.get(b['band'], ())):
             d = (whole or {}).get(t) or {}
             day = (d.get('date') or '')[:10]
-            if d.get('kind') != 'show' or len(day) != 10 or on_stage[t] & members or t in presumed or not billed(d, b):
+            side = t.startswith(connectome_graph.G78)
+            if side and len(day) in (4, 7):
+                day = day + ('-07-01' if len(day) == 4 else '-15')
+            if not (d.get('kind') == 'show' or side) or on_stage[t] & members or t in presumed or not billed(d, b):
                 continue
-            who = [w for w in dict.fromkeys(alias.get(n, n) for n in connectome_store.lineup_at(stints, day))]
+            if len(day) == 10:
+                at = lambda some: connectome_store.lineup_at(some, day)
+            elif side and len(connectome_store.lineups(stints)) == 1:
+                at = lambda some: [s['name'] for s in some]
+            else:
+                continue
+            who = [w for w in dict.fromkeys(alias.get(n, n) for n in at(stints))]
             if not who:
                 continue
             for w in who:
                 plays = [s.get('plays') or '' for s in stints if alias.get(s['name'], s['name']) == w
-                         and w in [alias.get(n, n) for n in connectome_store.lineup_at([s], day)]]
+                         and w in [alias.get(n, n) for n in at([s])]]
                 out_credits.append((w, '; '.join(p for p in plays if p), t, 'presumed', page))
             everyone = sorted(set(who) | on_stage[t])
             for i, x in enumerate(everyone):

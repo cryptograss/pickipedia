@@ -331,3 +331,13 @@ def test_export_says_which_music_has_a_licence_stated_and_where():
     assert g['music'][at][5] == 2
     assert g['licences'] == {str(at): [CC_ND, 'https://thesteelwheels.bandcamp.com/album/sideways']}
     assert 'licences' not in cg.export(pairs, TARGETS, [], *args)             # no key while nothing has one
+
+
+def test_a_78s_side_plays_from_archive_org_and_is_permanent_once_in_the_public_domain():
+    # Justin, #connectome, 17 Dec 2026, 07:21Z (the Great 78 Project), and 4 Dec 2026, 08:09Z: "material ... which has
+    # entered public domain through expiry"
+    side = ['archive.org collection: 78rpm', '78 rpm: Coast 2010-B']
+    assert cg.tier('78:78_two-timed_walt', side) == 1
+    assert cg.tier('78:78_dying-cowboy_hb', side + ['public domain in the US (published 1925)']) == 2
+    assert cg.tier('discogs:1', side + ['public domain in the US (published 1925)']) == 0      # the words alone are no tier
+    assert cg.source_url('78:78_two-timed_walt') == 'https://archive.org/details/78_two-timed_walt'

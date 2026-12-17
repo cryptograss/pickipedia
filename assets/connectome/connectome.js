@@ -4759,8 +4759,9 @@ function pickerPlay( id ) {
 function wholePlay( mi ) {
 	const m = G.music[ mi ], item = K.tapeOf( m );
 	if ( item ) {
+		const side = m.kind === 'record';      // a 78's side (tapeOf): one song; Rabbithole plays an item whole alike
 		return { to: '/rabbithole/?record=' + encodeURIComponent( 'archive.org/' + item ), way: [ { play: 'archive.org/' + item, whole: true } ],
-			why: 'show', say: 'Play this show from the top in Rabbithole' };
+			why: 'show', say: side ? 'Play this 78 side in Rabbithole' : 'Play this show from the top in Rabbithole' };
 	}
 	if ( !m || m.kind !== 'record' ) {
 		return null;
