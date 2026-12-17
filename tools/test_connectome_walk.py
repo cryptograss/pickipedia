@@ -109,9 +109,10 @@ def test_a_walk_adds_at_most_cap_of_each_kind_past_what_the_store_has_links_firs
     assert sum(s.startswith("lma ") for s in sources) == 1 + walk.CAP["lma"]
     assert not set(sources) & known                                  # what the store has is never added, nor counted
     assert "discogs 2" in sources and "lma tape1" in sources
-    assert queries == ['("Kyle Tuttle" AND (mediatype:etree OR (mediatype:audio AND collection:taperssection)))'
-                       ' OR (creator:"Kyle Tuttle" AND mediatype:audio)']
+    assert queries == ['(("Kyle Tuttle" AND (mediatype:etree OR (mediatype:audio AND collection:taperssection)))'
+                       ' OR (creator:"Kyle Tuttle" AND mediatype:audio)) AND NOT collection:78rpm']
     assert "Discogs: 20 added of 30 found" in notes and "archive.org: 20 added of 25 found" in notes
+    assert not any(n.startswith("archive.org 78s") for n in notes)          # none found, nothing said of them
 
 
 def test_links_on_a_page_are_capped_too():
@@ -738,9 +739,19 @@ def test_a_band_is_asked_of_archive_org_only_as_the_creator():
     queries = []
     look = dict(fake_look(0, 0, 0), ia_search=lambda q, rows: queries.append(q) or ["own1"])
     sources, _ = walk.walk_one("Water tower", ["Water tower"], {}, set(), look, band=True)
-    assert queries == ['creator:"Water tower" AND (mediatype:etree OR mediatype:audio)'] and sources == ["lma own1"]
+    assert queries == ['(creator:"Water tower" AND (mediatype:etree OR mediatype:audio)) AND NOT collection:78rpm'] \
+        and sources == ["lma own1"]
     walk.walk_one("A B", ["A B"], {}, set(), look)
-    assert queries[1] == walk.IA_QUERY.format(name="A B")                    # a picker's, as before
+    assert queries[1] == "(" + walk.IA_QUERY.format(name="A B") + ") AND NOT collection:78rpm"   # a picker's, as before
+
+
+def test_a_walk_takes_78s_apart_with_a_cap_of_their_own():
+    # Justin, #connectome, 17 Dec 2026, 07:21Z: "On the Great78 thing: yes that sounds good; build it"
+    look = dict(fake_look(0, 0, 30), ia_78=lambda name, rows: [f"side{i}" for i in range(60)])
+    sources, notes = walk.walk_one("The Hill Billies", ["The Hill Billies"], {}, set(), look, band=True)
+    assert sum(s.startswith("lma tape") for s in sources) == walk.CAP["lma"]
+    assert sum(s.startswith("lma side") for s in sources) == walk.CAP["78"] == 40
+    assert "archive.org 78s: 40 added of 60 found" in notes
 
 
 # ---------------------------------------------------------------------------
@@ -1042,3 +1053,13 @@ def test_the_editor_writes_a_new_section_on_the_talk_page_without_the_bot_flag()
 def test_the_log_page_says_where_the_note_went(tmp_path):
     page = walk.log_page({"Water tower": a_walk(talk={"state": "written", "at": "2026-11-29T20:01:13Z", "rev": 19400})}, written="x")
     assert 'href="https://pickipedia.xyz/wiki/Talk:Water_tower">the talk page</a>: written.' in page
+
+
+def test_a_side_is_the_walked_names_only_where_its_label_says_they_perform():
+    # "Roy Hall" as archive.org's creator: his own side, and a Vivien Garry Quartet side he wrote (17 Dec 2026)
+    own = {"identifier": "78_going-down-the-road", "creator": ["ROY HALL And His Cohutta Mountain Boys"],
+           "description": "<p><b>Performer:</b> ROY HALL And His Cohutta Mountain Boys</p>"}
+    wrote = {"identifier": "78_i-surrender-dear", "creator": ["Vivien Garry Quartet", "Roy Hall"],
+             "description": "<p><b>Performer:</b> Vivien Garry Quartet<br /><b>Writer:</b> Roy Hall</p>"}
+    bare = {"identifier": "78_x", "creator": ["Roy Hall and his Boys", "Somebody"]}           # no Performer: the first creator
+    assert [walk.performs("Roy Hall", d) for d in (own, wrote, bare)] == [True, False, True]

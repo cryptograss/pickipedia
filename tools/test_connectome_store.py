@@ -1122,3 +1122,51 @@ def test_close_names_on_one_stage_or_on_no_act_in_common_are_no_candidates(tmp_p
     S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
     import sqlite3
     assert S.spelling_candidates(sqlite3.connect(str(tmp_path / "c.sqlite"))) == []
+
+
+# ---- 78s: the Great 78 Project's sides, each a record (Justin, #connectome, 17 Dec 2026, 07:21Z: "build it") ----
+
+def _side(ident, performer, creator, date="", writer=""):
+    desc = f"<p><b>Performer:</b> {performer}" + (f"<br /><b>Writer:</b> {writer}" if writer else "") + "</p><p>Arr.</p>"
+    return {"metadata": {"identifier": ident, "collection": ["78rpm", "georgeblood", "audio_music"], "creator": creator,
+                         "title": ident.split("_")[1].replace("-", " "), "description": desc, "publisher": "Coast",
+                         "publisher-catalog-number": "2010-B", **({"date": date} if date else {})}}
+
+
+def test_a_78s_side_is_a_record_with_the_people_its_label_names_on_it():
+    walt = _side("78_two-timed_walt", "WALT SHRUM and His Colorado Hillbillies; Jeannie Akers and Trio",
+                 ["WALT SHRUM and His Colorado Hillbillies", "Jeannie Akers and Trio", "JENNY LOU CARSON"], "1945-09", "JENNY LOU CARSON")
+    assert S.is_78(walt) and not S.is_78({"metadata": {"collection": ["etree"]}})
+    assert S.label_says(walt, "Writer") == ["JENNY LOU CARSON"]
+    rows = S.from_78(walt)
+    assert [(r["person"], r["scope"], r["tracks"]) for r in rows] == [
+        ("Walt Shrum", "track", [{"position": "", "title": "two timed"}]),      # the leader, cased as a name
+        ("Jeannie Akers", "track", [{"position": "", "title": "two timed"}])]   # the writer is no player
+    t = rows[0]["target"]
+    assert (t["kind"], t["id"], t["date"], t["artist"]) == \
+        ("record", "78:78_two-timed_walt", "1945-09", "WALT SHRUM and His Colorado Hillbillies; Jeannie Akers and Trio")
+    assert t["formats"] == ["archive.org collection: 78rpm", "78 rpm: Coast 2010-B"]          # 1945: not public domain yet
+    # an act is no picker: a side by a band alone credits nobody, unless the band's page is verified, and then the
+    # band itself, so the page can say who of it is presumed there (connectome_card.presume)
+    hb = _side("78_dying-cowboy_hb", "The Hill Billies", ["The Hill Billies", "Hill Billies"], "1925")
+    assert S.from_78(hb) == []
+    rows = S.from_78(hb, {"the hill billies"})
+    assert [r["person"] for r in rows] == ["The Hill Billies"]
+    assert "public domain in the US (published 1925)" in rows[0]["target"]["formats"]
+
+
+def test_public_domain_in_the_us_by_the_year_a_side_was_published():
+    from datetime import date
+    on = date(2026, 12, 17)
+    assert [S.public_domain_us(y, on) for y in ("1922", "1925-03", "1926", "1946", "1950", "")] == [True, True, False, False, False, None]
+    assert S.public_domain_us("1926", date(2027, 1, 1))                       # 1 January 2027: 1926 is out
+
+
+def test_the_build_reads_a_78_as_a_record_and_a_tape_as_a_night(tmp_path):
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "side.json").write_text(json.dumps(_side("78_side_x", "Roy Hall", ["Roy Hall"], "1953")))
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01", "description": "Roy Hall - guitar\nKyle Tuttle - banjo"}}))
+    rows = S.build(str(tmp_path), None, ["Kyle Tuttle"])
+    assert sorted((r["person"], r["target"]["kind"], r["target"]["id"]) for r in rows) == [
+        ("Kyle Tuttle", "show", "lma:tape"), ("Roy Hall", "record", "78:78_side_x"), ("Roy Hall", "show", "lma:tape")]

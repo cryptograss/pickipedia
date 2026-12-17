@@ -119,10 +119,11 @@ export function sleeveBox( sleeve, side ) {
 
 /**
  * The tape on archive.org a show was read from, by its item's name there ("lma:<item>", whether the Live Music
- * Archive's or another of archive.org's collections); '' for anything else.
+ * Archive's or another of archive.org's collections), or the side of a 78 a record is ("78:<item>", the Great 78
+ * Project's: it plays as a tape does); '' for anything else.
  */
 export function tapeOf( m ) {
-	const at = m && m.kind === 'show' ? /^lma:(.+)$/.exec( m.key || '' ) : null;
+	const at = m && m.kind === 'show' ? /^lma:(.+)$/.exec( m.key || '' ) : m && m.kind === 'record' ? /^78:(.+)$/.exec( m.key || '' ) : null;
 	return at ? at[ 1 ] : '';
 }
 
@@ -1973,6 +1974,9 @@ export function sourceOf( G, id, home ) {
 export function sourceName( url, m ) {
 	const u = String( url || '' );
 	if ( /archive\.org/.test( u ) ) {
+		if ( m && /^78:/.test( m.key || '' ) ) {
+			return 'the Great 78 Project';
+		}
 		return m && m.tier !== PERMANENT && /^lma:/.test( m.key || '' ) ? 'archive.org' : 'the Live Music Archive';
 	}
 	if ( /discogs\.com/.test( u ) ) {

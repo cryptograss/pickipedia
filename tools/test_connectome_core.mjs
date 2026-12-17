@@ -2258,6 +2258,15 @@ test( 'a tape on archive.org plays in Rabbithole, whole or by the song a source 
 	assert.equal( K.tapeOf( G.music[ 0 ] ), '' );                               // a record
 	assert.equal( K.tapeOf( G.music[ 5 ] ), '' );                               // a show of ours: no tape of it on archive.org
 	assert.equal( K.tapeOf( { key: 'lma:SGP2025-05-18.flac16-schoepsmk41', kind: 'show' } ), 'SGP2025-05-18.flac16-schoepsmk41' );
+	// a 78's side is a record that plays from its archive.org item as a tape does (Justin, #connectome, 17 Dec 2026)
+	const side = { key: '78:78_the-dying-cowboys-prayer_the-hill-billies-hill-billies_gbia7034061a', kind: 'record', tier: 1 };
+	assert.equal( K.tapeOf( side ), '78_the-dying-cowboys-prayer_the-hill-billies-hill-billies_gbia7034061a' );
+	assert.equal( K.tapeOf( { key: '78:x', kind: 'show' } ), '' );
+	assert.equal( K.tapeOf( { key: 'lma:x', kind: 'record' } ), '' );
+	assert.ok( K.plays( side ) );
+	assert.equal( K.tapePlay( side, "The dying Cowboy's prayer" ), '/rabbithole/?track=' + encodeURIComponent( 'archive.org/' + side.key.slice( 3 ) )
+		+ '&song=' + encodeURIComponent( "The dying Cowboy's prayer" ) );
+	assert.equal( K.sourceName( 'https://archive.org/details/' + side.key.slice( 3 ), side ), 'the Great 78 Project' );
 	assert.equal( K.tapePlay( G.music[ 1 ], '' ), '/rabbithole/?track=archive.org%2Fsgp' );
 	assert.equal( K.tapePlay( G.music[ 1 ], '06. *^When I Was A Cowboy' ), '/rabbithole/?track=archive.org%2Fsgp&song=06.%20*%5EWhen%20I%20Was%20A%20Cowboy' );
 	assert.equal( K.tapePlay( G.music[ 2 ], 'A Duet' ), '' );

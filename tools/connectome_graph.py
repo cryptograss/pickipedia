@@ -100,6 +100,12 @@ RELEASE = ('release:', 'video:')
 ETREE = 'archive.org collection: etree'
 STREAM_ONLY = 'archive.org collection: stream_only'
 KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
+# A side of a 78 off archive.org (connectome_store.from_78): it plays from there as a tape does, so a Full Release; a
+# Permanent one where it is in the public domain in the US, as connectome_store.public_domain_us says by the year
+# its label gives (Justin, #connectome, 4 Dec 2026, 08:09Z: "We'll also want to harvest material that is direct to
+# public domain or which has entered public domain through expiry").
+G78 = '78:'
+PUBLIC_DOMAIN = 'public domain in the US'
 HOW = {'track': 3, 'show': 2, 'record': 1, 'presumed': 0}   # presumed: on a show's stage by its band's page alone
 ON_STAGE = {'song', 'song?', 'show', 'stage', 'track', 'release'}   # a credit that puts the picker in the music
 
@@ -137,7 +143,7 @@ OPEN_FILES = {'flac', 'wav', 'aiff', 'aifc', 'ape', 'shn'}
 NOT_PUT_OUT = {'promo', 'test pressing', 'unofficial release'}
 
 SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbrainz.org/release/',
-          'lma': 'https://archive.org/details/'}
+          'lma': 'https://archive.org/details/', '78': 'https://archive.org/details/'}
 
 
 # What a record's own Bandcamp page says of it, among its formats (connectome_store.bandcamp_says): the page, and
@@ -171,6 +177,8 @@ def tier(target_id, formats=()):
         return 2
     if target_id.startswith(RELEASE):
         return 1
+    if target_id.startswith(G78):
+        return 2 if any(f.startswith(PUBLIC_DOMAIN) for f in formats or ()) else 1
     if target_id.startswith('lma:'):
         said = formats or ()
         if ETREE not in said:

@@ -93,16 +93,18 @@ def one(value):
 
 def build(raw, db, graph, names):
     """The index, from the store's raw tapes, its targets and credits, graph.json and names.json."""
-    drawn = {row[0] for row in graph.get("music", []) if row and str(row[0]).startswith("lma:")}
+    # a tape, or a side of a 78 (connectome_store.from_78), which plays from archive.org as a tape does
+    drawn = {row[0] for row in graph.get("music", []) if row and str(row[0]).startswith(("lma:", "78:"))}
     called = {}                                                 # a source's spelling -> the name the wiki uses
     for name, spellings in (names or {}).items():
         for s in spellings:
             called.setdefault(s, name)
     known = {p[0] for p in graph.get("people", []) if p}
     con = sqlite3.connect(db)
-    formats = {t: (f or "").split("; ") for t, f in con.execute("SELECT id, formats FROM targets WHERE id LIKE 'lma:%'")}
+    formats = {t: (f or "").split("; ") for t, f in con.execute(
+        "SELECT id, formats FROM targets WHERE id LIKE 'lma:%' OR id LIKE '78:%'")}
     cast = {}
-    for person, target in con.execute("SELECT DISTINCT person, target FROM credits WHERE target LIKE 'lma:%'"):
+    for person, target in con.execute("SELECT DISTINCT person, target FROM credits WHERE target LIKE 'lma:%' OR target LIKE '78:%'"):
         name = called.get(person, person)
         if name in known:
             cast.setdefault(target, set()).add(name)
@@ -119,7 +121,8 @@ def build(raw, db, graph, names):
             continue
         meta = item.get("metadata") or {}
         ident = one(meta.get("identifier")) or os.path.basename(fn)[:-len(".json")]
-        target = "lma:" + ident
+        collections = meta.get("collection") if isinstance(meta.get("collection"), list) else [meta.get("collection")]
+        target = ("78:" if "78rpm" in collections else "lma:") + ident
         if ident in seen or target not in formats:
             continue
         seen.add(ident)
