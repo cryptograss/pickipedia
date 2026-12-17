@@ -39,6 +39,7 @@ class KitTest(unittest.TestCase):
             self.assertGreater(len(named), 3)
             for path in named:
                 self.assertTrue((ROOT / path.lstrip('/')).is_file(), path)
+                self.assertNotIn('/images/', path)     # .gitignore keeps every images/ out: the file would never be deployed
             # by its whole path: the page is served at /epks/..., where a bare name would be looked for
             self.assertEqual(re.findall(r'(?:src|href)="(?!/|#|https?:|mailto:)[^"]*"', page), [])
 
@@ -65,7 +66,7 @@ class KitTest(unittest.TestCase):
                 self.assertTrue(show['title'] and show['city'], show)
                 self.assertTrue(-90 <= show['lat'] <= 90 and -180 <= show['lng'] <= 180, show['title'])
                 if show.get('poster'):
-                    self.assertTrue((kit / 'images' / 'posters' / show['poster']).is_file(), show['poster'])
+                    self.assertTrue((kit / 'pictures' / 'posters' / show['poster']).is_file(), show['poster'])
             self.assertRegex(text, r'window\.EPK_LAND = "M[0-9. lz\-M]+";')
 
 

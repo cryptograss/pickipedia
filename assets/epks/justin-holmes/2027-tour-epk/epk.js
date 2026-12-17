@@ -209,7 +209,7 @@
 		const night = el( 'div', { className: 'night' } );
 		if ( sh.poster ) {
 			night.append( el( 'img', { className: 'poster', loading: 'lazy', alt: 'The poster for ' + sh.title,
-				src: '/assets/epks/justin-holmes/2027-tour-epk/images/posters/' + sh.poster } ) );
+				src: '/assets/epks/justin-holmes/2027-tour-epk/pictures/posters/' + sh.poster } ) );
 		}
 		if ( sh.ensemble.length ) {
 			night.append( el( 'div', null, el( 'h4', { textContent: 'Who played' } ),

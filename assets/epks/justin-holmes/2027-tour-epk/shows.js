@@ -2,7 +2,7 @@
 
    EPK_SHOWS: every show, oldest first, as the "shady grove hero pic" kit (epk.justinholmes.com) had them on
    its globe on 16 Dec 2026, which had them from arthel's src/data/shows. ensemble is [name, instruments].
-   A poster is a file in images/posters/.
+   A poster is a file in pictures/posters/ (not "images": this repository ignores every images/, the wiki's uploads).
 
    EPK_LAND: the world's land as one SVG path, flat (equirectangular: x = (lng + 180) / 0.36,
    y = (90 - lat) / 0.36, so the whole world is 1000 by 500). Natural Earth's 1:110m land, public domain,
