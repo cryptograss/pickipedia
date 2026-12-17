@@ -1,0 +1,152 @@
+/* The 2027 tour press kit: one column of plain sections on the paper the bacon graphs are drawn on.
+   The colours are connectome.css's, day and night, so a graph in a frame sits in the page without a seam. */
+
+:root {
+	color-scheme: light dark;
+	--paper: light-dark( #fcfcfb, #211c22 );
+	--plane: light-dark( #f3f2ee, #18151a );
+	--ink: light-dark( #0b0b0b, #ece3d8 );
+	--soft: light-dark( #55534e, #b5aaa0 );
+	--hair: light-dark( #e1e0d9, #3a323b );
+	--green: light-dark( #2f5d3a, #7fc492 );
+	--on-green: light-dark( #ffffff, #14110f );
+	--gold: #eda100;
+	--land: light-dark( #e4e2d9, #3a323b );
+	--serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+	--ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root.pp-dark { color-scheme: dark; }
+:root.pp-light { color-scheme: light; }
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 56px; }
+@media ( prefers-reduced-motion: reduce ) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var( --paper ); color: var( --ink ); font: 18px/1.55 var( --serif ); }
+a { color: var( --green ); text-underline-offset: 2px; }
+img { max-width: 100%; height: auto; display: block; }
+
+.top, main, footer { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+
+.top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+	gap: 4px 18px; padding-top: 10px; padding-bottom: 10px; background: var( --paper ); border-bottom: 1px solid var( --hair ); }
+.top .name { display: flex; align-items: center; gap: 8px; color: var( --ink ); font-weight: 700; text-decoration: none; }
+/* The mark is black ink: by night, turned over. (light-dark() is for colours only.) */
+:root.pp-dark .top .name img { filter: invert( 1 ); }
+@media ( prefers-color-scheme: dark ) { :root:not( .pp-light ) .top .name img { filter: invert( 1 ); } }
+.top nav { display: flex; flex-wrap: wrap; gap: 2px 16px; font: 14px var( --ui ); }
+.top nav a { color: var( --soft ); text-decoration: none; }
+.top nav a:hover { color: var( --ink ); text-decoration: underline; }
+
+section { padding: 44px 0 8px; }
+h1 { font-size: clamp( 2.6rem, 7vw, 4.2rem ); line-height: 1.02; margin: 0 0 14px; letter-spacing: -0.01em; }
+h2 { font: 700 13px var( --ui ); letter-spacing: 0.12em; text-transform: uppercase; color: var( --soft ); margin: 0 0 14px;
+	padding-top: 14px; border-top: 2px solid var( --ink ); }
+.say { margin: 0 0 16px; max-width: 46em; }
+.say > :last-child, .prose > :last-child { margin-bottom: 0; }
+.say p, .hero-words p { margin: 0 0 10px; }
+.hero-words .lede { font-size: 1.2rem; }
+.hero-words i, .hero-words em { color: var( --soft ); }
+.say h3, .film-words h3 { margin: 0 0 6px; font-size: 1.5rem; }
+.aside { font: 14px var( --ui ); color: var( --soft ); margin: 10px 0 0; }
+
+.btn { display: inline-block; padding: 9px 16px; border: 1.5px solid var( --green ); border-radius: 4px; background: var( --green );
+	color: var( --on-green ); font: 600 15px var( --ui ); text-decoration: none; }
+.btn.quiet { background: none; color: var( --green ); }
+.btn:hover { filter: brightness( 1.12 ); }
+
+/* The top of the page: the name and the picture. */
+.hero { display: grid; grid-template-columns: minmax( 0, 5fr ) minmax( 0, 6fr ); gap: 32px; align-items: center; padding-top: 36px; }
+.kicker { font: 700 13px var( --ui ); letter-spacing: 0.12em; text-transform: uppercase; color: var( --soft ); margin: 0 0 10px; }
+.lede { font-size: 1.2rem; margin: 0 0 10px; }
+.medal { font-style: italic; color: var( --soft ); margin: 0 0 22px; }
+.go { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+.hero-pic { width: 100%; border-radius: 4px; }
+
+/* The video, and under it its words beside the graph of its stage. */
+.screen { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; overflow: hidden; }
+.screen video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+#film-play { position: absolute; inset: 0; width: 100%; border: 0; background: rgba( 0, 0, 0, 0.12 ); color: #fff; font-size: 64px;
+	cursor: pointer; text-shadow: 0 1px 10px rgba( 0, 0, 0, 0.7 ); }
+#film-play:hover { background: rgba( 0, 0, 0, 0.02 ); }
+#film-play[hidden] { display: none; }
+.watch { display: grid; grid-template-columns: minmax( 0, 2fr ) minmax( 0, 3fr ); gap: 28px; align-items: start; margin-top: 18px; }
+.film-words h3 { margin: 0 0 6px; font-size: 1.5rem; }
+.film-words p { margin: 0 0 12px; }
+.dk { font-size: 0.95rem; color: var( --soft ); }
+
+/* A bacon graph in a frame. It is covered until it is clicked, so the page scrolls past it untroubled;
+   uncovered, the graph has the pointer. */
+.frame { position: relative; border: 1px solid var( --hair ); border-radius: 4px; overflow: hidden; background: var( --paper ); }
+.frame.big { height: min( 78vh, 720px ); min-height: 440px; }
+.frame.small { height: 460px; }
+.frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.frame .cover { position: absolute; inset: 0; width: 100%; border: 0; padding: 0 0 16px; background: none; cursor: pointer;
+	display: flex; align-items: flex-end; justify-content: center; }
+.frame .cover span { padding: 8px 16px; border-radius: 999px; background: var( --ink ); color: var( --paper ); font: 600 14px var( --ui );
+	box-shadow: 0 2px 10px rgba( 0, 0, 0, 0.25 ); }
+.frame .cover:hover span, .frame .cover:focus-visible span { background: var( --green ); color: var( --on-green ); }
+.frame .cover[hidden] { display: none; }
+
+/* The records. */
+.records { display: grid; grid-template-columns: repeat( 3, minmax( 0, 1fr ) ); gap: 18px; }
+.record { color: var( --ink ); text-decoration: none; }
+.record img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; border: 1px solid var( --hair ); }
+.record b { display: block; margin-top: 8px; }
+.record:hover b { text-decoration: underline; }
+
+/* The map, the places under it, and what happened at the place picked. */
+.views { display: flex; gap: 6px; margin: 0 0 8px; }
+.views button { font: 13px var( --ui ); padding: 4px 10px; border: 1px solid var( --hair ); border-radius: 999px; background: none;
+	color: var( --soft ); cursor: pointer; }
+.views button[aria-pressed="true"] { background: var( --ink ); color: var( --paper ); border-color: var( --ink ); }
+#map { width: 100%; aspect-ratio: 1000 / 385; display: block; background: var( --plane ); border: 1px solid var( --hair ); border-radius: 4px; }
+#map .land { fill: var( --land ); }
+#map .dot { fill: var( --gold ); stroke: var( --ink ); stroke-width: 1.2; vector-effect: non-scaling-stroke; cursor: pointer; }
+#map .dot:hover, #map .dot:focus { fill: var( --ink ); outline: none; }
+#map .dot.on { fill: var( --green ); }
+.places { margin: 10px 0 0; font: 13px/1.9 var( --ui ); }
+.places button { font: inherit; border: 0; background: none; padding: 0; margin-right: 14px; color: var( --soft ); cursor: pointer; text-align: left; }
+.places button:hover { color: var( --ink ); text-decoration: underline; }
+.places button.on { color: var( --ink ); font-weight: 700; }
+.place { margin-top: 18px; font-size: 0.95rem; }
+.place h3 { margin: 0 0 8px; font-size: 1.4rem; }
+.place details { border-top: 1px solid var( --hair ); padding: 9px 0; }
+.place summary { cursor: pointer; font-weight: 700; }
+.place summary small { font-weight: 400; color: var( --soft ); font-size: 0.92em; }
+.place .night { display: flex; flex-wrap: wrap; gap: 6px 36px; padding: 8px 0 6px; }
+.place .poster { width: 220px; border-radius: 4px; align-self: flex-start; margin-top: 6px; }
+.place h4 { font: 700 11px var( --ui ); letter-spacing: 0.1em; text-transform: uppercase; color: var( --soft ); margin: 6px 0 4px; }
+.place ul, .place ol { margin: 0; padding-left: 1.4em; }
+.place ol.long { columns: 2; column-gap: 40px; }
+.place ol li { break-inside: avoid; }
+.place .block { font: 12px var( --ui ); color: var( --soft ); margin: 8px 0 0; }
+.place .inst { color: var( --soft ); }
+
+.prose { max-width: 40em; }
+.prose p { margin: 0 0 1em; }
+
+.booking { display: grid; grid-template-columns: minmax( 0, 1fr ) auto; gap: 22px 40px; align-items: start; }
+.booking dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; margin: 0; }
+.booking dt { font-weight: 700; }
+.booking dd { margin: 0; color: var( --soft ); }
+.reach { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.reach .btn { text-align: center; }
+
+footer { margin-top: 56px; padding-top: 18px; padding-bottom: 40px; border-top: 1px solid var( --hair ); font: 14px/1.7 var( --ui ); color: var( --soft ); }
+footer p { margin: 0 0 4px; }
+
+@media ( max-width: 780px ) {
+	body { font-size: 17px; }
+	.hero, .watch, .booking { grid-template-columns: minmax( 0, 1fr ); }
+	.hero { gap: 20px; padding-top: 24px; }
+	.hero-pic { order: -1; }
+	.frame.small { height: 360px; }
+	.watch { gap: 14px; }
+	.place ol.long { columns: 1; }
+	.place .poster { width: 100%; max-width: 280px; }
+	.frame.big { height: 72vh; }
+	.records { gap: 10px; }
+	.record b { font-size: 0.9rem; }
+	#map { aspect-ratio: 1000 / 480; }
+	section { padding-top: 34px; }
+}

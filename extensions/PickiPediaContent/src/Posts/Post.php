@@ -22,9 +22,10 @@ class Post {
 
 	/**
 	 * Under User:, these are not writing: the attestations an invitation
-	 * leaves behind, and a user's own scripts and styles.
+	 * leaves behind, a user's press kits (shown at /epks/, src/Epk.php), and
+	 * a user's own scripts and styles.
 	 */
-	public const NOT_POSTS = [ '#^[^/]+/Attestations(/|$)#', '#\.(js|css|json)$#i' ];
+	public const NOT_POSTS = [ '#^[^/]+/Attestations(/|$)#', '#^[^/]+/EPKs(/|$)#', '#\.(js|css|json)$#i' ];
 
 	/** An unhurried reader of English prose. */
 	public const WORDS_PER_MINUTE = 230;

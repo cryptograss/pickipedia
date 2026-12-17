@@ -343,6 +343,11 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 				}
 			) );
 		} );
+		$parser->setHook( 'epk', static function ( $input, array $args, $parser, $frame ) {
+			$page = $parser->getPage();
+			$title = $page ? Title::newFromPageReference( $page ) : null;
+			return Epk::render( (string)$input, $title ? Epk::kitPath( $title->getNamespace(), $title->getDBkey() ) : null );
+		} );
 		$parser->setHook( 'moodlinks', static function ( $input, array $args, $parser, $frame ) {
 			$page = $parser->getPage();
 			$title = $page ? Title::newFromPageReference( $page ) : null;
