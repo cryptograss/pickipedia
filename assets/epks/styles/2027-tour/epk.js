@@ -77,7 +77,12 @@
 				el( 'p', { className: 'views', role: 'group', ariaLabel: 'Which part of the map' },
 					...[ [ 'world', 'World' ], [ 'europe', 'Europe' ], [ 'america', 'North America' ] ].map( ( [ v, words ], i ) =>
 						el( 'button', { type: 'button', dataset: { view: v }, ariaPressed: String( i === 0 ), textContent: words } ) ) ),
-				document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' ),
+				el( 'div', { className: 'mapbox' },
+					document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' ),
+					el( 'div', { className: 'zoom', role: 'group', ariaLabel: 'Zoom' },
+						el( 'button', { type: 'button', className: 'zoom-in', ariaLabel: 'Zoom in', textContent: '+' } ),
+						el( 'button', { type: 'button', className: 'zoom-out', ariaLabel: 'Zoom out', textContent: '−' } ) ),
+					el( 'p', { className: 'hint', ariaHidden: 'true' } ) ),
 				el( 'p', { id: 'places', className: 'places' } ),
 				el( 'div', { id: 'place', className: 'place', ariaLive: 'polite' } ) ];
 		},
@@ -317,6 +322,7 @@
 			const from = view.slice();
 			const to = VIEWS[ name ];
 			document.querySelectorAll( '.views button' ).forEach( ( b ) => b.setAttribute( 'aria-pressed', String( b.dataset.view === name ) ) );
+			map.classList.toggle( 'zoomed', name !== 'world' );
 			if ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
 				show( to.slice() );
 				return;
@@ -334,6 +340,95 @@
 		}
 		document.querySelectorAll( '.views button' ).forEach( ( b ) => b.addEventListener( 'click', () => go( b.dataset.view ) ) );
 		window.addEventListener( 'resize', sizeDots );
+
+		/* --- Zooming and moving the map (Justin, 17 Dec 2026: "+/- in the lower-left and ctrl-scroll to zoom").
+		   Ctrl (or ⌘) and the wheel zoom about the pointer, as a trackpad's pinch does, which the browser sends
+		   as the same; the wheel alone still scrolls the page, and says how to zoom. Zoomed in, the map is
+		   dragged with a mouse to move it; a drag isn't a click, so no dot is picked by one. The world's
+		   edges hold it: nothing past them, and zoomed all the way out it is the world view again. */
+		const WORLD = VIEWS.world;
+		const MOST = 24;                                        // the narrowest view, in map units: a region of a country
+		const clamp = ( n, lo, hi ) => Math.min( Math.max( n, lo ), Math.max( lo, hi ) );
+		const unpress = () => document.querySelectorAll( '.views button' ).forEach( ( b ) => b.setAttribute( 'aria-pressed', 'false' ) );
+		const zoomed = () => view[ 2 ] < WORLD[ 2 ] - 1;
+		function place( x, y, w, h ) {
+			show( [ clamp( x, 0, 1000 - w ), clamp( y, 0, 500 - h ), w, h ] );
+			map.classList.toggle( 'zoomed', zoomed() );
+		}
+		function zoomAt( factor, cx, cy ) {
+			const w = clamp( view[ 2 ] * factor, MOST, WORLD[ 2 ] );
+			if ( w >= WORLD[ 2 ] - 1 ) {
+				go( 'world' );
+				map.classList.remove( 'zoomed' );
+				return;
+			}
+			const k = w / view[ 2 ];
+			unpress();
+			place( cx - ( cx - view[ 0 ] ) * k, cy - ( cy - view[ 1 ] ) * k, w, view[ 3 ] * k );
+		}
+		const middle = () => [ view[ 0 ] + view[ 2 ] / 2, view[ 1 ] + view[ 3 ] / 2 ];
+		$( '.zoom-in' ).addEventListener( 'click', () => zoomAt( 1 / 1.6, ...middle() ) );
+		$( '.zoom-out' ).addEventListener( 'click', () => zoomAt( 1.6, ...middle() ) );
+
+		function mapPoint( ev ) {
+			const p = new DOMPoint( ev.clientX, ev.clientY ).matrixTransform( map.getScreenCTM().inverse() );
+			return [ p.x, p.y ];
+		}
+		const hint = $( '.mapbox .hint' );
+		hint.textContent = ( /Mac|iP(hone|ad)/.test( navigator.platform ) ? '⌘' : 'Ctrl' ) + ' + scroll to zoom';
+		let hintTimer = 0;
+		map.addEventListener( 'wheel', ( ev ) => {
+			if ( ! ev.ctrlKey && ! ev.metaKey ) {
+				hint.classList.add( 'on' );
+				clearTimeout( hintTimer );
+				hintTimer = setTimeout( () => hint.classList.remove( 'on' ), 1200 );
+				return;
+			}
+			ev.preventDefault();
+			const dy = ev.deltaY * ( ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1 );
+			zoomAt( Math.exp( clamp( dy, -120, 120 ) * 0.004 ), ...mapPoint( ev ) );
+		}, { passive: false } );
+
+		let drag = null;
+		let dragged = false;
+		map.addEventListener( 'pointerdown', ( ev ) => {
+			if ( ev.pointerType !== 'mouse' || ev.button !== 0 || ! zoomed() ) {
+				return;
+			}
+			drag = { x: ev.clientX, y: ev.clientY, from: view.slice(), id: ev.pointerId };
+			dragged = false;
+		} );
+		map.addEventListener( 'pointermove', ( ev ) => {
+			if ( ! drag || ev.pointerId !== drag.id ) {
+				return;
+			}
+			const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+			if ( ! dragged && Math.hypot( dx, dy ) < 4 ) {
+				return;
+			}
+			if ( ! dragged ) {
+				dragged = true;
+				map.setPointerCapture( ev.pointerId );
+				map.classList.add( 'moving' );
+				unpress();
+			}
+			const box = map.getBoundingClientRect();
+			const per = Math.max( drag.from[ 2 ] / box.width, drag.from[ 3 ] / box.height );
+			place( drag.from[ 0 ] - dx * per, drag.from[ 1 ] - dy * per, drag.from[ 2 ], drag.from[ 3 ] );
+		} );
+		const stop = () => {
+			drag = null;
+			map.classList.remove( 'moving' );
+		};
+		map.addEventListener( 'pointerup', stop );
+		map.addEventListener( 'pointercancel', stop );
+		// The click that ends a drag picks nothing.
+		map.addEventListener( 'click', ( ev ) => {
+			if ( dragged ) {
+				ev.stopPropagation();
+				dragged = false;
+			}
+		}, true );
 
 		function showCard( sh, open, sayTown ) {
 			const where = [ sh.venue !== sh.title ? sh.venue : '', sayTown ? sh.city : '' ].filter( Boolean ).join( ', ' );
