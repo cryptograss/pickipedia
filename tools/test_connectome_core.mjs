@@ -2456,3 +2456,19 @@ test( 'seatCost: a turn of the places that suits where everyone stood costs less
 	assert.ok( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ) < K.seatCost( [ -45, 45, 135, 225 ].map( on ), wants ) );
 	assert.equal( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ), 0 );
 } );
+
+test( "tapeTitle: a tape's song by its name, without the track's number, the taper's marks or the segue", () => {
+	// the song on now over its show (Justin, #connectome, 17 Dec 2026, 01:09Z)
+	assert.equal( K.tapeTitle( '#The Music Never Stopped' ), 'The Music Never Stopped' );
+	assert.equal( K.tapeTitle( '#@China-Cat Sunflower >' ), 'China-Cat Sunflower' );
+	assert.equal( K.tapeTitle( '06 #@Row Jimmy' ), 'Row Jimmy' );
+	assert.equal( K.tapeTitle( '14. Ripple' ), 'Ripple' );
+	assert.equal( K.tapeTitle( 'd1t02 Althea' ), 'Althea' );
+	assert.equal( K.tapeTitle( 'Scarlet Begonias ->' ), 'Scarlet Begonias' );
+	// a number that may be the song's own stays: "500 Miles", "16 Tons", and a file's name with one in front
+	assert.equal( K.tapeTitle( '500 Miles' ), '500 Miles' );
+	assert.equal( K.tapeTitle( '16 Tons' ), '16 Tons' );
+	assert.equal( K.tapeTitle( '7 Bridges Road' ), '7 Bridges Road' );
+	assert.equal( K.tapeTitle( '14 Terrapin Station' ), '14 Terrapin Station' );
+	assert.equal( K.tapeTitle( null ), '' );
+} );

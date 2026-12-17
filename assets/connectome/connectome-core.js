@@ -2278,6 +2278,21 @@ export function walkSteps( G, hops ) {
 }
 
 /**
+ * A song of a tape by its name, as a reader wants it said: without the track's number in front ("06 Althea"), the
+ * taper's marks for who sits in on it ("#@China-Cat Sunflower", the notes keying each mark to a
+ * guest), or the segue after it ("I Know You Rider >", "Scarlet Begonias ->"). '' for nothing.
+ */
+export function tapeTitle( name ) {
+	return String( name || '' ).trim()
+		// a number only where it can't be the song's own ("500 Miles", "16 Tons", "7 Bridges Road"): zero-padded,
+		// or set off by a stop, a bracket or a dash ("06 ", "14. ", "3) ", "12 - "), or a disc and track ("d1t02")
+		.replace( /^(?:d\d+t\d+[\s._-]*|0\d(?:[\s._-]+|(?=[*#@^+%$!&~]))|\d{1,3}(?:[.)]|\s+-)\s*)/i, '' )
+		.replace( /^[*#@^+%$!&~]+\s*/, '' )
+		.replace( /\s*-*>+\s*$/, '' )
+		.trim();
+}
+
+/**
  * A song's name as two spellings of it agree: "Barlow's Jig" and "Barlows Jig", "Gm☕" and "Gm" (a Song page and a
  * record's track list don't always spell a song alike).
  */
