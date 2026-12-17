@@ -44,8 +44,9 @@ namespace {
 	check( 'nothing is coloured outside them, so day is untouched',
 		!preg_match( '/(^|[\s;{])(color|background(-color)?|border-color)\s*:/', $outside ), trim( $outside ) );
 	// Its colours have names of their own: --pp-* are the Show gadget's, set on <body>, and would be taken back by day's.
-	// The one place they are named is where night gives the gadget its own back.
-	$notShow = preg_replace( '/body\.pickipedia-show \{.*?\}/s', '', $bare );
+	// They are named only where night gives the gadget its own back, and where it gives the user-subpage zine
+	// (MediaWiki:Common.css, which uses the same names) its own night ones.
+	$notShow = preg_replace( '/body\.pickipedia-(show|userpost) \{.*?\}/s', '', $bare );
 	check( "its colours don't share a name with the Show gadget's (--pp-*)",
 		!str_contains( $notShow, '--pp-' ) && str_contains( $bare, 'body.pickipedia-show {' ) );
 	// The minifier takes a plain space out of an attribute selector's string; "\20 " survives it.
