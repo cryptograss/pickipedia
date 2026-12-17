@@ -2658,7 +2658,32 @@ function egoScene( v ) {
 	// out, and one the song's while it plays).
 	const places = want - ( carded && want > 2 ? 1 : 0 );
 	const need = Math.max( 0, ring.length - places + ( playing && places > 1 ? 1 : 0 ) );
-	const lay = ringFor( { W, H, named: want, dots: playing && carded ? Math.ceil( need * 1.5 ) + 2 : need, far: true, over: !!playing }, carded );
+	// The same picker's graph laid out again in a frame of another size: a card's column opening beside it, a panel
+	// narrowing the pane, the window. Each of the company wants the place they had round the middle, the oval squeezed
+	// or stretched to the new one, not the place they had on the page: by that, a frame grown taller and narrower sent
+	// those at the top to the bottom (Justin, #connectome, 17 Dec 2026, 01:23Z: "If you have a picker's card open on the
+	// graph, the course of the graph shrinking causes it to really morph - people from the top might move to the bottom
+	// ... Can we have it compress but not really move too much, other than possibly omitting some?"). A frame with fewer
+	// places leaves out the quietest, and the ring of places turns to where those left stood (K.seatCost), so the rest
+	// keep their side; everyone together moves the least (K.seatClose).
+	const before = !PIC && scene && scene.ring && scene.ring.a === a ? scene.ring : null;
+	const squeezeTo = ( L ) => ( w ) => ( w && before ? { x: L.C.x + ( w.x - before.C.x ) * L.rx / before.rx, y: L.C.y + ( w.y - before.C.y ) * L.ry / before.ry } : w );
+	const ringO = { W, H, named: want, dots: playing && carded ? Math.ceil( need * 1.5 ) + 2 : need, far: true, over: !!playing };
+	let lay = ringFor( ringO, carded );
+	if ( before && !carded && want > 1 ) {
+		const keeps = ring.slice( 0, want ).map( ( c ) => 'p' + c.id ).concat( playing ? [ 'song' ] : [] );
+		const costOf = ( L ) => K.seatCost( L.named, keeps.map( ( is ) => squeezeTo( L )( was.get( is ) ) ) );
+		const step = 360 / want;
+		let best = costOf( lay );
+		for ( let k = -6; k <= 6; k++ ) {
+			const L = k ? K.ego( Object.assign( {}, ringO, { turn: k * step / 13 } ) ) : null;
+			const c = L ? costOf( L ) : Infinity;
+			if ( c < best ) {
+				best = c;
+				lay = L;
+			}
+		}
+	}
 	// The card's corner, in the drawing's own measure: nothing named is set down under it.
 	const corner = carded ? cardRoom( W ).box : null;
 	if ( playing && carded ) {
@@ -2683,6 +2708,11 @@ function egoScene( v ) {
 			lay.dots = lay.dots.filter( ( p ) => p.y < H - 10 );
 		}
 	}
+	// (where each of the company wants to be, the oval as it is now: above)
+	const squeeze = squeezeTo( lay );
+	if ( !PIC ) {
+		sc.ring = { a, C: { x: lay.C.x, y: lay.C.y }, rx: lay.rx, ry: lay.ry };
+	}
 	let songAt = null;
 	if ( playing && lay.named.length > 1 ) {
 		// the top seat; where the card's corner comes down over that one, the highest that is clear of it
@@ -2697,10 +2727,14 @@ function egoScene( v ) {
 		// (The song was in the middle when it is nearer the middle than half the ring: the ring may have been set down
 		// lower under the card since, so not where the middle is now.)
 		const ringR = Math.min( ...lay.named.map( ( p ) => Math.hypot( p.x - lay.C.x, p.y - lay.C.y ) ) );
-		const from = was.get( 'song' ), mid = from && Math.hypot( from.x - lay.C.x, from.y - lay.C.y ) < ringR / 2;
-		const aim = from && !mid ? from : was.get( 'p' + a );
+		const from = squeeze( was.get( 'song' ) ), mid = from && Math.hypot( from.x - lay.C.x, from.y - lay.C.y ) < ringR / 2;
+		const aim = from && !mid ? from : squeeze( was.get( 'p' + a ) );
 		const free = clear.length ? clear : all;
-		const top = aim ? free.reduce( ( best, i ) => ( Math.hypot( lay.named[ i ].x - aim.x, lay.named[ i ].y - aim.y ) <
+		// Laid out again where it stood, the song's seat is chosen with everyone else's: alone, it took the seat nearest
+		// its own, and whoever stood beside it on the far side had to go round it to the one left over (seatClose).
+		const together = before && aim && from && !mid ? K.seatClose( lay.named, [ aim ].concat( ring.slice( 0, lay.named.length - 1 )
+			.map( ( c ) => squeeze( was.get( 'p' + c.id ) ) ) ) )[ 0 ] : -1;
+		const top = free.includes( together ) ? together : aim ? free.reduce( ( best, i ) => ( Math.hypot( lay.named[ i ].x - aim.x, lay.named[ i ].y - aim.y ) <
 			Math.hypot( lay.named[ best ].x - aim.x, lay.named[ best ].y - aim.y ) ? i : best ), free[ 0 ] ) : high( free );
 		songAt = lay.named[ top ];
 		lay.named = lay.named.filter( ( _, i ) => i !== top );
@@ -2712,12 +2746,12 @@ function egoScene( v ) {
 	// While a song plays nothing slides: each of the band wants the seat they have, and the one whose solo is over
 	// (they were in the middle) the seat the next one has left. Otherwise the whole picture slides as one.
 	const pan = playing ? { x: 0, y: 0 } : slide( 'p' + a, lay.C );
-	const left = playing ? was.get( 'p' + a ) : null;
+	const left = playing ? squeeze( was.get( 'p' + a ) ) : null;
 	const wantOf = ( is ) => {
-		const w = wanted( is, pan );
+		const w = before ? squeeze( was.get( is ) ) : wanted( is, pan );
 		return w && left && Math.hypot( w.x - lay.C.x, w.y - lay.C.y ) < 24 ? left : w;
 	};
-	const seats = K.seat( lay.named, mine.map( ( c ) => wantOf( 'p' + c.id ) ) );
+	const seats = ( before ? K.seatClose : K.seat )( lay.named, mine.map( ( c ) => wantOf( 'p' + c.id ) ) );
 	const seatOf = new Map( mine.map( ( c, i ) => [ c.id, lay.named[ seats[ i ] ] ] ) );
 	// The web: who of the company have played with each other.
 	const web = K.among( G, [ ...seatOf.keys() ], looseOnly ).map( ( t ) => Object.assign( t, { bow: K.arc( lay, seatOf.get( t.u ), seatOf.get( t.v ) ) } ) );
@@ -2752,7 +2786,7 @@ function egoScene( v ) {
 		return nameBox( pos, nm.dx, wide( nm.label, FONT.named ) / 2, pos.below ? 18 : -18 - tx( 18 ), pos.below ? 18 + tx( 18 ) : -18 );
 	} ), 10 ) );
 	const shown = n + spots.length;
-	const beads = K.seat( spots, ring.slice( n, shown ).map( ( c ) => wantOf( 'p' + c.id ) ) );
+	const beads = ( before ? K.seatClose : K.seat )( spots, ring.slice( n, shown ).map( ( c ) => wantOf( 'p' + c.id ) ) );
 	// Where the line the reader came by says what it is: a little past halfway out, or further, until its band
 	// is clear of the middle's own name (Justin, #connectome, 15 Nov 2026: a label never on the middle's name).
 	// And beside the middle's name, the way to play their music, where any of it plays (pickerPlay): the name is that

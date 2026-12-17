@@ -2697,6 +2697,68 @@ export function seat( places, wants ) {
 }
 
 /**
+ * seat, for a view laid out again where it stood (a frame of another size): those who were in it are seated so that,
+ * all together, they move the least (each way's length to the fourth: one long way costs more than several short), rather than the first in line taking the nearest place and the last whatever
+ * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact for up
+ * to 12 places (every way of seating them, over which places are taken); with more, or more who want one than there
+ * are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
+ */
+export function seatClose( places, wants ) {
+	const who = wants.map( ( w, i ) => ( w ? i : -1 ) ).filter( ( i ) => i >= 0 );
+	const m = places.length;
+	if ( m > 12 || who.length > m ) {
+		return seat( places, wants );
+	}
+	// a long way for one costs more than a short way for several: the square of the square
+	const far = ( p, w ) => ( ( p.x - w.x ) * ( p.x - w.x ) + ( p.y - w.y ) * ( p.y - w.y ) ) ** 2;
+	const size = 1 << m, cost = new Float64Array( size ).fill( Infinity ), from = new Int32Array( size ).fill( -1 );
+	const count = ( mask ) => {
+		let c = 0;
+		for ( let x = mask; x; x &= x - 1 ) {
+			c++;
+		}
+		return c;
+	};
+	cost[ 0 ] = 0;
+	let best = who.length ? -1 : 0;
+	for ( let mask = 0; mask < size; mask++ ) {
+		if ( cost[ mask ] === Infinity ) {
+			continue;
+		}
+		const j = count( mask );
+		if ( j === who.length ) {
+			if ( best < 0 || cost[ mask ] < cost[ best ] ) {
+				best = mask;
+			}
+			continue;
+		}
+		for ( let k = 0; k < m; k++ ) {
+			if ( !( mask & ( 1 << k ) ) ) {
+				const next = mask | ( 1 << k ), c = cost[ mask ] + far( places[ k ], wants[ who[ j ] ] );
+				if ( c < cost[ next ] ) {
+					cost[ next ] = c;
+					from[ next ] = k;
+				}
+			}
+		}
+	}
+	const out = wants.map( () => -1 );
+	for ( let mask = best, j = who.length - 1; mask > 0; j-- ) {
+		const k = from[ mask ];
+		out[ who[ j ] ] = k;
+		mask &= ~( 1 << k );
+	}
+	const free = places.map( ( _, i ) => i ).filter( ( i ) => !out.includes( i ) );
+	return out.map( ( at ) => ( at < 0 && free.length ? free.shift() : at ) );
+}
+
+/** How far, all told, those who want a place move when seatClose seats them, as seatClose counts it: each way's length to the fourth, summed. */
+export function seatCost( places, wants ) {
+	const at = seatClose( places, wants );
+	return wants.reduce( ( sum, w, i ) => ( w && at[ i ] >= 0 ? sum + ( ( places[ at[ i ] ].x - w.x ) ** 2 + ( places[ at[ i ] ].y - w.y ) ** 2 ) ** 2 : sum ), 0 );
+}
+
+/**
  * Where a name tag sits on the line from one circle (a, of radius ra) to another, and how wide it may be there
  * without lying over either: as near the middle of the line as leaves it the most room. A line that runs up
  * and down has room for any name; a short one that runs across may have none, and the caller puts the tag

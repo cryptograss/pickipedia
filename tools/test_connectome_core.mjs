@@ -2431,3 +2431,28 @@ test( 'a cut is said short in a link, and read back from its beginning', () => {
 	assert.equal( K.cutFrom( songcast, null ), null );
 	assert.equal( K.cutFrom( null, 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
 } );
+
+test( 'seatClose: laid out again, everyone together moves the least, none across the ring', () => {
+	// Five who stood round a middle, a sixth place over the gap they left (Justin, #connectome, 17 Dec 2026, 01:23Z:
+	// "compress but not really move too much"). First in line choosing first (seat), the last had to cross to the
+	// gap; seated together, each moves a little and keeps their side.
+	const on = ( deg ) => ( { x: Math.round( 100 * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( 100 * Math.sin( deg * Math.PI / 180 ) ) } );
+	const places = [ -75, -15, 45, 105, 165, -135 ].map( on );
+	const wants = [ -87, -52, 7, 60, 93 ].map( on );
+	const greedy = K.seat( places, wants ), close = K.seatClose( places, wants );
+	const turn = ( at ) => wants.map( ( w, i ) => Math.abs( Math.atan2( places[ at[ i ] ].y, places[ at[ i ] ].x ) - Math.atan2( w.y, w.x ) ) * 180 / Math.PI )
+		.map( ( d ) => ( d > 180 ? 360 - d : d ) );
+	assert.ok( Math.max( ...turn( greedy ) ) > 60, 'the greedy seating sends one across: ' + turn( greedy ) );
+	assert.ok( Math.max( ...turn( close ) ) < 50, 'seated together, none moves far: ' + turn( close ) );
+	assert.equal( new Set( close ).size, close.length );
+	// newcomers fill what is left, in order; with more who want places than there are, it is seat
+	assert.deepEqual( K.seatClose( [ on( 0 ), on( 90 ), on( 180 ) ], [ null, on( 85 ), null ] ), [ 0, 1, 2 ] );
+	assert.deepEqual( K.seatClose( [ on( 0 ) ], [ on( 10 ), on( 170 ) ] ), K.seat( [ on( 0 ) ], [ on( 10 ), on( 170 ) ] ) );
+} );
+
+test( 'seatCost: a turn of the places that suits where everyone stood costs less', () => {
+	const on = ( deg ) => ( { x: Math.round( 100 * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( 100 * Math.sin( deg * Math.PI / 180 ) ) } );
+	const wants = [ -90, 0, 90, 180 ].map( on );
+	assert.ok( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ) < K.seatCost( [ -45, 45, 135, 225 ].map( on ), wants ) );
+	assert.equal( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ), 0 );
+} );
