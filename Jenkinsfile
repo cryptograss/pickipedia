@@ -519,6 +519,10 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
+                        # Names the tapes may spell one picker by, as a page for a person: where a group is one picker,
+                        # its page's {{MusicianInfo|also_spelled=}} joins them at the next build (Justin, #connectome, 17
+                        # Dec 2026, 06:39Z: "yes, go on `also_spelled`"). Nothing here joins anyone. No network.
+                        "${PY}" connectome_store.py spellings --db "${STORE}/connectome.sqlite" --out "${OUT}/spellings.html" || echo "Connectome: the spellings page wasn't written; the build goes on"
                         cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
                         # Every tape's songs by name, for Rabbithole's search box (song_index.py; Justin, #connectome, 16 Dec
                         # 2026, 03:51Z, of a hankering for Terrapin Station: "yes want it"). graph.json names a tape, never
