@@ -1048,6 +1048,21 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .ln.road .core.th { stroke: var( --ink2 ); }
 /* a warp in the walk: no connection, the rabbit sent across (connectome.js walkScene) */
 .ln.th.warp .core.th { stroke-dasharray: 2 6; stroke-linecap: round; }
+/* Where you are, and what is ahead (Justin, #connectome, 17 Dec 2026, 00:19Z: "The past is behind you, make it super
+   clear where you are, and then ahead, where you're going"). Where you are: a ring in the colour of playing round the
+   song on now, breathing while it plays. Ahead: hollow and dashed, the way there dashed too; a warp to come keeps its
+   dots. */
+.pk circle.here { fill: none; stroke: var( --play ); stroke-width: 3.2; pointer-events: none; }
+.pk circle.here.on { animation: here-breathes 2.4s ease-in-out infinite; }
+@keyframes here-breathes { 50% { stroke-opacity: .35; stroke-width: 5; } }
+@media ( prefers-reduced-motion: reduce ) { .pk circle.here.on { animation: none; } }
+.pk text.note.now { font-size: 13px; }
+.pk text.note.ahead { fill: var( --ink ); font-style: italic; }
+.pk.ahead > circle.ring { stroke-dasharray: 4 3; }
+.pk.mu.ahead > circle.ring { fill: var( --surface ); }
+.pk.ahead > a > text:not( .note ) { font-style: italic; }
+.ln.th.ahead:not( .warp ) .core.th { stroke-dasharray: 7 5; }
+.pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
 .pill.rn { pointer-events: none; }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
