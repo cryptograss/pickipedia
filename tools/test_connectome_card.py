@@ -959,7 +959,7 @@ def test_a_band_named_in_a_source_is_the_band_and_never_a_picker():
     assert 'presumed' not in g          # named on Sam Grisman Project's night, not billed: nothing of it presumed
     # where a source names it: the show. Not the record nobody else here is on, nor where it is named and not playing
     assert 'arthel:4masks' in music and 'discogs:1' not in music
-    assert g['bands'] == [['Della Mae', 'regular', -1, '', ['della mae'], [[0, 'fiddle', '', '']], [music.index('lma:show1')]]]
+    assert g['bands'] == [['Della Mae', 'regular', -1, '', ['della mae'], [[0, 'fiddle', '', '']], [music.index('lma:show1')], []]]   # one member: no era
     assert 'Della Mae' not in result['cards']['Kyle Tuttle']                # nor on anybody's card
     before = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 11, 27), None, whole, credits)['graph']
     assert 'Della Mae' in [p[0] for p in before['people']] and 'bands' not in before    # with no band page, as it was
@@ -1139,7 +1139,8 @@ def presumed_graph(credits, whole=None, bands=(FULL_CORD,)):
     g = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 17), None, whole, credits, list(bands))['graph']
     names = [p[0] for p in g['people']]
     music = [m[0] for m in g['music']]
-    ties = {(names[a], names[b], music[e[0]]): e[1] for a, b, ev in g['ties'] for e in ev}
+    # the band's eras tie its members too (cc.eras, tested apart); these tests are of what is presumed on a show
+    ties = {(names[a], names[b], music[e[0]]): e[1] for a, b, ev in g['ties'] for e in ev if not music[e[0]].startswith('era:')}
     return g, names, music, ties
 
 
@@ -1229,3 +1230,48 @@ def test_a_78_side_billed_to_a_band_has_its_members_presumed_by_the_year_its_lab
     assert got == {'78:a': ('Full Cord', ['Brian Oberlin', 'Eric Langejans', 'Todd Kirchner']),
                    '78:c': ('Some String Band', ['Picker One', 'Picker Two'])}
     assert 'discogs:9' not in music                                       # another record's players are a session's
+
+
+MCCOURYS = {'band': "The Travelin' McCourys", 'kind': '', 'leader': '', 'offshoot_of': '', 'billed_as': [],
+            'stints': [{'name': 'Ronnie McCoury', 'plays': 'mandolin', 'from': '', 'until': ''},
+                       {'name': 'Jason Carter', 'plays': 'fiddle', 'from': '', 'until': '2025-02-10'},
+                       {'name': 'Cody Kilby', 'plays': 'guitar', 'from': '2015-11-10', 'until': ''},
+                       {'name': 'Christian Ward', 'plays': 'fiddle', 'from': '2025-02-24', 'until': ''}]}
+
+
+def test_a_bands_lineups_are_eras_and_a_short_one_is_left_out():
+    # Justin, #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which
+    # can then serve as very simple vectors"; 17:47Z, to dropping one shorter than 90 days: "sure"
+    credits, pairs, whole, of = cc.eras([MCCOURYS, STRING_BAND], {'Cody Kilby': 'Cody Kilby'})
+    assert of == {"The Travelin' McCourys": ["era:The Travelin' McCourys|", "era:The Travelin' McCourys|2015-11-10",
+                                             "era:The Travelin' McCourys|2025-02-24"],
+                  'Some String Band': ['era:Some String Band|']}
+    assert [whole[e]['title'] for e in of["The Travelin' McCourys"]] == [
+        "The Travelin' McCourys (until 2015)", "The Travelin' McCourys (2015–2025)", "The Travelin' McCourys (2025–now)"]
+    assert whole['era:Some String Band|']['title'] == 'Some String Band (current)' and whole['era:Some String Band|']['kind'] == 'era'
+    # the 14 days between Carter's leaving and Ward's coming make no era
+    assert not any(e.endswith('2025-02-10') for e in whole)
+    first = "era:The Travelin' McCourys|2015-11-10"
+    assert sorted((c[0], c[1]) for c in credits if c[2] == first) == [('Cody Kilby', 'guitar'), ('Jason Carter', 'fiddle'), ('Ronnie McCoury', 'mandolin')]
+    assert {c[3] for c in credits} == {'era'} and all(c[4].endswith('/wiki/The_Travelin%27_McCourys') for c in credits if 'McCourys' in c[2])
+    assert sorted((p['a'], p['b']) for p in pairs if p['target'] == first) == [
+        ('Jason Carter', 'Cody Kilby'), ('Ronnie McCoury', 'Cody Kilby'), ('Ronnie McCoury', 'Jason Carter')]
+    assert {p['kind'] for p in pairs} == {'era'}
+
+
+def test_an_eras_members_are_a_step_apart_below_everything_played_and_the_band_lists_its_eras():
+    import connectome_graph as cg
+    credits, pairs, whole, of = cc.eras([STRING_BAND], {})
+    era = 'era:Some String Band|'
+    played = [pair('Picker One', 'Picker Two', 'show', 'lma:x')]
+    targets = dict(whole, **{'lma:x': {'kind': 'show', 'title': 'A night', 'date': '2020-01-01', 'artist': 'Somebody', 'grp': 'lma:x',
+                                        'formats': ['archive.org collection: etree']}})
+    g = cg.export(played + pairs, targets, credits + [('Picker One', '', 'lma:x', 'show', 'u'), ('Picker Two', '', 'lma:x', 'show', 'u')],
+                  lambda n: False, {}, [], '', lambda t, tr: '', {}, '2026-12-17',
+                  bands=[dict(STRING_BAND, on=[], eras=of['Some String Band'])])
+    music = [m[0] for m in g['music']]
+    assert g['music'][music.index(era)][1] == 'era' and g['music'][music.index(era)][4] == 'Some String Band (current)'
+    assert g['bands'][0][7] == [music.index(era)]
+    (a, b, ev), = g['ties']
+    assert [(music[e[0]], e[1]) for e in ev] == [('lma:x', 2), (era, 0)]        # the show first; the era at how 0
+    assert {g['people'][p][0]: r for p, r in g['cast'][music.index(era)]} == {'Picker One': 'fiddle', 'Picker Two': 'banjo'}

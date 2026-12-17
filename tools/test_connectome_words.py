@@ -226,3 +226,11 @@ def test_the_wikis_own_song_pages_say_a_lines_songs_first():
     assert lust['songs'] == [("Barlow's Jig", '/wiki/Song%3ABarlow%27s_Jig'), ('No Page Tune', '')]
     assert cw.page_says('/wiki/Song%3AThe_Place_to_Which_I%27ll_Return%2C_Someday') == "The Place to Which I'll Return, Someday"
     assert cw.page_says('/wiki/4masks') == '' and cw.song_page("Barlow's Jig") == '/wiki/Song%3ABarlow%27s_Jig'
+
+
+def test_a_bands_lineup_is_no_line_on_a_pickers_page():
+    # an era (connectome_card.eras) is a roster by the band's page, not music the picker played on
+    graph = {'people': [['A B', 1, ''], ['C D', 1, '']], 'music': [['era:Band|', 'era', 'Band', '', 'Band (current)', 0, '', '', ''],
+                                                                ['lma:x', 'show', 'Band', '2020-01-01', 'A night', 2, '', '', '']],
+             'cast': [[[0, 'banjo'], [1, 'fiddle']], [[0, 'banjo'], [1, 'fiddle']]], 'ties': [[0, 1, [[1, 2, 1, []], [0, 0, 1, []]]]]}
+    assert [ln["key"] for ln in cw.pieces_of(graph, 0)] == ["lma:x"]

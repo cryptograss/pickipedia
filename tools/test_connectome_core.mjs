@@ -2515,3 +2515,33 @@ test( "tapeTitle: a tape's song by its name, without the track's number, the tap
 	assert.equal( K.tapeTitle( '14 Terrapin Station' ), '14 Terrapin Station' );
 	assert.equal( K.tapeTitle( null ), '' );
 } );
+
+test( 'a band\'s eras: vectors below everything played, its own words, and the band found by its names', () => {
+	// Justin, #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which
+	// can then serve as very simple vectors. It'd be nice to just be able to have a band at the center of a graph"
+	const G = K.build( {
+		people: [ [ 'Ronnie McCoury', 1, 'mandolin' ], [ 'Jason Carter', 1, 'fiddle' ], [ 'Christian Ward', 1, 'fiddle' ] ],
+		music: [ [ "era:The Travelin' McCourys|2015-11-10", 'era', "The Travelin' McCourys", '2015-11-10', "The Travelin' McCourys (2015–2025)", 0, '', '', '' ],
+			[ "era:The Travelin' McCourys|2025-02-24", 'era', "The Travelin' McCourys", '2025-02-24', "The Travelin' McCourys (2025–now)", 0, '', '', '' ],
+			[ 'lma:tmc', 'show', "The Travelin' McCourys", '2016-01-01', 'A night', 2, '', '', '' ] ],
+		cast: [ [ [ 0, 'mandolin' ], [ 1, 'fiddle' ] ], [ [ 0, 'mandolin' ], [ 2, 'fiddle' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 2, 2, 1, [] ], [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 0, 1, [] ] ] ] ],
+		bands: [ [ "The Travelin' McCourys", '', -1, '', [ 'TMC' ], [ [ 0, 'mandolin', '', '' ], [ 1, 'fiddle', '', '2025-02-10' ], [ 2, 'fiddle', '2025-02-24', '' ] ], [ 2 ], [ 0, 1 ] ] ]
+	} );
+	assert.ok( K.isEra( G.music[ 0 ] ) && !K.isEra( G.music[ 2 ] ) );
+	assert.ok( K.shownFirst( G.music[ 0 ] ) );                                  // a vector before anyone asks for all
+	const played = G.adj[ 0 ].get( 1 ), era = G.adj[ 0 ].get( 2 );
+	assert.ok( played.played && played.eras.length === 1 );                     // a show first; the era after it
+	assert.ok( !era.played && era.presumed === 0 );
+	assert.deepEqual( era.eras, [ "The Travelin' McCourys (2025–now)" ] );
+	assert.equal( K.tieShade( era, G.music ), 'pd' );                           // by a band's page: dash and dot, in ink
+	assert.equal( K.together( era ), "in The Travelin' McCourys (2025–now) together, by the band's page" );
+	assert.equal( K.times( era ), 'bandmates' );
+	assert.equal( K.called( G, G.pieces[ 0 ] ).glyph, 'era' );
+	assert.match( K.pieceSays( G, G.pieces[ 0 ] )[ 0 ], /^a lineup of The Travelin' McCourys/ );
+	// the band, by its page's name or one it's billed as, case and accents aside; who it has, and in which eras
+	const band = K.bandPage( G, 'the travelin\' mccourys' );
+	assert.equal( band, K.bandPage( G, 'tmc' ) );
+	assert.equal( K.bandPage( G, 'Della Mae' ), null );
+	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
+} );

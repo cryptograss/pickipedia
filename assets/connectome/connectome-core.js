@@ -154,7 +154,47 @@ export function plays( m ) {
  * 07:06Z, of a track of Vowel Sounds called a Defective Release: "it's not - it's straight-to-copyleft!").
  */
 export function shownFirst( m ) {
-	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT );
+	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT ) || isEra( m );
+}
+
+/**
+ * A band's era: one of its lineups as its verified page gives them (tools/connectome_card.py eras; Justin,
+ * #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which can then
+ * serve as very simple vectors"). Its members are one step apart through it, below everything they played (how 0).
+ * It is a roster, never evidence of who played, and nothing plays.
+ */
+export function isEra( m ) {
+	return !!m && m.kind === 'era';
+}
+
+/**
+ * A band with a verified page, by its page's name or a name it is billed as, letters folded (folded): its G.bands
+ * entry, or null. "water tower", "Water Tower" and "Water tower" are one band.
+ */
+export function bandPage( G, name ) {
+	const want = folded( name );
+	return want ? ( G.bands || [] ).find( ( b ) => [ b.name, ...( b.billed || [] ) ].some( ( n ) => folded( n ) === want ) ) || null : null;
+}
+
+/**
+ * Who a band's page has in it, each once, in its page's order: { id, plays, eras: [music, ...] }, the eras they are in
+ * oldest first. A member of no era (one the cut of a short era left out) is listed with none.
+ */
+export function bandMembers( G, band ) {
+	const out = new Map();
+	for ( const [ id, plays ] of band.stints || [] ) {
+		if ( id >= 0 && !out.has( id ) ) {
+			out.set( id, { id, plays: plays || '', eras: [] } );
+		}
+	}
+	for ( const e of band.eras || [] ) {
+		for ( const [ id ] of ( G.music[ e ] && G.music[ e ].cast ) || [] ) {
+			if ( out.has( id ) ) {
+				out.get( id ).eras.push( e );
+			}
+		}
+	}
+	return [ ...out.values() ];
 }
 
 /**
@@ -200,7 +240,10 @@ export function build( g ) {
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
 		acts: actsFrom( g ), wikipages: g.wikipages || {},
 		presumed: g.presumed || {},                                    // music -> [band, [picker, ...]]: who is there by the band's page alone
-		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ) },   // each band's page, and what else it's billed as
+		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ),   // each band's page, and what else it's billed as
+		// each band with a verified page: its stints ([picker, plays, from, until]) and its eras (music, oldest first)
+		bands: ( g.bands || [] ).map( ( b ) => ( { name: b[ 0 ], kind: b[ 1 ] || '', leader: b[ 2 ], billed: b[ 4 ] || [], stints: b[ 5 ] || [],
+			on: b[ 6 ] || [], eras: b[ 7 ] || [] } ) ) },
 	makers( g, music, byName ), pieces( g, people, music ) );   // pages: a page's own graph's pickers, and no tie
 }
 
@@ -597,7 +640,7 @@ export function tieShade( tie, music ) {
 	if ( !tie ) {
 		return 't0';
 	}
-	if ( !tie.played && tie.presumed && !tie.looseRecords ) {       // presumed on a show and no more: dash and dot, in ink
+	if ( !tie.played && ( tie.presumed || ( tie.eras || [] ).length ) && !tie.looseRecords ) {   // a band's page and no more: dash and dot, in ink
 		return 'pd';
 	}
 	if ( !tie.played ) {                                           // a record shared and no more: its colour, dashed
@@ -686,7 +729,7 @@ export function inLens( m ) {
 /** Everything two pickers share, added up. */
 export function summarize( a, b, ev, music ) {
 	ev.sort( byProminence( music ) );
-	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, presumed: 0, tier: UNKNOWN,
+	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, presumed: 0, eras: [], tier: UNKNOWN,
 		rank: 0, played: false, stones: 0 };
 	let bestLoose = UNKNOWN;
 	for ( const e of ev ) {
@@ -707,7 +750,9 @@ export function summarize( a, b, ev, music ) {
 		} else {
 			t.loose += e.w;
 			t.eff += LOOSE * e.w * BOOST[ m.tier ];
-			if ( e.how === PRESUMED ) {
+			if ( e.how === PRESUMED && isEra( m ) ) {
+				t.eras.push( m.title || m.key );                  // in one lineup of a band, by its page (isEra)
+			} else if ( e.how === PRESUMED ) {
 				t.presumed++;                                      // a show, presumed (PRESUMED): no record shared
 			} else {
 				t.looseRecords++;
@@ -1936,6 +1981,10 @@ export function pieceSays( G, piece ) {
 	// A track's first line names its record, and is a way to it (Justin, #connectome, 6 Dec 2026, 22:59Z: "on cards for
 	// track names, it says 'a track on <record>' - let's make that a link to the bacon graph for that record"):
 	// { on, title, whose }, on the record's own piece (G.whole). saidText says it as words; the card draws the link.
+	if ( isEra( m ) ) {
+		return [ 'a lineup of ' + m.artist + ', as its page has it', plural( piece.cast.length, 'member' ),
+			'who you\'d expect to see then: no source says they played together' ];
+	}
 	return [ piece.kind === 'track' ? { on: G.whole[ piece.m ], title: m.title || m.key, whose } : 'a record' + whose,
 		[ when( m.date ), m.tier ? tierSays( m ) : '' ].filter( Boolean ).join( ' · ' ),
 		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
@@ -2040,7 +2089,8 @@ export function together( tie ) {
 	}
 	if ( !tie.played ) {
 		return [ tie.looseRecords ? 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown' : '',
-			tie.presumed ? 'presumed on ' + plural( tie.presumed, 'show' ) + ' together: billed to a band, its lineup from the band\'s page' : '' ]
+			tie.presumed ? 'presumed on ' + plural( tie.presumed, 'show' ) + ' together: billed to a band, its lineup from the band\'s page' : '',
+			( tie.eras || [] ).length ? 'in ' + tie.eras.join( ' and ' ) + ' together, by the band\'s page' : '' ]
 			.filter( Boolean ).join( '; ' );
 	}
 	const parts = [];
@@ -2059,7 +2109,7 @@ export function times( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return tie.looseRecords ? 'same record' : 'presumed';
+		return tie.looseRecords ? 'same record' : tie.presumed ? 'presumed' : ( tie.eras || [] ).length ? 'bandmates' : 'presumed';
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -2122,6 +2172,9 @@ export function naming( G, e ) {
 		const sur = by === null ? '' : ( by === TRAD ? 'trad.' : by.map( ( n ) => n.trim().split( /\s+/ ).pop() ).join( ' & ' ) );
 		return { glyph: 'track', short: e.songs[ 0 ] + ( who ? ' · ' + who : '' ) + plus, brief: e.songs[ 0 ] + plus, song: e.songs[ 0 ], plus, by: who, sur,
 			long: record, songs: e.songs };
+	}
+	if ( isEra( m ) ) {
+		return { glyph: 'era', short: m.title || m.key, brief: m.title || m.key, long: ( m.title || m.key ) + ', a lineup by the band\'s page', songs: [] };
 	}
 	return { glyph: 'record', short: m.title || m.key, brief: m.title || m.key, long: record, songs: e.songs };
 }
@@ -2483,6 +2536,9 @@ export function called( G, piece ) {
 		// A band and a night of theirs often have one name. A show always says it is one (Justin, #connectome, 15 Nov 2026).
 		// and whose it was and where, under its name, where the name is not the band's own
 		return { glyph: 'show', name: n.who, sub: [ 'live', n.who !== n.band ? n.band : '', n.place, night( m.date ) ].filter( Boolean ).join( ' · ' ), long: n.long };
+	}
+	if ( isEra( m ) ) {
+		return { glyph: 'era', name: m.title || m.key, sub: 'a lineup of ' + m.artist + ', by its page', long: n.long };
 	}
 	return { glyph: 'record', name: n.brief, sub: [ m.artist, when( m.date ) ].filter( Boolean ).join( ' · ' ), long: n.long };
 }

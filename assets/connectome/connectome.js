@@ -365,7 +365,7 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( Object.assign( { walk: MINI ? 'mini' : '' }, HOST ? { host: HOST } : null ) );
 	}
 	if ( v.pg !== undefined ) {
-		return '?' + new URLSearchParams( { page: v.pg } );
+		return '?' + new URLSearchParams( v.band ? { band: v.pg } : { page: v.pg } );       // a band in the middle (bandScene), or a page
 	}
 	if ( v.playing !== undefined ) {
 		return '?' + new URLSearchParams( { p: first( v.a ), playing: v.playing } );
@@ -476,6 +476,12 @@ function parse0( q ) {
 	if ( q.has( 'walk' ) ) {
 		return { walk: true };                                       // your rabbithole: the songs heard in Rabbithole, and who was followed
 	}
+	// A band in the middle of its own graph (bandScene): its page's name, or one it is billed as. A page's graph by
+	// another road: what is round it is the band's own, and being in it is no tie beyond its eras'.
+	const bd = q.get( 'band' ) ? K.bandPage( G, q.get( 'band' ) ) : null;
+	if ( bd && ( bd.eras.length || bd.stints.length ) ) {
+		return { pg: bd.name, band: true };
+	}
 	const pg = q.get( 'page' );                                  // a page's own graph: the pickers it links ({{Bacon graph of this page}})
 	if ( pg && G.pages && G.pages[ pg ] ) {
 		return { pg };
@@ -539,6 +545,10 @@ function glyph( kind ) {
 	}
 	if ( kind === 'record' ) {
 		return s( 'g', { class: 'gl' }, s( 'circle', { r: 5.6 } ), s( 'circle', { class: 'f', r: 1.5 } ) );
+	}
+	if ( kind === 'era' ) {                                          // a band's lineup (K.isEra): three of them, side by side
+		return s( 'g', { class: 'gl' }, s( 'circle', { class: 'f', cx: -4.4, cy: -1.2, r: 1.7 } ), s( 'circle', { class: 'f', cx: 0, cy: -2.2, r: 1.7 } ),
+			s( 'circle', { class: 'f', cx: 4.4, cy: -1.2, r: 1.7 } ), s( 'path', { d: 'M-6.8 4.6 Q-4.4 1 -2 4.6 M-2.4 3.6 Q0 0 2.4 3.6 M2 4.6 Q4.4 1 6.8 4.6' } ) );
 	}
 	return s( 'g', { class: 'gl' }, s( 'rect', { x: -6.8, y: -4.6, width: 13.6, height: 9.2, rx: 1.8 } ),
 		s( 'circle', { cx: -2.9, cy: 0, r: 1.5 } ), s( 'circle', { cx: 2.9, cy: 0, r: 1.5 } ) );
@@ -1441,7 +1451,7 @@ function pairScene( a, b, rec, plain ) {
 	} else if ( both ) {
 		sc.sub.push( ' · ', h( 'b', null, K.plural( both, 'picker' ) ), both === 1 ? ' has played with both' : ' have played with both' );
 	} else if ( needLoose && all.length ) {
-		sc.sub.push( ' · ', K.plural( all.length, 'picker' ), ' on a record with each' );
+		sc.sub.push( ' · ', K.plural( all.length, 'picker' ), ' tied to each, short of playing together (a record, a band\'s page)' );
 	}
 	const byTwo = is.filter( ( x, i ) => x.chain && lay.strands[ i ] ).length;    // the outermost strands, said: what they are
 	if ( byTwo && !sc.chain && !through ) {
@@ -4339,9 +4349,12 @@ function pieceScene( v ) {
 	sc.web = lay.web;
 	sc.leads = L;
 	sc.tagged = [ ...new Set( L.named.flatMap( ( x ) => x.via ) ) ];
-	const kind = me.kind === 'track' ? 'A track on ' + nm.on : ( me.kind === 'show' ? 'A show' : 'A record' ) + ( nm.sub ? ' · ' + nm.sub : '' );
+	const era = K.isEra( G.music[ me.m ] ), band = era ? K.bandPage( G, G.music[ me.m ].artist ) : null;
+	const kind = me.kind === 'track' ? 'A track on ' + nm.on : era ? [ 'A lineup of ', band ? h( 'a', { href: '?' + new URLSearchParams( { band: band.name } ),
+		onclick: ( ev ) => inApp( ev, () => go( { pg: band.name, band: true } ) ) }, band.name ) : G.music[ me.m ].artist, ', by its page: who you\'d expect, not who played' ] :
+		( me.kind === 'show' ? 'A show' : 'A record' ) + ( nm.sub ? ' · ' + nm.sub : '' );
 	sc.head = [ h( 'span', { class: 'kind' }, glyphBox( nm.glyph ) ), nm.name + ( me.kind === 'show' && nm.sub ? ' · ' + nm.sub : '' ), playButton( G.music[ me.m ], me.song ) ];
-	sc.sub = [ kind, ' · ', h( 'b', null, K.plural( L.cast.length, 'picker' ) ), L.named.length ?
+	sc.sub = [ ...[].concat( kind ), ' · ', h( 'b', null, K.plural( L.cast.length, era ? 'member' : 'picker' ) ), L.named.length ?
 		' on it: each line is one of them, and where else they lead' : ' on it, and none of them on anything else the sources here know' ];
 	return sc;
 }
@@ -4626,6 +4639,86 @@ function pageScene( v ) {
 	sc.head = [ h( 'b', null, v.pg ), ' ', h( 'a', { class: 'page', href: pageUrl( v.pg ), target: '_top' }, 'page ↗' ) ];
 	sc.sub = [ h( 'b', null, K.plural( ids.length, 'picker' ) ), ' this page links; a line between two: they played together. ',
 		'Being on the page together counts here, and nowhere else.' ];
+	return sc;
+}
+
+/**
+ * A band in the middle of its own graph (Justin, #connectome, 17 Dec 2026, 17:39Z: "It'd be nice to just be able to
+ * have a band at the center of a graph"; 17:47Z, to blu's: the band in the middle, its eras round it and each era's
+ * members beyond: "sure"). The eras are its page's lineups (K.isEra), each a mark between the band and who was in it,
+ * with a line to every era a member was in; the members sit round in the eras' order, so each era's are together.
+ * With one era there is no ring of them: the members are round the band, and the era is said in the headline.
+ * Among the members, the web of who of them played together. Being in the band carries nothing out of here.
+ */
+function bandScene( v ) {
+	const { W, H } = frame();
+	const sc = newScene();
+	const band = K.bandPage( G, v.pg );
+	const eras = ( band ? band.eras : [] ).filter( ( e ) => !!G.music[ e ] );
+	const members = band ? K.bandMembers( G, band ).filter( ( x ) => x.id >= 0 && x.id < G.people.length ) : [];
+	const at = ( x ) => ( x.eras.length ? [ eras.indexOf( x.eras[ 0 ] ), eras.indexOf( x.eras[ x.eras.length - 1 ] ) ] : [ 99, 99 ] );
+	const order = members.slice().sort( ( x, y ) => ( at( x )[ 0 ] - at( y )[ 0 ] ) || ( at( x )[ 1 ] - at( y )[ 1 ] ) );
+	const ids = order.slice( 0, 14 ).map( ( x ) => x.id );
+	const lay = K.ego( { W, H, named: ids.length, dots: 0 } );
+	const mine = ids.slice( 0, lay.named.length ), C = lay.C;
+	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ i ] ] ) );
+	const of = new Map( members.map( ( x ) => [ x.id, x ] ) );
+	const quiet = ( w, said ) => ( { played: false, tier: 0, w, eras: [ said ] } );  // by the band's page: dash and dot (K.tieShade)
+	const spanOf = ( e ) => String( G.music[ e ].title || '' ).replace( band.name, '' ).trim().replace( /^\((.*)\)$/, '$1' ) || G.music[ e ].title;
+	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, count: members.length, eras: eras.length } );
+	if ( eras.length > 1 ) {
+		// each era between the band and its members: towards where they sit, halfway out, and no two on one another
+		const far = mine.length ? mine.reduce( ( t, id ) => t + Math.hypot( seatOf.get( id ).x - C.x, seatOf.get( id ).y - C.y ), 0 ) / mine.length : 120;
+		const turn = eras.map( ( e, k ) => {
+			const who = mine.filter( ( id ) => of.get( id ).eras.includes( e ) );
+			const sx = who.reduce( ( t, id ) => t + seatOf.get( id ).x - C.x, 0 ), sy = who.reduce( ( t, id ) => t + seatOf.get( id ).y - C.y, 0 );
+			return Math.hypot( sx, sy ) > 1 ? Math.atan2( sy, sx ) : -Math.PI / 2 + k * 2 * Math.PI / eras.length;
+		} );
+		const apart = Math.min( 2 * Math.PI / eras.length, Math.PI / 2 ) * 0.8;
+		for ( let round = 0; round < 40; round++ ) {
+			for ( let i = 0; i < turn.length; i++ ) {
+				for ( let j = i + 1; j < turn.length; j++ ) {
+					const d = Math.atan2( Math.sin( turn[ j ] - turn[ i ] ), Math.cos( turn[ j ] - turn[ i ] ) );
+					if ( Math.abs( d ) < apart ) {
+						const push = ( apart - Math.abs( d ) ) / 2 * ( d >= 0 ? 1 : -1 );
+						turn[ i ] -= push;
+						turn[ j ] += push;
+					}
+				}
+			}
+		}
+		eras.forEach( ( e, k ) => {
+			const r = far * 0.5, x = C.x + r * Math.cos( turn[ k ] ), y = C.y + r * Math.sin( turn[ k ] );
+			const who = mine.filter( ( id ) => of.get( id ).eras.includes( e ) );
+			sc.nodes.set( 'era' + k, { stands: 'era', is: 'era' + k, x, y, kind: 'era', o: 1, m: e, title: G.music[ e ].title, span: spanOf( e ), count: who.length } );
+			sc.lines.set( 'be' + k, { a: 'band', b: 'era' + k, u: -1, v: -1, tie: quiet( 0.2, G.music[ e ].title ), stands: 'tie', w: lineWidth( { w: 0.2 } ), o: 0.5,
+				role: 'spoke', quiet: true, fine: true, delay: 120 } );
+			for ( const id of who ) {
+				sc.lines.set( 'em' + k + '.' + id, { a: 'era' + k, b: 'p' + id, u: -1, v: id, tie: quiet( 0.3, G.music[ e ].title ), stands: 'tie', w: lineWidth( { w: 0.3 } ),
+					o: 0.7, role: 'spoke', c: id, quiet: true, fine: true, delay: 160 } );
+			}
+		} );
+	} else {
+		for ( const id of mine ) {						// one era: a spoke to each, by the band's page
+			sc.lines.set( 'sp' + id, { a: 'band', b: 'p' + id, u: -1, v: id, tie: quiet( 0.3, eras.length ? G.music[ eras[ 0 ] ].title : band.name ), stands: 'tie', w: lineWidth( { w: 0.3 } ), o: 0.7,
+				role: 'spoke', c: id, quiet: true, fine: true, delay: 120 } );
+		}
+	}
+	const web = K.among( G, mine, false ).filter( ( t ) => t.tie.played ).map( ( t ) => Object.assign( t, { bow: K.arc( lay, seatOf.get( t.u ), seatOf.get( t.v ) ) } ) );
+	for ( const t of web ) {
+		sc.lines.set( lineKey( t.u, t.v ), { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', quiet: true,
+			w: lineWidth( t.tie ), o: lay.web ? webShade( t.bow, false ) : 0, bow: t.bow, delay: 300 } );
+	}
+	mine.forEach( ( id ) => {
+		const pos = seatOf.get( id );
+		addNode( sc, id, pos, 'named', Object.assign( { delay: 180 }, playsAs( first( id ), of.get( id ).plays, pos, W, FONT.named ) ) );
+	} );
+	sc.web = lay.web;
+	sc.head = [ h( 'b', null, band.name ), ' ', h( 'a', { class: 'page', href: pageUrl( band.name ), target: '_top' }, 'page ↗' ) ];
+	sc.sub = [ h( 'b', null, K.plural( members.length, 'member' ) ),
+		eras.length > 1 ? ' in ' + K.plural( eras.length, 'lineup' ) + ', by the band\'s page' : eras.length ? ' (' + spanOf( eras[ 0 ] ) + '), by the band\'s page' : ', by the band\'s page',
+		mine.length < members.length ? ' (' + mine.length + ' shown)' : '',
+		'. A lineup is who you\'d expect, not who played; a line between two members: they played together.' ];
 	return sc;
 }
 
@@ -5127,6 +5220,20 @@ const draw = {
 				s( 'path', { class: 'writ', d: 'M2 -11 v5 h5 M-4 -1 h8 M-4 3 h8 M-4 7 h5' } ) ) );
 			g.appendChild( s( 'a', { href: pageUrl( d.title ), target: '_top', 'aria-label': 'The page: ' + d.title },
 				s( 'text', { y: 46 + down( 17 ), 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
+			return;
+		}
+		if ( d.stands === 'band' || d.stands === 'era' ) {          // a band in the middle of its own graph, and its lineups (bandScene)
+			const band = d.stands === 'band';
+			g.textContent = '';
+			g.setAttribute( 'class', 'pk page ' + d.stands );
+			g.setAttribute( 'aria-label', d.title + ( band ? ', a band' : ', a lineup by the band\'s page' ) );
+			layers.nodes.appendChild( g );
+			g.appendChild( s( 'circle', { class: 'halo', r: band ? 32 : 22 } ) );
+			g.appendChild( s( 'circle', { class: 'ring', r: band ? 24 : 15 } ) );
+			g.appendChild( s( 'g', { class: 'sheet', transform: band ? 'scale(2.2)' : 'scale(1.4)' }, glyph( 'era' ) ) );
+			const words = s( 'text', Object.assign( { y: ( band ? 46 : 30 ) + down( band ? 17 : 12 ), 'text-anchor': 'middle' }, band ? {} : { style: 'font-size:' + Math.round( tx( 12 ) ) + 'px' } ),
+				K.clip( band ? d.title : d.span, 30 ) );
+			g.appendChild( band ? s( 'a', { href: pageUrl( d.title ), target: '_top', 'aria-label': 'The band\'s page: ' + d.title }, words ) : words );
 			return;
 		}
 		if ( d.stands === 'song' ) {
@@ -6063,7 +6170,7 @@ function label( v ) {
 	return v.b === undefined ? first( v.a ) : first( v.a ) + ' ⟷ ' + first( v.b );
 }
 
-const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.mb === w.mb && v.s === w.s && v.cut === w.cut && v.pg === w.pg &&
+const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.mb === w.mb && v.s === w.s && v.cut === w.cut && v.pg === w.pg && !!v.band === !!w.band &&
 	v.playing === w.playing && xKey( v ) === xKey( w );
 
 /** Where each thing in sight is now, by what it stands for: a picker ('p' and their number) or a piece ('m' and its). */
@@ -6164,7 +6271,7 @@ function show( quick, again ) {
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
 		turnNow = ( view.b !== undefined || view.x || twoView( view ) ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
-		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? pageScene( view ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
+		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? ( view.band ? bandScene( view ) : pageScene( view ) ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
 		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
@@ -6551,7 +6658,7 @@ function stepOf( v ) {
 		return { key: 'x' + xKey( v ), kind: 'pair', label: label( v ), to: { a: v.a, x: v.x } };
 	}
 	if ( v.pg !== undefined ) {
-		return { key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
+		return v.band ? { key: 'B' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg, band: true } } : { key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
 	}
 	if ( v.cut !== undefined || v.s !== undefined ) {
 		return { key: 'c' + ( v.cut !== undefined ? v.cut : v.s ), kind: 'music', label: label( v ), to: v.cut !== undefined ? { cut: v.cut, s: v.s } : { s: v.s } };
@@ -8004,6 +8111,9 @@ function aSong( d ) {
 
 /** A picker on a page's own graph: who of the page's own they played with; one a step out, whose company they're in. */
 function aPickerOfPage( d ) {
+	if ( view.band && d.by === undefined ) {
+		return aMemberOfBand( d );
+	}
 	const id = d.id, name = first( id );
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name,
 		acts: [ act( 'Go to ' + name, () => go( { a: id } ) ), pageAct( id ) ] };
@@ -8022,6 +8132,36 @@ function aPage( d ) {
 	return { kind: 'a page', title: d.title, tipTitle: d.title + ', a page',
 		lines: [ K.plural( d.count, 'picker' ) + ' it links, round it', 'being on it together counts here, and nowhere else' ],
 		hint: 'click a picker round it: go to them', acts: [ link( 'Open the page ↗', pageUrl( d.title ), 'page' ) ] };
+}
+
+/** A band in the middle of its own graph (bandScene): who is round it, and the way to its page. */
+function aBand( d ) {
+	return { kind: 'a band', title: d.title, tipTitle: d.title + ', a band',
+		lines: [ K.plural( d.count, 'member' ) + ' its page names' + ( d.eras > 1 ? ', in ' + K.plural( d.eras, 'lineup' ) : '' ),
+			'a lineup is who you\'d expect to see then, not who played' ],
+		hint: 'click a member: go to them', acts: [ link( 'Open the band\'s page ↗', pageUrl( d.title ), 'page' ) ] };
+}
+
+/** One of a band's lineups (K.isEra), between the band and who was in it: its own graph is a step away. */
+function anEra( d ) {
+	const pc = K.findPiece( G, G.music[ d.m ].key );
+	return { kind: 'a lineup, by the band\'s page', title: d.title, tipTitle: d.title,
+		lines: [ K.plural( d.count, 'member' ) + ' in it', 'who you\'d expect to see then: no source says they played together' ],
+		hint: 'click: this lineup\'s own graph', acts: pc !== null && pc !== undefined ? [ act( 'Go to this lineup', () => go( { m: pc } ) ) ] : [] };
+}
+
+/** A member round their band (bandScene): what the page says they play, the lineups they were in, and whom of the band they played with. */
+function aMemberOfBand( d ) {
+	const id = d.id, name = first( id ), band = K.bandPage( G, view.pg );
+	const all = band ? K.bandMembers( G, band ) : [], x = all.find( ( y ) => y.id === id );
+	const w = { kind: 'a member' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name,
+		acts: [ act( 'Go to ' + name, () => go( { a: id } ) ), pageAct( id ) ] };
+	if ( x && x.eras.length ) {
+		w.lines.push( 'in ' + x.eras.map( ( e ) => G.music[ e ].title ).join( ', ' ) + ', by the band\'s page' );
+	}
+	const here = all.map( ( y ) => y.id ).filter( ( o ) => o !== id && G.adj[ id ].has( o ) && G.adj[ id ].get( o ).played );
+	w.lines.push( here.length ? 'played with ' + listNames( here ) + ', of the band' : 'played with none of the band, as far as the sources say' );
+	return w;
 }
 
 /** A picker on a song's ring: what this cut's credits gave them, and where else they lead. */
@@ -8135,6 +8275,11 @@ function aShowMark( d ) {
 	const w = { kind: band ? ( d.main ? 'the main act' : 'an act' ) : 'where it was', title: d.title,
 		lines: band ? [ K.plural( d.members.length, 'picker' ) + ': ' + listNames( d.members.slice( 0, 8 ) ) + ( d.members.length > 8 ? ', …' : '' ) ] : [ d.city || '' ],
 		hint: d.page ? 'click: its page on PickiPedia' : '', acts: [] };
+	const own = band ? K.bandPage( G, d.title ) : null;          // a band with a verified page: itself in the middle (bandScene)
+	if ( own && ( own.eras.length || own.stints.length ) ) {
+		w.hint = 'click: ' + own.name + ' in the middle';
+		w.acts.push( act( own.name + ' in the middle', () => go( { pg: own.name, band: true } ) ) );
+	}
 	if ( d.page ) {
 		w.acts.push( link( 'Its page on PickiPedia ↗', wikiUrl( d.page ), 'page' ) );
 	}
@@ -8204,7 +8349,7 @@ function stonesLine( piece ) {
 
 function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
-	const w = { kind: m.kind === 'show' ? 'a show' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
+	const w = { kind: m.kind === 'show' ? 'a show' : K.isEra( m ) ? 'a lineup, by the band\'s page' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
 			stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
@@ -8234,7 +8379,7 @@ function aPiece( d ) {
 /** A piece of music that is a circle: the one in the middle, or one its pickers lead to. */
 function aPieceAmong( d ) {
 	const pc = M( d.piece ), m = G.music[ pc.m ], c = K.called( G, pc );
-	const w = { kind: pc.kind === 'show' ? 'a show' : ( pc.kind === 'track' ? 'a track' : 'a record' ), title: c.name + ( pc.kind === 'show' && c.sub ? ' · ' + c.sub : '' ),
+	const w = { kind: pc.kind === 'show' ? 'a show' : ( pc.kind === 'track' ? 'a track' : K.isEra( G.music[ pc.m ] ) ? 'a lineup, by the band\'s page' : 'a record' ), title: c.name + ( pc.kind === 'show' && c.sub ? ' · ' + c.sub : '' ),
 		lines: [ pc.kind === 'track' ? 'on ' + c.long : ( pc.kind === 'show' ? c.long : c.sub ) ], hint: 'click: go to it', acts: [] };
 	if ( twoView( view ) && ( d.piece === view.m || d.piece === view.mb ) ) {   // one of the two of a graph of two: its own graph
 		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
@@ -8387,6 +8532,10 @@ function whatOf( d ) {
 			return aSong( d );
 		case 'page':
 			return aPage( d );
+		case 'band':
+			return aBand( d );
+		case 'era':
+			return anEra( d );
 		case 'thread':
 			return d.step !== undefined ? aVia( d ) : ( d.px !== undefined && d.py !== undefined ? aPickerBetween( d ) : aSpoke( d ) );
 		case 'day':
@@ -9075,7 +9224,7 @@ const PIC_KEY_ROW = 60, PIC_KEY_PAD = 14, PIC_KEY_SW = 56, PIC_KEY_MARKS = 10, P
 // The key's kinds, each a word and the marks it stands beside, in the order the graph puts them first: a line's hue
 // (draw.line, K.shade: gold and blue a track, green and ink a show, dashed a record, dotted not known to be free), and
 // inside out a piece's ring (drawPiece: its tier, and whether it is a show), then the line between two pieces
-const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'presumed', [ 'pd' ] ], [ 'others', [ 't0' ] ] ];
+const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'by a band\'s page', [ 'pd' ] ], [ 'others', [ 't0' ] ] ];
 const PIC_KEY_RINGS = [ [ 'records', [ 't2', 't1', 't0' ] ], [ 'shows', [ 't2 sh', 't1 sh', 't0 sh' ] ] ];
 const PIC_KEY_BETWEEN = 'shared musicians', PIC_KEY_NOTE = 'copyleft sources have priority';
 /*
