@@ -324,15 +324,20 @@ def narrowed(names, texts):
 # read from the file tags, the title or the subject: those are where writers and other acts turn up.
 _MOD = (r"(?:lead|harmony|backing|background|acoustic|electric|upright|rhythm|tenor|baritone|bari|5-string|"
         r"five-string|twin|second|2nd|first|1st|occasional|some|bass|fretless|slide|tenor)")
-_INST = rf"(?:(?:{_MOD}\s+)*(?:{INSTR}|cajon(?: box)?|bgv|bvs?|vox|vocal)s?)"
+_INST = rf"(?:(?:{_MOD}\s+)*(?:{INSTR}|cajon(?: box)?|bgv|bvs?|vox|vocal|voc|gtr|bjo|fid|perc|kbd|mand)s?)"
 _SHORT = r"(?:g|m|b|f|bj|v|bs|dob|mand|gtr|vcl|bv|bgv)"
 _JOIN = r"\s*(?:,|/|&|\+|\band\b|;)\s*"
 _INSTS = rf"(?:{_INST})(?:{_JOIN}(?:{_INST}))*"
 _INSTS_SHORT = rf"(?:{_INST}|{_SHORT})(?:{_JOIN}(?:{_INST}|{_SHORT}))*"
+# A lineup's list may hold a word nobody wrote down here, a typo or a part ("John Seltzer - voc, manolin", Water
+# Tower, Redwood Ramble 2026): a lowercase word is let in beside the instruments, so long as one of them is one.
+_INSTS_LOOSE = rf"(?=.*?\b(?:{_INST})\b)(?:{_INST}|(?-i:[a-z]{{3,12}}))(?:{_JOIN}(?:{_INST}|(?-i:[a-z]{{3,12}})))*"
+# "* w/ Joe Craven - Mandolin": a footnote's guest, written as a lineup's line
+_WITH = r"(?:(?:w/|with|feat\.?|featuring)\s*)?"
 _PARTICLE = r"(?:de|del|della|da|van|von|der|la|le|du|dos|di|st\.?)"
 _WORD = rf"[^\W\d_][\w.'’]*(?:-(?!(?:{INSTR})\b)[^\W\d_][\w.'’]*)*"
 _NAME = rf"{_WORD}(?:\s+(?:{_PARTICLE}\s+)?{_WORD}){{1,3}}"
-_LINE_NAME_INST = re.compile(rf"(?i)^\W{{0,4}}({_NAME})\s*(?:[-–—:=]+|,)\s*\(?({_INSTS})\)?\s*\.?$")
+_LINE_NAME_INST = re.compile(rf"(?i)^\W{{0,4}}{_WITH}({_NAME})\s*(?:[-–—:=]+|,)\s*\(?({_INSTS_LOOSE})\)?\s*\.?$")
 _LINE_INST_NAME = re.compile(rf"(?i)^\W{{0,4}}({_INSTS})\s*[-–—:=]+\s*({_NAME})\s*\.?$")
 _NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*({_INSTS_SHORT})\s*\)")
 _BARE = re.compile(rf"^\W{{0,4}}({_NAME})\s*$")
@@ -367,6 +372,7 @@ def lineup_names(j, acts=()):
     def found(name, where, i, bare=False):
         name = re.sub(r"\s+", " ", name).strip(" .")
         name = re.sub(r"^[A-Z]{1,3}\d?\s+(?=\S+\s+\S)", "", name)
+        name = re.sub(r"^(?:Dr|Doctor|Prof|Rev|Mr|Mrs|Ms)\.?\s+(?=\S+\s+\S)", "", name)    # "Dr. Ralph Stanley"
         if name.isupper() and len(name) > 6:    # "WARREN HOOD - fiddle": a name, not initials
             name = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m.group(1).upper(), name.title())
         if bare and name.casefold() in acts:

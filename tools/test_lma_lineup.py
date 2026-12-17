@@ -359,3 +359,16 @@ def test_lineup_names_finds_whom_nobody_asked_about():
     # read by classify on those lines only; a name the caller reads already is skipped
     read = L.read_lineup(j, skip=["Kyle Tuttle"], acts={"leftover salmon"})
     assert "Kyle Tuttle" not in read and read["Jed Clark"] == [("description", "name-instrument", "show", "Jed Clark - bass")]
+
+
+def test_lineup_lines_with_short_parts_typos_and_a_footnotes_with():
+    # Water Tower at Redwood Ramble, 16 Jul 2026: the band named, and nobody read (Justin, #connectome, 17 Dec 2026,
+    # 08:03Z: "still nothing for Water Tower")
+    j = {"metadata": {"creator": "Water Tower", "description": "\n".join([
+        "11- Seven Nation Army * > Minnie The Moocher *", "* w/ Joe Craven - Mandolin", "        Hattie Craven - vocals",
+        "Kenny Feinstein - Guitar, Voc", "John Seltzer - voc, manolin", "Billy Payne - kbds, vocals",
+        "Dr. Ralph Stanley - banjo", "Bob Smith - mastering, edits", "Source - Schoeps, Neumann", "Taper - me, myself", "Recorded - flac, wav"])}}
+    got = L.read_lineup(j)
+    assert sorted(got) == ["Billy Payne", "Hattie Craven", "Joe Craven", "John Seltzer", "Kenny Feinstein", "Ralph Stanley"]
+    assert got["Joe Craven"] == [("description", "footnote", "song", ["11- Seven Nation Army > Minnie The Moocher"])]
+    assert got["John Seltzer"][0][1:3] == ("name-instrument", "show")
