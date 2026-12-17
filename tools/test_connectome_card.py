@@ -956,6 +956,7 @@ def test_a_band_named_in_a_source_is_the_band_and_never_a_picker():
     assert names == ['Kimber Ludiker', 'Kyle Tuttle', 'Molly Tuttle']       # the band is out; its member is in, by her page's name
     assert [(names[a], names[b]) for a, b, _ in g['ties']] == [('Kyle Tuttle', 'Molly Tuttle')]
     music = [m[0] for m in g['music']]
+    assert 'presumed' not in g          # named on Sam Grisman Project's night, not billed: nothing of it presumed
     # where a source names it: the show. Not the record nobody else here is on, nor where it is named and not playing
     assert 'arthel:4masks' in music and 'discogs:1' not in music
     assert g['bands'] == [['Della Mae', 'regular', -1, '', ['della mae'], [[0, 'fiddle', '', '']], [music.index('lma:show1')]]]
@@ -1104,3 +1105,103 @@ def test_build_says_each_pickers_page_in_words_beside_the_cards(tmp_path):
     assert (tmp_path / 'bare' / 'words').is_dir()
     # one page tried alone (--only) says only its own
     assert sorted(cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 11), 'Kyle Tuttle', whole, credits)['words']) == ['Kyle Tuttle']
+
+
+# ---- Presumed lineups (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup' thing for now - it's
+# better than listing nothing. Just make sure it's clearly marked where appropriate") ----
+
+FULL_CORD = {'band': 'Full Cord', 'kind': '', 'leader': '', 'offshoot_of': '', 'billed_as': ['Full Cord Bluegrass'],
+             'stints': [{'name': 'Brian Oberlin', 'plays': 'mandolin, vocals', 'from': '', 'until': ''},
+                        {'name': 'Eric Langejans', 'plays': 'guitar, vocals', 'from': '', 'until': ''},
+                        {'name': 'Todd Kirchner', 'plays': 'bass', 'from': '2019', 'until': ''},
+                        {'name': 'Old Bassist', 'plays': 'bass', 'from': '', 'until': '2018'}]}
+
+
+def presumed_graph(credits, whole=None, bands=(FULL_CORD,)):
+    whole = whole or {
+        'lma:fcb2024-09-26': {'kind': 'show', 'title': 'Full Cord Live', 'date': '2024-09-26', 'artist': 'Full Cord',
+                              'grp': 'lma:fcb2024-09-26', 'formats': ['archive.org collection: etree']},
+        'lma:fcb2026-08-28': {'kind': 'show', 'title': 'Full Cord Live', 'date': '2026-08-28', 'artist': 'Full Cord',
+                              'grp': 'lma:fcb2026-08-28', 'formats': ['archive.org collection: etree']},
+        'lma:FC_ThunderBay_201810': {'kind': 'show', 'title': 'Full Cord Live', 'date': '2018-09-29', 'artist': 'Full Cord',
+                                     'grp': 'lma:FC_ThunderBay_201810', 'formats': ['archive.org collection: etree']},
+        'discogs:9': {'kind': 'record', 'title': 'A Record', 'date': '2020-05-01', 'artist': 'Full Cord', 'grp': 'discogs:9', 'formats': []}}
+    pairs = []
+    by = {}
+    for person, roles, t, scope, src in credits:
+        by.setdefault(t, []).append(person)
+    for t, who in by.items():
+        for i, a in enumerate(sorted(who)):
+            for b in sorted(who)[i + 1:]:
+                pairs.append(pair(a, b, 'show' if whole[t]['kind'] == 'show' else 'record', t))
+    wiki = FakeWiki(pages={'Brian Oberlin', 'Eric Langejans', 'Todd Kirchner', 'Billy Strings', 'Alex Hargreaves', 'Full Cord'},
+                    musicians=['Billy Strings'])
+    g = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 17), None, whole, credits, list(bands))['graph']
+    names = [p[0] for p in g['people']]
+    music = [m[0] for m in g['music']]
+    ties = {(names[a], names[b], music[e[0]]): e[1] for a, b, ev in g['ties'] for e in ev}
+    return g, names, music, ties
+
+
+def test_a_show_billed_to_a_band_that_names_none_of_it_has_its_lineup_that_night_presumed():
+    # the Renewal Festival tape: "Full Cord" and nobody else
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:fcb2024-09-26', 'show', 'u')])
+    show = str(music.index('lma:fcb2024-09-26'))
+    assert g['presumed'] == {show: ['Full Cord', [names.index('Brian Oberlin'), names.index('Eric Langejans'),
+                                                  names.index('Todd Kirchner')]]}
+    # each two of them, by the band's page alone: how 0, below a record shared
+    assert ties == {('Brian Oberlin', 'Eric Langejans', 'lma:fcb2024-09-26'): 0, ('Brian Oberlin', 'Todd Kirchner', 'lma:fcb2024-09-26'): 0,
+                    ('Eric Langejans', 'Todd Kirchner', 'lma:fcb2024-09-26'): 0}
+    # on its stage in the cast, each with what their stint says they play
+    cast = {names[p]: r for p, r in g['cast'][int(show)]}
+    assert cast == {'Brian Oberlin': 'mandolin, vocals', 'Eric Langejans': 'guitar, vocals', 'Todd Kirchner': 'bass'}
+    assert 'Full Cord' not in names
+
+
+def test_guests_a_source_names_are_tied_to_the_presumed_band_and_to_each_other_by_what_the_source_says():
+    # Ionia: the tape names its guests, not the band
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:fcb2026-08-28', 'show', 'u'),
+                                            ('Billy Strings', 'guitar', 'lma:fcb2026-08-28', 'show', 'u'),
+                                            ('Alex Hargreaves', 'fiddle', 'lma:fcb2026-08-28', 'show', 'u')])
+    assert ties[('Alex Hargreaves', 'Billy Strings', 'lma:fcb2026-08-28')] == 2           # the source's word: a stage
+    assert ties[('Billy Strings', 'Brian Oberlin', 'lma:fcb2026-08-28')] == 0             # with the band: presumed
+    assert ties[('Alex Hargreaves', 'Todd Kirchner', 'lma:fcb2026-08-28')] == 0
+    assert len(ties) == 1 + 3 + 3 * 2
+
+
+def test_a_source_that_names_any_of_the_band_is_its_word_and_nothing_is_presumed():
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:fcb2024-09-26', 'show', 'u'),
+                                            ('Brian Oberlin', 'mandolin', 'lma:fcb2024-09-26', 'show', 'u'),
+                                            ('Eric Langejans', 'guitar', 'lma:fcb2024-09-26', 'show', 'u')])
+    assert 'presumed' not in g
+    assert ties == {('Brian Oberlin', 'Eric Langejans', 'lma:fcb2024-09-26'): 2}
+
+
+def test_the_lineup_is_the_band_that_night_and_a_record_is_never_presumed():
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:FC_ThunderBay_201810', 'show', 'u'),
+                                            ('Full Cord', '', 'discogs:9', 'release', 'u')])
+    # 29 Sep 2018: the old bassist ("until 2018" reaches to the year's end), not Todd ("from 2019")
+    assert {names[p] for p in g['presumed'][str(music.index('lma:FC_ThunderBay_201810'))][1]} == \
+        {'Brian Oberlin', 'Eric Langejans', 'Old Bassist'}
+    assert 'discogs:9' not in music
+
+
+def test_a_band_named_on_somebody_elses_night_is_not_presumed_there():
+    # Della Mae on Sam Bush's tape: named, not billed; who of it sat in, nobody says
+    whole = {'lma:SamBush2014-10-31': {'kind': 'show', 'title': 'Sam Bush Live', 'date': '2014-10-31', 'artist': 'Sam Bush',
+                                       'grp': 'lma:SamBush2014-10-31', 'formats': []},
+             'lma:fcb2024-09-26': {'kind': 'show', 'title': 'Full Cord Live', 'date': '2024-09-26', 'artist': 'FULL  CORD',
+                                   'grp': 'lma:fcb2024-09-26', 'formats': []}}
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:SamBush2014-10-31', 'show', 'u'),
+                                            ('Billy Strings', 'guitar', 'lma:SamBush2014-10-31', 'show', 'u'),
+                                            ('Full Cord', '', 'lma:fcb2024-09-26', 'show', 'u')], whole=whole)
+    assert list(g['presumed']) == [str(music.index('lma:fcb2024-09-26'))]      # its own night, however the tape spells it
+    assert 'lma:SamBush2014-10-31' not in g['presumed'] and all(t != 'lma:SamBush2014-10-31' for _, _, t in ties)
+
+
+def test_with_no_verified_band_page_nothing_is_presumed():
+    g, names, music, ties = presumed_graph([('Full Cord', '', 'lma:fcb2024-09-26', 'show', 'u'),
+                                            ('Billy Strings', 'guitar', 'lma:fcb2024-09-26', 'show', 'u')], bands=())
+    assert 'presumed' not in g
+    assert all(h != 0 for h in ties.values())
+

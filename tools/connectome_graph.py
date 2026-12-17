@@ -100,7 +100,7 @@ RELEASE = ('release:', 'video:')
 ETREE = 'archive.org collection: etree'
 STREAM_ONLY = 'archive.org collection: stream_only'
 KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
-HOW = {'track': 3, 'show': 2, 'record': 1}
+HOW = {'track': 3, 'show': 2, 'record': 1, 'presumed': 0}   # presumed: on a show's stage by its band's page alone
 ON_STAGE = {'song', 'song?', 'show', 'stage', 'track', 'release'}   # a credit that puts the picker in the music
 
 # Where an artist credit names several: "Jerry Garcia, David Grisman", "Johnny Campbell & The Bluegrass
@@ -280,7 +280,7 @@ def casts(pairs):
         if p['kind'] == 'track':
             for t in p.get('tracks', []):
                 track[(p['target'],) + tuple(t)] |= both
-        if p['kind'] == 'show':
+        if p['kind'] in ('show', 'presumed'):
             stage[p['target']] |= both
         if p['kind'] in ('track', 'record'):
             record[p['target']] |= both
@@ -294,7 +294,7 @@ def weight(p, track, stage, record, show=False):
     if p['kind'] == 'track':
         each = [one(len(track[(p['target'],) + tuple(t)])) for t in p.get('tracks', [])] or [one(2)]
         return max(each) if show else sum(each)
-    if p['kind'] == 'show':
+    if p['kind'] in ('show', 'presumed'):
         return one(len(stage[p['target']]))
     return one(len(record[p['target']]))
 
@@ -326,7 +326,7 @@ def icon_for(roles, icons):
 
 
 def export(pairs, targets, credits, has_page, inst, featured, month, song_title, pages, built, plays=None, songcuts=None, icons=(),
-           pics=None, bands=(), shorts=None):
+           pics=None, bands=(), shorts=None, presumed=None):
     """
     pairs     the store's pairs, each name already as the wiki knows it
     targets   id -> {kind, title, date, artist, grp, formats: [..]}
@@ -337,6 +337,8 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     plays     song title -> the CID of the track its Song: page plays in Rabbithole
     bands     [{band, kind, leader, offshoot_of, billed_as, stints: [{name, plays, from, until}], on: [target, ...]}],
               names as the wiki knows them
+    presumed  target -> (band, [member, ...]): a show billed to a band whose source names none of it, its lineup that
+              night presumed from the band's page (connectome_card.presume); their pairs are of kind 'presumed'
     """
     track, stage, record = casts(pairs)
 
@@ -423,7 +425,7 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         if target not in mid:
             continue
         sources[target].add(source)
-        if scope in ON_STAGE and person in pid:
+        if (scope in ON_STAGE or scope == 'presumed') and person in pid:
             said = cast[target].setdefault(person, [])
             for r in (roles or '').split(';'):
                 r = r.strip()
@@ -486,6 +488,11 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     }
     if band_rows:
         out['bands'] = band_rows
+    # music -> [band, [picker, ...]]: who on it is there by its band's page alone, presumed (Justin, #connectome,
+    # 17 Dec 2026, 04:52Z: "clearly marked where appropriate"). Their ties to it say how 0. Absent while none is.
+    shown = {str(mid[t]): [band, [pid[n] for n in who if n in pid]] for t, (band, who) in (presumed or {}).items() if t in mid}
+    if shown:
+        out['presumed'] = dict(sorted(shown.items(), key=lambda kv: int(kv[0])))
     fetched = [targets.get(t, {}).get('fetched', '') or '' for t in used]
     if any(fetched):
         out['fetched'] = fetched

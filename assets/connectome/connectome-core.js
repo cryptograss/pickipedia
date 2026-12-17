@@ -37,6 +37,10 @@
  */
 
 export const TRACK = 3, STAGE = 2, RECORD = 1;     // how two pickers are on one record or show
+// and one of them on a show by its band's page alone: billed to the band, the tape naming nobody in it, its members as
+// the page has them that night (graph.json `presumed`; Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the
+// 'presumed lineup' thing for now - it's better than listing nothing. Just make sure it's clearly marked")
+export const PRESUMED = 0;
 export const PERMANENT = 2, FULL = 1, UNKNOWN = 0;  // PickiPedia:Release_Types
 const BOOST = [ 0.35, 0.7, 1 ];                     // how much music counts toward closeness, by how free it is
 const LOOSE = 0.1;                                  // a same-record tie, beside a played-with one
@@ -194,6 +198,7 @@ export function build( g ) {
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
 		acts: actsFrom( g ), wikipages: g.wikipages || {},
+		presumed: g.presumed || {},                                    // music -> [band, [picker, ...]]: who is there by the band's page alone
 		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ) },   // each band's page, and what else it's billed as
 	makers( g, music, byName ), pieces( g, people, music ) );   // pages: a page's own graph's pickers, and no tie
 }
@@ -571,6 +576,9 @@ export function standing( m, how ) {
  * are on one track of it. Such a tie comes after every tie of playing together, whatever its colour (loudness).
  */
 export function shade( m, how ) {
+	if ( how === PRESUMED ) {
+		return 'pd';                                               // presumed: never gold, never green (PRESUMED)
+	}
 	if ( how < STAGE || m.tier < FULL ) {
 		return 't0';
 	}
@@ -587,6 +595,9 @@ export function shade( m, how ) {
 export function tieShade( tie, music ) {
 	if ( !tie ) {
 		return 't0';
+	}
+	if ( !tie.played && tie.presumed && !tie.looseRecords ) {       // presumed on a show and no more: dash and dot, in ink
+		return 'pd';
 	}
 	if ( !tie.played ) {                                           // a record shared and no more: its colour, dashed
 		return tie.tier === PERMANENT ? 'pr' : tie.tier === FULL ? 'fr' : 't0';
@@ -674,7 +685,7 @@ export function inLens( m ) {
 /** Everything two pickers share, added up. */
 export function summarize( a, b, ev, music ) {
 	ev.sort( byProminence( music ) );
-	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, tier: UNKNOWN,
+	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, presumed: 0, tier: UNKNOWN,
 		rank: 0, played: false, stones: 0 };
 	let bestLoose = UNKNOWN;
 	for ( const e of ev ) {
@@ -695,7 +706,11 @@ export function summarize( a, b, ev, music ) {
 		} else {
 			t.loose += e.w;
 			t.eff += LOOSE * e.w * BOOST[ m.tier ];
-			t.looseRecords++;
+			if ( e.how === PRESUMED ) {
+				t.presumed++;                                      // a show, presumed (PRESUMED): no record shared
+			} else {
+				t.looseRecords++;
+			}
 			bestLoose = Math.max( bestLoose, m.tier );
 		}
 	}
@@ -1893,10 +1908,21 @@ export function night( date, full ) {
 export function showSays( G, piece, all ) {
 	const m = G.music[ piece.m ], n = naming( G, { m: piece.m, how: STAGE, songs: [] } );
 	const stones = stonesOf( G, piece.id ), said = all || stones.length <= 2 ? stones : stones.slice( 0, 1 );
+	const presumed = presumedOn( G, piece.m );
 	return [ n.band && n.band !== n.who ? n.band : '', n.place, night( m.date, true ),
 		...said.map( ( st ) => ( { stone: st } ) ),
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
-		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name' ].filter( Boolean );
+		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name',
+		presumed ? plural( presumed.who.size, 'of them', 'of them' ) + ' presumed: billed to ' + presumed.band +
+			', the tape names nobody in it, so its members are as ' + presumed.band + '\'s page has them' : '' ].filter( Boolean );
+}
+
+/**
+ * Who is on a show by its band's page alone (PRESUMED): { band, who: Set of pickers }, or null, by the piece's own tape.
+ */
+export function presumedOn( G, m ) {
+	const said = G.presumed && G.presumed[ m ];
+	return said ? { band: said[ 0 ], who: new Set( said[ 1 ] ) } : null;
 }
 
 /**
@@ -2009,7 +2035,9 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown';
+		return [ tie.looseRecords ? 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown' : '',
+			tie.presumed ? 'presumed on ' + plural( tie.presumed, 'show' ) + ' together: billed to a band, its lineup from the band\'s page' : '' ]
+			.filter( Boolean ).join( '; ' );
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -2027,7 +2055,7 @@ export function times( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'same record';
+		return tie.looseRecords ? 'same record' : 'presumed';
 	}
 	const parts = [];
 	if ( tie.shows ) {

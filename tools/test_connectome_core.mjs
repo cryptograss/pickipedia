@@ -282,6 +282,40 @@ test( 'a way over a night nobody can keep comes after one over a night that can 
 	assert.equal( K.tieShade( g.adj[ 0 ].get( 2 ), g.music ), 'ps' );
 } );
 
+// Presumed lineups (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup' thing for now - it's
+// better than listing nothing. Just make sure it's clearly marked where appropriate"): a show billed to a band whose
+// tape names nobody in it, its members as the band's page has them, how 0 (tools/connectome_card.py presume).
+test( 'a presumed tie is drawn dash and dot in ink, comes after every way of playing together, and says it is presumed', () => {
+	const g = K.build( {
+		people: [ 'Billy Strings', 'Brian Oberlin', 'Eric Langejans', 'Alex Hargreaves' ].map( ( n ) => [ n, 1, '' ] ),
+		music: [ [ 'lma:fcb2026-08-28', 'show', 'Full Cord Bluegrass', '2026-08-28', 'Ionia', 2, '', '' ],
+			[ 'lma:other', 'show', 'Billy Strings', '2025-01-01', 'Another night', 2, '', '' ] ],
+		cast: [ [ [ 0, 'guitar' ], [ 1, 'mandolin, vocals' ], [ 2, 'guitar, vocals' ], [ 3, 'fiddle' ] ], [ [ 0, 'guitar' ], [ 3, 'fiddle' ] ] ],
+		presumed: { 0: [ 'Full Cord', [ 1, 2 ] ] },
+		ties: [
+			[ 0, 1, [ [ 0, 0, 0.33, [] ] ] ],                              // Billy and Brian: presumed at Ionia, and no more
+			[ 0, 3, [ [ 1, 2, 1, [] ], [ 0, 2, 0.33, [] ] ] ],               // Billy and Alex: the sources' word, twice
+			[ 1, 2, [ [ 0, 0, 0.33, [] ] ] ]
+		]
+	} );
+	const presumed = g.adj[ 0 ].get( 1 ), played = g.adj[ 0 ].get( 3 );
+	assert.equal( K.tieShade( presumed, g.music ), 'pd' );                 // never gold, never green
+	assert.equal( K.tieShade( played, g.music ), 'ps' );
+	assert.equal( K.shade( g.music[ 0 ], K.PRESUMED ), 'pd' );
+	assert.equal( presumed.played, false );
+	assert.equal( presumed.presumed, 1 );
+	assert.equal( presumed.looseRecords, 0 );
+	assert.equal( K.together( presumed ), 'presumed on 1 show together: billed to a band, its lineup from the band\'s page' );
+	assert.equal( K.times( presumed ), 'presumed' );
+	assert.ok( K.loudness( played ) > K.loudness( presumed ) );
+	// the show's card says who of it is presumed, and why
+	const ionia = g.pieces.find( ( p ) => p.kind === 'show' && p.m === 0 );
+	assert.deepEqual( K.presumedOn( g, 0 ), { band: 'Full Cord', who: new Set( [ 1, 2 ] ) } );
+	assert.equal( K.presumedOn( g, 1 ), null );
+	assert.ok( K.showSays( g, ionia ).includes( '2 of them presumed: billed to Full Cord, the tape names nobody in it, so its members are as Full Cord\'s page has them' ) );
+	assert.ok( !K.showSays( g, g.pieces.find( ( p ) => p.kind === 'show' && p.m === 1 ) ).some( ( l ) => /presumed/.test( l ) ) );
+} );
+
 test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
 	const A = { x: 200, y: 100 }, B = { x: 200, y: 500 };
 	const spots = K.hopLens( A, B, 9, 400, 12, 30, 108, 122 );

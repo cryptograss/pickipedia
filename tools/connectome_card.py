@@ -55,11 +55,13 @@ from datetime import date, datetime, timezone
 from html import escape
 
 import connectome_graph
+import connectome_store
 import connectome_words
 import set_stones
 from connectome_graph import icon_for
 
 FEATURED_PAGE = 'Cryptograss:Connectome/Featured'
+WIKI_BASE = 'https://pickipedia.xyz/'                     # where a band's page is, as a presumed credit's source says
 TEMPLATE = 'Template:MusicianInfo'
 # The picture a musician's page gives for them: {{MusicianInfo|image=Some file.jpg|...}}, with or without "File:".
 PORTRAIT = re.compile(r'\{\{\s*MusicianInfo\b[^{}]*?\|\s*image\s*=\s*(?:File:|Image:)?\s*([^|{}\[\]<>\n]+)', re.S | re.I)
@@ -1629,6 +1631,61 @@ def load_bands(db_path):
     return list(bands.values())
 
 
+def presume(bands, named_on, whole, credits, alias):
+    """Who a band's page says was in it on the night of each show billed to the band whose source names none of its
+    members, presumed on that stage (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup'
+    thing for now - it's better than listing nothing. Just make sure it's clearly marked where appropriate"). Eight of
+    Full Cord's eleven tapes name the band and nobody in it; a tape that names any member of the band is the source's
+    word on who of it was there, and nothing is presumed of it. Shows only: a record's players are a session's.
+
+    bands: verified pages only (load_bands), each member by their stints that day (connectome_store.lineup_at, read
+    generously at both ends); named_on: band -> the targets a source names it on; credits: (person, roles, target,
+    scope, source), the bands already out of them. Returns (credits, pairs, presumed): credits of scope 'presumed',
+    each member's instrument as their stint that day says it and the band's page as the source; pairs of kind
+    'presumed' between each presumed member and everyone else on that stage; and target -> (band, [members]).
+    Names as the wiki knows them."""
+    on_stage = defaultdict(set)
+    for person, roles, target, scope, source in credits:
+        if scope in connectome_graph.ON_STAGE:
+            on_stage[target].add(alias.get(person, person))
+    def fold(x):
+        return ' '.join(str(x or '').casefold().split())
+
+    def billed(d, b):
+        # billed to the band: the tape's artist is the band, by its name or one it is billed as, with or without more
+        # words after it ("Full Cord Bluegrass"), or a show page's act is. A band a source names on somebody else's
+        # night (Della Mae on Sam Bush's) is named there, not billed: who of it sat in, nobody says.
+        names = [fold(n) for n in [b['band']] + list(b.get('billed_as') or []) if n]
+        a = fold(d.get('artist'))
+        return any(a == n or a.startswith(n + ' ') for n in names) or \
+            any(fold(act.get('title')) in names for act in d.get('bands') or [])
+
+    out_credits, out_pairs, presumed = [], [], {}
+    for b in bands:
+        stints = b.get('stints') or []
+        members = {alias.get(s['name'], s['name']) for s in stints}
+        page = WIKI_BASE + 'wiki/' + urllib.parse.quote(b['band'].replace(' ', '_'))
+        for t in sorted(named_on.get(b['band'], ())):
+            d = (whole or {}).get(t) or {}
+            day = (d.get('date') or '')[:10]
+            if d.get('kind') != 'show' or len(day) != 10 or on_stage[t] & members or t in presumed or not billed(d, b):
+                continue
+            who = [w for w in dict.fromkeys(alias.get(n, n) for n in connectome_store.lineup_at(stints, day))]
+            if not who:
+                continue
+            for w in who:
+                plays = [s.get('plays') or '' for s in stints if alias.get(s['name'], s['name']) == w
+                         and w in [alias.get(n, n) for n in connectome_store.lineup_at([s], day)]]
+                out_credits.append((w, '; '.join(p for p in plays if p), t, 'presumed', page))
+            everyone = sorted(set(who) | on_stage[t])
+            for i, x in enumerate(everyone):
+                for y in everyone[i + 1:]:
+                    if x in who or y in who:
+                        out_pairs.append({'a': x, 'b': y, 'target': t, 'kind': 'presumed', 'tracks': []})
+            presumed[t] = (b['band'], who)
+    return out_credits, out_pairs, presumed
+
+
 def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=(), bands=()):
     names = {p['a'] for p in pairs} | {p['b'] for p in pairs} | {c[0] for c in credits}   # a credit's spelling joins too
     # and each band's members and leader, who are pickers whether or not a source has put them on a stage yet
@@ -1659,6 +1716,9 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             named_on[banded[c[0]]].add(c[2])
     pairs = [p for p in pairs if p['a'] not in banded and p['b'] not in banded]
     credits = [c for c in credits if c[0] not in banded]
+    # and where a show is billed to a band and names nobody in it, its lineup that night, presumed (presume)
+    more_credits, more_pairs, presumed = presume(bands, named_on, whole, credits, alias)
+    pairs, credits = pairs + more_pairs, list(credits) + more_credits
     store = Store(pairs, targets, groups, alias, tiers, shows)
 
     # The featured pickers are set aside for now (Justin, #connectome, 15 Nov 2026): the page isn't read.
@@ -1761,7 +1821,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         graph = connectome_graph.export(
             store.pairs, whole, [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits],
             has_page, inst, featured, month, song, pages, today.isoformat(), plays, cutmap, icons,
-            pics=pics, shorts=shorts,
+            pics=pics, shorts=shorts, presumed=presumed,
             bands=[dict(b, leader=alias.get(b.get('leader'), b.get('leader') or ''),
                         stints=[dict(s, name=alias.get(s['name'], s['name'])) for s in b.get('stints', [])],
                         on=sorted(named_on.get(b['band'], ()))) for b in bands])
