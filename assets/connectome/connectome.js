@@ -8580,7 +8580,10 @@ function raise( all ) {
 	SHORT = new Map( G.people.filter( ( p ) => p.short.length ).map( ( p ) => [ p.name, p.short.slice().sort( ( x, y ) => wide( y, FONT.named ) - wide( x, FONT.named ) ) ] ) );
 	const offered = K.catalogue( G );
 	finder = new Map( offered.map( ( x ) => [ x.label.toLowerCase(), x ] ) );
-	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label } ) ) );
+	plainly = K.foldedNames( offered.map( ( x ) => [ x.label, x ] ) );
+	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
+	// offer it for "bela", and fill in its own spelling (Firefox shows the plain one in the list; Chromium both).
+	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
 	document.body.classList.toggle( 'all', ALL );
 	const box = $( 'allbox' ) && $( 'allbox' ).querySelector( 'input' );
 	if ( box ) {
@@ -9307,10 +9310,17 @@ if ( $( 'lens' ) ) {
 }
 
 let finder = new Map();          // everything the boxes can find, by its name in small letters (K.catalogue)
+let plainly = new Map();         // the same, by its name without accents too (K.foldedNames): "Bela Fleck" is Béla Fleck
+
+/** What a name typed in a box is, from K.catalogue: as spelled, in any case; else as typed without accents. */
+function lookup( text ) {
+	const t = String( text || '' ).trim();
+	return finder.get( t.toLowerCase() ) || plainly.get( K.folded( t ) ) || null;
+}
 
 /** What a box holds: a picker, a song's cut, a show, a record, a track; or nothing the graph knows. */
 function found( box ) {
-	const hit = finder.get( $( box ).value.trim().toLowerCase() );
+	const hit = lookup( $( box ).value );
 	return hit ? hit.view : null;
 }
 
@@ -9391,7 +9401,7 @@ function typedMore( ev ) {
 		if ( !said.some( Boolean ) ) {
 			continue;                                                // a row left empty asks nothing
 		}
-		const got = said.map( ( t ) => ( t ? finder.get( t.toLowerCase() ) : null ) );
+		const got = said.map( ( t ) => ( t ? lookup( t ) : null ) );
 		const lost = said.find( ( t, i ) => t && !got[ i ] ), other = said.find( ( t, i ) => t && got[ i ] && got[ i ].view.a === undefined );
 		if ( lost !== undefined || other !== undefined ) {
 			note.textContent = lost !== undefined ? `The connectome doesn't know “${ lost.slice( 0, 80 ) }” yet.` :

@@ -397,6 +397,27 @@ test( 'names are found whatever their case, and not found when they are not ther
 	assert.equal( K.find( G, null ), null );
 } );
 
+test( 'a name typed without its accents finds the picker who has them, unless two fold alike', () => {
+	// Justin, #connectome, 16 Dec 2026, 23:12Z: "can we have plain characters also match for characters with
+	// diacritics? ie, 'Bela Fleck' matches Béla Fleck?"
+	const g = K.build( { people: [ [ 'Béla Fleck', 1, 'banjo' ], [ 'Stéphane Grappelli', 1, 'fiddle' ], [ 'Ondra Kozák', 1, '' ],
+		[ 'Ondra Kozak', 1, '' ], [ 'Tony Rice', 1, 'guitar' ] ], music: [], ties: [] } );
+	assert.equal( K.find( g, 'Bela Fleck' ), 0 );
+	assert.equal( K.find( g, ' bela fleck ' ), 0 );
+	assert.equal( K.find( g, 'BÉLA FLECK' ), 0, 'and with its accents, in any case, as before' );
+	assert.equal( K.find( g, 'stephane grappelli' ), 1 );
+	assert.equal( K.find( g, 'Ondra Kozák' ), 2, 'as spelled, each is found' );
+	assert.equal( K.find( g, 'ondra kozak' ), 3 );
+	assert.equal( K.find( g, 'Ondra Kózak' ), null, 'spelled as neither, two fold alike: nobody, rather than the wrong one' );
+	assert.equal( K.find( g, 'Bela Flec' ), null );
+	assert.equal( K.plain( 'Béla Fleck' ), 'Bela Fleck' );
+	assert.equal( K.plain( 'Siobhán Skates' ), 'Siobhan Skates' );
+	assert.equal( K.plain( 'Tony Rice' ), 'Tony Rice' );
+	assert.equal( K.folded( '  Jirka Hoření ' ), 'jirka horeni' );
+	assert.deepEqual( [ ...K.foldedNames( [ [ 'Ondra Kozák', 'a' ], [ 'Ondra Kozak', 'b' ], [ 'Béla Fleck', 'c' ], [ 'béla fleck', 'c' ] ] ) ],
+		[ [ 'ondra kozak', null ], [ 'bela fleck', 'c' ] ] );
+} );
+
 test( 'a date is read only where its shape is certain', () => {
 	assert.equal( K.when( '2025-07-05' ), '5 Jul 2025' );
 	assert.equal( K.when( 'block 11908068' ), 'block 11,908,068' );
