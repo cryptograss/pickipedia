@@ -323,3 +323,39 @@ def test_a_bands_biography_puts_neither_its_influences_nor_a_pickers_father_on_t
     assert L.classify(["Ronnie McCoury on mandolin and Rob McCoury on banjo"], 0, "Ronnie McCoury")[1] == "show"
     assert L.about_a_player("Sons Of The Pioneers with Sam Bush on mandolin", "Sam Bush") is None
     assert L.about_a_player("Musicians Like Us (Sam Bush)", "Sam Bush") is None
+
+
+@pytest.mark.parametrize("lines,name,expected", [
+    # instruments between slashes are a lineup line's, not a bill's (39 Aaron Lipp lines on blu's cache, 17 Dec 2026)
+    (["Aaron Lipp - Guitar / Organ / Keys / Vox"], "Aaron Lipp", ("name-instrument", "show")),
+    (["Vocals / Guitar / Keys: Stu Mackenzie"], "Stu Mackenzie", ("name-instrument", "show")),
+    # a footnote whose guests are between slashes is still the footnote (los2022-11-26)
+    (["05. Shady Grove $", "$ w/ Dave Johnston / Kyle Tuttle / Torrin Daniels (banjers)"], "Kyle Tuttle", ("footnote", "song")),
+    # a footnote in a lineup line's shape is still the footnote, tied to its songs
+    (["05. Shady Grove $", "$ Tim O'Brien - fiddle"], "Tim O'Brien", ("footnote", "song")),
+    # an instrument in the plural (sbb2005-01-20.flac), in a lineup line and in prose
+    (["Keith Sewell - Guitars"], "Keith Sewell", ("name-instrument", "show")),
+    (["Keith Sewell played guitars all night"], "Keith Sewell", ("name-instrument", "show")),
+    # a bill of acts between slashes is still a bill
+    (["Sam Bush / Del McCoury / Kyle Tuttle Band"], "Kyle Tuttle", ("bill list", "bill")),
+])
+def test_lineup_lines_with_slashes_and_plurals(lines, name, expected):
+    assert shape(lines, name)[:2] == expected
+
+
+def test_lineup_names_finds_whom_nobody_asked_about():
+    # Justin, #connectome, 17 Dec 2026, 06:12Z: "If somebody is on an archive.org page, regardless of whether they are
+    # on any of our lists, we definitely want to capture that information"
+    j = {"metadata": {"creator": "Carter & Cleveland", "description": "\n".join([
+        "Jed Clark - bass", "Andy Stack: bass", "Joe Craven, fiddle", "Lead vocal and guitar-Del McCoury",
+        "Bob Weir-guitar, vocals", "BS Billy Strings - guitar", "+ Shook Twins - vocals", "Dawg - mandolin",
+        "w/ Kyle Tuttle (banjo), Bronwyn Keith-Hynes (fiddle) and Shelby Means (bass) of Molly Tuttle's Golden Highway",
+        "This show is Jason, Toca, and Gregg (flute).", "Source - Schoeps MK4 > Sound Devices", "Lineup:", "Sam Leslie",
+        "Leftover Salmon", "FOH-Ed Griffin", "01. Shady Grove", "Thanks to Some Engineer, bass player of the year"])}}
+    got = L.lineup_names(j, acts={"leftover salmon"})
+    assert sorted(got) == ["Andy Stack", "Billy Strings", "Bob Weir", "Bronwyn Keith-Hynes", "Del McCoury", "Jed Clark",
+                           "Joe Craven", "Kyle Tuttle", "Sam Leslie", "Shelby Means"]
+    assert got["Jed Clark"] == [("description", 0)]
+    # read by classify on those lines only; a name the caller reads already is skipped
+    read = L.read_lineup(j, skip=["Kyle Tuttle"], acts={"leftover salmon"})
+    assert "Kyle Tuttle" not in read and read["Jed Clark"] == [("description", "name-instrument", "show", "Jed Clark - bass")]
