@@ -379,7 +379,8 @@ function rawAddress0( v ) {
 	if ( v.m !== undefined ) {
 		const pc = M( v.m ), two = v.mb !== undefined ? M( v.mb ) : null;   // two: the other of two pieces (twoScene)
 		return '?' + new URLSearchParams( Object.assign( { m: G.music[ pc.m ].key }, pc.song ? { s: pc.song } : null,
-			two ? { m2: G.music[ two.m ].key } : null, two && two.song ? { s2: two.song } : null, two && v.turn ? { turn: v.turn } : null ) );
+			two ? { m2: G.music[ two.m ].key } : null, two && two.song ? { s2: two.song } : null, two && v.turn ? { turn: v.turn } : null,
+			!two && v.hold ? { hold: v.hold } : null ) );
 	}
 	if ( v.b === undefined ) {
 		const q = { p: first( v.a ) };
@@ -434,7 +435,7 @@ const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined
 // Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
 // is seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
 const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art );
-const cardOn = ( v ) => cardable( v ) && ( cardFirst( v ) ? v.card !== false : !!v.card );
+const cardOn = ( v ) => cardable( v ) && ( v.hold || cardFirst( v ) ? v.card !== false : !!v.card );
 /**
  * A picker's card as a column down the right of the drawing, the graph beside it (K.cardColumn): how wide it is on
  * the page, or 0 where the card keeps to the corner: a song's card, a piece's, a frame too narrow or too low, the
@@ -483,7 +484,9 @@ function parse0( q ) {
 	if ( m !== null ) {
 		// two pieces, and what is between them (twoScene): the second by its own key, and its song where it is a track
 		const mb = q.get( 'm2' ) ? K.findPiece( G, q.get( 'm2' ), q.get( 's2' ) ) : null, round = parseInt( q.get( 'turn' ) || '', 10 );
-		return mb !== null && mb !== undefined && mb !== m ? Object.assign( { m, mb }, round > 0 ? { turn: round } : null ) : { m };
+		// who holds one of a show's stones, their card out (holderCard)
+		const hold = String( q.get( 'hold' ) || '' ).toLowerCase(), held = hold && K.holdersOf( G, m ).some( ( x ) => x.holder === hold );
+		return mb !== null && mb !== undefined && mb !== m ? Object.assign( { m, mb }, round > 0 ? { turn: round } : null ) : Object.assign( { m }, held ? { hold } : null );
 	}
 	// Rabbithole's traverse (Justin, #connectome, 18 Nov 2026): a picker taking a solo, the song on now beside them.
 	// A soloist the graph doesn't know (a name it has under another, a guest): the song stays, in its own view.
@@ -3731,7 +3734,9 @@ function showScene( v ) {
 	const ring = cast.filter( ( id ) => !leaders.has( id ) );
 	const carded = cardOn( v );
 	const shown = Math.min( ring.length, SHOW_RING );
-	const lay = ringFor( { W, H, named: shown + ( carded && shown > 1 ? 1 : 0 ), dots: Math.max( 0, ring.length - shown ) }, carded );
+	// Who holds its set stones: a seat each in the ring, after everybody on stage has one (K.holdersOf)
+	const holders = MINI ? [] : K.holdersOf( G, v.m ).slice( 0, HOLDERS_MOST );
+	const lay = ringFor( { W, H, named: shown + holders.length + ( carded && shown + holders.length > 1 ? 1 : 0 ), dots: Math.max( 0, ring.length - shown ) }, carded );
 	const C = lay.C;
 	// The middle's own room: the acts beside the show and the venue under it, each with its name, clear of one another;
 	// the ring is then set out past them, as far as the frame allows
@@ -3822,7 +3827,7 @@ function showScene( v ) {
 		const ax = at.x - C.x, ay = at.y - C.y, len = Math.hypot( ax, ay ) || 1;
 		return i === undefined || stack ? wanted( 'm' + v.m + '·' + id, pan ) : { x: C.x + ( ax / len ) * rx, y: C.y + ( ay / len ) * ry };
 	};
-	const mine = ring.slice( 0, lay.named.length );
+	const mine = ring.slice( 0, Math.min( shown, lay.named.length ) );   // the stage first; its holders have the seats left (below)
 	// What a line between two of the stage keeps off (K.clearSteps): the show and its name, the venue and its, the
 	// acts, and those of the stage it doesn't end at; a strand with no clear way is left out
 	const most = narrowFrame ? 5 : 9, gap = narrowFrame ? 4.5 : 6;
@@ -3894,6 +3899,29 @@ function showScene( v ) {
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	for ( const [ id, p ] of seatOf ) {
 		marks.push( seatMark( p, 'p' + id ) );
+	}
+	// Who holds its set stones, each a mark of their own in a seat the stage left, the highest first (Justin,
+	// #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the graph, but they still look
+	// "off-to-the-side" - I can't, for example, click one and get an infobox about it"). A dotted line in the stone's
+	// own colour goes to the show; none goes to anybody on stage (10 Dec 2026, 23:53Z: a holder and a picker both stand
+	// on the show's graph, with no line between them). Where every holder has a mark, the show's own gems give way.
+	// A holder who is on its stage already has a mark: their stone's gem goes on it (badged), not a second mark of them.
+	const pickerOf = ( hd ) => G.byName.get( hd.name.toLowerCase() );
+	const marked = new Set( [ ...mine, ...leaders ] );
+	const badged = holders.filter( ( hd ) => marked.has( pickerOf( hd ) ) );
+	const free = lay.named.filter( ( p ) => ![ ...seatOf.values() ].includes( p ) ).sort( ( p, q ) => p.y - q.y );
+	const heldHere = holders.filter( ( hd ) => !badged.includes( hd ) ).slice( 0, free.length );
+	heldHere.forEach( ( hd, i ) => {
+		const at = free[ i ], key = 'h' + i, nm = nameAt( hd.name, at, W, FONT.named );
+		const id = pickerOf( hd );
+		sc.nodes.set( key, Object.assign( { stands: 'holder', is: key, x: at.x, y: at.y, kind: 'named', below: !!at.below, o: 1, delay: 200,
+			holder: hd.holder, name: hd.name, stones: hd.stones, picker: id === undefined ? null : id, lit: v.hold === hd.holder }, nm ) );
+		sc.lines.set( 's' + key, { a: 'q' + v.m, b: key, u: -1, v: -1, stands: 'holding', hd: sc.nodes.get( key ), tie: { played: false, tier: 0, w: 0.2 },
+			colour: K.nes( hd.stones[ 0 ].color[ 0 ] ), w: 1.8, o: 0.9, role: 'spoke', quiet: true, delay: 200 } );
+		marks.push( seatMark( at, key ) );
+	} );
+	if ( heldHere.length + badged.length && heldHere.length + badged.length === K.holdersOf( G, v.m ).length ) {
+		sc.nodes.get( 'q' + v.m ).gemsOff = true;
 	}
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
@@ -4027,6 +4055,13 @@ function showScene( v ) {
 	const billed = acts.length ? acts.map( ( a ) => a.title || ( a.lead !== null ? first( a.lead ) : '' ) ).filter( Boolean ) : [];
 	sc.sub = [ 'A show · ', h( 'b', null, K.plural( cast.length, 'picker' ) ), ' on its stage',
 		billed.length ? [ ' · ', billed.join( ', then ' ) ] : '', ring.length > mine.length ? ` (${ mine.length } of them named)` : '' ].flat();
+	for ( const hd of badged ) {                                      // on stage, and holding one of its stones: the gem on their own mark
+		const d = sc.nodes.get( 'p' + pickerOf( hd ) );
+		if ( d ) {
+			d.stone = hd;
+			d.lit = d.lit || v.hold === hd.holder;
+		}
+	}
 	return sc;
 }
 
@@ -4654,6 +4689,34 @@ function drawShowMark( g, d ) {
 }
 
 
+/** A stone as a gem, in its three colours, outside in, as arthel draws it: `k` times the size of the small ones. */
+function gemOf( st, k ) {
+	const gem = s( 'g', { class: 'gem', transform: `scale(${ k })` } );
+	[ 7, 4.6, 2.3 ].forEach( ( r, j ) => gem.appendChild( s( 'path', { d: `M0 ${ -r }L${ r } 0L0 ${ r }L${ -r } 0Z`,
+		style: 'fill:' + K.nes( st.color[ j ] ), class: j ? 'in' : 'cut' } ) ) );
+	return gem;
+}
+
+/**
+ * Who holds a show's set stones: their stone's gem, big, and their name under it or over it, as a picker's is;
+ * how many of the show's stones they hold, where more than one. Its click is their card (holderCard).
+ */
+function drawHolder( g, d ) {
+	const R = 16;
+	g.textContent = '';
+	g.setAttribute( 'class', 'pk mark holder' + ( d.picker === null ? ' nopage' : '' ) + ( d.lit ? ' lit' : '' ) );
+	g.setAttribute( 'aria-label', d.name + ', who holds ' + ( d.stones.length > 1 ? d.stones.length + ' of its set stones' : 'one of its set stones' ) );
+	layers.nodes.appendChild( g );
+	g.appendChild( s( 'circle', { class: 'halo', r: R + 8 } ) );
+	g.appendChild( gemOf( d.stones[ 0 ], 2.3 ) );
+	if ( d.stones.length > 1 ) {
+		g.appendChild( s( 'text', { class: 'n', x: R + 3, y: -R + 6 }, '×' + d.stones.length ) );
+	}
+	const y = d.below ? R + 17 + down( 13 ) : -R - 8;
+	g.appendChild( s( 'a', { href: address( Object.assign( {}, view, { hold: d.holder, card: true } ) ), 'aria-label': d.name + ': the set stones they hold' },
+		s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label ) ) );
+}
+
 /**
  * A record's own art inside its ring, where its Record page names one (Justin, #connectome, 15 Nov 2026: "where
  * there is an image, let's use that"), and a show's poster (22 Nov 2026); the ring stays over it, so the colour still says how free it is. Returns
@@ -4711,6 +4774,7 @@ function sleeveMark( g, m, side, again, left ) {
  * 22 Nov 2026, 20:12Z: "the set stones need to be much, much larger"): a gem 14px across is 34.
  */
 const GEM = 2.4;
+const HOLDERS_MOST = 6;                                                     // the most holders a show's graph seats; the rest are on its card
 const PILL_GEM = 0.6;                                                         // inside a pill: 20px tall, in a pill of 24
 const gemsIn = ( n ) => gemsWide( n ) * GEM * PILL_GEM;                       // the room a pill's stones take
 const gemsWide = ( n ) => ( Math.min( 3, n ) * 13 + 1 + ( n > 3 ? 18 : 0 ) );     // the cluster's width at size 1
@@ -4790,7 +4854,7 @@ function drawPiece( g, d ) {
 			g.appendChild( gl );
 		}
 	}
-	const cg = gems( d.piece, R * 0.75, -R - 6, d.kind === 'subject' ? 1 : 0.75 );   // on the circle's upper right
+	const cg = d.gemsOff ? null : gems( d.piece, R * 0.75, -R - 6, d.kind === 'subject' ? 1 : 0.75 );   // on the circle's upper right; in its own graph, its holders have them
 	if ( cg ) {
 		g.appendChild( cg );
 	}
@@ -4852,6 +4916,10 @@ const draw = {
 		}
 		if ( d.stands === 'act' || d.stands === 'venue' ) {          // a show's band with no one leader, or where it was (showScene)
 			drawShowMark( g, d );
+			return;
+		}
+		if ( d.stands === 'holder' ) {                               // who holds a show's set stone (showScene)
+			drawHolder( g, d );
 			return;
 		}
 		if ( d.stands === 'page' ) {                                 // a page's own graph: the page in the middle, its name a way to it
@@ -4943,6 +5011,11 @@ const draw = {
 		} else {
 			g.appendChild( s( 'circle', { class: 'dot big' + ( p.page ? '' : ' hollow' ), r: R } ) );
 		}
+		if ( d.stone ) {                                             // on a show's stage, and holding one of its set stones (showScene): its gem, the way to their card
+			g.appendChild( s( 'a', { class: 'hold-stone', href: address( Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ), 'data-hold': d.stone.holder,
+				'aria-label': p.name + ': the set stones they hold' },
+			s( 'g', { transform: `translate(${ ( R + 11 ).toFixed( 1 ) } ${ ( -R * 0.25 ).toFixed( 1 ) })` }, gemOf( d.stone.stones[ 0 ], 1.6 ) ) ) );   // beside the mark, clear of its name
+		}
 		if ( d.bare ) {                                              // the headline names this one
 			return;
 		}
@@ -4971,6 +5044,14 @@ const draw = {
 		}
 	},
 	line( g, d ) {
+		if ( d.stands === 'holding' ) {                              // a show to who holds one of its stones: dotted, the stone's colour, no tie
+			g.textContent = '';
+			g.setAttribute( 'class', 'ln holding quiet' + ( d.o ? '' : ' unseen' ) );
+			layers.faint.appendChild( g );
+			g.appendChild( s( 'path', { class: 'hold', style: 'stroke:' + d.colour } ) );
+			g.appendChild( s( 'path', { class: 'hit' } ) );
+			return;
+		}
 		if ( d.stands === 'thread' ) {                               // pickers, between two pieces: ink, thicker the more of them
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.warp ? 'warp ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
@@ -5919,6 +6000,9 @@ function show( quick, again ) {
  * of the line it was on, and the other pieces named in sight; from one piece to the next, the one left behind.
  */
 function carry( v ) {
+	if ( view && v.m !== undefined && v.m === view.m && v.mb === undefined && ( v.hold || view.hold ) && v.hold !== view.hold ) {
+		return v;                                                    // the same show, with a holder's card out or put away (holderCard)
+	}
 	if ( view && cardable( v ) && cardable( view ) && v.a === view.a && v.cut === view.cut && v.m === view.m && v.playing === view.playing &&
 		cardOn( v ) !== cardOn( view ) ) {
 		return v;                                                    // the same view with its card out, or put away: the way in as it was
@@ -6914,6 +6998,57 @@ const posterOf = ( art, wide ) => ( /^https:\/\//.test( art ) ? art.replace( /!2
  * external links (eg, to archive.org), let's add the domain in parenthesis to the right of the top link (ie, 'The
  * Wigwam Resort (archive.org)')"); and its last line says where all that came from, and when (sourceLine).
  */
+/**
+ * The card of who holds one of a show's set stones, the show still in the middle (Justin, #connectome, 16 Dec 2026,
+ * 23:30Z: "I can't, for example, click one and get an infobox about it"): who they are first, and the way to their own
+ * graph where they pick too; their address, the way to what they hold on Arbitrum; each stone of the show they hold,
+ * when it was minted first (29 Nov 2026, 19:25Z: "the most important thing to show is the bearer, and second-most are
+ * the details of when it was minted"); the other shows they hold stones of, each the way to it; where all this was
+ * read. Its × puts it away and leaves the show's own graph as it was.
+ */
+function holderCard( el ) {
+	const pc = M( view.m ), hd = K.holdersOf( G, view.m ).find( ( x ) => x.holder === view.hold );
+	if ( !hd ) {
+		pieceCard( el );
+		return;
+	}
+	const id = G.byName.get( hd.name.toLowerCase() ), contract = G.stonesRead && G.stonesRead.contract;
+	const arb = /^0x[0-9a-f]{40}$/.test( hd.holder ) ? ( contract ? `https://arbiscan.io/token/${ contract }?a=${ hd.holder }` : 'https://arbiscan.io/address/' + hd.holder ) : '';
+	el.classList.add( 'nopic' );
+	const gem = s( 'svg', { class: 'card-gem', width: 34, height: 34, viewBox: '-17 -17 34 34', 'aria-hidden': 'true' }, gemOf( hd.stones[ 0 ], 2.2 ) );
+	const name = id !== undefined ? Object.assign( nameLink( id ), { className: 'card-name who' } ) : h( 'b', { class: 'card-name' }, hd.name );
+	const show = K.called( G, pc ).name;
+	const toPiece = ( x ) => h( 'a', { href: address( { m: x.id } ), onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) }, K.called( G, x ).name );
+	// each stone in short lines, none cut: its number and when it was minted; its set, favourite and price; its message
+	const here = hd.stones.flatMap( ( st ) => {
+		const p = K.stoneParts( st );
+		const minted = !p.minted ? null : ( st.minted.tx ? h( 'a', { href: 'https://arbiscan.io/tx/' + st.minted.tx, target: '_blank', rel: 'noopener',
+			title: `Arbitrum block ${ Number( st.minted.arb ).toLocaleString( 'en-US' ) }` }, p.minted ) : p.minted );
+		const rest = p.rest.filter( ( x ) => !/^“/.test( x ) ), said = p.rest.find( ( x ) => /^“/.test( x ) );
+		return [ h( 'li', null, '◆ set stone #' + st.token + ' of ', toPiece( pc ), ...( minted ? [ ', ', minted ] : [] ) ),
+			...( rest.length ? [ h( 'li', null, rest.join( ' · ' ) ) ] : [] ), ...( said ? [ h( 'li', null, said ) ] : [] ) ];
+	} );
+	// the other nights they hold stones of, each once: a tape folded into its night is that night (K.pieces' whole)
+	const others = [ ...new Set( K.heldBy( G, hd.holder ).map( ( x ) => ( G.whole ? G.whole[ x.m ] : x.m ) ) ) ]
+		.filter( ( pid ) => pid !== pc.id && G.pieces[ pid ] ).map( ( pid ) => G.pieces[ pid ] );
+	const does = h( 'ul', { class: 'card-does' },
+		...here,
+		...( others.length ? [ h( 'li', null, 'also holds stones of ', ...others.slice( 0, 4 ).flatMap( ( x, i ) => ( i ? [ ', ', toPiece( x ) ] : [ toPiece( x ) ] ) ),
+			others.length > 4 ? ' and ' + ( others.length - 4 ) + ' more' : '' ) ] : [] ) );
+	// their address under their name, the way to what they hold on Arbitrum: who they are, before what they hold
+	const tight = el.classList.contains( 'compact' ) || el.classList.contains( 'small' );   // a phone's card: what they hold, before where
+	const addr = tight ? null : arb && hd.name !== K.shortAddress( hd.holder ) ? h( 'span', { class: 'card-addr' }, h( 'a', { href: arb, target: '_blank', rel: 'noopener', title: hd.holder },
+		K.shortAddress( hd.holder ) ), ' (arbiscan.io)' ) : ( arb ? h( 'span', { class: 'card-addr' }, h( 'a', { href: arb, target: '_blank', rel: 'noopener', title: hd.holder },
+		'on arbiscan.io' ) ) : null );
+	const read = G.stonesRead && G.stonesRead.block ? ' · read at Arbitrum block ' + Number( G.stonesRead.block ).toLocaleString( 'en-US' ) : '';
+	const src = h( 'p', { class: 'card-src' }, 'Source: ', contract ? h( 'a', { href: 'https://arbiscan.io/token/' + contract, target: '_blank', rel: 'noopener', title: contract },
+		"arthel's set stone contract" ) : "arthel's set stone contract", ' (arbiscan.io)', read );
+	const x = h( 'div', { class: 'card-acts' }, h( 'button', { type: 'button', class: 'card-x', title: 'Back to the show', 'aria-label': 'Back to ' + show,
+		onclick: () => go( Object.assign( {}, view, { hold: undefined, card: undefined } ) ) }, '\u00d7' ) );
+	el.replaceChildren( h( 'div', { class: 'card-holder' }, gem, h( 'span', { class: 'card-who' }, name, addr ) ), does, src, x );
+	requestAnimationFrame( () => cardFit( el ) );
+}
+
 function pieceCard( el ) {
 	const pc = M( view.m ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const pic = m.art ? h( 'img', { src: posterOf( m.art, 240 ), alt: '' } ) : null;
@@ -7252,7 +7387,11 @@ function cardSay() {
 		return;
 	}
 	if ( pieceView( view ) ) {
-		pieceCard( el );
+		if ( view.hold ) {
+			holderCard( el );
+		} else {
+			pieceCard( el );
+		}
 		return;
 	}
 	const p = P( view.a ), id = view.a;
@@ -7796,6 +7935,17 @@ function aShowMark( d ) {
 	return w;
 }
 
+/** Who holds a show's set stones: what each of theirs says, and their card at a click; their own graph, where they pick too. */
+function aHolder( d ) {
+	const w = { kind: 'holds ' + ( d.stones.length > 1 ? d.stones.length + ' of its set stones' : 'one of its set stones' ), title: d.name,
+		lines: d.stones.slice( 0, 3 ).map( ( st ) => { const p = K.stoneParts( st ); return [ '◆ #' + st.token, p.minted, ...p.rest ].filter( Boolean ).join( ' · ' ); } ),
+		hint: 'click: their set stones', acts: [ act( 'Their set stones', () => go( Object.assign( {}, view, { hold: d.holder, card: true } ) ) ) ] };
+	if ( d.picker !== null ) {
+		w.acts.push( act( 'Go to ' + d.name, () => go( { a: d.picker } ) ) );
+	}
+	return w;
+}
+
 /** A picker who is a line: on a tag, or the line itself, between the piece in the middle and another. */
 function aPickerBetween( d ) {
 	const id = d.who[ 0 ], name = first( id );
@@ -8001,10 +8151,18 @@ function whatOf( d ) {
 	}
 	if ( showView( view ) && !d.step ) {                                // a show in the middle: its own marks (showScene)
 		if ( d.stands === 'picker' && !d.tag ) {
-			return aShowPicker( d );
+			const w = aShowPicker( d );
+			if ( d.stone && w ) {                                      // and holds one of its set stones
+				w.lines = [ ...w.lines, ...d.stone.stones.slice( 0, 2 ).map( ( st ) => '◆ holds set stone #' + st.token + ' · ' + K.mintSays( st ) ) ];
+				w.acts.push( act( 'Their set stones', () => go( Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ) ) );
+			}
+			return w;
 		}
 		if ( d.stands === 'act' || d.stands === 'venue' ) {
 			return aShowMark( d );
+		}
+		if ( d.stands === 'holder' || d.stands === 'holding' ) {
+			return aHolder( d.stands === 'holding' ? d.hd : d );
 		}
 		if ( d.stands === 'tie' ) {
 			return d.quiet ? aLine( d ) : aShowTie( d );
@@ -8314,6 +8472,13 @@ function plusAt( e ) {
 
 svg.addEventListener( 'click', ( e ) => {
 	const a = e.target.closest( 'a' );
+	if ( a && a.classList.contains( 'hold-stone' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
+		e.preventDefault();                                          // a stone's gem on its holder's mark: their card, the show where it is
+		closeSheet();
+		hush();
+		go( Object.assign( {}, view, { hold: a.dataset.hold, card: true } ) );
+		return;
+	}
 	if ( a && a.classList.contains( 'watch' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
 		e.preventDefault();                                          // a video's ▶: it plays here, the graph under it
 		closeSheet();

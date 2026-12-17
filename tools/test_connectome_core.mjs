@@ -1970,6 +1970,29 @@ test( 'a trunk in the rainbow: its pickers one over another, clear of each other
 	assert.ok( stub.tM > K.fork( 1014, 668, 110, 110, 157, 157 ).tM );
 } );
 
+test( 'who holds a show\'s stones, each once, and every stone one of them holds', () => {
+	// Justin, #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the graph ... I can't, for
+	// example, click one and get an infobox about it."
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night' ], [ 'lma:x', 'show', 'Band', 'block 1', 'Tape' ],
+			[ 'arthel:show:0-2', 'show', 'Band', 'block 2', 'Other' ], [ 'arthel:rec', 'record', 'Band', '2024', 'Rec' ] ],
+		cast: [ [ [ 0, 'guitar' ] ], [ [ 1, 'bass' ] ], [ [ 0, '' ], [ 1, '' ] ], [] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 2, 2, 1, [] ] ] ] ],
+		stones: { 0: [ [ 4, 0, [ 23, 10, 34 ], '', 'Fire on the Mountain', '0.1', '0xAA', 'Somebody' ], [ 5, 1, [ 1, 2, 3 ], '', '', '0.1', '0xbb' ] ],
+			1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', '0xaa', 'Somebody' ] ],
+			2: [ [ 11, 0, [ 4, 5, 6 ], '', '', '0.2', '0xaa', 'Somebody' ] ] },
+	};
+	const G = K.build( g );
+	const held = K.holdersOf( G, 0 );
+	assert.deepEqual( held.map( ( x ) => [ x.holder, x.name, x.stones.map( ( st ) => st.token ) ] ),
+		[ [ '0xaa', 'Somebody', [ 4, 9 ] ], [ '0xbb', '0xbb', [ 5 ] ] ], 'one mark each, by address in any case; the night\'s other tape too' );
+	assert.deepEqual( K.heldBy( G, '0xAA' ).map( ( x ) => [ x.m, x.stone.token ] ), [ [ 0, 4 ], [ 1, 9 ], [ 2, 11 ] ] );
+	assert.deepEqual( K.heldBy( G, '' ), [] );
+	assert.deepEqual( K.holdersOf( G, 3 ), [], 'a record has no stones, so nobody holds one' );
+	assert.deepEqual( K.holdersOf( K.build( Object.assign( {}, g, { stones: undefined } ) ), 0 ), [] );
+} );
+
 test( 'a show carries its set stones, and the other tapes of its night theirs; a record none', () => {
 	const g = {
 		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
