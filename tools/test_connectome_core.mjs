@@ -2545,3 +2545,42 @@ test( 'a band\'s eras: vectors below everything played, its own words, and the b
 	assert.equal( K.bandPage( G, 'Della Mae' ), null );
 	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
 } );
+
+test( 'a band as an address names it, its lineups by their spans, and who is a step out from a lineup', () => {
+	// Justin, #connectome, 17 Dec 2026, 19:33Z, of /bacon?m=era%3AWater+tower%7C: "The URL can use some improvement - this
+	// is a URL that bands are likely to share", and "the nodes need to be the members ... with their second-hops surrounding them"
+	const G = K.build( {
+		people: [ [ 'Ronnie McCoury', 1, '' ], [ 'Jason Carter', 1, '' ], [ 'Christian Ward', 1, '' ], [ 'Del McCoury', 1, '' ], [ 'Sam Bush', 1, '' ], [ 'Béla Fleck', 1, '' ], [ "Tim O'Brien", 1, '' ] ],
+		music: [ [ "era:The Travelin' McCourys|", 'era', "The Travelin' McCourys", '', "The Travelin' McCourys (until 2025)", 0, '', '', '' ],
+			[ "era:The Travelin' McCourys|2025-02-24", 'era', "The Travelin' McCourys", '2025-02-24', "The Travelin' McCourys (2025–now)", 0, '', '', '' ],
+			[ 'lma:a', 'show', 'X', '2016-01-01', 'A night', 2, '', '', '' ], [ 'lma:b', 'show', 'X', '2017-01-01', 'Another', 2, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 0, '' ], [ 2, '' ], [ 3, '' ], [ 4, '' ] ], [ [ 2, '' ], [ 5, '' ] ], [] ],
+		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 2, 2, 1, [] ], [ 1, 0, 1, [] ] ] ], [ 0, 3, [ [ 2, 2, 1, [] ] ] ], [ 0, 4, [ [ 2, 2, 1, [] ] ] ],
+			[ 2, 3, [ [ 2, 2, 1, [] ] ] ], [ 2, 4, [ [ 2, 2, 1, [] ] ] ], [ 3, 4, [ [ 2, 2, 1, [] ] ] ], [ 2, 5, [ [ 3, 2, 1, [] ] ] ],
+			[ 0, 6, [ [ 2, 2, 1, [] ] ] ], [ 2, 6, [ [ 2, 2, 1, [] ] ] ] ],
+		bands: [ [ "The Travelin' McCourys", '', -1, '', [], [ [ 0, 'mandolin', '', '' ], [ 1, 'fiddle', '', '2025-02-10' ], [ 2, 'fiddle', '2025-02-24', '' ] ], [], [ 0, 1 ] ] ]
+	} );
+	assert.equal( K.bandSlug( "The Travelin' McCourys" ), 'the-travelin-mccourys' );
+	assert.equal( K.bandSlug( '  Béla & the Flecktones ' ), 'bela-the-flecktones' );
+	const band = K.bandPage( G, 'the-travelin-mccourys' );                       // found by the name as an address says it
+	assert.ok( band && band === K.bandPage( G, "The Travelin' McCourys" ) );
+	assert.equal( K.bandPage( G, 'travelin-mccourys' ), null );                  // not by part of it
+	assert.equal( K.lineupSpan( G, band, 1 ), '2025–now' );
+	assert.equal( K.lineupOf( G, band, 'until-2025' ), 0 );                     // by its span
+	assert.equal( K.lineupOf( G, band, '2025' ), 1 );                           // by the year it starts
+	assert.equal( K.lineupOf( G, band, 'all' ), -1 );
+	assert.equal( K.lineupOf( G, band, 'never' ), undefined );
+	assert.equal( K.lineupOf( G, band, '' ), undefined );
+	assert.equal( K.lineupSaid( G, band, 1 ), '' );                             // the newest is the band's own address
+	assert.equal( K.lineupSaid( G, band, undefined ), '' );
+	assert.equal( K.lineupSaid( G, band, 0 ), 'until-2025' );
+	assert.equal( K.lineupSaid( G, band, -1 ), 'all' );
+	// a step out from the 2025 lineup (Ronnie, Christian): who they played with that isn't of it, each once; Béla is
+	// Christian's alone, and Del, Sam and Tim, who played with both, each go to whoever has the fewest yet
+	const out = K.beyond( G, null, [ 0, 2 ], 3 );
+	const ids = out.map( ( l ) => l.map( ( f ) => f.id ) );
+	assert.deepEqual( ids, [ [ 3, 4 ], [ 5, 6 ] ] );
+	assert.ok( !ids.flat().includes( 1 ) );                                     // Jason, a lineup and no show with them: nobody's
+	assert.deepEqual( K.beyond( G, null, [ 0, 2 ], 1 ).map( ( l ) => l.map( ( f ) => f.id ) ), [ [ 3 ], [ 5 ] ] );   // one each
+	assert.ok( out.flat().every( ( f ) => f.tie.played && ( f.by === 0 || f.by === 2 ) ) );
+} );
