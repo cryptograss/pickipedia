@@ -2619,6 +2619,9 @@ function egoScene( v ) {
 	const playedWith = K.company( G, a ).length;
 	const comp = K.company( G, a, true );
 	const looseOnly = !playedWith;
+	// of the rest, those presumed on a show with them and on no record (K.PRESUMED): said as presumed, not as a record
+	const presumedOnly = comp.filter( ( c ) => { const t = G.adj[ a ].get( c.id === undefined ? c : c.id ); return t && !t.played && t.presumed && !t.looseRecords; } ).length;
+	const onRecord = comp.length - playedWith - presumedOnly;
 	// Those the reader came by stay, whatever their rank, and the line to each says what it is; then the closest,
 	// two at most by any one record or show while there are others to name (Justin, #connectome, 15 Nov 2026).
 	// In a challenge, the goal one step away stays named among them too, never left for "others" (Justin,
@@ -3028,8 +3031,11 @@ function egoScene( v ) {
 		title: `Others ${ first( a ) } has played with${ comp.length > playedWith ? ', or is on a record with' : '' }: ${ n - stay } more of the ${ ring.length - stay }`,
 		onclick: () => go( { a, turn: ( v.turn || 0 ) + 1 } ) }, '↻ others' ) : null ];
 	sc.sub = comp.length ?
-		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? comp.length : playedWith, 'picker' ) ), ' the sources here know' +
-			( looseOnly ? ', tracks unknown' : ( comp.length > playedWith ? `, and is on a record with ${ comp.length - playedWith } more` : '' ) ) ] :
+		( looseOnly && !onRecord ? [ 'Presumed on a show with ', h( 'b', null, K.plural( presumedOnly, 'picker' ) ),
+			' the sources here know: billed to a band, its lineup from the band\'s page' ] :
+		[ looseOnly ? 'On a record with ' : 'Has played with ', h( 'b', null, K.plural( looseOnly ? onRecord : playedWith, 'picker' ) ), ' the sources here know' +
+			( looseOnly ? ', tracks unknown' : ( onRecord ? `, and is on a record with ${ onRecord } more` : '' ) ) +
+			( presumedOnly && !( looseOnly && !onRecord ) ? `, and presumed on a show with ${ presumedOnly } more` : '' ) ] ) :
 		[ 'Nobody the sources here know has played with them yet.' ];
 	return sc;
 }
@@ -3876,7 +3882,10 @@ function showScene( v ) {
 	const { W, H } = frame();
 	const sc = newScene();
 	const me = M( v.m ), nm = K.called( G, me ), m = G.music[ me.m ];
-	const roles = new Map( ( m.cast || [] ).map( ( c ) => [ c[ 0 ], c[ 1 ] || '' ] ) );
+	// who is on it by its band's page alone (K.PRESUMED): their instrument says so, and their spoke is dash and dot
+	const presumed = K.presumedOn( G, me.m );
+	const roles = new Map( ( m.cast || [] ).map( ( c ) => [ c[ 0 ], presumed && presumed.who.has( c[ 0 ] )
+		? 'presumed: ' + String( c[ 1 ] || '' ).split( ';' ).map( ( r ) => r.trim() ).filter( Boolean ).join( ', ' ) : c[ 1 ] || '' ] ) );
 	const cast = me.cast.filter( ( id ) => id >= 0 && id < G.people.length );
 	const onStage = new Set( cast );
 	const acts = K.actsOf( G, me.m ).map( ( a ) => Object.assign( {}, a, { members: a.members.filter( ( id ) => onStage.has( id ) ) } ) )
@@ -4094,7 +4103,8 @@ function showScene( v ) {
 	}
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
-		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: true, tier: m.tier, w: 0.35, show: true }, stands: 'tie',
+		const sure = !( presumed && presumed.who.has( id ) );
+		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie',
 			w: lineWidth( { w: 0.35 } ), o: 0.9, role: 'spoke', c: id, quiet: true, delay: 120 } );
 		addNode( sc, id, seatOf.get( id ), 'named', Object.assign( { delay: 180, act: i !== undefined ? acts[ i ].title : '' },
 			playsAs( first( id ), roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
@@ -4223,7 +4233,9 @@ function showScene( v ) {
 	sc.head = [ h( 'span', { class: 'kind' }, glyphBox( nm.glyph ) ), nm.name + ( nm.sub ? ' · ' + nm.sub : '' ) ];
 	const billed = acts.length ? acts.map( ( a ) => a.title || ( a.lead !== null ? first( a.lead ) : '' ) ).filter( Boolean ) : [];
 	sc.sub = [ 'A show · ', h( 'b', null, K.plural( cast.length, 'picker' ) ), ' on its stage',
-		billed.length ? [ ' · ', billed.join( ', then ' ) ] : '', ring.length > mine.length ? ` (${ mine.length } of them named)` : '' ].flat();
+		billed.length ? [ ' · ', billed.join( ', then ' ) ] : '', ring.length > mine.length ? ` (${ mine.length } of them named)` : '',
+		// who is there by the band's page alone, said where the count is (K.PRESUMED)
+		presumed ? ` · ${ presumed.who.size } presumed, from ${ presumed.band }'s page: the tape names nobody in it` : '' ].flat();
 	for ( const hd of badged ) {                                      // on stage, and holding one of its stones: the gem on their own mark
 		const d = sc.nodes.get( 'p' + pickerOf( hd ) );
 		if ( d ) {
@@ -5250,7 +5262,7 @@ const draw = {
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
-		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, t0: 0.42 }[ hue ];
+		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
@@ -5259,7 +5271,7 @@ const draw = {
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
-			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1 }[ hue ];
+			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1, pd: 1 }[ hue ];
 			const fw = ( cls === 't0' ? 1.3 : lean * Math.max( far ? 1.5 : 1.1, d.w * ( far ? 0.42 : 0.32 ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: gold ? 'thread ' + hue : 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': fw },
 				gold || cls === 't0' ? {} : { style: '--w:' + fw } ) ) );
@@ -9062,7 +9074,7 @@ const PIC_KEY_ROW = 60, PIC_KEY_PAD = 14, PIC_KEY_SW = 56, PIC_KEY_MARKS = 10, P
 // The key's kinds, each a word and the marks it stands beside, in the order the graph puts them first: a line's hue
 // (draw.line, K.shade: gold and blue a track, green and ink a show, dashed a record, dotted not known to be free), and
 // inside out a piece's ring (drawPiece: its tier, and whether it is a show), then the line between two pieces
-const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'others', [ 't0' ] ] ];
+const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'presumed', [ 'pd' ] ], [ 'others', [ 't0' ] ] ];
 const PIC_KEY_RINGS = [ [ 'records', [ 't2', 't1', 't0' ] ], [ 'shows', [ 't2 sh', 't1 sh', 't0 sh' ] ] ];
 const PIC_KEY_BETWEEN = 'shared musicians', PIC_KEY_NOTE = 'copyleft sources have priority';
 /*
@@ -9189,7 +9201,7 @@ function picUnseen() {
 function picKeyFound() {
 	const unseen = picUnseen(), lines = new Map(), rings = new Map();
 	for ( const el of svg.querySelectorAll( '.ln path:not(.hit)' ) ) {
-		const c = el.classList, hue = c.contains( 'th' ) ? 'th' : [ 'pt', 'ps', 'ft', 'fs', 'pr', 'fr', 't0' ].find( ( x ) => c.contains( x ) );
+		const c = el.classList, hue = c.contains( 'th' ) ? 'th' : [ 'pt', 'ps', 'ft', 'fs', 'pr', 'fr', 'pd', 't0' ].find( ( x ) => c.contains( x ) );
 		// a lit gold line is its glow and an ink core: the glow says its kind. A glow is only taken where nothing plainer is
 		if ( hue && ( !lines.has( hue ) || lines.get( hue ).classList.contains( 'glow' ) ) && !unseen( el ) && el.getTotalLength && el.getTotalLength() > 0 ) {
 			lines.set( hue, el );

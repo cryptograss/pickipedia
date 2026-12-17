@@ -409,6 +409,14 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 	stroke-linecap: butt;
 }
 
+/* Presumed on a show's stage by its band's page alone: billed to the band, the tape naming nobody in it (Justin,
+   #connectome, 17 Dec 2026, 04:52Z: "clearly marked"). Ink, never gold or green, in dash and dot: a guess, said so. */
+.core.pd {
+	stroke: var( --ink2 );
+	stroke-dasharray: 9 4 2 4;
+	stroke-linecap: butt;
+}
+
 .thread {
 	fill: none;
 	stroke: var( --gold );
