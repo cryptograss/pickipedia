@@ -703,6 +703,19 @@
 	/* The gadget's "verified" is day's green, 4.1:1 on the dark. */
 	body.pickipedia-show .show-poster .pp-status.is-verified { color: var( --night-green ); }
 
+	/* A user's subpage that isn't a post (a press kit, an invitation's attestations) still wears the old zine
+	   of MediaWiki:Common.js and Common.css, whose paper is cream unless its own switch (localStorage) says
+	   dark. By night, its night paper, so night's pale ink isn't on cream (Justin, #interfaces.other-web,
+	   17 Dec 2026, of User:JMyles/EPKs/2027-tour). The colours are the zine's own night ones. */
+	body.pickipedia-userpost {
+		--pp-paper: #1a1410;
+		--pp-ink: #e8dccb;
+		--pp-muted: #a89888;
+		--pp-rule: #3a2e22;
+		--pp-accent: #d97a4a;
+		--pp-card: #221a14;
+	}
+
 	/* A picture drawn in black on nothing (a diagram, an icon) is on a pale ground, not lost in the dark. */
 	.mw-parser-output img[src$=".svg"], .mw-parser-output img[src*=".svg/"] { background: #f1e9db; border-radius: 2px; }
 
