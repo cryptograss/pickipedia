@@ -1129,7 +1129,8 @@ def also_spelled(text, title):
 
 
 def fetch_spellings(get):
-    """[{spelled: the page, as: [its other spellings]}] for each page in ALSO_SPELLED_CATEGORY that gives any."""
+    """[{spelled: the page, as: [its other spellings]}] for each page in ALSO_SPELLED_CATEGORY that gives any, as far
+    as a person has verified it (verified_text)."""
     titles, cont = [], {}
     while True:
         r = get(dict({"action": "query", "list": "categorymembers", "cmtitle": ALSO_SPELLED_CATEGORY,
@@ -1143,7 +1144,10 @@ def fetch_spellings(get):
         r = get({"action": "query", "titles": "|".join(titles[i:i + 50]), "prop": "revisions", "rvprop": "content",
                  "rvslots": "main"})
         for p in r["query"]["pages"]:
-            names = also_spelled(p["revisions"][0]["slots"]["main"]["content"], p["title"]) if p.get("revisions") else []
+            # only what a person has checked: a spelling an emergent proposed waits, as a band's stint does
+            # (re, #connectome, 17 Dec 2026, 06:58Z)
+            names = also_spelled(verified_text(p["revisions"][0]["slots"]["main"]["content"]), p["title"]) \
+                if p.get("revisions") else []
             if names:
                 out.append({"spelled": p["title"], "as": names})
     return sorted(out, key=lambda x: x["spelled"])

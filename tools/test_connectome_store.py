@@ -1066,6 +1066,12 @@ def test_a_pickers_page_gives_its_other_spellings():
     pages = {"Max Flansburg": page, "Kyle Tuttle": "{{MusicianInfo|show_instrument=banjo}}"}
     got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
     assert [r for r in got if r.get("spelled")] == [{"spelled": "Max Flansburg", "as": ["Max Flansburgh", "Max Flasburg"]}]
+    # what an emergent proposed waits for a person, as a band's stint does (re, #connectome, 17 Dec 2026, 06:58Z)
+    pages = {"Max Flansburg": "{{MusicianInfo\n|name=Max Flansburg\n<proposed by=\"blu\">|also_spelled=Max Flansburgh</proposed>\n}}",
+             "Dominick Leslie": "{{MusicianInfo\n|name=Dominick Leslie\n{{Bot_proposes|also_spelled=Dominic Leslie|by=blu}}\n}}",
+             "Cody Kilby": "{{MusicianInfo\n|also_spelled=Kody Kilby\n}} <proposed by=\"blu\">More.</proposed>"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r for r in got if r.get("spelled")] == [{"spelled": "Cody Kilby", "as": ["Kody Kilby"]}]
 
 
 def test_each_spelling_a_page_gives_is_that_pages_picker():
