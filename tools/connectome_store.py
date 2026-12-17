@@ -1497,7 +1497,7 @@ def main(argv):
         releases = json.loads(text) if text.strip() else []
         same = read_same_names(args.same_names) if args.same_names else {}
         rows, idle = told_apart(build(args.raw, args.arthel, names, releases), same)
-        rows, joined, twice = spelled_as(rows, [r for r in releases if r.get("spelled")])
+        rows, spelt, twice = spelled_as(rows, [r for r in releases if r.get("spelled")])
         rows = stamp_fetched(rows, args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
@@ -1509,7 +1509,7 @@ def main(argv):
             # who each spelling is, as the picker's page says: the table a person fills, never a reader
             with sqlite3.connect(args.db) as db:
                 db.executemany("INSERT OR REPLACE INTO people VALUES (?, ?, ?)",
-                               [(n, page, f"also_spelled on {page}") for page, ns in joined.items() for n in ns])
+                               [(n, page, f"also_spelled on {page}") for page, ns in spelt.items() for n in ns])
         people = {r["person"] for r in rows}
         targets = {r["target"]["id"] for r in rows}
         print(f"{len(rows)} credits, {len(people)} names, {len(targets)} targets"
@@ -1520,9 +1520,9 @@ def main(argv):
         print(f"wrote: {len(wrote)} credits on {len({(w['target'], w['position'], w['title']) for w in wrote})} tracks, "
               f"{len({w['person'] for w in wrote})} writers, {len(joined)} pairs who wrote one track together, "
               f"{len({n for p in joined for n in (p['a'], p['b'])} - people)} of those writers credited as playing nowhere")
-        if joined or twice:
-            print(f"also spelled: {sum(len(ns) for ns in joined.values())} spellings joined to {len(joined)} pickers"
-                  + "".join(f"\n  {page}: " + ", ".join(f"{n} ({k})" for n, k in ns.items()) for page, ns in sorted(joined.items()))
+        if spelt or twice:
+            print(f"also spelled: {sum(len(ns) for ns in spelt.values())} spellings joined to {len(spelt)} pickers"
+                  + "".join(f"\n  {page}: " + ", ".join(f"{n} ({k})" for n, k in ns.items()) for page, ns in sorted(spelt.items()))
                   + "".join(f"\n  given on two pages, so joined to neither: {n}" for n in twice))
         if same:
             apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r and (r["target"]["id"], r["as_written"]) in same})

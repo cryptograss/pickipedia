@@ -1092,8 +1092,12 @@ def test_each_spelling_a_page_gives_is_that_pages_picker():
     assert twice == ["dave johnson"]
 
 
-def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path):
+def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path, capsys):
     (tmp_path / "raw" / "lma" / "x").mkdir(parents=True)
+    # and writers, two of one track: the build's count of who wrote together beside it (it took the spellings' name,
+    # and every build with both stopped there: 17 Dec 2026, Jenkins 104025-104029)
+    (tmp_path / "raw" / "discogs").mkdir()
+    (tmp_path / "raw" / "discogs" / "77.json").write_text(json.dumps(CASSIDY))
     for ident, line in (("t1", "Max Flansburg - bass"), ("t2", "Max Flansburgh - bass"), ("t3", "Max Flasburg - bass")):
         (tmp_path / "raw" / "lma" / "x" / f"{ident}.json").write_text(json.dumps({"metadata": {
             "identifier": ident, "creator": "Sam Grisman Project", "date": "2024-01-01",
@@ -1102,6 +1106,9 @@ def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path):
     db = tmp_path / "c.sqlite"
     assert S.main(["x", "build", "--raw", str(tmp_path / "raw"), "--releases", str(tmp_path / "releases.json"),
                    "--out", str(tmp_path / "c.jsonl"), "--db", str(db)]) == 0
+    said = capsys.readouterr().out
+    assert "pairs who wrote one track together" in said and "0 pairs who wrote" not in said
+    assert "also spelled: 1 spellings joined to 1 pickers\n  Max Flansburg: Max Flansburgh (1)" in said
     import sqlite3
     c = sqlite3.connect(str(db))
     assert sorted(r[0] for r in c.execute("SELECT DISTINCT target FROM credits WHERE person = 'Max Flansburg'")) == ["lma:t1", "lma:t2"]
