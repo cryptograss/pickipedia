@@ -810,9 +810,10 @@ def keepable(raw, ident):
     return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
 
 
-def from_lma(item, names, keep=()):
+def from_lma(item, names, keep=(), lineup_only=()):
     """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given). `keep` is
-    the tapes of its night that archive.org hands over, where it is a stream-only one (keepable)."""
+    the tapes of its night that archive.org hands over, where it is a stream-only one (keepable). `lineup_only`: names
+    read only where the notes give them a line of their own with an instrument ("Jed Clark - bass"); see build."""
     m = item.get("metadata", {})
     ident, creator, collections, _ = tape_says(item)
     # The tape's collections, as archive.org lists them: the release tier is read from these (etree's
@@ -823,8 +824,11 @@ def from_lma(item, names, keep=()):
               "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
     rows = []
-    for name, readings in lma_lineup.read_item(item, names).items():
+    strict = set(lineup_only)
+    for name, readings in lma_lineup.read_item(item, list(names) + list(lineup_only)).items():
         for where, shape, scope, detail in readings:
+            if name in strict and shape != "name-instrument":
+                continue
             songs = detail if isinstance(detail, list) else []
             rows.append(credit(name, [], target, scope or "unread",
                                [{"position": "", "title": s} for s in songs] if scope == "song" and songs else [],
@@ -1055,6 +1059,16 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     # every tape, so verifying a stint is what puts that picker on the list
     known = {n.casefold() for n in lma_names}
     lma_names = list(lma_names) + [n for n in band_names([r for r in releases if r.get("band")]) if n.casefold() not in known]
+    # And every picker another source here already names, read on a tape only in a line of their own with an
+    # instrument, the lineup's own shape ("Jed Clark - bass"). Justin, #connectome, 17 Dec 2026: Jed Clark was in the
+    # graph from two Discogs records and named on a Station Inn tape the cache held, and the reader never looked for
+    # him, since only the names list, the walk and the band pages told it whom to look for (05:51Z: "it's probably time
+    # to revisit this process"). Nothing more is fetched: these are pickers the store has, read on tapes it has, so
+    # the graph keeps the center of gravity its sources give it (05:59Z: "I'd like to keep bluegrass as a
+    # center-of-gravity"). A name of one word is too loose to look for; anywhere else in the notes (a song's writer,
+    # a dedication, the file tags) such a name is not read, since that is where writers turn up as players.
+    known = {n.casefold() for n in lma_names}
+    lineup_only = sorted({r["person"] for r in rows if len(r["person"].split()) >= 2 and r["person"].casefold() not in known})
     if lma_names:
         for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
             try:
@@ -1062,7 +1076,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
             except ValueError:
                 continue
             if isinstance(item, dict) and "metadata" in item:
-                rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]))
+                rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only)
     return bandcamp_says(rows, raw)
 
 

@@ -694,6 +694,25 @@ def test_a_verified_bands_members_and_its_names_are_given_to_the_tape_reader(tmp
     assert read([dict(b, kind="", offshoot_of="") for b in bands]) == ["Arkansauce", "Bob Member", "Kyle Tuttle"]
 
 
+def test_a_picker_another_source_names_is_read_on_a_tape_in_a_lineup_line_and_nowhere_else(tmp_path):
+    # Justin, #connectome, 17 Dec 2026: Jed Clark was in the graph from Discogs, "Jed Clark - bass" on a Station Inn tape
+    # the cache held, and the reader never looked for him (05:51Z: "it's probably time to revisit this process")
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
+        "description": "Maddie Denton - fiddle\nKyle Tuttle - banjo\n04. Lonesome Road (a Vickie Vaughn song)\n"
+                       "Thanks to Some Engineer for the board"}}))
+    on_tape = lambda: sorted({r["person"] for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["target"]["id"] == "lma:tape"})
+    assert on_tape() == ["Kyle Tuttle"]                          # nobody else is known: the names list alone
+    (tmp_path / "discogs").mkdir()
+    (tmp_path / "discogs" / "34168519.json").write_text(json.dumps(JULIA))
+    # Maddie Denton and Vickie Vaughn are on a Discogs record now: Maddie's lineup line is read, as the list's names
+    # are; Vickie, named as the song's writer, is not, nor anybody named anywhere but a lineup line
+    assert on_tape() == ["Kyle Tuttle", "Maddie Denton"]
+    maddie = [r for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["person"] == "Maddie Denton" and r["target"]["id"] == "lma:tape"]
+    assert [(r["scope"], r["shape"], r["excerpt"]) for r in maddie] == [("show", "name-instrument", "Maddie Denton - fiddle")]
+
+
 def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_store_was_built(tmp_path):
     import os
     raw = tmp_path / "raw"
