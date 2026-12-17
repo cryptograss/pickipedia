@@ -694,23 +694,53 @@ def test_a_verified_bands_members_and_its_names_are_given_to_the_tape_reader(tmp
     assert read([dict(b, kind="", offshoot_of="") for b in bands]) == ["Arkansauce", "Bob Member", "Kyle Tuttle"]
 
 
-def test_a_picker_another_source_names_is_read_on_a_tape_in_a_lineup_line_and_nowhere_else(tmp_path):
-    # Justin, #connectome, 17 Dec 2026: Jed Clark was in the graph from Discogs, "Jed Clark - bass" on a Station Inn tape
-    # the cache held, and the reader never looked for him (05:51Z: "it's probably time to revisit this process")
+def test_everyone_a_tapes_lineup_names_is_on_its_stage_known_or_not(tmp_path):
+    # Justin, #connectome, 17 Dec 2026, 06:12Z: "If somebody is on an archive.org page, regardless of whether they are
+    # on any of our lists, we definitely want to capture that information". Jed Clark, "Jed Clark - bass" on a Station
+    # Inn tape the cache held, was never read, since nothing told the reader to look for him.
     (tmp_path / "lma" / "x").mkdir(parents=True)
     (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
         "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
-        "description": "Maddie Denton - fiddle\nKyle Tuttle - banjo\n04. Lonesome Road (a Vickie Vaughn song)\n"
-                       "Thanks to Some Engineer for the board"}}))
+        "description": "Maddie Denton - fiddle\nKyle Tuttle - banjo\nBass: Jed Clark\nBS Billy Strings - guitar, vocals\n"
+                       "Special Guests:\nSam Leslie\nLeftover Salmon\n"
+                       "04. Lonesome Road (a Vickie Vaughn song)\n05. Shady Grove $\n$ w/ Silas Herman (electric guitar)\n"
+                       "Thanks to Some Engineer for the board\nDawg - mandolin\n"
+                       "As the sons of bluegrass legend Del McCoury, Ronnie McCoury (mandolin) and Rob McCoury (banjo) "
+                       "continue their father's work."}}))
+    (tmp_path / "lma" / "x" / "other.json").write_text(json.dumps({"metadata": {
+        "identifier": "other", "creator": "Leftover Salmon", "date": "2020-01-02", "description": ""}}))
+    on_tape = lambda: {r["person"]: (r["scope"], r["shape"]) for r in S.build(str(tmp_path), None, ["Kyle Tuttle"])
+                       if r["target"]["id"] == "lma:tape"}
+    assert on_tape() == {
+        "Kyle Tuttle": ("show", "name-instrument"),             # on the list, as before
+        "Maddie Denton": ("show", "name-instrument"),           # on no list, in a lineup line of each shape
+        "Jed Clark": ("show", "name-instrument"),
+        "Billy Strings": ("show", "name-instrument"),           # a key's initials before the name are not the name
+        "Sam Leslie": ("show", "listed under header"),          # under a lineup's header, bare
+        "Silas Herman": ("song", "footnote"),                   # a footnote's guest, on the song it marks
+    }   # not a writer, a thank-you, one word, an act listed bare (Leftover Salmon made a tape of its own), or a
+        # biography's pickers, though it gives them instruments (the reader puts them off the stage)
+    silas = [r for r in S.build(str(tmp_path), None, []) if r["person"] == "Silas Herman"]
+    assert [t["title"] for r in silas for t in r["tracks"]] == ["05. Shady Grove"]
+
+
+def test_a_picker_another_source_names_is_read_in_a_name_instrument_line_and_nowhere_else(tmp_path):
+    # Jed Clark was in the graph from Discogs (Justin, #connectome, 17 Dec 2026, 05:51Z: "it's probably time to revisit
+    # this process"): a picker another source names is read where a line gives them an instrument, though the line is
+    # no lineup's, and nowhere else
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
+        "description": "Kyle Tuttle - banjo\nMaddie Denton played fiddle all night.\n04. Lonesome Road (a Vickie Vaughn song)"}}))
     on_tape = lambda: sorted({r["person"] for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["target"]["id"] == "lma:tape"})
-    assert on_tape() == ["Kyle Tuttle"]                          # nobody else is known: the names list alone
+    assert on_tape() == ["Kyle Tuttle"]                          # nobody else is known, and no lineup line names them
     (tmp_path / "discogs").mkdir()
     (tmp_path / "discogs" / "34168519.json").write_text(json.dumps(JULIA))
-    # Maddie Denton and Vickie Vaughn are on a Discogs record now: Maddie's lineup line is read, as the list's names
-    # are; Vickie, named as the song's writer, is not, nor anybody named anywhere but a lineup line
+    # Maddie Denton and Vickie Vaughn are on a Discogs record now: Maddie's line is read; Vickie, named as the
+    # song's writer, is not
     assert on_tape() == ["Kyle Tuttle", "Maddie Denton"]
     maddie = [r for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["person"] == "Maddie Denton" and r["target"]["id"] == "lma:tape"]
-    assert [(r["scope"], r["shape"], r["excerpt"]) for r in maddie] == [("show", "name-instrument", "Maddie Denton - fiddle")]
+    assert [(r["scope"], r["shape"]) for r in maddie] == [("show", "name-instrument")]
 
 
 def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_store_was_built(tmp_path):

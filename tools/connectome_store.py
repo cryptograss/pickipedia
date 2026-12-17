@@ -49,6 +49,7 @@ import re
 import sqlite3
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from urllib.parse import quote
@@ -810,10 +811,17 @@ def keepable(raw, ident):
     return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
 
 
-def from_lma(item, names, keep=(), lineup_only=()):
+def plain(name):
+    """A name's letters, without case or accents: 'Béla Fleck' and 'BELA FLECK' are one."""
+    return "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
+
+
+def from_lma(item, names, keep=(), lineup_only=(), acts=()):
     """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given). `keep` is
     the tapes of its night that archive.org hands over, where it is a stream-only one (keepable). `lineup_only`: names
-    read only where the notes give them a line of their own with an instrument ("Jed Clark - bass"); see build."""
+    read only where the notes give them a line of their own with an instrument ("Jed Clark - bass"); see build.
+    And everyone the tape's own lineup names, though nobody asked about them (lma_lineup.read_lineup), on the lines
+    that name them and only where those put them on the stage. `acts`: the names, casefolded, of acts, not people."""
     m = item.get("metadata", {})
     ident, creator, collections, _ = tape_says(item)
     # The tape's collections, as archive.org lists them: the release tier is read from these (etree's
@@ -824,8 +832,22 @@ def from_lma(item, names, keep=(), lineup_only=()):
               "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
     rows = []
-    strict = set(lineup_only)
-    for name, readings in lma_lineup.read_item(item, list(names) + list(lineup_only)).items():
+    # Justin, #connectome, 17 Dec 2026, 06:12Z: "if we are capturing a show, we don't want to fail to credit the
+    # pickers on that show under any circumstances." The names list says whom to look for everywhere on a tape; a
+    # tape's lineup says who was on its stage, whoever they are. Only the tapes the cache holds are read: "What I
+    # don't want is for that logic to creep into capturing all of archive.org - not yet anyway."
+    # A name the store has already, spelt as the store spells it: "JESSICA SMITH" is Jessica Smith, "Bela Fleck" is
+    # Béla Fleck, as the names list's names are, which read_item reads as the list spells them.
+    canon = {plain(n): n for n in list(lineup_only) + list(names)}
+    lineup = {}
+    for n, rs in lma_lineup.read_lineup(item, skip=names, acts=acts).items():
+        rs = [r for r in rs if r[2] in lma_lineup.ON_STAGE]
+        if rs:
+            lineup.setdefault(canon.get(plain(n), n), []).extend(rs)
+    strict = {n for n in lineup_only if n not in lineup}
+    read = lma_lineup.read_item(item, list(names) + sorted(strict))
+    lineup = {n: rs for n, rs in lineup.items() if n not in read}
+    for name, readings in list(read.items()) + list(lineup.items()):
         for where, shape, scope, detail in readings:
             if name in strict and shape != "name-instrument":
                 continue
@@ -1069,14 +1091,19 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     # a dedication, the file tags) such a name is not read, since that is where writers turn up as players.
     known = {n.casefold() for n in lma_names}
     lineup_only = sorted({r["person"] for r in rows if len(r["person"].split()) >= 2 and r["person"].casefold() not in known})
-    if lma_names:
+    def tapes():
         for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
             try:
                 item = json.load(open(fn))
             except ValueError:
                 continue
             if isinstance(item, dict) and "metadata" in item:
-                rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only)
+                yield item
+    # the acts the tapes are by, so a band listed under a tape's "Special Guests:" isn't taken for a person; read in
+    # a pass of its own, so the tapes aren't all held at once
+    acts = {tape_says(item)[1].casefold() for item in tapes()} - {""}
+    for item in tapes():
+        rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only, acts)
     return bandcamp_says(rows, raw)
 
 

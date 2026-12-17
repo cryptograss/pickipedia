@@ -230,7 +230,12 @@ def classify(lines, i, name="", creator=""):
     if m and name and name.lower() in m.group(2).lower() and not re.match(r"(?i)\s*(?:w/|with\b|feat)", m.group(2)):
         # "Song (Name, Name)": a guest or the songwriter; the line alone can't say which
         return ("song parenthetical (guest or writer?)", "song?", l)
-    if re.search(r"\s[/|]\s.*\s[/|]\s", l):
+    # A lineup line is one, though its instruments are put between slashes ("Aaron Lipp - Guitar / Organ / Keys /
+    # Vox", "Vocals / Guitar / Keys: Stu Mackenzie"); so is a footnote's ("$ w/ Dave Johnston / Kyle Tuttle /
+    # Torrin Daniels (banjers)"). Both were read as a bill (17 Dec 2026).
+    if not footnote_mark(l) and (_LINE_NAME_INST.match(l) or _LINE_INST_NAME.match(l)):
+        return ("name-instrument", "show", l)
+    if re.search(r"\s[/|]\s.*\s[/|]\s", l) and not footnote_mark(l):
         return ("bill list", "bill", l)
     if re.search(r"(?i)\b(intro(?:duction)?|outro|call back|thank you'?s)\b.*\bby\b", l):
         return ("banter track", "stage", l)
@@ -252,7 +257,7 @@ def classify(lines, i, name="", creator=""):
         if STAGE.search(l) and not re.search(r"(?i)\bw/|\bwith\b", l):
             return ("banter track", "stage", l)
         return ("song-inline", "song", l)
-    if re.search(rf"(?i)\b({INSTR})\b", l):
+    if re.search(rf"(?i)\b({INSTR})s?\b", l):    # "guitars", "percussions", "Saxophones - Carlos Sosa"
         if re.search(rf"(?i)\bon\s+(?!{INSTR}).+?[.]?$", l) and re.search(r"(?i)^with\b|^w/", l) and not re.search(rf"(?i)\bon\s+({INSTR})", l):
             return ("prose", "song", l)
         return ("name-instrument", "show", l)
@@ -304,6 +309,113 @@ def narrowed(names, texts):
         if fancy and re.search(re.escape(n), fancy, re.I):
             in_fancy.append(n)
     return lambda text: in_plain if text.isascii() else in_fancy
+
+
+# Everyone a tape's lineup names, whether or not anyone has asked about them (Justin, #connectome, 17 Dec 2026,
+# 06:12Z: "If somebody is on an archive.org page, regardless of whether they are on any of our lists, we definitely
+# want to capture that information ... if we are capturing a show, we don't want to fail to credit the pickers on
+# that show under any circumstances"). read_item finds only the names it is given; lineup_names finds the names
+# themselves, in the shapes a lineup is written in, and nowhere else:
+#   "Jed Clark - bass", "Andy Stack: bass", "Joe Craven, fiddle", "Sam Grisman - Bass And Vocals"
+#   "Bass: Lucas Harwood", "Lead vocal and guitar-Del McCoury"
+#   "w/ Kyle Tuttle (banjo), Bronwyn Keith-Hynes (fiddle)", "Members include Jesse Dunn (acoustic guitar)"
+#   and a list of bare names under a "Lineup:" or "Personnel:" line.
+# A name is two to four capitalised words. One word ("Dawg - mandolin") is too little to know anyone by. Nothing is
+# read from the file tags, the title or the subject: those are where writers and other acts turn up.
+_MOD = (r"(?:lead|harmony|backing|background|acoustic|electric|upright|rhythm|tenor|baritone|bari|5-string|"
+        r"five-string|twin|second|2nd|first|1st|occasional|some|bass|fretless|slide|tenor)")
+_INST = rf"(?:(?:{_MOD}\s+)*(?:{INSTR}|cajon(?: box)?|bgv|bvs?|vox|vocal)s?)"
+_SHORT = r"(?:g|m|b|f|bj|v|bs|dob|mand|gtr|vcl|bv|bgv)"
+_JOIN = r"\s*(?:,|/|&|\+|\band\b|;)\s*"
+_INSTS = rf"(?:{_INST})(?:{_JOIN}(?:{_INST}))*"
+_INSTS_SHORT = rf"(?:{_INST}|{_SHORT})(?:{_JOIN}(?:{_INST}|{_SHORT}))*"
+_PARTICLE = r"(?:de|del|della|da|van|von|der|la|le|du|dos|di|st\.?)"
+_WORD = rf"[^\W\d_][\w.'’]*(?:-(?!(?:{INSTR})\b)[^\W\d_][\w.'’]*)*"
+_NAME = rf"{_WORD}(?:\s+(?:{_PARTICLE}\s+)?{_WORD}){{1,3}}"
+_LINE_NAME_INST = re.compile(rf"(?i)^\W{{0,4}}({_NAME})\s*(?:[-–—:=]+|,)\s*\(?({_INSTS})\)?\s*\.?$")
+_LINE_INST_NAME = re.compile(rf"(?i)^\W{{0,4}}({_INSTS})\s*[-–—:=]+\s*({_NAME})\s*\.?$")
+_NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*({_INSTS_SHORT})\s*\)")
+_BARE = re.compile(rf"^\W{{0,4}}({_NAME})\s*$")
+# Words that start a lineup's neighbours, never a name: "Source - Schoeps", "Set 1: ...", "Mics - ...".
+_NOT_A_NAME = set("set sets disc cd source lineage encore band notes mics mic recorded recording track tracks taper "
+                  "transfer lineup line-up personnel the and with featuring feat guests guest special sound mix "
+                  "soundboard aud sbd matrix master equipment location venue setlist show tour members member "
+                  "artist artists live festival stage early late night day opening opener headliner foh engineer "
+                  # an act, not a person: "+ Shook Twins - vocals"
+                  "twins brothers sisters family quartet trio quintet orchestra ensemble project company collective "
+                  "revival choir".split())
+
+
+def _a_name(name):
+    words = name.split()
+    if len(words) < 2:
+        return False
+    if not all(w[0].isupper() or re.fullmatch(_PARTICLE, w) for w in words):
+        return False
+    return not any(p.lower().strip(".:,") in _NOT_A_NAME or re.fullmatch(rf"(?i)(?:{INSTR})s?", p)
+                   for w in words for p in w.split("-"))
+
+
+def lineup_names(j, acts=()):
+    """{name: [(where, i)]}: each name a lineup line of the item gives with an instrument, or lists under a lineup's
+    header, and the lines (the field, the line's index in lines_of) where it does. Names copied as written, but for a
+    key's initials before one ("BS Billy Strings - guitar"). acts: names, casefolded, of acts, not people; a bare name
+    under a header that is one is left ("Special Guests:" over "Sam Bush", "Larry Campbell", "Leftover Salmon"). With
+    an instrument, a name is a person's, though an act's name is the same ("Vocals - Jason Mraz")."""
+    m = j.get("metadata", {})
+    out = {}
+    def found(name, where, i, bare=False):
+        name = re.sub(r"\s+", " ", name).strip(" .")
+        name = re.sub(r"^[A-Z]{1,3}\d?\s+(?=\S+\s+\S)", "", name)
+        if name.isupper() and len(name) > 6:    # "WARREN HOOD - fiddle": a name, not initials
+            name = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m.group(1).upper(), name.title())
+        if bare and name.casefold() in acts:
+            return
+        if _a_name(name) and (where, i) not in out.get(name, []):
+            out.setdefault(name, []).append((where, i))
+    for where in ("description", "notes"):
+        lines = lines_of(m.get(where))
+        under = False
+        for i, l in enumerate(lines):
+            if HEADER.match(l):
+                under = True
+                continue
+            bare = _BARE.match(l)
+            if under and bare:
+                found(bare.group(1), where, i, bare=True)
+                continue
+            under = False
+            for part in re.split(r"\s*;\s*|\s+\|\s+", l):
+                hit = _LINE_NAME_INST.match(part)
+                if hit:
+                    found(hit.group(1), where, i)
+                    continue
+                hit = _LINE_INST_NAME.match(part)
+                if hit:
+                    found(hit.group(2), where, i)
+                    continue
+                if SETLIST_LINE.match(part) and not footnote_mark(part):
+                    continue
+                for hit in _NAME_PAREN.finditer(part):
+                    found(re.sub(r"(?i)^(?:w/\s*|with\s+|and\s+|&\s*|plus\s+|featuring\s+|feat\.?\s+)", "", hit.group(1)), where, i)
+    return out
+
+
+def read_lineup(j, skip=(), acts=()):
+    """{name: [(where, shape, scope, detail)]} for the names lineup_names finds, but for those in skip (read
+    already, by read_item), each read by classify on the lines it was found on, and on no other."""
+    m = j.get("metadata", {})
+    creator = m.get("creator"); creator = creator[0] if isinstance(creator, list) else (creator or "")
+    skip = {n.casefold() for n in skip}
+    fields = {w: lines_of(m.get(w)) for w in ("description", "notes")}
+    out = {}
+    for name, places in lineup_names(j, acts).items():
+        if name.casefold() in skip:
+            continue
+        for where, i in places:
+            lines = fields[where]
+            out.setdefault(name, []).append((where, *(classify(lines, i, name, creator) or (None, None, lines[i]))))
+    return out
 
 
 def read_item(j, names):
