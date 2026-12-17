@@ -189,6 +189,8 @@ def pieces_of(graph, who, grp=None, idx=None):
     lines, at = {}, {}
     for i, said in on.get(who, ()):
         row = music[i]
+        if row[1] == 'era':
+            continue                       # a band's lineup, by its page (connectome_card.eras): a roster, not music played
         k = (row[1], (grp or {}).get(row[0]) or row[0])
         ln = lines.setdefault(k, {'rows': [], 'roles': [], 'songs': []})
         if i not in ln['rows']:

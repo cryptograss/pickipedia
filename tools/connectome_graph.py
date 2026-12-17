@@ -51,8 +51,9 @@ graph.json:
             name is its page; kind is regular, rotating, pickup or '' where the page doesn't say; leader is a picker,
             or -1; the stints are its page's {{Band member}} lines in its order, dates as written ('' where no source
             gives a start, or for someone still in it); the music is where a source names the band itself ("w/ Della
-            Mae"). A stint says who you'd expect to see and is no tie: nothing in `ties` comes from one. The key is
-            absent while the wiki has no band
+            Mae"). A stint says who you'd expect to see and is no tie of its own. Then the band's eras, oldest first:
+            the music entries (kind 'era') of its lineups (connectome_card.eras), each tying its members at how 0,
+            below everything played. The key is absent while the wiki has no band
 
 how:    3 the same track, 2 the same stage, 1 the same record (no source puts them
         on the same track). Only 3 and 2 are "played with".
@@ -106,7 +107,8 @@ KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KE
 # public domain or which has entered public domain through expiry").
 G78 = '78:'
 PUBLIC_DOMAIN = 'public domain in the US'
-HOW = {'track': 3, 'show': 2, 'record': 1, 'presumed': 0}   # presumed: on a show's stage by its band's page alone
+HOW = {'track': 3, 'show': 2, 'record': 1, 'presumed': 0, 'era': 0}   # presumed: on a show's stage by its band's page
+# alone; era: in one lineup of a band, by its page (connectome_card.eras)
 ON_STAGE = {'song', 'song?', 'show', 'stage', 'track', 'release'}   # a credit that puts the picker in the music
 
 # Where an artist credit names several: "Jerry Garcia, David Grisman", "Johnny Campbell & The Bluegrass
@@ -288,7 +290,7 @@ def casts(pairs):
         if p['kind'] == 'track':
             for t in p.get('tracks', []):
                 track[(p['target'],) + tuple(t)] |= both
-        if p['kind'] in ('show', 'presumed'):
+        if p['kind'] in ('show', 'presumed', 'era'):
             stage[p['target']] |= both
         if p['kind'] in ('track', 'record'):
             record[p['target']] |= both
@@ -302,7 +304,7 @@ def weight(p, track, stage, record, show=False):
     if p['kind'] == 'track':
         each = [one(len(track[(p['target'],) + tuple(t)])) for t in p.get('tracks', [])] or [one(2)]
         return max(each) if show else sum(each)
-    if p['kind'] in ('show', 'presumed'):
+    if p['kind'] in ('show', 'presumed', 'era'):
         return one(len(stage[p['target']]))
     return one(len(record[p['target']]))
 
@@ -433,7 +435,7 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         if target not in mid:
             continue
         sources[target].add(source)
-        if (scope in ON_STAGE or scope == 'presumed') and person in pid:
+        if (scope in ON_STAGE or scope in ('presumed', 'era')) and person in pid:
             said = cast[target].setdefault(person, [])
             for r in (roles or '').split(';'):
                 r = r.strip()
@@ -476,7 +478,9 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     band_rows = [[b['band'], b.get('kind', ''), pid.get(b.get('leader'), -1), b.get('offshoot_of', ''),
                   list(b.get('billed_as') or []),
                   [[pid[s['name']], s.get('plays', ''), s.get('from', ''), s.get('until', '')] for s in b.get('stints', [])],
-                  [mid[t] for t in b.get('on', []) if t in mid]] for b in sorted(bands, key=lambda b: b['band'])]
+                  [mid[t] for t in b.get('on', []) if t in mid],
+                  # its eras, oldest first (connectome_card.eras): a band in the middle of its own graph
+                  [mid[t] for t in b.get('eras', []) if t in mid]] for b in sorted(bands, key=lambda b: b['band'])]
     out = {
         'v': 1, 'built': built, 'month': month, 'featured': [pid[f] for f in featured if f in pid],
         # name, has a page, instrument; and, only where their page gives one, the file that is their picture

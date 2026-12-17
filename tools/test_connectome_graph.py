@@ -276,10 +276,10 @@ def test_a_band_is_its_stints_and_where_a_source_names_it_and_makes_no_tie():
     g = cg.export(pairs, TARGETS, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-27', bands=bands)
     names = [p[0] for p in g['people']]
     assert names == ['Kyle Tuttle', 'Molly Tuttle', 'Never Taped']             # a member is a picker, tied to anyone or not
-    assert g['bands'] == [['A Band With A Page Only', '', -1, '', [], [], []],
+    assert g['bands'] == [['A Band With A Page Only', '', -1, '', [], [], [], []],
                           ['The Band', 'regular', 0, 'An Older Band', ['Band, The'],
                            [[0, 'banjo', '', ''], [2, 'fiddle', '2015-11-10', '2025']],
-                           [[m[0] for m in g['music']].index('lma:tape1')]]]    # only music the graph holds
+                           [[m[0] for m in g['music']].index('lma:tape1')], []]]    # only music the graph holds; no eras given
     assert len(g['ties']) == 1                                                  # a stint ties nobody to anybody
     assert 'bands' not in _export(pairs)                                        # and with no band, nothing is added
 
