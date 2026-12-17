@@ -1,5 +1,7 @@
 /* The shows on the map, and the land they're drawn on.
 
+   Justin's shows, for his kits (a kit's setting "shows: /assets/epks/justin-holmes/shows.js").
+
    EPK_SHOWS: every show, oldest first, as the "shady grove hero pic" kit (epk.justinholmes.com) had them on
    its globe on 16 Dec 2026, which had them from arthel's src/data/shows. ensemble is [name, instruments].
    A poster is a file in pictures/posters/ (not "images": this repository ignores every images/, the wiki's uploads).

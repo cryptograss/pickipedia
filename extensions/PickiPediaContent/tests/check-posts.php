@@ -34,6 +34,7 @@ same( 'nor one that starts with one', Post::isPostTitle( '/My Long Forgotten Dre
 same( "an invitation's attestations are not", Post::isPostTitle( 'JMyles/Attestations/invite-record' ), false );
 same( 'nor their index', Post::isPostTitle( 'JMyles/Attestations' ), false );
 same( 'a post that only begins with the word is', Post::isPostTitle( 'JMyles/Attestations of a picker' ), true );
+same( 'a press kit is not', Post::isPostTitle( 'JMyles/EPKs/2027-tour' ), false );
 same( "a user's script is not", Post::isPostTitle( 'JMyles/common.js' ), false );
 same( 'nor their stylesheet', Post::isPostTitle( 'JMyles/monobook.CSS' ), false );
 same( 'nor their data', Post::isPostTitle( 'JMyles/things.json' ), false );

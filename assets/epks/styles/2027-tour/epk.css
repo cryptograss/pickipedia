@@ -42,6 +42,11 @@ h1 { font-size: clamp( 2.6rem, 7vw, 4.2rem ); line-height: 1.02; margin: 0 0 14p
 h2 { font: 700 13px var( --ui ); letter-spacing: 0.12em; text-transform: uppercase; color: var( --soft ); margin: 0 0 14px;
 	padding-top: 14px; border-top: 2px solid var( --ink ); }
 .say { margin: 0 0 16px; max-width: 46em; }
+.say > :last-child, .prose > :last-child { margin-bottom: 0; }
+.say p, .hero-words p { margin: 0 0 10px; }
+.hero-words .lede { font-size: 1.2rem; }
+.hero-words i, .hero-words em { color: var( --soft ); }
+.say h3, .film-words h3 { margin: 0 0 6px; font-size: 1.5rem; }
 .aside { font: 14px var( --ui ); color: var( --soft ); margin: 10px 0 0; }
 
 .btn { display: inline-block; padding: 9px 16px; border: 1.5px solid var( --green ); border-radius: 4px; background: var( --green );

@@ -410,3 +410,10 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	vertical-align: -.25em;
 	background: url( /assets/magenta-mark.png ) center / contain no-repeat;
 }
+
+/* <epk>: a press kit's settings, on its page (src/Epk.php). */
+.pp-epk-settings { border: 1px solid #c8ccd1; border-radius: 4px; padding: 6px 12px 10px; margin: 0 0 1em; font-size: 0.9em; }
+.pp-epk-settings p { margin: 0.2em 0 0.4em; font-weight: bold; }
+.pp-epk-settings table { border-collapse: collapse; }
+.pp-epk-settings th { text-align: left; padding: 1px 14px 1px 0; font-weight: normal; color: #54595d; vertical-align: top; }
+.pp-epk-settings td { padding: 1px 0; word-break: break-word; }

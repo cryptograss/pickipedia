@@ -100,6 +100,7 @@ pipeline {
                     # Posts (a user's subpages, read in the Broadside skin): which titles, their headlines and
                     # series, the rail, their videos' shapes, and what is kept of magenta's word on a tiding.
                     php tests/check-posts.php
+                    php tests/check-epk.php
                     php tests/check-night.php
                     # The sidebar's mark: each drawing the server may choose has its pictures and its rules.
                     php tests/check-logo.php
