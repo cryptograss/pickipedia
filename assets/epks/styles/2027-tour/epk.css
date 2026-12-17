@@ -101,6 +101,16 @@ h2 { font: 700 13px var( --ui ); letter-spacing: 0.12em; text-transform: upperca
 .views button[aria-pressed="true"] { background: var( --ink ); color: var( --paper ); border-color: var( --ink ); }
 #map { width: 100%; aspect-ratio: 1000 / 385; display: block; background: var( --plane ); border: 1px solid var( --hair ); border-radius: 4px; }
 #map .land { fill: var( --land ); }
+#map.zoomed { cursor: grab; }
+#map.moving { cursor: grabbing; }
+.mapbox { position: relative; }
+.zoom { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+.zoom button { width: 32px; height: 32px; padding: 0; border: 1px solid var( --hair ); border-radius: 4px; background: var( --paper );
+	color: var( --ink ); font: 600 19px/1 var( --ui ); cursor: pointer; box-shadow: 0 1px 4px rgba( 0, 0, 0, 0.12 ); }
+.zoom button:hover { background: var( --ink ); color: var( --paper ); }
+.mapbox .hint { position: absolute; left: 50%; top: 50%; transform: translate( -50%, -50% ); margin: 0; padding: 8px 16px; border-radius: 999px;
+	background: var( --ink ); color: var( --paper ); font: 600 14px var( --ui ); pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.mapbox .hint.on { opacity: 0.92; }
 #map .dot { fill: var( --gold ); stroke: var( --ink ); stroke-width: 1.2; vector-effect: non-scaling-stroke; cursor: pointer; }
 #map .dot:hover, #map .dot:focus { fill: var( --ink ); outline: none; }
 #map .dot.on { fill: var( --green ); }
