@@ -172,8 +172,50 @@ export function isEra( m ) {
  * entry, or null. "water tower", "Water Tower" and "Water tower" are one band.
  */
 export function bandPage( G, name ) {
-	const want = folded( name );
-	return want ? ( G.bands || [] ).find( ( b ) => [ b.name, ...( b.billed || [] ) ].some( ( n ) => folded( n ) === want ) ) || null : null;
+	const want = folded( name ), slug = bandSlug( name );
+	return want ? ( G.bands || [] ).find( ( b ) => [ b.name, ...( b.billed || [] ) ].some( ( n ) => folded( n ) === want || ( !!slug && bandSlug( n ) === slug ) ) ) || null : null;
+}
+
+/**
+ * A band as an address names it (Justin, #connectome, 17 Dec 2026, 19:33Z, of /bacon?m=era%3AWater+tower%7C: "The URL
+ * can use some improvement - this is a URL that bands are likely to share"): its letters folded, each run of anything
+ * else one hyphen. "The Travelin' McCourys" is the-travelin-mccourys, and bandPage finds it by that. Pure.
+ */
+export function bandSlug( name ) {
+	return folded( name ).replace( /[^a-z0-9]+/g, '-' ).replace( /^-+|-+$/g, '' );
+}
+
+/** A lineup's span, its title without its band: "2015–2025", "current", "until 2014". */
+export function lineupSpan( G, band, e ) {
+	const t = String( ( G.music[ e ] && G.music[ e ].title ) || '' );
+	return t.replace( band.name, '' ).trim().replace( /^\((.*)\)$/, '$1' ) || t;
+}
+
+/**
+ * Which of a band's lineups an address names: by its span as bandSlug says it ("2015-2025", "until-2014", "current"),
+ * or by the year it starts ("2015"); "all", everyone its page names (-1). undefined where it names none of them: the
+ * newest is the one to show.
+ */
+export function lineupOf( G, band, said ) {
+	const want = bandSlug( said || '' );
+	if ( !want ) {
+		return undefined;
+	}
+	if ( want === 'all' ) {
+		return -1;
+	}
+	const eras = ( band.eras || [] ).filter( ( e ) => !!G.music[ e ] );
+	const bySpan = eras.find( ( e ) => bandSlug( lineupSpan( G, band, e ) ) === want );
+	return bySpan !== undefined ? bySpan : eras.find( ( e ) => /^\d{4}$/.test( want ) && String( G.music[ e ].date || '' ).slice( 0, 4 ) === want );
+}
+
+/** A lineup as an address says it: nothing for the newest, which a bare ?band= shows; "all" for everyone (-1). */
+export function lineupSaid( G, band, e ) {
+	const eras = ( band.eras || [] ).filter( ( x ) => !!G.music[ x ] );
+	if ( e === undefined || e === null || ( eras.length && e === eras[ eras.length - 1 ] ) ) {
+		return '';
+	}
+	return e === -1 ? 'all' : bandSlug( lineupSpan( G, band, e ) );
 }
 
 /**
@@ -1333,8 +1375,9 @@ export function thirds( G, x, y ) {
  * the line says ({ piece, e }, as lineSays()).
  */
 export function beyond( G, id, ring, per = 2, prefer = [] ) {
-	const near = new Set( [ id, ...G.adj[ id ].keys() ] );
-	const seen = new Set( [ id, ...ring ] );
+	// id null: no picker in the middle, a band's lineup round nothing but itself (bandScene): a step out from them is anyone not of it
+	const near = new Set( id === null ? ring : [ id, ...G.adj[ id ].keys() ] );
+	const seen = new Set( id === null ? ring : [ id, ...ring ] );
 	const first = new Map( prefer.map( ( p, i ) => [ p, i ] ) );
 	const rank = ( o ) => ( first.has( o ) ? first.get( o ) : Infinity );
 	const best = new Map();                              // each one two hops out: the way in
@@ -1355,6 +1398,27 @@ export function beyond( G, id, ring, per = 2, prefer = [] ) {
 	const order = ( x, y ) => ( rank( x.id ) - rank( y.id ) || 0 ) || ( loudness( y.tie ) - loudness( x.tie ) ) || ( y.tie.w - x.tie.w ) ||
 		G.people[ x.id ].name.localeCompare( G.people[ y.id ].name );
 	const out = ring.map( () => [] ), shown = new Set();
+	if ( id === null ) {
+		// Round a band's lineup, each goes by whichever of those they played with has the fewest yet, the loudest of
+		// those first: one who played with the whole band stands by one of them, and each member has company of their own.
+		const ways = new Map();
+		ring.forEach( ( s, i ) => {
+			for ( const [ o, tie ] of G.adj[ s ] ) {
+				const say = tie.played && !near.has( o ) ? lineSays( G, tie, o, seen ) : undefined;
+				if ( say ) {
+					( ways.get( o ) || ways.set( o, [] ).get( o ) ).push( { id: o, tie, by: s, i, say } );
+				}
+			}
+		} );
+		const each = [ ...ways.values() ].map( ( l ) => l.sort( order ) ).sort( ( x, y ) => order( x[ 0 ], y[ 0 ] ) );
+		for ( const l of each ) {
+			const f = l.filter( ( w ) => out[ w.i ].length < per ).sort( ( x, y ) => out[ x.i ].length - out[ y.i ].length )[ 0 ];
+			if ( f ) {
+				out[ f.i ].push( { id: f.id, tie: f.tie, by: f.by, say: f.say } );
+			}
+		}
+		return out;
+	}
 	for ( const f of [ ...best.values() ].sort( order ) ) {
 		if ( out[ f.i ].length < per ) {
 			out[ f.i ].push( { id: f.id, tie: f.tie, by: f.by, say: f.say } );

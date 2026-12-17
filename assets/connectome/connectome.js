@@ -365,7 +365,11 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( Object.assign( { walk: MINI ? 'mini' : '' }, HOST ? { host: HOST } : null ) );
 	}
 	if ( v.pg !== undefined ) {
-		return '?' + new URLSearchParams( v.band ? { band: v.pg } : { page: v.pg } );       // a band in the middle (bandScene), or a page
+		if ( v.band ) {                                              // a band in the middle (bandScene), by its name as an address says it, and which lineup
+			const bd = K.bandPage( G, v.pg ), said = bd ? K.lineupSaid( G, bd, v.era ) : '';
+			return '?' + new URLSearchParams( Object.assign( { band: bd ? K.bandSlug( bd.name ) : v.pg }, said ? { lineup: said } : null ) );
+		}
+		return '?' + new URLSearchParams( { page: v.pg } );           // a page
 	}
 	if ( v.playing !== undefined ) {
 		return '?' + new URLSearchParams( { p: first( v.a ), playing: v.playing } );
@@ -468,6 +472,26 @@ function xTidy( [ a, via, b ] ) {
 const xKey = ( v ) => ( v && v.x ? JSON.stringify( v.x ) : '' );
 const xName = ( t ) => t.filter( ( id ) => id !== null ).map( first ).join( ' → ' );
 
+/**
+ * A lineup (K.isEra) as a view: its band's graph, that lineup round it (bandScene); null for anything else. A lineup's
+ * own graph was the piece's (pieceScene): the lineup in the middle and one show beside it, its members folded into a
+ * pill (Justin, #connectome, 17 Dec 2026, 19:33Z: "The graph itself is incoherent - I think that the nodes need to be
+ * the members"). The newest is the band's own graph's, and is said as nothing.
+ */
+function asBand( v ) {
+	if ( !v || v.m === undefined || v.mb !== undefined || !M( v.m ) ) {
+		return null;
+	}
+	const mi = M( v.m ).m, bd = K.isEra( G.music[ mi ] ) ? K.bandPage( G, G.music[ mi ].artist ) : null;
+	return bd ? Object.assign( { pg: bd.name, band: true }, newestEra( bd ) === mi ? null : { era: mi } ) : null;
+}
+
+/** A band's newest lineup (its music), or undefined where its page has none. */
+function newestEra( bd ) {
+	const eras = ( bd.eras || [] ).filter( ( e ) => !!G.music[ e ] );
+	return eras.length ? eras[ eras.length - 1 ] : undefined;
+}
+
 function parse0( q ) {
 	if ( q.has( 'x' ) ) {
 		const x = xRead( q.get( 'x' ) ), turn = parseInt( q.get( 'turn' ) || '', 10 );
@@ -480,13 +504,17 @@ function parse0( q ) {
 	// another road: what is round it is the band's own, and being in it is no tie beyond its eras'.
 	const bd = q.get( 'band' ) ? K.bandPage( G, q.get( 'band' ) ) : null;
 	if ( bd && ( bd.eras.length || bd.stints.length ) ) {
-		return { pg: bd.name, band: true };
+		const era = K.lineupOf( G, bd, q.get( 'lineup' ) );           // one of its lineups; the newest where none is named
+		return Object.assign( { pg: bd.name, band: true }, era !== undefined && era !== newestEra( bd ) ? { era } : null );
 	}
 	const pg = q.get( 'page' );                                  // a page's own graph: the pickers it links ({{Bacon graph of this page}})
 	if ( pg && G.pages && G.pages[ pg ] ) {
 		return { pg };
 	}
 	const m = q.get( 'm' ) ? K.findPiece( G, q.get( 'm' ), q.get( 's' ) ) : null;
+	if ( m !== null && m !== undefined && !q.get( 'm2' ) && asBand( { m } ) ) {
+		return asBand( { m } );                                      // a lineup's address of before: its band's graph, that lineup round it
+	}
 	if ( m !== null ) {
 		// two pieces, and what is between them (twoScene): the second by its own key, and its song where it is a track
 		const mb = q.get( 'm2' ) ? K.findPiece( G, q.get( 'm2' ), q.get( 's2' ) ) : null, round = parseInt( q.get( 'turn' ) || '', 10 );
@@ -2560,26 +2588,34 @@ const webShade = ( bow, plain ) => ( plain ? 0.85 : WEB[ Math.min( bow.apart, WE
  * lines among them. Returns { names: for each of mine, { label, at } (at: where the text goes, from the circle);
  * fars: [{ id, tie, by, at, named, name }], those a step further; open: the places left for the rest of the company }.
  */
-function further( v, lay, mine, seats, seatOf, web, W, H ) {
+function further( v, lay, mine, seats, seatOf, web, W, H, given ) {
 	const pts = [], discs = [], labels = [];
 	const line = ( p, q, bow ) => pts.push( ...K.along( p, q, bow ) );
 	const disc = ( p, r ) => discs.push( { x1: p.x - r, y1: p.y - r, x2: p.x + r, y2: p.y + r } );
-	const place = ( name, at, r, font, high, most ) => {
-		const label = cut( name, font, most );
-		const b = K.beside( at, r, wide( label, font ), high, pts, discs.concat( labels ), { W, H }, { x: at.x - lay.C.x, y: at.y - lay.C.y } );
+	// inst: what they play, a line under the name (a band's lineup, bandScene): the two lines are one box, the name on its first
+	const place = ( name, at, r, font, high, most, inst ) => {
+		const label = cut( name, font, most ), two = inst ? cut( inst, FONT.inst, most ) : '', more = two ? tx( INST_LH ) : 0;
+		const b = K.beside( at, r, Math.max( wide( label, font ), two ? wide( two, FONT.inst ) : 0 ), high + more, pts, discs.concat( labels ), { W, H },
+			{ x: at.x - lay.C.x, y: at.y - lay.C.y } );
 		if ( b ) {
 			labels.push( b.box );
 		}
-		return b ? { label, at: { x: b.x, y: b.y, anchor: b.anchor } } : null;
+		return b ? Object.assign( { label, at: { x: b.x, y: Math.round( b.y - 0.78 * more ), anchor: b.anchor } }, two ? { inst: two } : null ) : null;
 	};
 	const clear = ( l, of, pad ) => K.clearOf( l, of, pad ).length === l.length;
 	// One of the band the middle has no tie with has a seat here all the same (egoScene's `apart`): not a step further too.
+	// given: { on, mid, inst } where the middle is no picker (bandScene): who is a step out from each, the box of what
+	// the middle says under it, and what each of the ring plays
 	const seated = new Set( mine.map( ( c ) => c.id ) ), strangers = mine.filter( ( c ) => c.apart ).length;
-	const on = K.beyond( G, v.a, mine.map( ( c ) => c.id ), 2 + strangers, v.keep || [] )
+	const on = given ? given.on : K.beyond( G, v.a, mine.map( ( c ) => c.id ), 2 + strangers, v.keep || [] )
 		.map( ( l ) => ( strangers ? l.filter( ( f ) => !seated.has( f.id ) ).slice( 0, 2 ) : l ) ), fars = [];
 	disc( lay.C, 26 );
-	const mid = wide( cut( first( v.a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) ), FONT.subject ) / 2;
-	discs.push( { x1: lay.C.x - mid, y1: lay.C.y + 22, x2: lay.C.x + mid, y2: lay.C.y + 22 + tx( 19 ) } );   // the middle's own name, tucked under it
+	if ( given ) {
+		discs.push( given.mid );
+	} else {
+		const mid = wide( cut( first( v.a ), FONT.subject, Math.min( tx( 240 ), W - 24 ) ), FONT.subject ) / 2;
+		discs.push( { x1: lay.C.x - mid, y1: lay.C.y + 22, x2: lay.C.x + mid, y2: lay.C.y + 22 + tx( 19 ) } );   // the middle's own name, tucked under it
+	}
 	mine.forEach( ( c, i ) => {
 		const from = seatOf.get( c.id );
 		line( lay.C, from );
@@ -2592,16 +2628,18 @@ function further( v, lay, mine, seats, seatOf, web, W, H ) {
 		}
 	} );
 	web.forEach( ( t ) => line( seatOf.get( t.u ), seatOf.get( t.v ), t.bow ) );
-	const names = mine.map( ( c ) => place( first( c.id ), seatOf.get( c.id ), 14, FONT.named, tx( 16 ), tx( 150 ) ) ||
+	const names = mine.map( ( c, i ) => place( first( c.id ), seatOf.get( c.id ), 14, FONT.named, tx( 16 ), tx( 150 ), given && given.inst ? given.inst[ i ] : '' ) ||
 		nameAt( first( c.id ), seatOf.get( c.id ), W, FONT.named ) );
-	mine.forEach( ( c, i ) => {                                      // the second: a bead, to whichever side its line keeps clear of the names
-		if ( !on[ i ][ 1 ] ) {
-			return;
-		}
+	mine.forEach( ( c, i ) => {                                      // the second: a bead, to whichever side its line keeps clear of the names; a third, the other
 		const from = seatOf.get( c.id ), sides = lay.far[ seats[ i ] ].sides;
-		const at = ( seats[ i ] % 2 ? [ sides[ 1 ], sides[ 0 ] ] : sides ).find( ( p ) => clear( K.along( from, p ).slice( 6 ), discs.concat( labels ), 5 ) );
-		if ( at ) {
-			fars.push( Object.assign( { at, named: false }, on[ i ][ 1 ] ) );
+		const left = seats[ i ] % 2 ? [ sides[ 1 ], sides[ 0 ] ] : sides.slice();
+		for ( const f of on[ i ].slice( 1, 3 ) ) {
+			const k = left.findIndex( ( p ) => clear( K.along( from, p ).slice( 6 ), discs.concat( labels ), 5 ) );
+			if ( k < 0 ) {
+				break;
+			}
+			const at = left.splice( k, 1 )[ 0 ];
+			fars.push( Object.assign( { at, named: false }, f ) );
 			line( from, at );
 			disc( at, 6 );
 		}
@@ -4644,81 +4682,109 @@ function pageScene( v ) {
 
 /**
  * A band in the middle of its own graph (Justin, #connectome, 17 Dec 2026, 17:39Z: "It'd be nice to just be able to
- * have a band at the center of a graph"; 17:47Z, to blu's: the band in the middle, its eras round it and each era's
- * members beyond: "sure"). The eras are its page's lineups (K.isEra), each a mark between the band and who was in it,
- * with a line to every era a member was in; the members sit round in the eras' order, so each era's are together.
- * With one era there is no ring of them: the members are round the band, and the era is said in the headline.
- * Among the members, the web of who of them played together. Being in the band carries nothing out of here.
+ * have a band at the center of a graph"), one lineup of it round it (K.isEra): the newest, or the one asked for
+ * (&lineup=, K.lineupOf), or everyone its page names. Its members round it on one oval, evenly, each on a plain ink
+ * spoke, which is being in it; between two of them, the web of what they played together, by its kind; and straight out
+ * from each, those they have played with who are not of it, so each member's own company stands round them (Justin,
+ * 19:33Z: "the nodes need to be the members. And the spokes can just be ink (representing membership). Some spokes
+ * can also be shows, that's fine, but there needs to be a clear, regular shape of members that is most prominent, with
+ * their second-hops surrounding them"). The lineups were marks of their own between the band and its members, and a
+ * lineup's own graph was a piece's; the headline names each lineup now, and a lineup's address is its band's.
  */
 function bandScene( v ) {
 	const { W, H } = frame();
 	const sc = newScene();
 	const band = K.bandPage( G, v.pg );
 	const eras = ( band ? band.eras : [] ).filter( ( e ) => !!G.music[ e ] );
-	const members = band ? K.bandMembers( G, band ).filter( ( x ) => x.id >= 0 && x.id < G.people.length ) : [];
-	const at = ( x ) => ( x.eras.length ? [ eras.indexOf( x.eras[ 0 ] ), eras.indexOf( x.eras[ x.eras.length - 1 ] ) ] : [ 99, 99 ] );
-	const order = members.slice().sort( ( x, y ) => ( at( x )[ 0 ] - at( y )[ 0 ] ) || ( at( x )[ 1 ] - at( y )[ 1 ] ) );
-	const ids = order.slice( 0, 14 ).map( ( x ) => x.id );
-	const lay = K.ego( { W, H, named: ids.length, dots: 0 } );
-	const mine = ids.slice( 0, lay.named.length ), C = lay.C;
-	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ i ] ] ) );
-	const of = new Map( members.map( ( x ) => [ x.id, x ] ) );
-	const quiet = ( w, said ) => ( { played: false, tier: 0, w, eras: [ said ] } );  // by the band's page: dash and dot (K.tieShade)
-	const spanOf = ( e ) => String( G.music[ e ].title || '' ).replace( band.name, '' ).trim().replace( /^\((.*)\)$/, '$1' ) || G.music[ e ].title;
-	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, count: members.length, eras: eras.length } );
-	if ( eras.length > 1 ) {
-		// each era between the band and its members: towards where they sit, halfway out, and no two on one another
-		const far = mine.length ? mine.reduce( ( t, id ) => t + Math.hypot( seatOf.get( id ).x - C.x, seatOf.get( id ).y - C.y ), 0 ) / mine.length : 120;
-		const turn = eras.map( ( e, k ) => {
-			const who = mine.filter( ( id ) => of.get( id ).eras.includes( e ) );
-			const sx = who.reduce( ( t, id ) => t + seatOf.get( id ).x - C.x, 0 ), sy = who.reduce( ( t, id ) => t + seatOf.get( id ).y - C.y, 0 );
-			return Math.hypot( sx, sy ) > 1 ? Math.atan2( sy, sx ) : -Math.PI / 2 + k * 2 * Math.PI / eras.length;
-		} );
-		const apart = Math.min( 2 * Math.PI / eras.length, Math.PI / 2 ) * 0.8;
-		for ( let round = 0; round < 40; round++ ) {
-			for ( let i = 0; i < turn.length; i++ ) {
-				for ( let j = i + 1; j < turn.length; j++ ) {
-					const d = Math.atan2( Math.sin( turn[ j ] - turn[ i ] ), Math.cos( turn[ j ] - turn[ i ] ) );
-					if ( Math.abs( d ) < apart ) {
-						const push = ( apart - Math.abs( d ) ) / 2 * ( d >= 0 ? 1 : -1 );
-						turn[ i ] -= push;
-						turn[ j ] += push;
-					}
-				}
-			}
-		}
-		eras.forEach( ( e, k ) => {
-			const r = far * 0.5, x = C.x + r * Math.cos( turn[ k ] ), y = C.y + r * Math.sin( turn[ k ] );
-			const who = mine.filter( ( id ) => of.get( id ).eras.includes( e ) );
-			sc.nodes.set( 'era' + k, { stands: 'era', is: 'era' + k, x, y, kind: 'era', o: 1, m: e, title: G.music[ e ].title, span: spanOf( e ), count: who.length } );
-			sc.lines.set( 'be' + k, { a: 'band', b: 'era' + k, u: -1, v: -1, tie: quiet( 0.2, G.music[ e ].title ), stands: 'tie', w: lineWidth( { w: 0.2 } ), o: 0.5,
-				role: 'spoke', quiet: true, fine: true, delay: 120 } );
-			for ( const id of who ) {
-				sc.lines.set( 'em' + k + '.' + id, { a: 'era' + k, b: 'p' + id, u: -1, v: id, tie: quiet( 0.3, G.music[ e ].title ), stands: 'tie', w: lineWidth( { w: 0.3 } ),
-					o: 0.7, role: 'spoke', c: id, quiet: true, fine: true, delay: 160 } );
-			}
-		} );
-	} else {
-		for ( const id of mine ) {						// one era: a spoke to each, by the band's page
-			sc.lines.set( 'sp' + id, { a: 'band', b: 'p' + id, u: -1, v: id, tie: quiet( 0.3, eras.length ? G.music[ eras[ 0 ] ].title : band.name ), stands: 'tie', w: lineWidth( { w: 0.3 } ), o: 0.7,
-				role: 'spoke', c: id, quiet: true, fine: true, delay: 120 } );
-		}
+	const all = band ? K.bandMembers( G, band ).filter( ( x ) => x.id >= 0 && x.id < G.people.length ) : [];
+	// the lineup in sight: the one asked for, else the newest; -1 everyone; undefined where the page has no lineup, and then everyone too
+	const era = v.era === -1 || eras.includes( v.era ) ? v.era : ( band ? newestEra( band ) : undefined );
+	const members = era !== undefined && era >= 0 ? all.filter( ( x ) => x.eras.includes( era ) ) : all;
+	const span = era !== undefined && era >= 0 ? K.lineupSpan( G, band, era ) : ( era === -1 && eras.length > 1 ? 'all its lineups' : '' );
+	const mine = members.slice( 0, 12 ).map( ( x ) => x.id );
+	const plays = new Map( all.map( ( x ) => [ x.id, x.plays ] ) );
+	// a step out from each: who they have played with that is not of this lineup, each under the one of it they played with most
+	const on = K.beyond( G, null, mine, 3 );
+	const small = !( W > 460 || H > 500 );
+	// every place a bead might go (where there's no room a step further): each takes the one nearest straight out from their own
+	const lay = K.ego( { W, H, named: mine.length, dots: 99, far: true } );
+	const C = lay.C, pan = slide( 'band', C );
+	if ( !lay.far && mine.length > 1 ) {
+		// a frame too small for K.ego's step further (a phone's): the same, nearer in, as far out as the frame allows
+		const f = Math.min( 1.75, ( W / 2 - 24 ) / lay.rx, ( H / 2 - 24 ) / lay.ry );
+		const at = ( deg, k ) => ( { x: Math.round( C.x + lay.rx * k * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( C.y + lay.ry * k * Math.sin( deg * Math.PI / 180 ) ) } );
+		lay.far = f >= 1.3 ? lay.named.map( ( p ) => {
+			const fan = Math.min( 15, 360 / p.of / 3.2 );
+			return { main: at( p.angle, f ), sides: [ at( p.angle - fan, f * 0.92 ), at( p.angle + fan, f * 0.92 ) ] };
+		} ) : null;
+	}
+	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'p' + id, pan ) ) );
+	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
+	const said = era !== undefined && era >= 0 ? G.music[ era ].title : band.name;
+	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, span, count: members.length, eras: eras.length } );
+	for ( const id of mine ) {                                       // being in it: a spoke, plain ink (K.tieShade's dash and dot says the same where it is a tie)
+		sc.lines.set( 'sp' + id, { a: 'band', b: 'p' + id, u: -1, v: id, tie: { played: false, tier: 0, w: 0.5, eras: [ said ] }, stands: 'tie', hue: 'mb',
+			w: lineWidth( { w: 0.5 } ), o: 0.95, role: 'spoke', c: id, delay: 120 } );
 	}
 	const web = K.among( G, mine, false ).filter( ( t ) => t.tie.played ).map( ( t ) => Object.assign( t, { bow: K.arc( lay, seatOf.get( t.u ), seatOf.get( t.v ) ) } ) );
 	for ( const t of web ) {
 		sc.lines.set( lineKey( t.u, t.v ), { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', quiet: true,
 			w: lineWidth( t.tie ), o: lay.web ? webShade( t.bow, false ) : 0, bow: t.bow, delay: 300 } );
 	}
-	mine.forEach( ( id ) => {
+	// what the middle says, under it: the band's name, and the lineup's span under that
+	const half = Math.max( wide( K.clip( band.name, 30 ), FONT.subject ), span ? wide( span, FONT.inst ) : 0 ) / 2 + 4;
+	const midBox = { x1: C.x - half, y1: C.y + 26, x2: C.x + half, y2: C.y + 30 + tx( 19 ) + ( span ? tx( INST_LH ) : 0 ) };
+	const out = lay.far ? further( v, lay, mine.map( ( id ) => ( { id } ) ), seats, seatOf, web, W, H, { on, mid: midBox, inst: mine.map( ( id ) => plays.get( id ) ) } ) : null;
+	mine.forEach( ( id, i ) => {
 		const pos = seatOf.get( id );
-		addNode( sc, id, pos, 'named', Object.assign( { delay: 180 }, playsAs( first( id ), of.get( id ).plays, pos, W, FONT.named ) ) );
+		addNode( sc, id, pos, 'named', Object.assign( { delay: 180 }, out ? out.names[ i ] : playsAs( first( id ), plays.get( id ), pos, W, FONT.named ) ) );
 	} );
+	let fars = out ? out.fars : [];
+	if ( !out ) {
+		// no room for a step further: as many as there are places, round the outside, each as near straight out from their own as is free
+		const turns = [];
+		for ( let r = 0; r < 3; r++ ) {
+			on.forEach( ( l ) => l[ r ] && turns.push( l[ r ] ) );
+		}
+		const near = turns.slice( 0, Math.min( lay.dots.length, small ? 8 : 12 ) );
+		const spots = K.seat( lay.dots, near.map( ( f ) => {
+			const p = seatOf.get( f.by );
+			return { x: C.x + ( p.x - C.x ) * 1.5, y: C.y + ( p.y - C.y ) * 1.5 };
+		} ) );
+		fars = near.map( ( f, i ) => Object.assign( { at: lay.dots[ spots[ i ] ], named: false }, f ) ).filter( ( f ) => !!f.at );
+	}
+	for ( const f of fars ) {
+		addNode( sc, f.id, f.at, f.named ? 'far' : 'dot', Object.assign( { r: 3.8, by: f.by, tie: f.tie, delay: 360 }, f.name ) );
+		addLine( sc, f.by, f.id, f.tie, { o: f.named ? 0.78 : 0.45, role: 'far', c: f.id, delay: 360 } );
+	}
+	if ( !( coarse || narrow() ) ) {                                 // the beads named too, small, where there's room (as egoScene's)
+		let pts = [], boxes = [ { x1: C.x - 30, y1: C.y - 30, x2: C.x + 30, y2: C.y + 30 }, midBox ];
+		if ( out ) {
+			( { pts, boxes } = out );
+			boxes = boxes.slice();
+		} else {
+			mine.forEach( ( id ) => {
+				const pos = seatOf.get( id ), d = sc.nodes.get( 'p' + id ), hw = Math.max( wide( d.label || '', FONT.named ), d.inst ? wide( d.inst, FONT.inst ) : 0 ) / 2;
+				pts.push( ...K.along( C, pos ) );
+				boxes.push( { x1: pos.x - 15, y1: pos.y - 15, x2: pos.x + 15, y2: pos.y + 15 },
+					nameBox( pos, d.dx || 0, hw, pos.below ? 18 : -18 - tx( 18 ) - ( d.inst ? tx( INST_LH ) : 0 ), pos.below ? 18 + tx( 18 ) + ( d.inst ? tx( INST_LH ) : 0 ) : -18 ) );
+			} );
+			web.forEach( ( t ) => pts.push( ...K.along( seatOf.get( t.u ), seatOf.get( t.v ), t.bow ) ) );
+			fars.forEach( ( f ) => pts.push( ...K.along( seatOf.get( f.by ), f.at ) ) );
+		}
+		nameBeads( sc, C, pts, boxes, W, H, false );
+	}
 	sc.web = lay.web;
-	sc.head = [ h( 'b', null, band.name ), ' ', h( 'a', { class: 'page', href: pageUrl( band.name ), target: '_top' }, 'page ↗' ) ];
-	sc.sub = [ h( 'b', null, K.plural( members.length, 'member' ) ),
-		eras.length > 1 ? ' in ' + K.plural( eras.length, 'lineup' ) + ', by the band\'s page' : eras.length ? ' (' + spanOf( eras[ 0 ] ) + '), by the band\'s page' : ', by the band\'s page',
-		mine.length < members.length ? ' (' + mine.length + ' shown)' : '',
-		'. A lineup is who you\'d expect, not who played; a line between two members: they played together.' ];
+	sc.deep = !!out;
+	sc.far = fars.map( ( f ) => ( { id: f.id, at: f.at, tie: f.tie, by: f.by } ) );
+	// each lineup by its span, a way to it; the one in sight in bold
+	const ways = eras.length > 1 ? eras.map( ( e ) => ( { e, say: K.lineupSpan( G, band, e ) } ) ).concat( [ { e: -1, say: 'all' } ] ) : [];
+	const lineups = ways.length ? [ ' · lineups: ', ...ways.flatMap( ( w, i ) => [ i ? ' · ' : '', w.e === era ? h( 'b', null, w.say ) :
+		h( 'a', { href: address( Object.assign( { pg: band.name, band: true }, w.e === newestEra( band ) ? null : { era: w.e } ) ),
+			onclick: ( ev ) => inApp( ev, () => go( Object.assign( { pg: band.name, band: true }, w.e === newestEra( band ) ? null : { era: w.e } ) ) ) }, w.say ) ] ) ] : [];
+	sc.head = [ h( 'b', null, band.name ), span ? ' (' + span + ')' : '', ' ', h( 'a', { class: 'page', href: pageUrl( band.name ), target: '_top' }, 'page ↗' ) ];
+	sc.sub = [ h( 'b', null, K.plural( members.length, 'member' ) ), ', by the band\'s page', mine.length < members.length ? ' (' + mine.length + ' shown)' : '', ...lineups,
+		'. Round each, who else they have played with; a line between two members: they played together.' ];
 	return sc;
 }
 
@@ -5222,18 +5288,19 @@ const draw = {
 				s( 'text', { y: 46 + down( 17 ), 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
 			return;
 		}
-		if ( d.stands === 'band' || d.stands === 'era' ) {          // a band in the middle of its own graph, and its lineups (bandScene)
-			const band = d.stands === 'band';
+		if ( d.stands === 'band' ) {                                 // a band in the middle of its own graph (bandScene)
 			g.textContent = '';
-			g.setAttribute( 'class', 'pk page ' + d.stands );
-			g.setAttribute( 'aria-label', d.title + ( band ? ', a band' : ', a lineup by the band\'s page' ) );
+			g.setAttribute( 'class', 'pk page band' );
+			g.setAttribute( 'aria-label', d.title + ', a band' + ( d.span ? ', ' + d.span : '' ) );
 			layers.nodes.appendChild( g );
-			g.appendChild( s( 'circle', { class: 'halo', r: band ? 32 : 22 } ) );
-			g.appendChild( s( 'circle', { class: 'ring', r: band ? 24 : 15 } ) );
-			g.appendChild( s( 'g', { class: 'sheet', transform: band ? 'scale(2.2)' : 'scale(1.4)' }, glyph( 'era' ) ) );
-			const words = s( 'text', Object.assign( { y: ( band ? 46 : 30 ) + down( band ? 17 : 12 ), 'text-anchor': 'middle' }, band ? {} : { style: 'font-size:' + Math.round( tx( 12 ) ) + 'px' } ),
-				K.clip( band ? d.title : d.span, 30 ) );
-			g.appendChild( band ? s( 'a', { href: pageUrl( d.title ), target: '_top', 'aria-label': 'The band\'s page: ' + d.title }, words ) : words );
+			g.appendChild( s( 'circle', { class: 'halo', r: 32 } ) );
+			g.appendChild( s( 'circle', { class: 'ring', r: 24 } ) );
+			g.appendChild( s( 'g', { class: 'sheet', transform: 'scale(2.2)' }, glyph( 'era' ) ) );
+			g.appendChild( s( 'a', { href: pageUrl( d.title ), target: '_top', 'aria-label': 'The band\'s page: ' + d.title },
+				s( 'text', { y: 46 + down( 17 ), 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
+			if ( d.span ) {                                          // which of its lineups is round it
+				g.appendChild( s( 'text', { class: 'span', y: 46 + down( 17 ) + tx( INST_LH + 2 ), 'text-anchor': 'middle' }, d.span ) );
+			}
 			return;
 		}
 		if ( d.stands === 'song' ) {
@@ -5366,11 +5433,12 @@ const draw = {
 		// track blue, a Full show ink, the rest dotted; each kind a little lighter than the one before it, so what comes
 		// first is still what is seen first. Gold is a step further ahead of the rest than it was (Justin, 28 Nov 2026,
 		// 00:52Z: "make the gold lines a little bolder"): a quarter heavier, thick and thin
-		const hue = d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music );
+		// hue: a line that is no tie, given its own (a band's spoke, being in it: plain ink, bandScene)
+		const hue = d.hue || ( d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music ) );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
-		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42 }[ hue ];
+		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42, mb: 0.6 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
@@ -5379,7 +5447,7 @@ const draw = {
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
-			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1, pd: 1 }[ hue ];
+			const lean = { pt: 1.9, ps: 1.3, ft: 1.15, fs: 1, pr: 1, fr: 1, pd: 1, mb: 1.2 }[ hue ];
 			const fw = ( cls === 't0' ? 1.3 : lean * Math.max( far ? 1.5 : 1.1, d.w * ( far ? 0.42 : 0.32 ) ) ).toFixed( 1 );
 			g.appendChild( s( 'path', Object.assign( { class: gold ? 'thread ' + hue : 'core ' + cls + ( cls === 't0' ? '' : ' tw' ), 'stroke-width': fw },
 				gold || cls === 't0' ? {} : { style: '--w:' + fw } ) ) );
@@ -5580,7 +5648,7 @@ const sig = {
 		// record's own graph saved from production: "Old & In The Way" over its own second line).
 		d.stands === 'picker' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o, !!d.warp, !!d.ahead ] :
-		[ d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
+		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
 		!!d.ahead ].join( '|' )
 };
@@ -6151,7 +6219,8 @@ function label( v ) {
 		return v.x.map( xName ).join( ' + ' );
 	}
 	if ( v.pg !== undefined ) {
-		return v.pg;
+		const bd = v.band && v.era !== undefined ? K.bandPage( G, v.pg ) : null;
+		return bd ? v.pg + ' (' + ( v.era === -1 ? 'all' : K.lineupSpan( G, bd, v.era ) ) + ')' : v.pg;
 	}
 	if ( v.cut !== undefined && G.songcast[ v.cut ] ) {
 		const c = G.songcast[ v.cut ];
@@ -6170,7 +6239,7 @@ function label( v ) {
 	return v.b === undefined ? first( v.a ) : first( v.a ) + ' ⟷ ' + first( v.b );
 }
 
-const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.mb === w.mb && v.s === w.s && v.cut === w.cut && v.pg === w.pg && !!v.band === !!w.band &&
+const same = ( v, w ) => !!v && !!w && v.a === w.a && v.b === w.b && v.rec === w.rec && cardOn( v ) === cardOn( w ) && v.m === w.m && v.mb === w.mb && v.s === w.s && v.cut === w.cut && v.pg === w.pg && !!v.band === !!w.band && v.era === w.era &&
 	v.playing === w.playing && xKey( v ) === xKey( w );
 
 /** Where each thing in sight is now, by what it stands for: a picker ('p' and their number) or a piece ('m' and its). */
@@ -6379,6 +6448,7 @@ function bringBack( v ) {
 
 function go( v, quiet, asWas ) {
 	oracleDone();
+	v = asBand( v ) || v;                    // a lineup's own graph is its band's, that lineup round it
 	const left = !!KEPT && !!view;
 	if ( left ) {
 		v = leaveKept( v );                  // a click that goes further goes into today's graph
@@ -6658,7 +6728,8 @@ function stepOf( v ) {
 		return { key: 'x' + xKey( v ), kind: 'pair', label: label( v ), to: { a: v.a, x: v.x } };
 	}
 	if ( v.pg !== undefined ) {
-		return v.band ? { key: 'B' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg, band: true } } : { key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
+		return v.band ? { key: 'B' + v.pg + '|' + ( v.era === undefined ? '' : v.era ), kind: 'page', label: label( v ), to: Object.assign( { pg: v.pg, band: true }, v.era !== undefined ? { era: v.era } : null ) } :
+			{ key: 'g' + v.pg, kind: 'page', label: v.pg, to: { pg: v.pg } };
 	}
 	if ( v.cut !== undefined || v.s !== undefined ) {
 		return { key: 'c' + ( v.cut !== undefined ? v.cut : v.s ), kind: 'music', label: label( v ), to: v.cut !== undefined ? { cut: v.cut, s: v.s } : { s: v.s } };
@@ -8136,18 +8207,20 @@ function aPage( d ) {
 
 /** A band in the middle of its own graph (bandScene): who is round it, and the way to its page. */
 function aBand( d ) {
-	return { kind: 'a band', title: d.title, tipTitle: d.title + ', a band',
-		lines: [ K.plural( d.count, 'member' ) + ' its page names' + ( d.eras > 1 ? ', in ' + K.plural( d.eras, 'lineup' ) : '' ),
+	// its other lineups, each a way to it: the shell keeps the headline, which names them too, out of sight
+	const bd = K.bandPage( G, d.title ), eras = bd ? bd.eras.filter( ( e ) => !!G.music[ e ] ) : [];
+	const now = view.era === undefined ? newestEra( bd ) : view.era;
+	const to = ( e ) => Object.assign( { pg: bd.name, band: true }, e === newestEra( bd ) ? null : { era: e } );
+	// a click steps on through them, in time, then everyone, then the first again: the band's story, a lineup a click
+	const ring = eras.length > 1 ? eras.concat( [ -1 ] ) : [], at = ring.indexOf( now );
+	const others = ring.length ? ring.slice( at + 1 ).concat( ring.slice( 0, at ) ) : [];
+	const say = ( e ) => ( e === -1 ? 'everyone, all its lineups' : 'lineup ' + K.lineupSpan( G, bd, e ) );
+	return { kind: 'a band', title: d.title + ( d.span ? ' (' + d.span + ')' : '' ), tipTitle: d.title + ', a band',
+		lines: [ K.plural( d.count, 'member' ) + ( d.span ? ' in this lineup' : '' ) + ', by its page' + ( d.eras > 1 ? '; ' + K.plural( d.eras, 'lineup' ) + ' in all' : '' ),
 			'a lineup is who you\'d expect to see then, not who played' ],
-		hint: 'click a member: go to them', acts: [ link( 'Open the band\'s page ↗', pageUrl( d.title ), 'page' ) ] };
-}
-
-/** One of a band's lineups (K.isEra), between the band and who was in it: its own graph is a step away. */
-function anEra( d ) {
-	const pc = K.findPiece( G, G.music[ d.m ].key );
-	return { kind: 'a lineup, by the band\'s page', title: d.title, tipTitle: d.title,
-		lines: [ K.plural( d.count, 'member' ) + ' in it', 'who you\'d expect to see then: no source says they played together' ],
-		hint: 'click: this lineup\'s own graph', acts: pc !== null && pc !== undefined ? [ act( 'Go to this lineup', () => go( { m: pc } ) ) ] : [] };
+		hint: others.length ? 'click: ' + say( others[ 0 ] ) : 'click a member: go to them',
+		acts: others.map( ( e ) => act( say( e ).replace( /^./, ( c ) => c.toUpperCase() ), () => go( to( e ) ) ) )
+			.concat( [ link( 'Open the band\'s page ↗', pageUrl( d.title ), 'page' ) ] ) };
 }
 
 /** A member round their band (bandScene): what the page says they play, the lineups they were in, and whom of the band they played with. */
@@ -8534,8 +8607,6 @@ function whatOf( d ) {
 			return aPage( d );
 		case 'band':
 			return aBand( d );
-		case 'era':
-			return anEra( d );
 		case 'thread':
 			return d.step !== undefined ? aVia( d ) : ( d.px !== undefined && d.py !== undefined ? aPickerBetween( d ) : aSpoke( d ) );
 		case 'day':

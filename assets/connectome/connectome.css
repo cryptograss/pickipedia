@@ -411,6 +411,9 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 
 /* Presumed on a show's stage by its band's page alone: billed to the band, the tape naming nobody in it (Justin,
    #connectome, 17 Dec 2026, 04:52Z: "clearly marked"). Ink, never gold or green, in dash and dot: a guess, said so. */
+/* Being in a band: the spoke from a band in the middle to each of its members (bandScene). Plain ink, the darkest. */
+.core.mb { stroke: var( --ink ); }
+
 .core.pd {
 	stroke: var( --ink2 );
 	stroke-dasharray: 9 4 2 4;
@@ -465,6 +468,9 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.page text { stroke-width: 6px; }
 .pk.song text,
 .pk.page text { font-size: calc( 17px * var( --t, 1 ) ); }
+
+/* Which of a band's lineups is round it, under its name (bandScene). */
+.pk.page.band text.span { font-size: calc( 13px * var( --t, 1 ) ); font-weight: 400; fill: var( --ink2 ); }
 
 /* A page in the middle of its own graph: a sheet with a turned corner and three lines of writing. */
 .pk.page .leaf { fill: var( --surface ); stroke: var( --ink ); stroke-width: 1.4; stroke-linejoin: round; }

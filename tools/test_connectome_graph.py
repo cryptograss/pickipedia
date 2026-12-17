@@ -266,6 +266,16 @@ def test_a_shows_acts_are_its_bands_the_main_one_first():
     assert '2' not in acts and '0' not in acts                         # a video is billed to nobody; a record isn't a show
 
 
+def test_two_who_came_in_either_order_are_one_tie():
+    # a band's lineup gave its pairs in the page's order, the store's own in the alphabet's: two rows for one pair, and
+    # the viewer kept the later, the lineup alone (17 Dec 2026: Rob and Ronnie McCoury drawn as bandmates and no more)
+    targets = dict(TARGETS, **{'era:B|': {'kind': 'era', 'title': 'B (current)', 'date': '', 'artist': 'B', 'grp': 'era:B|', 'formats': []}})
+    pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1'), pair('Molly Tuttle', 'Kyle Tuttle', 'era', 'era:B|')]
+    g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-27')
+    assert len(g['ties']) == 1
+    assert sorted(g['music'][e[0]][1] for e in g['ties'][0][2]) == ['era', 'show']
+
+
 def test_a_band_is_its_stints_and_where_a_source_names_it_and_makes_no_tie():
     pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1')]
     bands = [{'band': 'The Band', 'kind': 'regular', 'leader': 'Kyle Tuttle', 'offshoot_of': 'An Older Band', 'billed_as': ['Band, The'],
