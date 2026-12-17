@@ -358,7 +358,10 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         if p['kind'] not in HOW:
             continue                                        # one show, but not on its stage together
         t = targets.get(p['target'], {})
-        key = (p['a'], p['b'], t.get('grp') or p['target'])
+        # the two in one order whatever order a pair came in: a band's lineups gave theirs in its page's order, and the
+        # pair was two ties, the later (its lineup alone) standing for both in the viewer (17 Dec 2026: the McCourys'
+        # Rob and Ronnie, sixty shows and records together, drawn as bandmates and no more)
+        key = (*sorted((p['a'], p['b'])), t.get('grp') or p['target'])
         cand = (HOW[p['kind']], tier(p['target'], t.get('formats')),
                 weight(p, track, stage, record, t.get('kind') == 'show'), p['target'])
         if key not in best or cand[:3] > best[key][0][:3]:
