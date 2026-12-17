@@ -3189,6 +3189,13 @@ function walkScene() {
 		                                                                                // (#stage.walking #g)
 		return { shown, lay, W, bandRows };
 	};
+	if ( MINI ) {
+		// The dock's few steps fill the dock's frame, and are measured so (#stage.walking #g in body.mini): the height the
+		// drawer set stood after it shut, the drawing took its height from its own last viewBox, and the dock's view ran
+		// taller than its frame and scrolled (Justin, #connectome, 17 Dec 2026, 04:18Z: "the small view then scrolls out
+		// of control ... I see the scrollbar get smaller and smaller").
+		svg.style.height = '';
+	}
 	let { W, H } = frame( true ), fit = place( W, H );
 	( { W, H } = frame( true ) );                                    // the height as set; and the width, should a scroll bar have come or gone
 	if ( W !== fit.W ) {
@@ -3212,7 +3219,8 @@ function walkScene() {
 		const whose = st.piece !== undefined ? K.called( G, M( st.piece ) ).sub : '';
 		const fresh = !MINI && st.at !== null && ( !i || dayOf( st.at ) !== dayOf( shown[ i - 1 ].at ) );   // each day says itself once
 		const note = [ now ? ( walkNow.playing ? '▶ you are here' : 'you are here, paused' ) :
-			( fore ? ( st.i === standing + 1 ? 'up next' : 'then' ) : '' ), !now && st.again ? 'again' : '',
+			( st.i === standing + 1 ? 'up next' : '' ), !now && st.again ? 'again' : '',    // and no "then" on each after it
+		                                                                // (Justin, #connectome, 17 Dec 2026, 04:09Z: "unnecessary")
 		fresh ? dayOf( st.at ) : '' ].filter( Boolean ).join( ' · ' );
 		const most = room( p, up );
 		const common = { step: st.i, cid: st.cid, side: snaking ? null : 'right', anchor: snaking ? ( up ? 'middle' : p.anchor ) : null, up,
@@ -3379,18 +3387,27 @@ function aStep( d ) {
 			acts: [ act( 'Open your rabbithole', () => tell( { open: true } ) ) ] };
 	}
 	const to = '/rabbithole/?track=' + encodeURIComponent( d.cid );
+	// Its record on the wiki, or its show's; a tape with no page of its own, where it is kept (Justin, #connectome,
+	// 17 Dec 2026, 04:18Z: "Is there a place from the view where it links to its record on the wiki?")
+	const pc = d.piece !== undefined ? M( d.piece ) : null, m = pc ? G.music[ pc.m ] : null;
+	const itsRecord = !m ? null : m.page ? link( m.kind === 'show' ? "The show's page" : "The record's page", wikiUrl( m.page ), 'page' ) :
+		m.source ? link( checkAt( pc.m ), m.source, 'source' ) : null;
 	if ( d.queued ) {                                            // ahead of you, not yet heard: it plays when its turn comes
 		const q = { kind: d.note && /^up next/.test( d.note ) ? 'up next' : 'queued', title: d.label, lines: [ d.sub ].filter( Boolean ),
-			hint: 'queued: it plays when its turn comes', acts: [] };
+			hint: 'queued: it plays when its turn comes' + ( fingers ? '' : ' · right click: its pages' ), acts: [] };
 		if ( d.piece !== undefined ) {
 			q.acts.push( act( "Who's on it, and where they lead", () => go( { m: d.piece } ) ) );
 		}
 		if ( G.songs[ d.label ] ) {
 			q.acts.push( link( "The song's page", pageUrl( 'Song:' + d.label ), 'page' ) );
 		}
+		if ( itsRecord ) {
+			q.acts.push( itsRecord );
+		}
 		return q;
 	}
-	const w = { kind: 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ), hint: HOST ? 'click: play it again' : 'click: play it in Rabbithole', acts: [] };
+	const w = { kind: 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ),
+		hint: ( HOST ? 'click: play it again' : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its pages' ), acts: [] };
 	w.acts.push( HOST ? act( 'Play it again', () => tell( { play: d.cid, step: d.step } ) )
 		             : link( 'Play it in Rabbithole', HOME + to, 'play' ) );
 	if ( d.piece !== undefined ) {
@@ -3401,6 +3418,9 @@ function aStep( d ) {
 	}
 	if ( G.songs[ d.label ] || G.songs[ walkSong( d ) ] ) {
 		w.acts.push( link( "The song's page", pageUrl( 'Song:' + walkSong( d ) ), 'page' ) );
+	}
+	if ( itsRecord ) {
+		w.acts.push( itsRecord );
 	}
 	return w;
 }
@@ -8524,6 +8544,15 @@ svg.addEventListener( 'contextmenu', ( e ) => {
 	if ( fingers ) {
 		e.preventDefault();
 		holdOpen();
+		return;
+	}
+	// A step of your rabbithole, with a mouse: a click plays it again, so its pages (the song's, its record's) were a
+	// finger's alone. A right click opens its sheet (Justin, #connectome, 17 Dec 2026, 04:18Z: "Is there a place from
+	// the view where it links to its record on the wiki?").
+	const g = view && view.walk && !MINI ? pick( e ) : null;
+	if ( g && g.dataset.k && /^w\d+$/.test( g.dataset.k ) ) {
+		e.preventDefault();
+		openSheet( g, true );
 	}
 } );
 svg.addEventListener( 'dragstart', ( e ) => {

@@ -1037,6 +1037,11 @@ a.out:focus { text-decoration: underline; }
 #stage.walking #key { position: fixed; bottom: 6px; }
 #stage.walking #legend { position: fixed; bottom: 34px; max-height: calc( 100% - 44px ); }
 body:not( .mini ) #stage.walking #g { margin-bottom: 40px; }
+/* The dock's few steps: the frame's own size, never a scroll (Justin, #connectome, 17 Dec 2026, 04:18Z: shut, "the small
+   view then scrolls out of control"). Without this the drawing's height was its own last viewBox's: 150px, the
+   default, until the drawer opened, and the drawer's height after it shut. */
+body.mini #stage.walking { overflow: hidden; }
+body.mini #stage.walking #g { flex: 1 1 auto; }
 @media ( pointer: coarse ) {                 /* the key's button is a finger's size there */
 	#stage.walking #legend { bottom: 48px; max-height: calc( 100% - 58px ); }
 	body:not( .mini ) #stage.walking #g { margin-bottom: 52px; }
