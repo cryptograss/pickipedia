@@ -3052,7 +3052,8 @@ function egoScene( v ) {
  * --------------------------------------------------------------------------------------------------------- */
 
 let walkHops = null;                    // the walk, as Rabbithole keeps it: [{ cid, song, via, at }], oldest first
-let walkNow = { cid: null, playing: false };
+let walkNow = { cid: null, playing: false, song: null, night: null };   // the song on now: its track, whether it plays,
+                                                                     // its name and the night the graph has it in (a tape's)
 let walkAt = null;                      // where the walk stands, the player's `at` (magent, 16 Nov): null when it doesn't say
 let walkChasing = null;                 // who is chased, by name (Justin, 15 Nov 2026: "very super bigly highlighted")
 let walkChaseMode = null;               // and how: 'chase', the rabbit where the reader put it; 'quest', where the music led it
@@ -3703,8 +3704,10 @@ window.addEventListener( 'message', ( ev ) => {
 		document.documentElement.classList.toggle( 'pp-dark', d.night );
 		document.documentElement.classList.toggle( 'pp-light', !d.night );
 	}
-	const wasAt = walkAt, wasCid = walkNow.cid;
-	walkNow = { cid: d.now || null, playing: !!d.playing };
+	const wasPlaying = walkNow.playing;
+	const wasAt = walkAt, wasCid = walkNow.cid, wasSong = nowOfNight( view && view.m !== undefined ? view.m : null );
+	walkNow = { cid: d.now || null, playing: !!d.playing, song: typeof d.nowSong === 'string' && d.nowSong ? d.nowSong : null,
+		night: typeof d.nowNight === 'string' && d.nowNight ? d.nowNight : null };
 	playSay();
 	walkAt = typeof d.at === 'number' ? d.at : null;
 	if ( G && ( wasCid || wasAt !== null ) ) {                   // the walk moved on its own (Justin, item 7: webamp's back
@@ -3738,6 +3741,9 @@ window.addEventListener( 'message', ( ev ) => {
 	}
 	if ( G && view && view.walk ) {
 		show( true, true );
+	} else if ( G && view && view.m !== undefined && showView( view ) &&
+		( wasSong !== nowOfNight( view.m ) || ( wasCid !== walkNow.cid ) || wasPlaying !== walkNow.playing ) ) {
+		show( true, true );                                          // the song over the show: another, or none, or paused
 	}
 } );
 
@@ -3827,6 +3833,25 @@ function pieceLabel( id, pos, W, own ) {
  */
 const SHOW_RING = 16;            // pickers round a show, named; past that, beads
 const SHOW_LEAST = 10;          // lines a show's graph draws at the least, filled out with its pickers' own other music (K.fillFor)
+/**
+ * The song on now, by its name, where it is a song of this night: of the show's own tape, or of another taper's of
+ * the same night (the player says which night the graph has its tape in); '' otherwise, or in no show. Its name is the
+ * player's, else the walk's for that track (a player from before it said one).
+ */
+function nowOfNight( mi ) {
+	const cid = walkNow.cid;
+	const pc = mi !== null && mi !== undefined && G ? M( mi ) : null;
+	if ( !cid || !pc || !/^archive\.org\/[^/]+\//.test( cid ) ) {
+		return '';
+	}
+	const key = G.music[ pc.m ].key;
+	if ( key !== 'lma:' + cid.split( '/' )[ 1 ] && walkNow.night !== key ) {
+		return '';
+	}
+	const hop = ( walkHops || [] ).filter( ( h ) => h && h.cid === cid ).pop();
+	return K.tapeTitle( walkNow.song || ( hop && hop.song ) || '' );
+}
+
 function showScene( v ) {
 	const { W, H } = frame();
 	const sc = newScene();
@@ -3901,6 +3926,17 @@ function showScene( v ) {
 	// for the row of the venue's name (and its town's). K.clearRow.
 	const own0 = sc.nodes.get( 'q' + v.m );
 	const seatsOf = lay.named.concat( lay.dots );
+	// The song on now, over the show, where it is one of this night's (Justin, #connectome, 17 Dec 2026, 01:09Z: "it's
+	// not immediately obvious what track is playing. The centered node is the show ... let's show the track name above
+	// the show name"). Over its poster, clear of its stones, and nobody seated in its row.
+	const onNow = MINI ? '' : nowOfNight( v.m );
+	if ( onNow ) {
+		const label = ( walkNow.playing ? '▶ ' : '' ) + K.clip( onNow, narrowFrame ? 30 : 48 );
+		const w = wide( label, FONT.own );
+		const y = S.y - posterR - 26;
+		sc.pills.set( 'nowsong', { stands: 'nowsong', label, w, x: S.x, y, lit: walkNow.playing, o: 1, delay: 20 } );
+		K.clearRow( seatsOf, { x: S.x, half: w / 2, y1: y - 18, y2: y + 6 }, 26, { W, H } );
+	}
 	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
@@ -5221,6 +5257,14 @@ const draw = {
 	pill( g, d ) {
 		if ( d.tag ) {
 			drawTag( g, d );
+			return;
+		}
+		if ( d.stands === 'nowsong' ) {                              // the song on now, over its show (showScene)
+			g.textContent = '';
+			g.setAttribute( 'class', 'pill nowsong' + ( d.lit ? ' lit' : '' ) );
+			g.setAttribute( 'aria-label', 'On now: ' + d.label.replace( /^▶ /, '' ) );
+			layers.pills.appendChild( g );
+			g.appendChild( s( 'text', { x: 0, y: 0, 'text-anchor': 'middle' }, d.label ) );
 			return;
 		}
 		if ( d.stands === 'roadname' ) {                             // who a road not taken goes by, at its bead
