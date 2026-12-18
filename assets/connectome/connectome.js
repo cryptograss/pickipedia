@@ -7325,7 +7325,10 @@ function onKeep() {
 		box.hidden = true;
 		return;
 	}
-	const said = ( document.querySelector( '#say h1' ) || {} ).textContent || '';
+	// The heading's words, without its buttons (↻ others).
+	const head = document.querySelector( '#say h1' );
+	const said = head ? [ ...head.childNodes ].filter( ( n ) => !( n.nodeType === 1 && n.matches( 'button, a.turn, .turn' ) ) )
+		.map( ( n ) => n.textContent ).join( '' ) : '';
 	const title = h( 'input', { maxlength: 80, placeholder: K.trophyClean( said, 80 ) } );
 	const note = h( 'input', { maxlength: 280, placeholder: 'optional' } );
 	const post = h( 'input', { type: 'checkbox' } );
