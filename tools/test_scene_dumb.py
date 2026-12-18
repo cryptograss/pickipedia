@@ -318,6 +318,21 @@ def test_a_pattern_whose_every_night_names_its_own_day_reads_as_it_did():
     assert sd.read_pattern(page, half, D(2026, 12, 18), "x") == ([], "")
 
 
+def test_a_look_behind_must_be_of_one_width_which_is_why_a_day_line_needs_the_readers_help():
+    """
+    Python's re looks behind only by a fixed width. Cannery Hall's pattern does (a name is the line after a
+    TICKETS button). "The nearest day's line above this night" is a look-behind of any length, and re
+    refuses it: so the reader carries the day down, and a pattern that tries the other way is told so.
+    """
+    page = "<p>TICKETS</p><p>Big Mo</p><p>January 21</p><p>TICKETS</p><p>Sparkbird</p><p>February 11</p>"
+    fixed = r"(?<=TICKETS\n)(?P<title>.+)\n(?P<mon>[A-Z][a-z]+) (?P<day>\d{1,2})$"
+    entries, note = sd.read_pattern(page, fixed, D(2026, 12, 18), "x")
+    assert note == "" and [(e["start"].date(), e["title"]) for e in entries] == [(D(2027, 1, 21), "Big Mo"),
+                                                                              (D(2027, 2, 11), "Sparkbird")]
+    any_length = r"(?<=^[A-Z]+DAY, (?P<month>\d{1,2})/(?P<day>\d{1,2})\n(?:.*\n)*?)(?P<start>\d{1,2}:\d\d) (?P<half>[AP]M)\n(?P<title>.+)$"
+    assert sd.read_pattern(TONK, any_length, D(2026, 12, 18), "x") == ([], "the room's pattern is not a regular expression")
+
+
 def test_a_time_said_once_is_both_ends_unless_the_first_hour_is_the_later():
     time = sd.dt.time
     assert sd.pattern_times("7", "9", "pm") == (time(19, 0), time(21, 0))
