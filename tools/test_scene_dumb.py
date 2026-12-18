@@ -806,6 +806,101 @@ def test_a_star_in_a_rule_is_any_run_of_characters_and_a_dollar_is_the_end():
     assert not may("User-agent: *\nDisallow: private\n", "/private/x")  # no slash at its head: taken as it was meant
 
 
+# Two robots.txt files as their sites served them to the tool on 18 Dec 2026, whole. The first is Squarespace's
+# own, the same at six rooms' sites but for the Sitemap line (Zuma's, Acme Feed & Seed, Anzie Blue, the MVAN,
+# Old Marshall Jail, Leveller): 29 names and "*" stand over one set of rules, some written with no space.
+# The second is Warner Parks'.
+SQUARESPACE_ROBOTS = """# Squarespace Robots Txt
+
+User-agent: AI2Bot
+User-agent: Ai2Bot-Dolma
+User-agent: aiHitBot
+User-agent: Amazonbot
+User-agent: anthropic-ai
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: CCBot
+User-agent: ClaudeBot
+User-agent: cohere-ai
+User-agent: cohere-training-data-crawler
+User-agent: DuckAssistBot
+User-agent: FacebookBot
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: GoogleOther-Image
+User-agent: GoogleOther-Video
+User-agent: GPTBot
+User-agent: img2dataset
+User-agent: Meta-ExternalAgent
+User-agent: MyCentralAIScraperBot
+User-agent: omgili
+User-agent: omgilibot
+User-agent: Quora-Bot
+User-agent: TikTokSpider
+User-agent: YouBot
+User-agent: AdsBot-Google
+User-agent: AdsBot-Google-Mobile
+User-agent: AdsBot-Google-Mobile-Apps
+User-agent: *
+Disallow: /config
+Disallow: /search
+Disallow: /account$
+Disallow: /account/
+Disallow: /commerce/digital-download/
+Disallow: /api/
+Allow: /api/ui-extensions/
+Disallow: /static/
+Disallow:/*?author=*
+Disallow:/*&author=*
+Disallow:/*?tag=*
+Disallow:/*&tag=*
+Disallow:/*?month=*
+Disallow:/*&month=*
+Disallow:/*?view=*
+Disallow:/*&view=*
+Disallow:/*?format=json
+Disallow:/*&format=json
+Disallow:/*?format=page-context
+Disallow:/*&format=page-context
+Disallow:/*?format=main-content
+Disallow:/*&format=main-content
+Disallow:/*?format=json-pretty
+Disallow:/*&format=json-pretty
+Disallow:/*?format=ical
+Disallow:/*&format=ical
+Disallow:/*?reversePaginate=*
+Disallow:/*&reversePaginate=*
+
+Sitemap: https://room.example/sitemap.xml
+"""
+WARNER_PARKS_ROBOTS = """# Default Flywheel robots file
+User-agent: *
+Disallow: /calendar/action*
+Disallow: /events/action*
+Allow: /*.css
+Allow: /*.js
+Disallow: /*?
+Crawl-delay: 3
+"""
+
+
+def test_two_robots_files_as_their_sites_wrote_them():
+    assert may(SQUARESPACE_ROBOTS, "/music") and may(SQUARESPACE_ROBOTS, "/events/2026/12/19/old-time-jam")
+    assert not may(SQUARESPACE_ROBOTS, "/music?format=json")           # what the Squarespace reader asks for
+    assert not may(SQUARESPACE_ROBOTS, "/calendar?view=list&format=json") and not may(SQUARESPACE_ROBOTS, "/calendar?format=ical")
+    assert not may(SQUARESPACE_ROBOTS, "/calendar?month=12-2026")      # and a month of its calendar, which nothing here asks for
+    assert not may(SQUARESPACE_ROBOTS, "/api/census/RecordHit") and may(SQUARESPACE_ROBOTS, "/api/ui-extensions/x")
+    assert not may(SQUARESPACE_ROBOTS, "/account") and not may(SQUARESPACE_ROBOTS, "/account/orders") and may(SQUARESPACE_ROBOTS, "/accounting")
+    squarespace = sd.Robots(SQUARESPACE_ROBOTS)
+    assert not squarespace.named and squarespace.delay == 0 and len(squarespace.rules) == 28
+    assert may(WARNER_PARKS_ROBOTS, "/upcoming-events/")
+    assert not may(WARNER_PARKS_ROBOTS, "/upcoming-events/?ical=1")
+    assert not may(WARNER_PARKS_ROBOTS, "/wp-json/tribe/events/v1/events?per_page=50&start_date=2026-12-18")
+    assert not may(WARNER_PARKS_ROBOTS, "/events/action~agenda/") and may(WARNER_PARKS_ROBOTS, "/events/")
+    assert may(WARNER_PARKS_ROBOTS, "/wp-content/themes/circa/style.css?ver=6")     # "Allow: /*.css" is longer than "Disallow: /*?"
+    assert sd.Robots(WARNER_PARKS_ROBOTS).delay == 3
+
+
 def test_the_longest_rule_decides_and_allow_wins_a_tie():
     rules = "User-agent: *\nDisallow: /events\nAllow: /events/list\nDisallow: /events/list/private\n"
     assert not may(rules, "/events") and not may(rules, "/events/2026")
