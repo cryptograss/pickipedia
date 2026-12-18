@@ -314,6 +314,30 @@ test( 'a presumed tie is drawn dash and dot in ink, comes after every way of pla
 	assert.equal( K.presumedOn( g, 1 ), null );
 	assert.ok( K.showSays( g, ionia ).includes( '2 of them presumed: billed to Full Cord, the tape names nobody in it, so its members are as Full Cord\'s page has them' ) );
 	assert.ok( !K.showSays( g, g.pieces.find( ( p ) => p.kind === 'show' && p.m === 1 ) ).some( ( l ) => /presumed/.test( l ) ) );
+	assert.equal( K.presumedWhy( g, 0, [ 0, 1, 2, 3 ] ), 'the tape names nobody in it' );
+	assert.equal( K.presumedWhy( g, 1, [ 0, 3 ] ), '' );
+} );
+
+// A band that goes by its leader's name (Justin, #connectome, 18 Dec 2026, 21:24Z): its tape names him, as every tape of
+// the band does, and the rest are there by the band's page. "The tape names nobody in it" was said of such a night.
+test( 'a night of a band that goes by its leader\'s name says the tape names nobody in it but him', () => {
+	const g = K.build( {
+		people: [ 'Billy Strings', 'Billy Failing', 'Royal Masat', 'Sierra Hull' ].map( ( n ) => [ n, 1, '' ] ),
+		music: [ [ 'lma:billystrings2025-05-15', 'show', 'Billy Strings', '2025-05-15', 'Chula Vista', 2, '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, 'banjo, vocals' ], [ 2, 'bass, vocals' ], [ 3, 'mandolin' ] ] ],
+		presumed: { 0: [ 'Billy Strings (band)', [ 1, 2 ] ] },
+		bands: [ [ 'Billy Strings (band)', 'regular', 0, '', [ 'Billy Strings' ],
+			[ [ 0, 'guitar, vocals', '', '' ], [ 1, 'banjo, vocals', '2016-10-16', '' ], [ 2, 'bass, vocals', '2017-05-25', '' ] ], [ 0 ], [] ] ],
+		ties: [ [ 0, 3, [ [ 0, 2, 0.25, [] ] ] ], [ 0, 1, [ [ 0, 0, 0.25, [] ] ] ], [ 0, 2, [ [ 0, 0, 0.25, [] ] ] ],
+			[ 1, 2, [ [ 0, 0, 0.25, [] ] ] ], [ 1, 3, [ [ 0, 0, 0.25, [] ] ] ], [ 2, 3, [ [ 0, 0, 0.25, [] ] ] ] ]
+	} );
+	// the guest is nobody of the band, and the two presumed are not named: only the one the band goes by
+	assert.equal( K.presumedWhy( g, 0, [ 0, 1, 2, 3 ] ), 'the tape names nobody in it but Billy Strings' );
+	const night = g.pieces.find( ( p ) => p.kind === 'show' && p.m === 0 );
+	assert.ok( K.showSays( g, night ).includes( '2 of them presumed: billed to Billy Strings (band), the tape names nobody in it but Billy Strings, so its members are as Billy Strings (band)\'s page has them' ) );
+	// a band with no leader on the stage and no stint named reads as it did
+	assert.equal( K.presumedWhy( g, 0, [ 1, 2, 3 ] ), 'the tape names nobody in it' );
+	assert.equal( K.presumedWhy( g, 0, null ), 'the tape names nobody in it' );
 } );
 
 test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
