@@ -1914,21 +1914,44 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	// (A way longer than the one down the line, K.routes' `more`, has more pickers than it has: each stands as far
 	// along their arc as they are along their own way, so at heights between those of the line's pickers. A mark's
 	// `t`: how far down; `i`: which of the line's pickers it is level with, undefined on a way of another length.)
+	// A name of theirs that one line would cut goes on two (Justin, #connectome, 18 Dec 2026, 19:08Z, of Jon Stickley and
+	// Doc Watson with the way by Kyle Tuttle and Abigail Washburn to the left: "there's room for Abigail W... to fit on
+	// two lines, but it's not getting two-lined"): each line no wider than the one line was, so the way stands no
+	// further out for it. The second line goes to the side the way's arc leaves a picker toward the line: over the
+	// name in the upper half, under it in the lower, half each way at the middle. (w: the name's width as written.)
 	lanes.forEach( ( chain ) => {
 		const Lc = chain.length - 1;
-		rowsOf.push( { chain, marks: chain.slice( 1, -1 ).map( ( id, i ) => ( { id, i: Lc === L ? i + 1 : undefined, t: ( i + 1 ) / Lc, r: R_OF( id ), label: cut( first( id ), FONT.named, 170 ), font: FONT.named } ) ) } );
+		rowsOf.push( { chain, marks: chain.slice( 1, -1 ).map( ( id, i ) => {
+			const t = ( i + 1 ) / Lc, said = cut( first( id ), FONT.named, 170 ), two = said.indexOf( '…' ) >= 0 ? twoLines( first( id ), FONT.named, 170 ) : null;
+			return { id, i: Lc === L ? i + 1 : undefined, t, r: R_OF( id ), label: two ? two.a : said, label2: two ? two.b : '', w: two ? two.w : wide( said, FONT.named ),
+				grows: two ? ( t < 0.49 ? 'up' : ( t > 0.51 ? 'down' : '' ) ) : '', font: FONT.named };
+		} ) } );
 	} );
 	const byLevel = Array.from( { length: n }, () => [] );
 	beads.forEach( ( o ) => byLevel[ o.level ] && byLevel[ o.level ].push( o.id ) );
 	for ( let j = 0; byLevel.some( ( list ) => list[ j ] !== undefined ); j++ ) {      // a bead lane: one from each hop's height
-		rowsOf.push( { marks: byLevel.map( ( list, i ) => ( list[ j ] === undefined ? null : { id: list[ j ], i, t: i / L, r: 5, bead: true, label: cut( first( list[ j ] ), FONT.bead, 150 ), font: FONT.bead } ) ).filter( Boolean ) } );
+		rowsOf.push( { marks: byLevel.map( ( list, i ) => {
+			const label = list[ j ] === undefined ? '' : cut( first( list[ j ] ), FONT.bead, 150 );
+			return list[ j ] === undefined ? null : { id: list[ j ], i, t: i / L, r: 5, bead: true, label, w: wide( label, FONT.bead ), font: FONT.bead };
+		} ).filter( Boolean ) } );
 	}
 	let hLast = 0, ways = 1, beadsPut = 0, short = 0;                // short: by how much the first way that had no room was short of it
 	const lanesDrawn = [];
 	// walls: what is written at a height that is not one of the line's own pickers' (a longer way's picker, and their
-	// name): { t, reach }, how far left of the line is taken there. A mark keeps clear of whatever is written within
-	// a line's height of it; and a way's arc passes to the left of every name it has no picker of its own beside.
-	const walls = [], drop = B0.y - A0.y, beside = ( t1, t2 ) => Math.abs( t1 - t2 ) * drop < 2 * tx( 12 ) + 6;
+	// name): { t, reach, band }, how far left of the line is taken there, and from what height to what (band: a name
+	// of two lines is a line taller, the way it grows). A mark keeps clear of whatever is written within a line's
+	// height of it; and a way's arc passes to the left of every name it has no picker of its own beside: of a name
+	// of two lines, at its top and at its foot (fOver). bands: the same heights for each of the line's own pickers,
+	// and whoever is level with them.
+	const walls = [], drop = B0.y - A0.y;
+	const bandOf = ( mk ) => {
+		const y = A0.y + mk.t * drop, lh = mk.label2 ? tx( NAME_LH.named ) : 0, up = mk.grows === 'up' ? lh : ( mk.grows === 'down' ? 0 : lh / 2 );
+		return { y1: y - tx( 12 ) - up, y2: y + tx( 12 ) + lh - up };
+	};
+	const bands = c.map( ( id, j ) => bandOf( { t: j / L } ) );
+	const beside = ( b1, b2 ) => b1.y1 < b2.y2 + 6 && b2.y1 < b1.y2 + 6;
+	// the least of an arc's reach over a name's height: an arc is nearest the line at whichever end of the name is nearer an end of the way
+	const fOver = ( band ) => Math.min( ...[ band.y1, band.y2 ].map( ( y ) => fAt( Math.max( 0.02, Math.min( 0.98, ( y - A0.y ) / drop ) ) ) ) );
 	for ( const row of rowsOf ) {
 		let hh = hLast ? hLast + 26 : Math.max( 40, ...hops.map( ( hp ) => ( hp.half + 12 ) / fAt( ( hp.k + 0.5 ) / L ) ) );
 		row.marks.forEach( ( mk ) => {
@@ -1936,26 +1959,26 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 				hh = Math.max( hh, ( edge[ mk.i ] + mk.r + 4 ) / fAt( mk.t ) );
 			} else {
 				edge.forEach( ( e, j ) => {
-					if ( j > 0 && j < L && beside( j / L, mk.t ) ) {
+					if ( j > 0 && j < L && beside( bands[ j ], bandOf( mk ) ) ) {
 						hh = Math.max( hh, ( e + mk.r + 4 ) / fAt( mk.t ) );
 					}
 				} );
 			}
 			walls.forEach( ( w ) => {
-				if ( beside( w.t, mk.t ) ) {
+				if ( beside( w.band, bandOf( mk ) ) ) {
 					hh = Math.max( hh, ( w.reach + mk.r + 4 ) / fAt( mk.t ) );
 				}
 			} );
 		} );
 		if ( row.chain ) {
 			walls.forEach( ( w ) => {
-				hh = Math.max( hh, ( w.reach - 10 ) / fAt( w.t ) );
+				hh = Math.max( hh, ( w.reach - 10 ) / ( w.two ? fOver( w.band ) : fAt( w.t ) ) );
 			} );
 			for ( let j = 1; j < L && row.chain.length - 1 !== L; j++ ) {
 				hh = Math.max( hh, ( edge[ j ] - 10 ) / fAt( j / L ) );
 			}
 		}
-		const reach = Math.max( ...row.marks.map( ( mk ) => hh * fAt( mk.t ) + mk.r + 12 + wide( mk.label, mk.font ) ) );
+		const reach = Math.max( ...row.marks.map( ( mk ) => hh * fAt( mk.t ) + mk.r + 12 + mk.w ) );
 		if ( reach > leftRoom ) {
 			if ( row.chain ) {
 				short = short || reach - leftRoom;
@@ -1966,13 +1989,14 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 		hLast = hh;
 		const lane = ways;
 		row.marks.forEach( ( mk ) => {
-			const t = mk.t, p = K.onArc( A0, B0, -hh, t ), took = hh * fAt( t ) + mk.r + 20 + wide( mk.label, mk.font );
+			const t = mk.t, p = K.onArc( A0, B0, -hh, t ), took = hh * fAt( t ) + mk.r + 20 + mk.w, band = bandOf( mk );
 			if ( mk.i !== undefined ) {
 				edge[ mk.i ] = took;
+				bands[ mk.i ] = { y1: Math.min( bands[ mk.i ].y1, band.y1 ), y2: Math.max( bands[ mk.i ].y2, band.y2 ) };
 			} else {
-				walls.push( { t, reach: took } );
+				walls.push( { t, reach: took, band, two: !!mk.label2 } );
 				edge.forEach( ( e, j ) => {
-					if ( j > 0 && j < L && beside( j / L, t ) ) {
+					if ( j > 0 && j < L && beside( bands[ j ], band ) ) {
 						edge[ j ] = Math.max( e, took );                     // level with one of the line's pickers after all
 					}
 				} );
@@ -1990,7 +2014,7 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 					}
 				}
 			} else {
-				addNode( sc, mk.id, p, 'named', { side: 'left', label: mk.label, delay: 120 + lane * 40, o: way.picked ? 0.6 : 1, chain: lane } );
+				addNode( sc, mk.id, p, 'named', { side: 'left', label: mk.label, label2: mk.label2, grows: mk.grows, delay: 120 + lane * 40, o: way.picked ? 0.6 : 1, chain: lane } );
 			}
 		} );
 		if ( row.chain ) {
