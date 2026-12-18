@@ -278,6 +278,46 @@ def test_a_pattern_may_run_over_several_lines_and_name_its_month():
     assert [(e["start"], e["title"], e["timed"]) for e in entries] == [(T(2026, 12, 18, 18, 30), "ZINGARA: The Tour", True)]
 
 
+# A honky-tonk's calendar, as Skinny Dennis's page wrote it on 18 Dec 2026: the day once, its nights under it.
+TONK = """<div class="months"><span>December</span><span>January</span></div>
+<div><p>9:00 PM</p><p>A BAND WITH NO DAY OVER IT</p></div>
+<div class="day"><h3>SATURDAY, 12/19</h3>
+<div><p>3:00 PM</p><p>HAPPIEST OF HAPPY HOURS FT. SANTA'S ICE COLD PICKERS</p><p>Happy hour 'til 6pm every Saturday</p><p>NO COVER</p></div>
+<div><p>7:00 PM</p><p>ZG SMITH</p><p>$10 COVER | 21+</p></div>
+<div><p>9:00 PM</p><p>THE COUNTRYSIDERS</p><p>$10 COVER</p></div></div>
+<div class="day"><h3>SUNDAY, 12/20</h3>
+<div><p>9:00 PM</p><p>LIVESTOCK SWING</p><p>NO COVER | 21+</p></div></div>
+<div class="day"><h3>TUESDAY, 02/30</h3>
+<div><p>9:00 PM</p><p>A BAND ON A DAY THAT IS NO DAY</p></div></div>
+<div class="day"><h3>SATURDAY, 01/02</h3>
+<div><p>11:00 PM</p><p>LATE ONES</p></div></div>"""
+TONK_PATTERN = r"^(?:[A-Z]+DAY, (?P<month>\d{1,2})/(?P<day>\d{1,2})|(?P<start>\d{1,2}:\d\d) (?P<half>[AP]M)\n(?P<title>.+))$"
+
+
+def test_a_day_said_once_is_the_day_of_the_nights_under_it():
+    entries, note = sd.read_pattern(TONK, TONK_PATTERN, D(2026, 12, 18), "https://tonk.example/calendar/")
+    assert note == ""
+    assert [(e["start"], e["title"]) for e in entries] == [
+        (T(2026, 12, 19, 15, 0), "HAPPIEST OF HAPPY HOURS FT. SANTA'S ICE COLD PICKERS"),
+        (T(2026, 12, 19, 19, 0), "ZG SMITH"),
+        (T(2026, 12, 19, 21, 0), "THE COUNTRYSIDERS"),
+        (T(2026, 12, 20, 21, 0), "LIVESTOCK SWING"),
+        (T(2027, 1, 2, 23, 0), "LATE ONES")]             # January under December is next year's
+    # Left out, not guessed: the band above every day's line, and the one under a day that is no day,
+    # which is not given to the Sunday before it.
+    assert not [e for e in entries if "NO DAY" in e["title"]]
+
+
+def test_a_pattern_whose_every_night_names_its_own_day_reads_as_it_did():
+    """A day's line changes nothing for an expression that never meets one: the three St. Pete rooms' kind."""
+    entries, _ = sd.read_pattern(WITCH, WITCH_PATTERN, D(2026, 12, 18), "https://witch.example/about")
+    assert len(entries) == 3 and all(e["title"] for e in entries)
+    # A night that names a month and no day of it is still left out: it does not fall under the last day's line.
+    page = "<p>SATURDAY, 12/19</p><p>Dec</p><p>9:00 PM</p><p>HALF A DATE</p>"
+    half = r"^(?:[A-Z]+DAY, (?P<month>\d{1,2})/(?P<day>\d{1,2})|(?P<mon>[A-Z][a-z]{2})\n(?P<start>\d{1,2}:\d\d) (?P<half>[AP]M)\n(?P<title>.+))$"
+    assert sd.read_pattern(page, half, D(2026, 12, 18), "x") == ([], "")
+
+
 def test_a_time_said_once_is_both_ends_unless_the_first_hour_is_the_later():
     time = sd.dt.time
     assert sd.pattern_times("7", "9", "pm") == (time(19, 0), time(21, 0))

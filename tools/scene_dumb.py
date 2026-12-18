@@ -18,7 +18,8 @@ What it reads, all of it on the wiki, so adding a room needs no pull request (as
                              A <pre class="calendar-rules"> block on the page narrows what is kept.
                              A <pre class="calendar-pattern"> block is the room's own parser: one regular
                              expression, written when the room was learned, that finds a night in the
-                             words of its calendar page (read_pattern).
+                             words of its calendar page, or a day's line and the nights under it
+                             (read_pattern).
   Category:Recurring events  {{Jam}} and {{Recurring event}}: a weekday and a time, laid on the days ahead.
   Category:Festival editions and Category:Shows: what people wrote down themselves.
 
@@ -1193,6 +1194,13 @@ def read_pattern(page, pattern, today, base, seconds=2):
     It names what it found: month (a number) or mon (a month's name or its first three letters), day,
     year (where the page says it; otherwise the year that puts the night nearest today), title, tail
     (more of the title, from after the time), start, end, half (am or pm for both), starthalf.
+
+    Some pages say the day once, on a line of its own, and list that day's nights under it: a honky-tonk's
+    "SATURDAY, 12/19" and then three bands, each with its hour. Such a page is read by an expression of
+    two halves, one for a day's line and one for a night's. Where it meets a day and no title, that is the
+    day of every night it meets after, until it meets the next day's line. A night met before any day's
+    line is left out, and so are the nights under a day that is no day (2/30): a day is never guessed.
+
     The expression came off a wiki page, so it runs against the clock: one that will not finish in
     `seconds` is given up on, and says so. @return: (entries, a note or '')
     """
@@ -1202,15 +1210,22 @@ def read_pattern(page, pattern, today, base, seconds=2):
         return [], "the room's pattern is not a regular expression"
     text = "\n".join(page_lines(page))
     out = []
+    under = None          # the day of the last line met that named a day and no night
     try:
         with podcast_budget.budget(seconds, "a room's calendar pattern"):
             for match in regex.finditer(text):
                 found = {key: (value or "").strip() for key, value in match.groupdict().items()}
                 month = int(found["month"]) if found.get("month", "").isdigit() else month_number(found.get("mon"))
-                if not (1 <= month <= 12 and found.get("day", "").isdigit() and found.get("title")):
+                if 1 <= month <= 12 and found.get("day", "").isdigit():
+                    year = int(found["year"]) if found.get("year", "").isdigit() and len(found["year"]) == 4 else None
+                    day = nearest_day(month, int(found["day"]), today, year)
+                    if not found.get("title"):
+                        under = day                    # a day's own line: the nights under it are that day's
+                        continue
+                elif found.get("title") and not any(found.get(part) for part in ("month", "mon", "day", "year")):
+                    day = under                        # a night that names no day: the day it stands under
+                else:
                     continue
-                year = int(found["year"]) if found.get("year", "").isdigit() and len(found["year"]) == 4 else None
-                day = nearest_day(month, int(found["day"]), today, year)
                 if not day:
                     continue
                 begin, finish = pattern_times(found.get("start"), found.get("end"), found.get("half"), found.get("starthalf"))
