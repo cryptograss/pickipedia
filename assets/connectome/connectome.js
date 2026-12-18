@@ -162,6 +162,24 @@ function wide( text, font ) {
 	return pen.measureText( text ).width;
 }
 
+/**
+ * How wide the first letters of a name are as the browser drew them, `label` being those letters: where something
+ * stands beside a name already drawn (the play chip by the middle's name). The hidden canvas's guess is in the font
+ * asked for, and a browser may draw another (re, #connectome, 18 Dec 2026, 00:49Z); it is the answer only where
+ * nothing is drawn yet to measure (a frame out of sight).
+ */
+function drawnWide( text, label, font ) {
+	try {
+		const w = label ? text.getSubStringLength( 0, label.length ) : 0;
+		if ( w > 0 ) {
+			return w;
+		}
+	} catch ( e ) {
+		// more letters asked for than it holds, or nothing laid out: the guess
+	}
+	return wide( label, font );
+}
+
 /*
  * A name where the whole of it won't go (Justin, #connectome, 4 Dec 2026, 02:54Z: "Let's make the allowed length of
  * names before truncation longer ... Also, if truncation is needed, let's have a system for determining short names,
@@ -5365,13 +5383,14 @@ function drawPiece( g, d ) {
 		return;
 	}
 	const y = d.below ? R + 17 + down( d.kind === 'subject' ? 17 : 13 ) : ( d.sub ? -R - 7 - tx( 14 ) : -R - 8 );
-	const name = s( 'a', { href: address( { m: d.piece } ), 'aria-label': 'Go to ' + c.name }, s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label ) );
+	const said = s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label );
+	const name = s( 'a', { href: address( { m: d.piece } ), 'aria-label': 'Go to ' + c.name }, said );
 	if ( d.sub ) {
 		name.appendChild( s( 'text', { class: 'sub', x: d.sdx || 0, y: y + tx( 14 ), 'text-anchor': 'middle' }, d.sub ) );
 	}
 	g.appendChild( name );
 	if ( d.play ) {
-		g.appendChild( playChip( ( d.dx || 0 ) + wide( d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
+		g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( said, d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
 	}
 }
 
@@ -5555,7 +5574,7 @@ const draw = {
 		instLine( text, d.inst || '' );
 		g.appendChild( s( 'a', { href: address( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, text ) );
 		if ( d.play && big && !d.at && !d.side ) {                   // their music, by their name (pickerPlay)
-			g.appendChild( playChip( ( d.dx || 0 ) + wide( label, FONT.subject ) / 2 + 6, at.y - tx( 5.5 ), d.play, '', d.playSay ) );
+			g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( text, label, FONT.subject ) / 2 + 6, at.y - tx( 5.5 ), d.play, '', d.playSay ) );
 		}
 	},
 	line( g, d ) {
@@ -5793,8 +5812,11 @@ const sig = {
 		// A piece, a song or a page sets its name down by how big words are (T: drawPiece's down() and tx()), so it is
 		// drawn afresh when that changes. It was not: in a picture, whose words are bigger, a name that came out the
 		// same letters stayed where a screen's had it, on its mark and under the line below it (seen 11 Dec 2026, a
-		// record's own graph saved from production: "Old & In The Way" over its own second line).
-		d.stands === 'picker' ? '' : T ].join( '|' ),
+		// record's own graph saved from production: "Old & In The Way" over its own second line). Nor was the picker
+		// in the middle, whose play chip stands by the end of their name: words a step bigger (the wheel out a step, a
+		// wider frame), and the name grew under the chip (Justin, #connectome, 18 Dec 2026, 00:39Z: "the green rabbit
+		// player buttons sometimes overlaps the name of the central node - only the central node - when it's playable").
+		d.stands === 'picker' && d.kind !== 'subject' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o, !!d.warp, !!d.ahead ] :
 		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
