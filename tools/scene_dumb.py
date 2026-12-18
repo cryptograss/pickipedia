@@ -41,6 +41,7 @@ site that serves a browser and refuses this is a site that said no. It asks robo
 for an answer; a robots.txt that is itself refused (401, 403) is a no, and one that is not there is a yes.
 It keeps a site's own Crawl-delay between requests,
 from one run to the next: a wait of more than a few seconds is left for a later run, not slept through.
+A Crawl-delay written above every User-agent line is taken as written for everyone (delay_for_all).
 It never follows an address into our own network (podcast_net.assert_safe_url, at every hop). It keeps
 what it fetched (so a build with no network gives the same answer). It remembers an address that failed
 and leaves it alone: half an hour, then an hour, and so on up to six. And it stops fetching when its
@@ -592,6 +593,39 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
 # The network: asked politely, kept, and never trusted with our own addresses.
 # ---------------------------------------------------------------------------------------------------------
 
+def delay_for_all(text):
+    """
+    The longest Crawl-delay a robots.txt writes for everyone in a way urllib.robotparser drops.
+
+    The parser gives a reader its own group's delay, or that of the file's first group for "*", and only a
+    whole number. It gives nothing for a Crawl-delay written before any User-agent line (seven of the 59
+    hosts read on 18 Dec 2026 begin "Crawl-delay: 10": the Bluebird, Cannery Hall, 3rd and Lindsley), for
+    one in a later group for "*", or for "2.5". A site that wrote a delay down meant it, so those are read
+    here, plainly: a group is the User-agent lines that stand together and the rules under them. A delay
+    written for another reader by name is not ours. @return: seconds, 0 where there is none
+    """
+    longest, agents, in_rules = 0.0, [], False
+    for raw in text.splitlines():
+        key, colon, value = raw.split("#", 1)[0].partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if not colon:
+            continue
+        if key == "user-agent":
+            if in_rules:
+                agents, in_rules = [], False
+            agents.append(value)
+        elif key in ("allow", "disallow", "crawl-delay", "request-rate"):
+            in_rules = bool(agents)
+            if key == "crawl-delay" and (not agents or "*" in agents):
+                try:
+                    seconds = float(value)
+                except ValueError:
+                    continue
+                if 0 < seconds < float("inf"):
+                    longest = max(longest, seconds)
+    return longest
+
+
 class _Guarded(urllib.request.HTTPRedirectHandler):
     """A redirect is a new address: it is checked like the first."""
 
@@ -867,16 +901,20 @@ class Net:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(text.splitlines())
                 parser.shut = text.startswith("# refused")
+                parser.for_all = delay_for_all(text)
             self._robots[origin] = parser
         parser = self._robots[origin]
         if parser is None:
             return "unread"
         if parser.shut:
             return "shut"
+        # The delay the parser reads for us, where it reads one; else the one the file writes for everyone.
+        own = None
         try:
-            self.delay[host] = float(parser.crawl_delay(USER_AGENT) or 0)
+            own = parser.crawl_delay(USER_AGENT)
         except (TypeError, ValueError):
             pass
+        self.delay[host] = float(own) if own else parser.for_all
         return "yes" if parser.can_fetch(USER_AGENT, url) else "no"
 
     def get(self, url):

@@ -781,6 +781,49 @@ def test_a_long_crawl_delay_is_kept_from_one_run_to_the_next_and_never_slept_thr
     assert clock.slept == []                         # its twenty seconds were kept each time, and none slept through
 
 
+def test_a_crawl_delay_written_for_everyone_is_read_where_the_parser_drops_it():
+    """Seven of the 59 hosts read on 18 Dec 2026 begin their robots.txt as the first of these does."""
+    assert sd.delay_for_all("Crawl-delay: 10\nUser-agent: *\nDisallow:\nSitemap: https://a.example/sitemap.xml\n") == 10
+    # a later group for everyone: the parser keeps only the file's first
+    assert sd.delay_for_all("User-agent: *\nDisallow:\n\nUser-agent: *\nCrawl-delay: 10\n") == 10
+    assert sd.delay_for_all("User-agent: *\nCrawl-delay: 2.5   # be gentle\n") == 2.5
+    assert sd.delay_for_all("User-agent: slowbot\nUser-agent: *\nCrawl-delay: 4\n") == 4
+    # written for somebody else by name: not ours (Wix writes these for dotbot and AhrefsBot)
+    assert sd.delay_for_all("User-agent: *\nAllow: /\n\nUser-agent: dotbot\nCrawl-delay: 10\n\n"
+                            "User-agent: AhrefsBot\nCrawl-delay: 10\n") == 0
+    # the longest, where it says more than one; and nonsense is no delay at all
+    assert sd.delay_for_all("Crawl-delay: 5\nUser-agent: *\nCrawl-delay: 20\n") == 20
+    for nonsense in ("Crawl-delay: soon\n", "Crawl-delay: -3\n", "Crawl-delay: inf\n", "Crawl-delay: nan\n", ""):
+        assert sd.delay_for_all(nonsense) == 0
+
+
+def test_a_delay_above_every_user_agent_line_is_kept_between_requests_and_builds(tmp_path, open_door):
+    opener = FakeOpener({"https://first.example/robots.txt": b"Crawl-delay: 10\nUser-agent: *\nDisallow:\n",
+                         "https://first.example/shows": b"<p>shows</p>"})
+    clock = Clock()
+
+    def run():
+        net = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=opener)
+        return net, net.get("https://first.example/shows")
+
+    net, page = run()                                # robots.txt is this build's one request to the host
+    assert page is None and net.waited == ["https://first.example/shows"] and net.delay["first.example"] == 10
+    assert opener.asked == ["https://first.example/robots.txt"] and clock.slept == []
+    clock.now += 300                                 # the next build
+    net, page = run()
+    assert page.text == "<p>shows</p>" and net.waited == []
+    assert opener.asked == ["https://first.example/robots.txt", "https://first.example/shows"]
+
+
+def test_a_delay_written_for_us_stands_over_one_written_for_everyone(tmp_path, open_door):
+    robots = b"Crawl-delay: 30\nUser-agent: PickiPedia Scene Dumb\nCrawl-delay: 2\nDisallow:\n\nUser-agent: *\nDisallow:\n"
+    opener = FakeOpener({"https://kind.example/robots.txt": robots, "https://kind.example/a": b"a"})
+    clock = Clock()
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://kind.example/a").text == "a" and net.delay["kind.example"] == 2
+    assert clock.slept == [2.0]
+
+
 def test_no_robots_file_is_a_yes_and_a_kept_copy_is_not_fetched_twice(tmp_path, open_door):
     opener = FakeOpener({"https://b.example/cal": b"BEGIN:VCALENDAR"})
     clock = Clock()
