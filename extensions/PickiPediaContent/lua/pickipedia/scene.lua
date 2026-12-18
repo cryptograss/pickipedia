@@ -12,11 +12,13 @@
 -- "Tonight" lasts until three in the morning: a show that started at ten is still tonight at one.
 --
 -- This file is the module. Module:Scene on the wiki is a shim that requires it, so that what runs is what
--- was reviewed (as lua/pickipedia/studio.lua). Until the branch that adds this file is merged, the wiki's
--- Module:Scene holds a copy of it.
+-- was reviewed (as lua/pickipedia/studio.lua). It becomes one once this file and its stylesheet are
+-- deployed; until then it holds a copy of the first drawing, with its styles written out.
 --
--- Colours are written the way resources/night/night.less reads them: an ink it knows (#2b1d12, #555,
--- #777, #9a3b1b, #4a7c59) turns to night's by itself, and anything with a ground of its own names its ink.
+-- No look is stated here. Every part of the page has a class, each written whole and in double quotes, and
+-- each has its rule in resources/ext.pickipediaContent.css ("a scene's page"); night's colours for them are
+-- one rule in resources/night/night.less. tests/check-classes.php holds the two files to each other and
+-- refuses a style attribute written in this one.
 
 local p = {}
 
@@ -34,10 +36,6 @@ local ZONES = { -- hours east of UTC in winter, and whether the clocks change (t
 local DAYS = { [0] = 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' }
 local MONTHS = { 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
 	'October', 'November', 'December' }
-
-local INK, SOFT, MUTED, RUST, GREEN = '#2b1d12', '#555', '#777', '#9a3b1b', '#4a7c59'
-local LINE = 'rgba(120,100,80,.28)'
-local MONO = 'ui-monospace,Menlo,Consolas,monospace'
 
 ---------------------------------------------------------------------------------------------------------
 -- Days, counted from 1 January 1970, with no help from the box's own clock or zone.
@@ -153,19 +151,41 @@ local function extlink( url, label )
 	return '[' .. url .. ' ' .. label .. ']'
 end
 
-local function span( style, inner ) return '<span style="' .. style .. '">' .. inner .. '</span>' end
-local function div( style, inner ) return '<div style="' .. style .. '">' .. inner .. '</div>' end
-
-local function chip( text, ground, ink )
-	return span( 'display:inline-block;font:700 .66em/1.5 ' .. MONO .. ';letter-spacing:.08em;padding:0 .45em;'
-		.. 'border-radius:2px;vertical-align:.12em;white-space:nowrap;background:' .. ground .. ';color:' .. ( ink or '#fff' ),
-		text )
+-- A name that may not be a page yet, as a link: only where it can be a title at all. It comes from a
+-- listing, and a bracket or a bar in it would be read as markup.
+local function redlink( name )
+	name = tostring( name or '' )
+	if name == '' or name:find( '[%[%]{}|<>#\n]' ) then return esc( name ) end
+	return '[[' .. name .. ']]'
 end
 
-local function kicker( text, ink )
-	return span( 'font:600 .7em/1.4 ' .. MONO .. ';letter-spacing:.14em;text-transform:uppercase;color:'
-		.. ( ink or MUTED ), text )
+-- The class names given that are not false or nil, as one attribute's worth.
+local function classes( ... )
+	local names = {}
+	for i = 1, select( '#', ... ) do
+		local name = select( i, ... )
+		if name then names[#names + 1] = name end
+	end
+	return table.concat( names, ' ' )
 end
+
+local function span( class, inner ) return '<span class="' .. class .. '">' .. inner .. '</span>' end
+local function div( class, inner ) return '<div class="' .. class .. '">' .. inner .. '</div>' end
+local function block( inner ) return '<div>' .. inner .. '</div>' end
+
+-- A word on a ground of its own: what kind of night it is, or (status) what became of it.
+local function chip( text, status )
+	return span( classes( "pp-scene-chip", status and "pp-scene-chip--status" ), text )
+end
+
+-- A small label in capitals; rust where it heads something, grey where it only says.
+local function kicker( text, rust )
+	return span( classes( "pp-scene-kicker", rust and "pp-scene-kicker--rust" ), text )
+end
+
+-- How much is on that day, as a height: tenths of the busiest day, each a class of its own.
+local BAR = { "pp-scene-bar-1", "pp-scene-bar-2", "pp-scene-bar-3", "pp-scene-bar-4", "pp-scene-bar-5",
+	"pp-scene-bar-6", "pp-scene-bar-7", "pp-scene-bar-8", "pp-scene-bar-9", "pp-scene-bar-10" }
 
 ---------------------------------------------------------------------------------------------------------
 -- The file
@@ -218,15 +238,15 @@ local function nightLine( row, big, noVenue )
 	else
 		name = extlink( row.url, title )
 	end
-	local bits = { span( 'font-weight:600', name ) }
+	local bits = { span( "pp-scene-name", name ) }
 	if row.page and row.page ~= '' and row.url ~= '' then bits[#bits + 1] = extlink( row.url, '↗' ) end
-	if KIND[row.kind] then bits[#bits + 1] = chip( KIND[row.kind], RUST ) end
+	if KIND[row.kind] then bits[#bits + 1] = chip( KIND[row.kind] ) end
 	for _, known in ipairs( row.known ) do
-		bits[#bits + 1] = span( 'white-space:nowrap', span( 'color:' .. RUST, '★' ) .. ' ' .. wikilink( known ) )
+		bits[#bits + 1] = span( "pp-nowrap", span( "pp-scene-star", '★' ) .. ' ' .. wikilink( known ) )
 	end
-	if row.status == 'sold out' then bits[#bits + 1] = chip( 'SOLD OUT', '#777' ) end
-	if row.status == 'cancelled' then bits[#bits + 1] = chip( 'CANCELLED', '#777' ) end
-	if row.status == 'postponed' then bits[#bits + 1] = chip( 'POSTPONED', '#777' ) end
+	if row.status == 'sold out' then bits[#bits + 1] = chip( 'SOLD OUT', true ) end
+	if row.status == 'cancelled' then bits[#bits + 1] = chip( 'CANCELLED', true ) end
+	if row.status == 'postponed' then bits[#bits + 1] = chip( 'POSTPONED', true ) end
 	local where = {}
 	if not noVenue and row.venue and row.venue ~= '' then
 		where[#where + 1] = ( row.venue_page and row.venue_page ~= '' )
@@ -234,21 +254,19 @@ local function nightLine( row, big, noVenue )
 	end
 	if row.price and row.price ~= '' then
 		if fold( row.price ) == 'free' then
-			where[#where + 1] = span( 'color:' .. GREEN .. ';font-weight:600', 'free' )
+			where[#where + 1] = span( "pp-scene-free", 'free' )
 		else
 			where[#where + 1] = esc( row.price )
 		end
 	end
 	if #where > 0 then
-		bits[#bits + 1] = span( 'color:' .. SOFT .. ';font-size:.92em', table.concat( where, ' · ' ) )
+		bits[#bits + 1] = span( "pp-scene-where", table.concat( where, ' · ' ) )
 	end
 	local time = clock( row.start )
-	local ours = ( KIND[row.kind] or #row.known > 0 ) and ';background:rgba(154,59,27,.07);color:' .. INK or ''
-	return div( 'display:flex;gap:0 .7em;align-items:baseline;padding:' .. ( big and '.3em' or '.16em' )
-			.. ' 0;border-top:1px solid ' .. LINE .. ( big and ';font-size:1.06em' or '' ) .. ours,
-		span( 'flex:0 0 ' .. ( big and '5em' or '4.7em' ) .. ';text-align:right;white-space:nowrap;font:600 .8em/1.5 '
-			.. MONO .. ';color:' .. RUST, time ~= '' and time or '·' )
-		.. span( 'flex:1 1 0;min-width:0', table.concat( bits, ' ' ) ) )
+	local ours = KIND[row.kind] or #row.known > 0 -- a jam or a session, or a picker with a page here
+	return div( classes( "pp-scene-night", big and "pp-scene-night--big", ours and "pp-scene-night--ours" ),
+		span( classes( "pp-scene-time", "pp-scene-night-time" ), time ~= '' and time or '·' )
+		.. span( "pp-scene-night-what", table.concat( bits, ' ' ) ) )
 end
 
 local function nightsOn( rows, day )
@@ -271,15 +289,15 @@ local function masthead( args, file, now, scene )
 			place[#place + 1] = esc( args[key] )
 		end
 	end
-	out[#out + 1] = div( '', kicker( 'A music scene' .. ( #place > 0 and ' · ' .. table.concat( place, ' · ' ) or '' ), RUST ) )
+	out[#out + 1] = block( kicker( 'A music scene' .. ( #place > 0 and ' · ' .. table.concat( place, ' · ' ) or '' ), true ) )
 	if args.blurb and args.blurb ~= '' then
-		out[#out + 1] = div( 'font-size:1.12em;line-height:1.45;margin:.25em 0 .2em;max-width:46em;color:' .. INK, args.blurb )
+		out[#out + 1] = div( "pp-scene-blurb", args.blurb )
 	end
 	if args.includes and args.includes ~= '' then
-		out[#out + 1] = div( 'color:' .. SOFT .. ';font-size:.94em', span( 'font-style:italic', 'Takes in ' ) .. args.includes )
+		out[#out + 1] = div( "pp-scene-aside", '<i>Takes in </i>' .. args.includes )
 	end
 	if args.genres and args.genres ~= '' then
-		out[#out + 1] = div( 'color:' .. SOFT .. ';font-size:.94em', span( 'font-style:italic', 'You\'ll hear ' ) .. esc( args.genres ) )
+		out[#out + 1] = div( "pp-scene-aside", '<i>You\'ll hear </i>' .. esc( args.genres ) )
 	end
 	if file then
 		local ahead = 0
@@ -292,18 +310,20 @@ local function masthead( args, file, now, scene )
 		if #file.standing > 0 then stats[#stats + 1] = plural( #file.standing, 'standing night' ) end
 		if #file.festivals > 0 then stats[#stats + 1] = plural( #file.festivals, 'festival' ) end
 		if #file.pickers > 0 then stats[#stats + 1] = plural( #file.pickers, 'picker' ) end
-		if #stats > 0 then out[#out + 1] = div( 'margin-top:.45em', kicker( table.concat( stats, '  ·  ' ) ) ) end
+		if #stats > 0 then out[#out + 1] = div( "pp-scene-stats", kicker( table.concat( stats, '  ·  ' ) ) ) end
 	end
 	if now then
 		local hour = now.hour
 		local part = hour < 5 and 'the small hours' or hour < 12 and 'morning' or hour < 17 and 'afternoon'
 			or hour < 21 and 'evening' or 'night'
-		out[#out + 1] = div( 'margin-top:.15em;font-size:.94em;color:' .. SOFT,
+		out[#out + 1] = div( classes( "pp-scene-aside", "pp-scene-now" ),
 			'It\'s ' .. dayWords( now.day ) .. ', ' .. part .. ' in ' .. esc( scene ) .. '.' )
 	end
-	local class = args.status == 'proposed' and ' class="bot-proposal"' or ''
-	return '<div' .. class .. ' style="border-top:4px solid ' .. RUST .. ';border-bottom:1px solid ' .. LINE
-		.. ';padding:.55em 0 .65em;margin:0 0 .4em">' .. table.concat( out ) .. '</div>'
+	local inner = table.concat( out )
+	-- While nobody has verified the scene's box, say so the way the verify button counts it: an element
+	-- whose class is bot-proposal and nothing else (PickiPediaVerification, PageHooks.php).
+	if args.status == 'proposed' then inner = '<div class="bot-proposal">' .. inner .. '</div>' end
+	return div( "pp-scene-masthead", inner )
 end
 
 -- Fourteen days at a glance: a bar for how much is on, a note for a jam, a star for a picker we know.
@@ -325,35 +345,31 @@ local function glance( file, now, days )
 		local day = now.night + offset
 		local c = counts[offset]
 		local y, m, d = civilFromDays( day )
-		local height = c.n == 0 and 0 or math.max( 3, math.floor( c.n / most * 30 + 0.5 ) )
+		local height = c.n == 0 and 0 or math.max( 1, math.floor( c.n / most * 10 + 0.5 ) ) -- in tenths
 		local marks = ( c.jam and '♪' or '' ) .. ( c.star and '★' or '' )
-		local inner = span( 'display:block;font:600 .62em/1.5 ' .. MONO .. ';letter-spacing:.1em;color:' .. MUTED,
-				DAYS[weekday( day )]:sub( 1, 3 ):upper() )
-			.. span( 'display:block;font-size:1.15em;font-weight:700;line-height:1.1;color:' .. INK, tostring( d ) )
-			.. span( 'display:block;height:30px;position:relative',
-				span( 'display:block;position:absolute;left:18%;right:18%;bottom:0;height:' .. height
-					.. 'px;background:' .. RUST .. ';color:#fff', '' ) )
-			.. span( 'display:block;font:600 .66em/1.5 ' .. MONO .. ';color:' .. SOFT, c.n > 0 and tostring( c.n ) or '·' )
-			.. span( 'display:block;font-size:.7em;line-height:1.2;height:1.2em;color:' .. RUST, marks )
-		boxes[#boxes + 1] = span( 'display:inline-block;vertical-align:top;width:3.1em;text-align:center;padding:.25em 0 .1em;margin:0 .12em .3em 0;'
-				.. 'border:1px solid ' .. LINE .. ( offset == 0 and ';border-top:3px solid ' .. RUST or ';border-top:3px solid ' .. LINE ),
+		local inner = span( "pp-scene-day-name", DAYS[weekday( day )]:sub( 1, 3 ):upper() )
+			.. span( "pp-scene-day-date", tostring( d ) )
+			.. span( "pp-scene-day-bar", height > 0 and span( classes( "pp-scene-bar", BAR[height] ), '' ) or '' )
+			.. span( "pp-scene-day-count", c.n > 0 and tostring( c.n ) or '·' )
+			.. span( "pp-scene-day-marks", marks )
+		boxes[#boxes + 1] = span( classes( "pp-scene-day", offset == 0 and "pp-scene-day--tonight" ),
 			'[[#' .. ( offset == 0 and 'Tonight' or 'd' .. isoOf( day ) ) .. '|' .. inner .. ']]' )
 	end
-	return div( 'margin:.5em 0 .2em;line-height:1', table.concat( boxes ) )
-		.. div( 'margin:0 0 .6em', kicker( 'the bar is how much is on  ·  ♪ a jam or session  ·  ★ a picker with a page here' ) )
+	return div( "pp-scene-glance", table.concat( boxes ) )
+		.. div( "pp-scene-legend", kicker( 'the bar is how much is on  ·  ♪ a jam or session  ·  ★ a picker with a page here' ) )
 end
 
 local function tonight( file, now )
 	local on = nightsOn( file.rows, now.night )
 	local out = { '\n== Tonight ==\n' }
-	out[#out + 1] = div( 'margin:-.2em 0 .35em', kicker( dayWords( now.night ) .. '  ·  ' .. plural( #on, 'night' ) .. ' on', RUST ) )
+	out[#out + 1] = div( "pp-scene-subhead", kicker( dayWords( now.night ) .. '  ·  ' .. plural( #on, 'night' ) .. ' on', true ) )
 	if #on == 0 then
-		out[#out + 1] = div( 'padding:.5em 0;color:' .. SOFT .. ';font-style:italic',
+		out[#out + 1] = div( "pp-scene-note",
 			'Nothing on the calendars we read for tonight. That is not the same as nothing on: see the rooms below.' )
 	else
 		local lines = {}
 		for _, row in ipairs( on ) do lines[#lines + 1] = nightLine( row, true ) end
-		out[#out + 1] = div( 'border-bottom:1px solid ' .. LINE, table.concat( lines ) )
+		out[#out + 1] = div( "pp-scene-nights", table.concat( lines ) )
 	end
 	return table.concat( out )
 end
@@ -366,17 +382,16 @@ local function ahead( file, now, days )
 		if #on > 0 then
 			local lines = {}
 			for _, row in ipairs( on ) do lines[#lines + 1] = nightLine( row, false ) end
-			cards[#cards + 1] = div( 'break-inside:avoid;display:inline-block;width:100%;margin:0 0 1.1em',
+			cards[#cards + 1] = div( "pp-scene-card",
 				'<span id="d' .. isoOf( day ) .. '"></span>'
-				.. div( 'display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid ' .. RUST
-						.. ';padding-bottom:.15em',
-					span( 'font-size:1.08em;font-weight:700', ( offset == 1 and 'Tomorrow · ' or '' ) .. dayWords( day ) )
+				.. div( "pp-scene-card-head",
+					span( "pp-scene-card-day", ( offset == 1 and 'Tomorrow · ' or '' ) .. dayWords( day ) )
 					.. kicker( plural( #on, 'night' ) ) )
 				.. table.concat( lines ) )
 		end
 	end
 	if #cards == 0 then return '' end
-	return '\n== The days ahead ==\n' .. div( 'column-width:23em;column-gap:2em', table.concat( cards ) )
+	return '\n== The days ahead ==\n' .. div( "pp-scene-days", table.concat( cards ) )
 end
 
 local WEEK = { 1, 2, 3, 4, 5, 6, 0 } -- Monday first, as weekday()
@@ -395,7 +410,7 @@ local function standing( file, now )
 		end
 	end
 	local function line( night )
-		local bits = { span( 'font-weight:600', wikilink( night.page, esc( night.name ) ) ) }
+		local bits = { span( "pp-scene-name", wikilink( night.page, esc( night.name ) ) ) }
 		if night.proposed then bits[#bits + 1] = kicker( 'unverified' ) end
 		local small = {}
 		if night.venue and night.venue ~= '' then
@@ -406,10 +421,10 @@ local function standing( file, now )
 		if night.recurrence and fold( night.recurrence ) ~= 'weekly' then small[#small + 1] = esc( night.recurrence ) end
 		if night.admission and night.admission ~= '' then small[#small + 1] = esc( night.admission ) end
 		local time = clock( night.start )
-		return div( 'padding:.2em 0;border-top:1px solid ' .. LINE,
-			( time ~= '' and span( 'font:600 .78em/1.5 ' .. MONO .. ';color:' .. RUST, time ) .. ' ' or '' )
+		return div( "pp-scene-standing",
+			( time ~= '' and span( "pp-scene-time", time ) .. ' ' or '' )
 			.. table.concat( bits, ' ' )
-			.. ( #small > 0 and div( 'font-size:.88em;color:' .. SOFT, table.concat( small, ' · ' ) ) or '' ) )
+			.. ( #small > 0 and div( "pp-scene-detail", table.concat( small, ' · ' ) ) or '' ) )
 	end
 	local cols = {}
 	for _, wd in ipairs( WEEK ) do
@@ -417,15 +432,15 @@ local function standing( file, now )
 		local lines = {}
 		for _, night in ipairs( nights ) do lines[#lines + 1] = line( night ) end
 		local today = now and weekday( now.night ) == wd
-		cols[#cols + 1] = div( 'flex:1 1 9.5em;min-width:0;border-top:3px solid ' .. ( today and RUST or LINE ) .. ';padding-top:.2em',
-			div( '', kicker( DAYS[wd] .. ( today and ' · tonight' or '' ), today and RUST or MUTED ) )
-			.. ( #lines > 0 and table.concat( lines ) or div( 'color:' .. MUTED .. ';padding:.2em 0', '·' ) ) )
+		cols[#cols + 1] = div( classes( "pp-scene-weekday", today and "pp-scene-weekday--tonight" ),
+			block( kicker( DAYS[wd] .. ( today and ' · tonight' or '' ), today ) )
+			.. ( #lines > 0 and table.concat( lines ) or div( "pp-scene-none", '·' ) ) )
 	end
-	local out = '\n== Every week ==\n' .. div( 'display:flex;flex-wrap:wrap;gap:.2em 1em', table.concat( cols ) )
+	local out = '\n== Every week ==\n' .. div( "pp-scene-week", table.concat( cols ) )
 	if #loose > 0 then
 		local lines = {}
 		for _, night in ipairs( loose ) do lines[#lines + 1] = line( night ) end
-		out = out .. div( 'margin-top:.6em', kicker( 'no weekday on its page yet' ) .. table.concat( lines ) )
+		out = out .. div( "pp-scene-loose", kicker( 'no weekday on its page yet' ) .. table.concat( lines ) )
 	end
 	return out
 end
@@ -438,42 +453,41 @@ local function rooms( file )
 	if #file.venues == 0 then return '' end
 	local cards = {}
 	for _, room in ipairs( file.venues ) do
-		local head = { span( 'font-size:1.05em;font-weight:700', wikilink( room.page, esc( room.name ) ) ) }
+		local head = { span( "pp-scene-room-name", wikilink( room.page, esc( room.name ) ) ) }
 		if room.proposed then head[#head + 1] = kicker( 'unverified' ) end
 		local lines = {}
 		local what = {}
 		if room.type and room.type ~= '' then what[#what + 1] = esc( room.type ) end
 		if room.city and room.city ~= '' then what[#what + 1] = esc( room.city ) end
-		if #what > 0 then lines[#lines + 1] = div( '', kicker( table.concat( what, ' · ' ) ) ) end
+		if #what > 0 then lines[#lines + 1] = block( kicker( table.concat( what, ' · ' ) ) ) end
 		local where = {}
 		if room.address and room.address ~= '' then where[#where + 1] = esc( room.address ) end
 		if room.phone and room.phone ~= '' then where[#where + 1] = esc( room.phone ) end
-		if #where > 0 then lines[#lines + 1] = div( 'font-size:.92em;color:' .. SOFT, table.concat( where, ' · ' ) ) end
+		if #where > 0 then lines[#lines + 1] = div( "pp-scene-where", table.concat( where, ' · ' ) ) end
 		local links = {}
 		if room.website and room.website ~= '' then links[#links + 1] = extlink( room.website, 'site' ) end
 		if room.calendar and room.calendar ~= '' then links[#links + 1] = extlink( room.calendar, 'calendar' ) end
 		local count = tonumber( room.count ) or 0
 		if count > 0 then
-			links[#links + 1] = span( 'color:' .. RUST .. ';font-weight:600', plural( count, 'night' ) .. ' ahead' )
+			links[#links + 1] = span( "pp-scene-ahead", plural( count, 'night' ) .. ' ahead' )
 		elseif room.reader and room.reader ~= '' then
-			links[#links + 1] = span( 'color:' .. MUTED, 'nothing listed just now' )
+			links[#links + 1] = span( "pp-scene-muted", 'nothing listed just now' )
 		elseif room.calendar and room.calendar ~= '' then
-			links[#links + 1] = span( 'color:' .. MUTED, 'a calendar no machine reads' )
+			links[#links + 1] = span( "pp-scene-muted", 'a calendar no machine reads' )
 		else
-			links[#links + 1] = span( 'color:' .. MUTED, 'no calendar on its page yet' )
+			links[#links + 1] = span( "pp-scene-muted", 'no calendar on its page yet' )
 		end
-		lines[#lines + 1] = div( 'font-size:.9em', table.concat( links, ' · ' ) )
-		cards[#cards + 1] = div( 'break-inside:avoid;display:inline-block;width:100%;margin:0 0 .55em;padding:.3em 0 .1em;border-top:1px solid ' .. LINE,
-			div( '', table.concat( head, ' ' ) ) .. table.concat( lines ) )
+		lines[#lines + 1] = div( "pp-scene-room-links", table.concat( links, ' · ' ) )
+		cards[#cards + 1] = div( "pp-scene-room", block( table.concat( head, ' ' ) ) .. table.concat( lines ) )
 	end
-	return '\n== Rooms ==\n' .. div( 'column-width:17em;column-gap:1.6em', table.concat( cards ) )
+	return '\n== Rooms ==\n' .. div( "pp-scene-rooms", table.concat( cards ) )
 end
 
 local function festivals( file )
 	if #file.festivals == 0 then return '' end
 	local lines = {}
 	for _, fest in ipairs( file.festivals ) do
-		local bits = { span( 'font-weight:700', wikilink( fest.page, esc( fest.name ) ) ) }
+		local bits = { span( "pp-scene-fest-name", wikilink( fest.page, esc( fest.name ) ) ) }
 		if fest.proposed then bits[#bits + 1] = kicker( 'unverified' ) end
 		local small = {}
 		for _, edition in ipairs( list( fest.editions ) ) do
@@ -487,8 +501,8 @@ local function festivals( file )
 		if fest.venue and fest.venue ~= '' then small[#small + 1] = esc( fest.venue ) end
 		if fest.city and fest.city ~= '' then small[#small + 1] = esc( fest.city ) end
 		if fest.website and fest.website ~= '' then small[#small + 1] = extlink( fest.website, 'site' ) end
-		lines[#lines + 1] = div( 'padding:.25em 0;border-top:1px solid ' .. LINE,
-			table.concat( bits, ' ' ) .. ' ' .. span( 'color:' .. SOFT .. ';font-size:.92em', table.concat( small, ' · ' ) ) )
+		lines[#lines + 1] = div( "pp-scene-fest",
+			table.concat( bits, ' ' ) .. ' ' .. span( "pp-scene-where", table.concat( small, ' · ' ) ) )
 	end
 	return '\n== Festivals ==\n' .. table.concat( lines )
 end
@@ -496,9 +510,9 @@ end
 local function pickers( file, scene )
 	if #file.pickers == 0 then return '' end
 	local names = {}
-	for _, name in ipairs( file.pickers ) do names[#names + 1] = span( 'white-space:nowrap', wikilink( name ) ) end
-	return '\n== Pickers ==\n' .. div( 'margin-bottom:.3em', kicker( plural( #names, 'picker' ) .. ' whose page says ' .. esc( scene ) ) )
-		.. div( 'line-height:1.9', table.concat( names, ' ' .. span( 'color:' .. MUTED, '·' ) .. ' ' ) )
+	for _, name in ipairs( file.pickers ) do names[#names + 1] = span( "pp-nowrap", wikilink( name ) ) end
+	return '\n== Pickers ==\n' .. div( "pp-scene-subhead", kicker( plural( #names, 'picker' ) .. ' whose page says ' .. esc( scene ) ) )
+		.. div( "pp-scene-names", table.concat( names, ' ' .. span( "pp-scene-muted", '·' ) .. ' ' ) )
 end
 
 local function toLearn( file, args, scene )
@@ -509,23 +523,21 @@ local function toLearn( file, args, scene )
 			lines[#lines + 1] = '\n* ' .. wikilink( lead.page, esc( lead.name ) )
 				.. ( ( lead.url and lead.url ~= '' ) and ' · ' .. extlink( lead.url, 'what was sent' ) or '' )
 		end
-		out[#out + 1] = div( '', kicker( 'sent in, waiting to be read' ) ) .. table.concat( lines ) .. '\n'
+		out[#out + 1] = block( kicker( 'sent in, waiting to be read' ) ) .. table.concat( lines ) .. '\n'
 	end
 	if #file.unplaced > 0 then
 		local names = {}
 		for _, room in ipairs( file.unplaced ) do
-			names[#names + 1] = span( 'white-space:nowrap', '[[' .. room.name .. ']] '
-				.. span( 'color:' .. MUTED .. ';font-size:.88em', '(' .. plural( tonumber( room.nights ) or 0, 'night' ) .. ')' ) )
+			names[#names + 1] = span( "pp-nowrap", redlink( room.name ) .. ' '
+				.. span( "pp-scene-tally", '(' .. plural( tonumber( room.nights ) or 0, 'night' ) .. ')' ) )
 		end
-		out[#out + 1] = div( 'margin-top:.3em', kicker( 'named by a listing, with no page of that name yet' ) )
-			.. div( 'line-height:1.9', table.concat( names, ' ' .. span( 'color:' .. MUTED, '·' ) .. ' ' ) )
-			.. div( 'font-size:.9em;color:' .. SOFT, 'A page or a redirect of exactly that name puts its nights in the room.' )
+		out[#out + 1] = div( "pp-scene-learn", kicker( 'named by a listing, with no page of that name yet' ) )
+			.. div( "pp-scene-names", table.concat( names, ' ' .. span( "pp-scene-muted", '·' ) .. ' ' ) )
+			.. div( "pp-scene-hint", 'A page or a redirect of exactly that name puts its nights in the room.' )
 	end
 	local form = args.form
 	if form and form ~= '' then
-		out[#out + 1] = div( 'margin:.7em 0 .2em', span( 'display:inline-block;border:1px solid ' .. RUST
-			.. ';border-radius:999px;padding:.3em .9em;font:600 .74em/1.4 ' .. MONO .. ';letter-spacing:.1em;text-transform:uppercase',
-			form ) )
+		out[#out + 1] = div( "pp-scene-tip", span( "pp-scene-tip-pill", form ) )
 	end
 	if #out == 0 then return '' end
 	return '\n== Rooms to learn ==\n' .. table.concat( out )
@@ -541,10 +553,10 @@ local function colophon( file )
 				.. ( source.feed ~= source.url and ' (' .. extlink( source.feed, 'the feed' ) .. ')' or '' )
 			bits[#bits + 1] = plural( tonumber( source.kept ) or 0, 'night' ) .. ' kept of ' .. ( tonumber( source.found ) or 0 )
 		else
-			bits[#bits + 1] = span( 'color:' .. MUTED, 'not read' )
+			bits[#bits + 1] = span( "pp-scene-muted", 'not read' )
 		end
 		if source.read and source.read ~= '' then bits[#bits + 1] = esc( ( source.read:gsub( 'T', ' ' ):gsub( ':%d%dZ$', ' UTC' ) ) ) end
-		if source.notes and source.notes ~= '' then bits[#bits + 1] = span( 'color:' .. MUTED, esc( source.notes ) ) end
+		if source.notes and source.notes ~= '' then bits[#bits + 1] = span( "pp-scene-muted", esc( source.notes ) ) end
 		lines[#lines + 1] = '\n* ' .. table.concat( bits, ' · ' )
 	end
 	local meta = file.meta
@@ -585,19 +597,19 @@ function p.page( frame )
 	if now then now.night = now.hour < 3 and now.day - 1 or now.day end
 	local out = { masthead( args, file, now, scene ) }
 	if not file then
-		out[#out + 1] = div( 'padding:.6em 0;color:' .. SOFT .. ';font-style:italic',
+		out[#out + 1] = div( "pp-scene-note",
 			'No calendar has been read for this scene yet. [[PickiPedia:Scene Dumb|The Scene Dumb]] reads it once the scene\'s rooms have pages.' )
-		return table.concat( out )
+		return div( "pp-scene", table.concat( out ) )
 	end
 	if not now then
-		out[#out + 1] = div( 'padding:.6em 0;color:' .. SOFT .. ';font-style:italic',
+		out[#out + 1] = div( "pp-scene-note",
 			'This scene\'s page gives no time zone the calendar can be laid on (timezone=).' )
 	else
 		local first = dayOf( file.meta.from ) or now.night
 		local left = first + ( tonumber( file.meta.days ) or 14 ) - now.night -- days of the file still ahead
 		if left < 1 then
 			-- The file ends before tonight: the Dumb has not run. Say so; an empty "Tonight" would be a lie.
-			out[#out + 1] = div( 'padding:.6em 0;color:' .. SOFT .. ';font-style:italic',
+			out[#out + 1] = div( "pp-scene-note",
 				'The calendars were last read for ' .. dayWords( first ) .. ' and the days after it, and those days are past. '
 				.. 'Nothing is shown for tonight until [[PickiPedia:Scene Dumb|the Scene Dumb]] reads them again.' )
 		else
@@ -613,7 +625,8 @@ function p.page( frame )
 	out[#out + 1] = pickers( file, scene )
 	out[#out + 1] = toLearn( file, args, scene )
 	out[#out + 1] = colophon( file )
-	return table.concat( out )
+	-- One element round the whole page: the stylesheet names the page's inks on it, once.
+	return div( "pp-scene", table.concat( out ) .. '\n' )
 end
 
 -- {{#invoke:Scene|room|scene=Nashville}}: what's coming up at one room, for its own page.
@@ -634,7 +647,7 @@ function p.room( frame )
 			if #lines < limit * 2 then
 				if row.day ~= last then
 					last = row.day
-					lines[#lines + 1] = div( 'margin-top:.35em', kicker( row.day == now.night and 'Tonight' or dayWords( row.day, true ), RUST ) )
+					lines[#lines + 1] = div( "pp-scene-here-day", kicker( row.day == now.night and 'Tonight' or dayWords( row.day, true ), true ) )
 				end
 				lines[#lines + 1] = nightLine( row, false, true )
 			else
@@ -643,9 +656,9 @@ function p.room( frame )
 		end
 	end
 	if #lines == 0 then return '' end
-	return div( 'margin:.6em 0;max-width:34em', div( '', kicker( 'Coming up here' ) ) .. table.concat( lines )
-		.. ( more > 0 and div( 'font-size:.9em;color:' .. SOFT, 'and ' .. more .. ' more on ' .. wikilink( scene, esc( scene ) .. '\'s page' ) ) or '' )
-		.. div( 'font-size:.82em;color:' .. MUTED .. ';margin-top:.25em', 'Read from the room\'s own calendar by [[PickiPedia:Scene Dumb|the Scene Dumb]].' ) )
+	return div( classes( "pp-scene", "pp-scene-here" ), block( kicker( 'Coming up here' ) ) .. table.concat( lines )
+		.. ( more > 0 and div( "pp-scene-hint", 'and ' .. more .. ' more on ' .. wikilink( scene, esc( scene ) .. '\'s page' ) ) or '' )
+		.. div( "pp-scene-here-foot", 'Read from the room\'s own calendar by [[PickiPedia:Scene Dumb|the Scene Dumb]].' ) )
 end
 
 -- For the tests, and for anything that wants the arithmetic.

@@ -36,10 +36,20 @@ What it does with a calendar address, in this order and no other (read_calendar)
   6. schema.org Event markup in the page
   7. nothing: the room is listed as one whose calendar no machine can read
 
-It asks robots.txt first and takes no for an answer (and waits as long between requests as a site's
-Crawl-delay asks, up to thirty seconds), never follows an address into our own network
-(podcast_net.assert_safe_url, at every hop), keeps what it fetched (so a build with no network gives the
-same answer), and stops fetching when its seconds are spent. No ticketing API, no social site.
+It says who it is (USER_AGENT names PickiPedia and the page that explains it) and never another name: a
+site that serves a browser and refuses this is a site that said no. It asks robots.txt first and takes no
+for an answer; a robots.txt that is itself refused (401, 403) is a no, and one that is not there is a yes.
+It keeps a site's own Crawl-delay between requests,
+from one run to the next: a wait of more than a few seconds is left for a later run, not slept through.
+It never follows an address into our own network (podcast_net.assert_safe_url, at every hop). It keeps
+what it fetched (so a build with no network gives the same answer). It remembers an address that failed
+and leaves it alone: half an hour, then an hour, and so on up to six. And it stops fetching when its
+seconds are spent. No ticketing API, no social site.
+
+A scene's file is written only when it is whole: when every address its calendars lead to has a kept copy,
+or was refused by its site, or has failed three times running (Net.settled). Until then the last whole
+file stands, so a cache that starts empty, a room just given a calendar or a feed grown by a page never
+puts a page short of nights on the wiki.
 
 A venue's name is copied as its source writes it. It becomes a link only when a page or a redirect has
 exactly that title, or the same letters (fold): which room a name means is never guessed. One spelling
@@ -48,8 +58,8 @@ itself, one a line in a <pre class="also-called"> block: what a listing calls th
 Cannery Hall"), or how other pages spell the scene ("Nashville, TN").
 
     scene_dumb.py survey  --cache DIR                 the wiki's pages, kept as wiki.json
-    scene_dumb.py fetch   --cache DIR --budget 20     calendars older than --max-age hours
-    scene_dumb.py build   --cache DIR --out DIR       <scene>.json and log.json; no network
+    scene_dumb.py fetch   --cache DIR --budget 20     calendars older than --max-age hours, the longest unasked first
+    scene_dumb.py build   --cache DIR --out DIR       <scene>.json, where it is whole, and log.json; no network
     scene_dumb.py publish --out DIR                   Module:Scene/<Scene>.json, with the bot's login
     scene_dumb.py check   --cache DIR                 does each room's own site still say its address?
     scene_dumb.py learn   URL                         what a site says of itself, for a person to read
@@ -87,8 +97,16 @@ WIKI_API = "https://pickipedia.xyz/api.php"
 USER_AGENT = os.environ.get("SCENE_DUMB_UA") or \
     "PickiPedia Scene Dumb/1.0 (+https://pickipedia.xyz/wiki/PickiPedia:Scene_Dumb)"
 ETH_RPC = os.environ.get("SCENE_DUMB_RPC") or "https://ethereum-rpc.publicnode.com"
-TIMEOUT = 30
+TIMEOUT = 15          # seconds one request may take
+MIN_REQUEST = 5       # ...and the least a request begun inside the budget is given
 PACE = 1.0            # seconds between two requests to one host
+SHORT_WAIT = 3.0      # a wait this short for a host is slept through; a longer one is left for a later run
+RETRY = 1800          # seconds an address that failed is left alone; doubled each time it fails again
+SETTLED_AFTER = 3     # failures running after which an address that never answered is done with, for now
+KEEP_DAYS = 30        # a kept copy, or the note of a failure, older than this is thrown out
+# What is kept as a host's robots.txt when it would not show us the file at all (401, 403): a no to everything.
+SHUT = "# refused: this host answered %d when asked for its robots.txt, by our own name. That is taken as a no.\n" \
+       "User-agent: *\nDisallow: /\n"
 FEED_PAGES = 24       # pages of one feed, at most, in a run
 DATA_PREFIX = "Module:Scene/"
 BOT_USER, BOT_PASSWORD = "SCENE_DUMB_BOT_USER", "SCENE_DUMB_BOT_PASSWORD"
@@ -592,119 +610,312 @@ class Fetched:
 
 class Net:
     """
-    Fetches with a cache, a budget, a pace, robots.txt and the network guard.
+    Fetches with a cache, a budget, a pace, robots.txt, a memory for failures and the network guard.
 
-    get() returns what the cache holds while it is fresh; fetches when it is not and seconds remain;
-    and otherwise hands back the stale copy, marked, or None. Every refusal and failure is kept in
+    get() returns what the cache holds while it is fresh; fetches when it is not and seconds remain; and
+    otherwise hands back the stale copy, marked, or None. Every refusal and failure of this run is kept in
     `problems`, with its address, for the log.
+
+    What it remembers between runs beside the copies, all under the cache directory:
+
+      raw/<key>.miss  an address that was asked and gave no copy: when, why, how many times running, and
+                      whether its site answered (a 404 is an answer; a timeout is not). It is left alone
+                      until its rest is over: half an hour, doubled each time it fails again, up to the
+                      age a copy stays fresh. So a site that is down, or a feed that is not there, costs
+                      one request in a long while and not one a build. The note is written before the
+                      request is made: a fetch stopped from outside has still left it.
+      hosts.json      when each host was last asked, and when its robots.txt was read. A host is asked
+                      again only after its own Crawl-delay (a second, where it asks for none). A wait of
+                      more than SHORT_WAIT is not slept through: the address is left for a later run
+                      (`waited`), so no build sits out somebody's twenty seconds, and the delay holds
+                      from one run to the next.
+
+    An address is settled when a copy of it is kept, or its site refused it (robots.txt, or an answer in
+    the 400s), or it has failed SETTLED_AFTER times running. Offline, the addresses asked for that are not
+    settled are listed in `untried`: a scene's file is not written while it has any (build). A site that
+    never answers counts only after three tries so that a box with no network for an hour does not settle
+    every address at once and write every scene empty.
     """
 
     def __init__(self, cache, max_age_hours=6, budget=20, offline=False, clock=time.time, sleep=time.sleep,
                  opener=None):
         self.raw = Path(cache) / "raw"
         self.robots_dir = Path(cache) / "robots"
+        self.hosts_path = Path(cache) / "hosts.json"
         self.max_age = max_age_hours * 3600
         self.budget, self.offline = budget, offline
         self.clock, self.sleep = clock, sleep
         self.started = clock()
-        self.last = {}
-        self.delay = {}       # a host's own Crawl-delay, where its robots.txt asks for one longer than ours
+        try:
+            self.hosts = json.loads(self.hosts_path.read_text())
+        except (OSError, ValueError):
+            self.hosts = {}
+        self.delay = {}       # a host's own Crawl-delay, where its robots.txt asks for one
         self.problems = []
+        self.waited = []      # addresses left for a later run: their host was asked too lately
+        self.untried = []     # offline: addresses asked for that are not settled
         self.fetched = 0
         self.opener = opener or urllib.request.build_opener(_Guarded())
         self._robots = {}
 
+    # -- what is kept ---------------------------------------------------------------------------------
+
+    def _key(self, url):
+        return hashlib.sha1(url.encode()).hexdigest()[:20]
+
     def _paths(self, url):
-        key = hashlib.sha1(url.encode()).hexdigest()[:20]
-        return self.raw / (key + ".bin"), self.raw / (key + ".json")
+        return self.raw / (self._key(url) + ".bin"), self.raw / (self._key(url) + ".json")
+
+    def _miss_path(self, url):
+        return self.raw / (self._key(url) + ".miss")
+
+    def _read(self, path):
+        try:
+            return json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
 
     def cached(self, url):
         body, meta = self._paths(url)
-        if not (body.exists() and meta.exists()):
+        info = self._read(meta) if body.exists() else None
+        if not info or "fetched" not in info:
             return None
-        info = json.loads(meta.read_text())
         return Fetched(url, info.get("final", url), info.get("status", 200), info.get("ctype", ""),
                        body.read_bytes(), info["fetched"])
 
-    def _age(self, fetched):
-        then = dt.datetime.strptime(fetched, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-        return self.clock() - then.timestamp()
+    def missed(self, url):
+        """The note of an address's last failure, or None: dict(url, tried, why, answered, count)."""
+        note = self._read(self._miss_path(url))
+        return note if note and "tried" in note else None
+
+    def _stamp(self):
+        return dt.datetime.fromtimestamp(self.clock(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _seconds(self, stamp):
+        return dt.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
+
+    def _age(self, stamp):
+        return self.clock() - self._seconds(stamp)
+
+    def _note(self, url, why, answered, count):
+        self.raw.mkdir(parents=True, exist_ok=True)
+        self._miss_path(url).write_text(json.dumps(
+            {"url": url, "tried": self._stamp(), "why": why, "answered": bool(answered), "count": count},
+            sort_keys=True))
+
+    def _tries(self, url):
+        return int((self.missed(url) or {}).get("count", 0))
+
+    def _forget(self, url):
+        try:
+            self._miss_path(url).unlink()
+        except OSError:
+            pass
+
+    def _resting(self, miss):
+        """Whether an address that failed is still to be left alone."""
+        rest = min(self.max_age, RETRY * 2 ** min(20, max(0, int(miss.get("count", 1)) - 1)))
+        return self._age(miss["tried"]) < rest
+
+    def settled(self, url):
+        """Whether an address has been asked and is done with for now (the class's docstring)."""
+        if self.cached(url) is not None:
+            return True
+        miss = self.missed(url)
+        return bool(miss) and (bool(miss.get("answered")) or int(miss.get("count", 0)) >= SETTLED_AFTER)
+
+    def asked_at(self, url):
+        """When an address was last asked, in seconds since 1970; 0 where it never was."""
+        when = 0.0
+        for note, key in ((self._read(self._paths(url)[1]), "fetched"), (self.missed(url), "tried")):
+            try:
+                when = max(when, self._seconds(note[key]))
+            except (TypeError, KeyError, ValueError):
+                pass
+        return when
+
+    def prune(self, days=KEEP_DAYS):
+        """
+        Throw out the copies and notes older than `days`. An address nobody asks for any more (a feed whose
+        address carries the day, a room whose calendar moved) would otherwise be kept for ever.
+        @return: how many went
+        """
+        gone = 0
+        for path in sorted(self.raw.glob("*.json")) + sorted(self.raw.glob("*.miss")):
+            note = self._read(path) or {}
+            try:
+                old = self._age(note.get("fetched") or note.get("tried")) > days * 86400
+            except (TypeError, ValueError):
+                continue
+            if old:
+                for doomed in ([path, path.with_suffix(".bin")] if path.suffix == ".json" else [path]):
+                    try:
+                        doomed.unlink()
+                    except OSError:
+                        pass
+                gone += 1
+        return gone
+
+    # -- asking ---------------------------------------------------------------------------------------
 
     def spent(self):
         return self.budget is not None and self.clock() - self.started >= self.budget
 
+    def _keep_hosts(self):
+        self.hosts_path.parent.mkdir(parents=True, exist_ok=True)
+        scratch = self.hosts_path.with_suffix(".tmp")
+        scratch.write_text(json.dumps(self.hosts, sort_keys=True))
+        os.replace(scratch, self.hosts_path)
+
+    def _ready(self, host):
+        """
+        Whether a host may be asked now: its own Crawl-delay since it was last asked, in this run or an
+        earlier one. A short wait is slept through here; a long one is a no, and the address waits for a
+        later run.
+        """
+        last = self.hosts.get(host, {}).get("asked", 0)
+        if last > self.clock():
+            last = 0          # a clock that went backwards is not a reason never to ask again
+        wait = last + max(PACE, self.delay.get(host, 0)) - self.clock()
+        if wait <= 0:
+            return True
+        if wait > SHORT_WAIT:
+            return False
+        self.sleep(wait)
+        return True
+
     def _open(self, url):
+        """One request. @return: (the address it ended at, status, type, body)"""
         podcast_net.assert_safe_url(url)
         host = urllib.parse.urlparse(url).netloc
-        wait = self.last.get(host, 0) + max(PACE, self.delay.get(host, 0)) - self.clock()
-        if wait > 0:
-            self.sleep(wait)
-        self.last[host] = self.clock()
+        self.hosts.setdefault(host, {})["asked"] = self.clock()
+        self._keep_hosts()
+        allowed = TIMEOUT
+        if self.budget is not None:
+            allowed = max(MIN_REQUEST, min(TIMEOUT, self.budget - (self.clock() - self.started)))
         request = urllib.request.Request(url, headers={
             "User-Agent": USER_AGENT,
             "Accept": "text/calendar, application/json, text/html;q=0.9, */*;q=0.5"})
-        with self.opener.open(request, timeout=TIMEOUT) as response:
-            body = response.read(podcast_net.MAX_FEED_BYTES + 1)
-            if len(body) > podcast_net.MAX_FEED_BYTES:
-                raise podcast_net.UnsafeFeedURL("larger than %d bytes" % podcast_net.MAX_FEED_BYTES)
-            return response.geturl(), response.status, response.headers.get("Content-Type", ""), body
+        # The socket's own timeout is for each read, not for the whole answer: a site that sends a byte
+        # every few seconds would never meet it. The wall clock is what a build has, so that is held too.
+        with podcast_budget.budget(allowed, url):
+            with self.opener.open(request, timeout=allowed) as response:
+                body = response.read(podcast_net.MAX_FEED_BYTES + 1)
+                if len(body) > podcast_net.MAX_FEED_BYTES:
+                    raise podcast_net.UnsafeFeedURL("larger than %d bytes" % podcast_net.MAX_FEED_BYTES)
+                return response.geturl(), response.status, response.headers.get("Content-Type", ""), body
 
-    def allowed(self, url):
-        """What the host's robots.txt says of this address, for us. No robots.txt is a yes."""
+    def _ask(self, url):
+        """One request, remembered whatever comes of it. @return: as _open. @raises: what the request raised."""
+        count = self._tries(url) + 1
+        self._note(url, "asked, and the run was stopped before an answer came", False, count)
+        try:
+            got = self._open(url)
+        except urllib.error.HTTPError as error:
+            self._note(url, "HTTP %d %s" % (error.code, str(error.reason)[:60]), 400 <= error.code < 500, count)
+            raise
+        except Exception as error:
+            self._note(url, "%s: %s" % (type(error).__name__, str(error)[:120]), False, count)
+            raise
+        self._forget(url)
+        return got
+
+    def robots(self, url):
+        """
+        What the host's robots.txt says of this address, for us: "yes", "no", "shut" (the host would not
+        show us the file at all, 401 or 403: a no to everything), "unread" (it could not be read: not this
+        run) or "wait" (it has to be read first, and its host was asked too lately). A robots.txt that is
+        not there is a yes. It is read again when its copy is four times as old as a calendar's may be.
+        """
         parts = urllib.parse.urlparse(url)
-        origin = parts.scheme + "://" + parts.netloc
+        host, origin = parts.netloc, parts.scheme + "://" + parts.netloc
         if origin not in self._robots:
-            kept = self.robots_dir / (re.sub(r"[^a-z0-9.-]", "_", parts.netloc.lower()) + ".txt")
-            text = None
-            if kept.exists() and (self.offline or self.spent() or self.clock() - kept.stat().st_mtime < self.max_age * 4):
-                text = kept.read_text(errors="replace")
-            elif not self.offline and not self.spent():
-                try:
-                    final, status, ctype, body = self._open(origin + "/robots.txt")
-                    text = body.decode("utf-8", errors="replace")
-                except urllib.error.HTTPError as error:
-                    text = "" if 400 <= error.code < 500 else None
-                except Exception:
-                    text = None
-                if text is not None:
-                    self.robots_dir.mkdir(parents=True, exist_ok=True)
-                    kept.write_text(text)
-                elif kept.exists():
-                    text = kept.read_text(errors="replace")
+            address = origin + "/robots.txt"
+            kept = self.robots_dir / (re.sub(r"[^a-z0-9.-]", "_", host.lower()) + ".txt")
+            text = kept.read_text(errors="replace") if kept.exists() else None
+            due = text is None or self.clock() - self.hosts.get(host, {}).get("robots", 0) >= self.max_age * 4
+            if due and not self.offline and not self.spent():
+                miss = self.missed(address)
+                if miss and self._resting(miss):
+                    pass                                  # it failed lately: the older copy stands, if there is one
+                elif not self._ready(host):
+                    if text is None:
+                        return "wait"                     # and it is asked again at this host's next address
+                else:
+                    answer = None
+                    try:
+                        answer = self._ask(address)[3].decode("utf-8", errors="replace")
+                    except urllib.error.HTTPError as error:
+                        if error.code in (401, 403):
+                            answer = SHUT % error.code    # it will not show us its rules: we are not wanted
+                            self._forget(address)
+                        elif 400 <= error.code < 500:
+                            answer = ""                   # no robots.txt is a yes
+                            self._forget(address)
+                    except Exception:                     # noted by _ask; the older copy stands, if there is one
+                        pass
+                    if answer is not None:
+                        text = answer
+                        self.robots_dir.mkdir(parents=True, exist_ok=True)
+                        kept.write_text(text)
+                        self.hosts.setdefault(host, {})["robots"] = self.clock()
+                        self._keep_hosts()
             parser = None
             if text is not None:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(text.splitlines())
+                parser.shut = text.startswith("# refused")
             self._robots[origin] = parser
         parser = self._robots[origin]
         if parser is None:
-            return False  # robots.txt could not be read: not this run
+            return "unread"
+        if parser.shut:
+            return "shut"
         try:
-            self.delay[parts.netloc] = min(float(parser.crawl_delay(USER_AGENT) or 0), 30.0)
+            self.delay[host] = float(parser.crawl_delay(USER_AGENT) or 0)
         except (TypeError, ValueError):
             pass
-        return parser.can_fetch(USER_AGENT, url)
+        return "yes" if parser.can_fetch(USER_AGENT, url) else "no"
 
     def get(self, url):
         kept = self.cached(url)
         if kept is not None and (self.offline or self._age(kept.fetched) < self.max_age):
             return kept
-        if self.offline or self.spent():
-            if kept is not None:
-                kept.stale = True
+        if self.offline:
+            if not self.settled(url):
+                self.untried.append(url)
+            return None
+        if kept is not None:
+            kept.stale = True
+        miss = self.missed(url)
+        if (miss and self._resting(miss)) or self.spent():
+            return kept
+        said = self.robots(url)
+        if said in ("no", "shut"):
+            # Its site says not to. That is an answer: the address is settled, and a copy from before is let go.
+            why = "robots.txt says no" if said == "no" else "its host refuses us its robots.txt, which is a no"
+            self._note(url, why, True, self._tries(url) + 1)
+            self.problems.append((url, why))
+            for path in self._paths(url):
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            return None
+        if said == "unread":
+            self._note(url, "robots.txt could not be read", False, self._tries(url) + 1)
+            self.problems.append((url, "robots.txt could not be read"))
+            return kept
+        if said == "wait" or not self._ready(urllib.parse.urlparse(url).netloc):
+            self.waited.append(url)
             return kept
         try:
-            if not self.allowed(url):
-                self.problems.append((url, "robots.txt says no, or could not be read"))
-                return None
-            final, status, ctype, body = self._open(url)
+            final, status, ctype, body = self._ask(url)
         except Exception as error:
             self.problems.append((url, "%s: %s" % (type(error).__name__, str(error)[:120])))
-            if kept is not None:
-                kept.stale = True
             return kept
         self.fetched += 1
-        stamp = dt.datetime.fromtimestamp(self.clock(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp = self._stamp()
         self.raw.mkdir(parents=True, exist_ok=True)
         body_path, meta_path = self._paths(url)
         body_path.write_bytes(body)
@@ -1491,24 +1702,101 @@ def slug(title):
     return fold(title).replace(" ", "-")
 
 
+def namer(scene, wiki):
+    """
+    How a scene reads the scene a page names: as itself, where the spelling is its own page, a redirect to
+    it, or one its own page says it is also called; as written, otherwise.
+    """
+    leads_to = wiki.get("leads_to", {})
+    also = {fold(name) for name in wiki["scenes"][scene].get("also") or []}
+
+    def scene_of(written):
+        name = unlink(written)
+        return scene if fold(name) in also and name else leads_to.get(name, name)
+    return scene_of
+
+
+def rooms_of(scene, wiki):
+    """The rooms whose pages say this scene."""
+    scene_of = namer(scene, wiki)
+    return {title: page for title, page in wiki["venues"].items()
+            if scene_of(page["params"].get("scene", "")) == scene}
+
+
+def clock_of(scene, wiki):
+    """A scene's clock, as its page names it: (zone, ''), or ('', why nothing can be laid on a calendar)."""
+    zone = wiki["scenes"][scene]["params"].get("timezone", "").strip()
+    if not zone:
+        return "", "no timezone= on the scene's page: nothing is laid on a calendar"
+    try:
+        utc_offset(zone, dt.datetime(2026, 1, 1))
+    except UnknownZone:
+        return "", "timezone=%s is not a clock this knows" % zone
+    return zone, ""
+
+
+def today_in(scene, wiki):
+    """The day it is in a scene, at the hour the wiki was read."""
+    zone = wiki["scenes"][scene]["params"].get("timezone", "").strip()
+    now = dt.datetime.strptime(wiki["read"], "%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return to_local(now, zone).date() if zone else now.date()
+    except UnknownZone:
+        return now.date()
+
+
+def wanted_of(scene, wiki, venues, log):
+    """
+    The calendars a scene wants read: each room's own, then the scene's listings. Each is (the page that
+    names it, its address, the room whose own calendar it is or '', rules, only rooms with pages).
+    """
+    wanted = [(title, venues[title]["params"].get("calendar", "").strip(), title, [], False)
+              for title in sorted(venues) if venues[title]["params"].get("calendar", "").strip()]
+    for line in wiki["scenes"][scene].get("sources", []):
+        address, _, rest = line.strip().partition(" ")
+        if rest.strip() and fold(rest) != "rooms with pages only":
+            log.append("%s: words after a listing's address not understood: %s" % (scene, rest.strip()))
+        wanted.append((scene, address, "", wiki["scenes"][scene].get("rules") or [],
+                       fold(rest) == "rooms with pages only"))
+    return wanted
+
+
+def fetch(wiki, net, today=None, days=14, only=None):
+    """
+    Ask for every calendar the scenes want read, until the seconds are spent: the ones never asked first,
+    then the ones asked longest ago, whichever scene they are in. So a room just given a calendar is read
+    by the next run, and no scene waits behind the whole of another's list. What comes back is kept by the
+    net; the build reads it from there. @return: how many calendars are wanted
+    """
+    jobs = []
+    for scene in sorted(wiki["scenes"]):
+        if only and scene not in only:
+            continue
+        zone, _ = clock_of(scene, wiki)
+        if not zone:
+            continue
+        first = today or today_in(scene, wiki)
+        venues = rooms_of(scene, wiki)
+        for _, address, own, _, _ in wanted_of(scene, wiki, venues, []):
+            if re.match(r"^https?://", address):
+                jobs.append((net.asked_at(address), scene, address, zone, first,
+                             venues[own].get("pattern", "") if own else ""))
+    jobs.sort(key=lambda job: job[:3])
+    for _, _, address, zone, first, pattern in jobs:
+        if net.spent():
+            break
+        read_calendar(net, address, zone, first, first + dt.timedelta(days=days - 1), pattern)
+    return len(jobs)
+
+
 def build_scene(scene, wiki, net, today, days):
     """One scene's data, as the dict its file holds, and the lines its log wants."""
-    params = wiki["scenes"][scene]["params"]
-    zone = params.get("timezone", "").strip()
+    zone, no_clock = clock_of(scene, wiki)
     log = []
     first, last = today, today + dt.timedelta(days=days - 1)
     leads_to = wiki.get("leads_to", {})
-
-    also_scene = {fold(name) for name in wiki["scenes"][scene].get("also") or []}
-
-    def scene_of(written):
-        """The scene a page names: this one, where its spelling is the page, a redirect to it, or one the
-        scene's own page says it is also called."""
-        name = unlink(written)
-        return scene if fold(name) in also_scene and name else leads_to.get(name, name)
-
-    venues = {title: page for title, page in wiki["venues"].items()
-              if scene_of(page["params"].get("scene", "")) == scene}
+    scene_of = namer(scene, wiki)
+    venues = rooms_of(scene, wiki)
     by_name = {}
     for title, page in venues.items():
         by_name[fold(title)] = title
@@ -1556,26 +1844,12 @@ def build_scene(scene, wiki, net, today, days):
             kept += 1
         return kept
 
-    if not zone:
-        log.append("no timezone= on the scene's page: nothing is laid on a calendar")
-    else:
-        try:
-            utc_offset(zone, dt.datetime(2026, 1, 1))
-        except UnknownZone:
-            log.append("timezone=%s is not a clock this knows" % zone)
-            zone = ""
+    if no_clock:
+        log.append(no_clock)
 
     readers = {}
     if zone:
-        wanted = [(title, venues[title]["params"].get("calendar", "").strip(), title, [], False)
-                  for title in sorted(venues) if venues[title]["params"].get("calendar", "").strip()]
-        for line in wiki["scenes"][scene].get("sources", []):
-            address, _, rest = line.strip().partition(" ")
-            if rest.strip() and fold(rest) != "rooms with pages only":
-                log.append("%s: words after a listing's address not understood: %s" % (scene, rest.strip()))
-            wanted.append((scene, address, "", wiki["scenes"][scene].get("rules") or [],
-                           fold(rest) == "rooms with pages only"))
-        for name, address, own, rules, known_only in wanted:
+        for name, address, own, rules, known_only in wanted_of(scene, wiki, venues, log):
             if not re.match(r"^https?://", address):
                 log.append("%s: calendar is not a web address" % name)
                 continue
@@ -1773,21 +2047,21 @@ def dump(data):
 
 
 def build(wiki, net, today=None, days=14, only=None):
-    """Every scene's file. @return: ({scene: data}, {scene: log lines})"""
-    files, logs = {}, {}
+    """
+    Every scene's file. @return: ({scene: data}, {scene: log lines}, {scene: addresses not yet settled})
+
+    The third says whether a scene's file is whole. An address its calendars lead to that has neither a
+    kept copy nor an answer (Net.settled) leaves its nights out, so a scene with any is not written until
+    it has none (main, "build"): the last whole file stands meanwhile.
+    """
+    files, logs, waiting = {}, {}, {}
     for scene in sorted(wiki["scenes"]):
         if only and scene not in only:
             continue
-        zone = wiki["scenes"][scene]["params"].get("timezone", "").strip()
-        there = today
-        if there is None:
-            now = dt.datetime.strptime(wiki["read"], "%Y-%m-%dT%H:%M:%SZ")
-            try:
-                there = to_local(now, zone).date() if zone else now.date()
-            except UnknownZone:
-                there = now.date()
-        files[scene], logs[scene] = build_scene(scene, wiki, net, there, days)
-    return files, logs
+        before = len(net.untried)
+        files[scene], logs[scene] = build_scene(scene, wiki, net, today or today_in(scene, wiki), days)
+        waiting[scene] = sorted(set(net.untried[before:]))
+    return files, logs, waiting
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -1885,13 +2159,21 @@ def check(wiki, net):
 # ---------------------------------------------------------------------------------------------------------
 
 def differs(old_text, data):
-    """Whether a scene's page needs writing: anything but the stamp of when it was read has changed."""
+    """
+    Whether a scene's page needs writing: anything has changed but the stamps of when things were read
+    (the wiki's, and each calendar's own, which moves every six hours whether or not its nights did).
+    """
     try:
         old = json.loads(old_text)
     except (TypeError, ValueError):
         return True
-    strip = lambda d: {key: value for key, value in d.items() if key != "meta"}  # noqa: E731
-    if strip(old) != strip(data):
+
+    def bare(file):
+        out = {key: value for key, value in file.items() if key != "meta"}
+        out["sources"] = [{key: value for key, value in source.items() if key != "read"}
+                          for source in file.get("sources") or [] if isinstance(source, dict)]
+        return out
+    if not isinstance(old, dict) or bare(old) != bare(data):
         return True
     return (old.get("meta") or {}).get("from") != data["meta"]["from"]
 
@@ -1988,18 +2270,39 @@ def main(argv=None):
     today = dt.date.fromisoformat(args.today) if args.today else None
     if args.command == "fetch":
         net = Net(cache, args.max_age, args.budget)
-        build(wiki, net, today, args.days, args.scene)
-        print("Scene Dumb: fetched %d; %d problems" % (net.fetched, len(net.problems)))
+        wanted = fetch(wiki, net, today, args.days, args.scene)
+        gone = net.prune()
+        print("Scene Dumb: %d calendars wanted; %d addresses fetched in %d seconds; %d problems; "
+              "%d left for a later run; %d old copies thrown out"
+              % (wanted, net.fetched, round(net.clock() - net.started), len(net.problems), len(net.waited), gone))
         for url, reason in net.problems:
             print("  %s: %s" % (url, reason))
+        for url in net.waited:
+            print("  %s: its host was asked too lately" % url)
         return 0
 
     net = Net(cache, offline=True)
-    files, logs = build(wiki, net, today, args.days, args.scene)
+    files, logs, waiting = build(wiki, net, today, args.days, args.scene)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    whole = cache / "built"       # each scene's last whole file
+    whole.mkdir(exist_ok=True)
     for scene, data in files.items():
-        (out / (slug(scene) + ".json")).write_text(dump(data))
+        name = slug(scene) + ".json"
+        if waiting[scene]:
+            # Not every address this scene's calendars lead to is settled yet: a file built now is short of
+            # nights, and written to the wiki it is a thin page over a full one. The last whole one stands.
+            stands = (whole / name).exists()
+            if stands:
+                (out / name).write_text((whole / name).read_text())
+            logs[scene].append("held back: %d addresses not asked yet: %s"
+                               % (len(waiting[scene]), ", ".join(waiting[scene][:8])))
+            print("Scene Dumb: %s: held back, %d addresses not asked yet; %s"
+                  % (scene, len(waiting[scene]), "its last whole file stands" if stands else "no file is written"))
+            continue
+        text = dump(data)
+        (whole / name).write_text(text)
+        (out / name).write_text(text)
         print("Scene Dumb: %s: %d nights, %d calendars read of %d, %d rooms"
               % (scene, len(data["events"]), sum(1 for s in data["sources"] if s["reader"]),
                  len(data["sources"]), len(data["venues"])))

@@ -559,10 +559,21 @@ REQS
             // The Scene Dumb (Justin, VersionControl:Contemplations/Scene metadata ingestion, 18 Dec 2026):
             // what's on in each scene, read from the calendars its rooms already keep (tools/scene_dumb.py).
             // The wiki says what to read: a page in Category:Scenes with a timezone=, its rooms' calendar=
-            // lines, its own listings. Each build surveys those pages, fetches the calendars whose kept copy
-            // is six hours old, for 25 seconds at most (robots.txt asked first, one request a second a host,
-            // nothing inside our own network), and builds one file a scene from what is kept: so a calendar
-            // that is slow or down leaves the last copy standing, and no deploy waits on somebody's site.
+            // lines, its own listings. Each build surveys those pages, asks for the calendars whose kept copy
+            // is six hours old, the longest unasked first, for 25 seconds at most, and builds one file a
+            // scene from what is kept: so a calendar that is slow or down leaves the last copy standing, and
+            // no deploy waits on somebody's site. Its manners, each kept from one build to the next in the
+            // cache: robots.txt asked first; a host asked again only after its own Crawl-delay (a wait of
+            // more than three seconds is left for the next build, never slept through); an address that
+            // failed left alone for half an hour, then an hour, up to six; nothing inside our own network.
+            // A scene's file is written only when it is whole: every address its calendars lead to has a
+            // kept copy, or was refused by its site, or has failed three times running. So a cache that
+            // starts empty writes no scene's file until that scene is whole (at the fourth, fifth and sixth
+            // builds when it was rehearsed on 18 Dec 2026 with 58 calendars; an hour and a half on where a
+            // site never answers), and the file on the wiki stands meanwhile, as the last whole file does
+            // when a room is given a calendar. The stage took 27 seconds while it filled and 2 once whole.
+            // It says who it is and never another name: a site that serves a browser and refuses it
+            // (Do615's feed behind the Music Venue Alliance's calendar, 403) is not read.
             // The files are published at assets/scenes/, for anything that wants them, and written to
             // Module:Scene/<Scene>.json, where the scene's own page draws them, only when their nights
             // changed. That write needs a bot login in Jenkins' environment (SCENE_DUMB_BOT_USER,
@@ -578,7 +589,11 @@ REQS
                         mkdir -p "${CACHE}" "${OUT}"
                         cd "${WORKSPACE}/tools"
 
-                        python3 scene_dumb.py survey --cache "${CACHE}"
+                        SURVEYED=0
+                        timeout 90 python3 scene_dumb.py survey --cache "${CACHE}" || SURVEYED=$?
+                        if [ "${SURVEYED}" -ne 0 ]; then
+                            echo "Scene Dumb: the wiki was not read (${SURVEYED}); going on from what was last read of it"
+                        fi
 
                         FETCHED=0
                         timeout 120 python3 scene_dumb.py fetch --cache "${CACHE}" --budget 25 || FETCHED=$?

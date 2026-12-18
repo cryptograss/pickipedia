@@ -336,7 +336,7 @@ def test_the_events_manager_plugins_own_feed_is_tried_where_it_draws_the_page():
 
 class FakeNet:
     def __init__(self, pages):
-        self.pages, self.asked, self.problems = pages, [], []
+        self.pages, self.asked, self.problems, self.untried = pages, [], [], []
 
     def get(self, url):
         self.asked.append(url)
@@ -651,17 +651,89 @@ def test_robots_is_asked_first_and_no_means_no(tmp_path, open_door):
     assert net.get("https://a.example/shows").text == "<p>shows</p>"
     assert net.get("https://a.example/private/x") is None
     assert opener.asked == ["https://a.example/robots.txt", "https://a.example/shows"]
-    assert net.problems == [("https://a.example/private/x", "robots.txt says no, or could not be read")]
+    assert net.problems == [("https://a.example/private/x", "robots.txt says no")]
     assert clock.slept == [1.0]                      # one host, one request a second
+    assert net.settled("https://a.example/private/x")    # a no is an answer: no scene waits on it
 
 
-def test_a_sites_crawl_delay_is_kept(tmp_path, open_door):
-    opener = FakeOpener({"https://slow.example/robots.txt": b"User-agent: *\nCrawl-delay: 10\n",
-                         "https://slow.example/a": b"a", "https://slow.example/b": b"b"})
+def test_a_no_from_robots_lets_go_of_a_copy_from_before(tmp_path, open_door):
+    clock = Clock()
+    pages = {"https://f.example/cal": b"nights"}
+    sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages)).get("https://f.example/cal")
+    clock.now += 25 * 3600                           # robots.txt is read again after a day, and has changed its mind
+    pages["https://f.example/robots.txt"] = b"User-agent: *\nDisallow: /\n"
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    assert net.get("https://f.example/cal") is None
+    offline = sd.Net(tmp_path, offline=True, clock=clock)
+    assert offline.get("https://f.example/cal") is None and offline.untried == []
+
+
+def test_a_robots_file_that_is_refused_is_a_no_and_one_that_is_not_there_is_a_yes(tmp_path, open_door):
+    class Refuses(FakeOpener):
+        """A host that serves a browser and answers 403 to anything that says it is a machine, robots.txt too."""
+
+        def open(self, request, timeout=None):
+            if "shut.example" in request.full_url:
+                self.asked.append(request.full_url)
+                raise sd.urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+            return super().open(request, timeout)
+
+    clock = Clock()
+    opener = Refuses({"https://bare.example/cal": b"nights"})
+
+    def net():
+        return sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+
+    first = net()
+    assert first.get("https://bare.example/cal").text == "nights"          # no robots.txt there: a yes
+    assert first.get("https://shut.example/feed.json") is None
+    assert first.get("https://shut.example/feed.json?page=2") is None
+    assert first.problems == [("https://shut.example/feed.json", "its host refuses us its robots.txt, which is a no"),
+                              ("https://shut.example/feed.json?page=2", "its host refuses us its robots.txt, which is a no")]
+    # The feed itself was never asked for, and the no is an answer: nothing waits on it.
+    assert [url for url in opener.asked if "shut.example" in url] == ["https://shut.example/robots.txt"]
+    assert first.settled("https://shut.example/feed.json")
+    clock.now += 7 * 3600                             # and the host is not asked again that day, robots.txt or feed
+    assert net().get("https://shut.example/feed.json") is None
+    assert [url for url in opener.asked if "shut.example" in url] == ["https://shut.example/robots.txt"]
+    clock.now += 18 * 3600                            # a day on, its robots.txt is asked for once more
+    assert net().get("https://shut.example/feed.json") is None
+    assert [url for url in opener.asked if "shut.example" in url] == ["https://shut.example/robots.txt"] * 2
+
+
+def test_a_short_crawl_delay_is_slept(tmp_path, open_door):
+    opener = FakeOpener({"https://calm.example/robots.txt": b"User-agent: *\nCrawl-delay: 2\n",
+                         "https://calm.example/a": b"a", "https://calm.example/b": b"b"})
     clock = Clock()
     net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
-    assert net.get("https://slow.example/a").text == "a" and net.get("https://slow.example/b").text == "b"
-    assert clock.slept == [10.0, 10.0]               # after robots.txt, and between the two pages
+    assert net.get("https://calm.example/a").text == "a" and net.get("https://calm.example/b").text == "b"
+    assert clock.slept == [2.0, 2.0]                 # after robots.txt, and between the two pages
+
+
+def test_a_long_crawl_delay_is_kept_from_one_run_to_the_next_and_never_slept_through(tmp_path, open_door):
+    opener = FakeOpener({"https://slow.example/robots.txt": b"User-agent: *\nCrawl-delay: 20\n",
+                         "https://slow.example/a": b"a", "https://slow.example/b": b"b"})
+    clock = Clock()
+
+    def run():
+        net = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=opener)
+        return net, net.get("https://slow.example/a"), net.get("https://slow.example/b")
+
+    net, a, b = run()                                # robots.txt is the first run's one request to that host
+    assert (a, b) == (None, None) and net.waited == ["https://slow.example/a", "https://slow.example/b"]
+    assert opener.asked == ["https://slow.example/robots.txt"] and net.problems == []
+    assert not net.settled("https://slow.example/a")     # left for later is not asked: its scene still waits
+    clock.now += 5                                   # a run begun five seconds on is still too soon
+    net, a, b = run()
+    assert (a, b) == (None, None) and len(opener.asked) == 1
+    clock.now += 300                                 # the next build
+    net, a, b = run()
+    assert a.text == "a" and b is None and net.waited == ["https://slow.example/b"]
+    clock.now += 300
+    net, a, b = run()
+    assert a.text == "a" and b.text == "b" and net.waited == []
+    assert opener.asked == ["https://slow.example/robots.txt", "https://slow.example/a", "https://slow.example/b"]
+    assert clock.slept == []                         # its twenty seconds were kept each time, and none slept through
 
 
 def test_no_robots_file_is_a_yes_and_a_kept_copy_is_not_fetched_twice(tmp_path, open_door):
@@ -685,6 +757,7 @@ def test_offline_and_out_of_seconds_hand_back_what_is_kept(tmp_path, open_door):
     offline = sd.Net(tmp_path, offline=True, clock=clock, sleep=clock.sleep, opener=FakeOpener({}))
     assert offline.get("https://c.example/cal").text == "one"
     assert offline.get("https://c.example/never") is None
+    assert offline.untried == ["https://c.example/never"]     # never asked: whatever wants it is not whole yet
     spent = sd.Net(tmp_path, budget=0, clock=clock, sleep=clock.sleep, opener=opener)
     got = spent.get("https://c.example/cal")
     assert got.text == "one" and got.stale is True and spent.fetched == 0
@@ -699,6 +772,174 @@ def test_a_failed_fetch_keeps_the_older_copy_and_says_so(tmp_path, open_door):
     got = net.get("https://d.example/cal")
     assert got.text == "old" and got.stale is True
     assert net.problems and net.problems[0][0] == "https://d.example/cal"
+
+
+class HangingOpener(FakeOpener):
+    """Answers what it holds. A host named in `hangs` never answers: the request takes its whole time."""
+
+    def __init__(self, pages, hangs, clock):
+        super().__init__(pages)
+        self.hangs, self.clock, self.timeouts = set(hangs), clock, []
+
+    def open(self, request, timeout=None):
+        self.timeouts.append(timeout)
+        if sd.urllib.parse.urlparse(request.full_url).netloc in self.hangs:
+            self.asked.append(request.full_url)
+            self.clock.now += timeout
+            raise TimeoutError("timed out")
+        return super().open(request, timeout)
+
+
+def test_a_host_that_hangs_is_left_alone_for_a_while_so_it_cannot_keep_the_rest_from_being_read(tmp_path, open_door):
+    clock = Clock()
+    opener = HangingOpener({"https://fine.example/cal": b"fine"}, {"dead.example"}, clock)
+
+    def run():
+        net = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=opener)
+        return net, net.get("https://dead.example/cal"), net.get("https://fine.example/cal")
+
+    net, dead, fine = run()
+    assert dead is None and fine.text == "fine"
+    assert opener.asked == ["https://dead.example/robots.txt", "https://fine.example/robots.txt", "https://fine.example/cal"]
+    assert opener.timeouts == [15, 10, 9]            # a request gets fifteen seconds, or what is left of the budget
+    assert net.problems == [("https://dead.example/cal", "robots.txt could not be read")]
+    clock.now += 300                                 # the next build does not ask the dead host at all
+    net, dead, fine = run()
+    assert dead is None and fine.text == "fine" and len(opener.asked) == 3 and net.problems == []
+    clock.now += 1800                                # half an hour after it failed, once more
+    net, dead, fine = run()
+    assert opener.asked[3:] == ["https://dead.example/robots.txt"]
+    clock.now += 1800                                # it failed twice running: an hour this time
+    run()
+    assert len(opener.asked) == 4
+    assert not sd.Net(tmp_path, offline=True, clock=clock).settled("https://dead.example/cal")
+    clock.now += 1800
+    run()
+    assert len(opener.asked) == 5
+    # Three times running it never answered: it is done with for now, and its scene goes on without it.
+    assert sd.Net(tmp_path, offline=True, clock=clock).settled("https://dead.example/cal")
+
+
+def test_an_answer_settles_an_address_at_once_and_a_later_copy_wipes_the_note(tmp_path, open_door):
+    clock = Clock()
+    pages = {}
+    net = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    assert net.get("https://g.example/feed") is None           # a 404: its site answered
+    note = net.missed("https://g.example/feed")
+    assert note["why"].startswith("HTTP 404") and note["answered"] is True and note["count"] == 1
+    assert net.settled("https://g.example/feed")
+    pages["https://g.example/feed"] = b"here now"
+    clock.now += 600                                           # ten minutes on it is not asked again
+    again = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    assert again.get("https://g.example/feed") is None and again.fetched == 0
+    clock.now += 1800
+    later = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    assert later.get("https://g.example/feed").text == "here now"
+    assert later.missed("https://g.example/feed") is None
+
+
+def test_a_fetch_stopped_from_outside_has_still_left_its_note(tmp_path, open_door):
+    class Stopped(BaseException):
+        pass
+
+    class Stalls(FakeOpener):
+        def open(self, request, timeout=None):
+            self.asked.append(request.full_url)
+            raise Stopped()
+
+    clock = Clock()
+    opener = Stalls({})
+    with pytest.raises(Stopped):
+        sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=opener).get("https://stall.example/cal")
+    clock.now += 300
+    net = sd.Net(tmp_path, budget=25, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://stall.example/cal") is None and len(opener.asked) == 1     # not asked again yet
+    assert net.missed("https://stall.example/robots.txt")["why"].startswith("asked, and the run was stopped")
+
+
+def test_copies_and_notes_nobody_has_touched_in_a_month_are_thrown_out(tmp_path, open_door):
+    clock = Clock()
+    opener = FakeOpener({"https://e.example/feed?day=1": b"old", "https://e.example/new": b"new"})
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://e.example/feed?day=1").text == "old" and net.get("https://e.example/gone") is None
+    assert net.prune() == 0
+    clock.now += 31 * 86400
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://e.example/new").text == "new"
+    assert net.prune() == 2
+    assert net.cached("https://e.example/feed?day=1") is None and net.missed("https://e.example/gone") is None
+    assert sorted(path.suffix for path in (tmp_path / "raw").iterdir()) == [".bin", ".json"]
+
+
+def as_bytes(pages):
+    return {url: (body if isinstance(body, str) else json.dumps(body)).encode() for url, body in pages.items()}
+
+
+def test_the_fetch_asks_first_for_what_was_never_asked_then_for_what_was_asked_longest_ago(tmp_path, open_door):
+    wiki = a_wiki()
+    wiki["venues"]["The Station Inn"]["params"]["calendar"] = "https://station.example/shows"
+    opener = FakeOpener({url: b"<p>nothing a machine reads</p>" for url in (
+        "https://dees.example/shows", "https://station.example/shows", "https://assoc.example/calendar")})
+    clock = Clock()
+
+    def net(budget=60):
+        return sd.Net(tmp_path, budget=budget, clock=clock, sleep=clock.sleep, opener=opener)
+
+    net().get("https://station.example/shows")
+    clock.now += 3600
+    net().get("https://dees.example/shows")
+    clock.now += 7 * 3600                            # both have gone stale; the listing was never asked
+    del opener.asked[:]
+    assert sd.fetch(wiki, net(), D(2026, 12, 18)) == 3
+    assert [url for url in opener.asked if not url.endswith("/robots.txt")] == [
+        "https://assoc.example/calendar", "https://station.example/shows", "https://dees.example/shows"]
+    clock.now += 7 * 3600
+    del opener.asked[:]
+    assert sd.fetch(wiki, net(budget=0), D(2026, 12, 18)) == 3 and opener.asked == []     # no seconds, no asking
+
+
+def test_a_scenes_file_is_written_only_when_it_is_whole_and_the_last_whole_one_stands_meanwhile(tmp_path, open_door):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    wiki = a_wiki()
+    (cache / "wiki.json").write_text(json.dumps(wiki))
+
+    def build(name):
+        assert sd.main(["build", "--cache", str(cache), "--out", str(tmp_path / name), "--today", "2026-12-18"]) == 0
+        return tmp_path / name
+
+    # A cache that starts empty: neither of Nashville's two calendars has been asked, and no file is written.
+    out = build("one")
+    assert not (out / "nashville.json").exists() and (out / "nowhere.json").exists()
+    assert json.loads((out / "log.json").read_text())["Nashville"][-1].startswith("held back: 2 addresses not asked yet")
+
+    # One of the two is read: still not whole.
+    clock = Clock()
+    pages = as_bytes(a_net().pages)
+    sd.Net(cache, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages)).get("https://dees.example/shows")
+    assert not (build("two") / "nashville.json").exists()
+
+    # Both, and the feed the listing's page names: whole, and written.
+    net = sd.Net(cache, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    assert sd.fetch(wiki, net, D(2026, 12, 18)) == 2 and net.fetched == 2
+    whole = (build("three") / "nashville.json").read_text()
+    assert len(json.loads(whole)["events"]) == 6
+
+    # A room is given a calendar. Until it has been asked, the last whole file stands, to the byte.
+    wiki["venues"]["The Station Inn"]["params"]["calendar"] = "https://station.example/shows"
+    (cache / "wiki.json").write_text(json.dumps(wiki))
+    out = build("four")
+    assert (out / "nashville.json").read_text() == whole
+    assert "https://station.example/shows" in json.loads((out / "log.json").read_text())["Nashville"][-1]
+
+    # Its site answers that there is no such page. That is an answer: the scene is whole again, without it.
+    clock.now += 300
+    net = sd.Net(cache, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+    sd.fetch(wiki, net, D(2026, 12, 18))
+    data = json.loads((build("five") / "nashville.json").read_text())
+    assert [(source["page"], source["notes"]) for source in data["sources"] if not source["reader"]] == [
+        ("The Station Inn", "not fetched")]
+    assert len(data["events"]) == 6
 
 
 def test_our_own_network_is_never_fetched(tmp_path):
@@ -734,10 +975,13 @@ def test_a_scenes_page_is_written_only_when_something_but_the_stamp_changed():
     later = json.loads(json.dumps(data))
     later["meta"]["read"], later["meta"]["block"] = "2026-12-18T20:05:00Z", 26659525
     assert sd.publish({"Nashville": later}, wiki, said.append) == 0          # same nights, five minutes on
+    later["sources"][0]["read"] = "2026-12-19T02:05:00Z"
+    assert sd.publish({"Nashville": later}, wiki, said.append) == 0          # a calendar read again, saying the same
     later["events"] = later["events"][1:]
     assert sd.publish({"Nashville": later}, wiki, said.append) == 1          # a night gone
     tomorrow = json.loads(json.dumps(later))
     tomorrow["meta"]["from"] = "2026-12-19"
     assert sd.publish({"Nashville": tomorrow}, wiki, said.append) == 1       # the day turned
     assert said == ["Module:Scene/Nashville.json: updated", "Module:Scene/Nashville.json: unchanged",
+                    "Module:Scene/Nashville.json: unchanged",
                     "Module:Scene/Nashville.json: updated", "Module:Scene/Nashville.json: updated"]
