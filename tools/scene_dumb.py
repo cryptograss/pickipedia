@@ -996,7 +996,8 @@ class Net:
         What the host's robots.txt says of this address, for us (class Robots): "yes", "no", "shut" (the
         host would not show us the file at all, 401 or 403: a no to everything), "unread" (it could not be
         read: not this run) or "wait" (it has to be read first, and its host was asked too lately). A
-        robots.txt that is not there is a yes. It is read again when its copy is four times as old as a
+        robots.txt that is not there is a yes; one the host is too busy to give (429, 408, the 500s) is
+        unread, which is a no for now (2.3.1.4). It is read again when its copy is four times as old as a
         calendar's may be: a day, which is as long as RFC 9309 (2.4) lets a copy stand.
 
         With fetch=False nothing is asked of the network: the answer is from a copy that is kept and not
@@ -1027,9 +1028,12 @@ class Net:
                         if error.code in (401, 403):
                             answer = SHUT % error.code    # it will not show us its rules: we are not wanted
                             self._forget(address)
-                        elif 400 <= error.code < 500:
+                        elif 400 <= error.code < 500 and error.code not in (408, 429):
                             answer = ""                   # no robots.txt is a yes
                             self._forget(address)
+                        # 408 and 429 are in the 400s and are not "there is no such file": a host that says
+                        # "too many requests" to this has not said yes to anything. Like a 500 they are noted
+                        # by _ask, and nothing of the host is asked for until its robots.txt can be had.
                     except Exception:                     # noted by _ask; the older copy stands, if there is one
                         pass
                     finally:

@@ -746,6 +746,27 @@ def test_a_robots_file_that_is_refused_is_a_no_and_one_that_is_not_there_is_a_ye
     assert [url for url in opener.asked if "shut.example" in url] == ["https://shut.example/robots.txt"] * 2
 
 
+def test_a_host_too_busy_to_give_its_robots_txt_has_not_said_yes(tmp_path, open_door):
+    """A 404 is "there is no such file", and a yes. A 429 is in the 400s too, and is no such thing."""
+    class Busy(FakeOpener):
+        def open(self, request, timeout=None):
+            for host, code, word in (("busy.example", 429, "Too Many Requests"), ("slow.example", 408, "Request Timeout"),
+                                     ("down.example", 503, "Service Unavailable")):
+                if request.full_url == "https://%s/robots.txt" % host:
+                    self.asked.append(request.full_url)
+                    raise sd.urllib.error.HTTPError(request.full_url, code, word, {}, None)
+            return super().open(request, timeout)
+
+    clock = Clock()
+    opener = Busy({"https://%s/shows" % host: b"<p>shows</p>" for host in ("busy.example", "slow.example", "down.example", "bare.example")})
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    for host in ("busy.example", "slow.example", "down.example"):
+        assert net.get("https://%s/shows" % host) is None
+        assert "https://%s/shows" % host not in opener.asked
+    assert net.problems == [("https://%s/shows" % host, "robots.txt could not be read") for host in ("busy.example", "slow.example", "down.example")]
+    assert net.get("https://bare.example/shows").text == "<p>shows</p>"       # 404 for its robots.txt: a yes
+
+
 def test_a_short_crawl_delay_is_slept(tmp_path, open_door):
     opener = FakeOpener({"https://calm.example/robots.txt": b"User-agent: *\nCrawl-delay: 2\n",
                          "https://calm.example/a": b"a", "https://calm.example/b": b"b"})
