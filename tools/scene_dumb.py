@@ -39,9 +39,13 @@ What it does with a calendar address, in this order and no other (read_calendar)
 It says who it is (USER_AGENT names PickiPedia and the page that explains it) and never another name: a
 site that serves a browser and refuses this is a site that said no. It asks robots.txt first and takes no
 for an answer; a robots.txt that is itself refused (401, 403) is a no, and one that is not there is a yes.
+It reads that file as RFC 9309 says to, not as Python's own parser does (class Robots): every group
+written for one name is one group, a "*" in a rule is any run of characters and a "$" its end, the longest
+rule that meets an address decides, and Allow wins a tie. A redirect is a new address, and is asked of
+its own host's robots.txt before it is followed.
 It keeps a site's own Crawl-delay between requests,
 from one run to the next: a wait of more than a few seconds is left for a later run, not slept through.
-A Crawl-delay written above every User-agent line is taken as written for everyone (delay_for_all).
+A Crawl-delay written above every User-agent line is taken as written for everyone.
 It never follows an address into our own network (podcast_net.assert_safe_url, at every hop). It keeps
 what it fetched (so a build with no network gives the same answer). It remembers an address that failed
 and leaves it alone: half an hour, then an hour, and so on up to six. And it stops fetching when its
@@ -81,7 +85,6 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -593,44 +596,173 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
 # The network: asked politely, kept, and never trusted with our own addresses.
 # ---------------------------------------------------------------------------------------------------------
 
-def delay_for_all(text):
-    """
-    The longest Crawl-delay a robots.txt writes for everyone in a way urllib.robotparser drops.
+# robots.txt, read as RFC 9309 (the Robots Exclusion Protocol) says to read one. Not urllib.robotparser:
+# that reads "*" and "$" in a rule as plain characters, keeps only a file's first group for "*", ends a
+# group at a blank line, and loses the first group of a file that begins with a byte-order mark. Of the 55
+# robots.txt files the rooms' hosts served on 18 Dec 2026, 16 write "*" or "$" in a rule and 5 have two
+# groups for everyone (re, #jams-and-events, who found the tool asking for seven addresses their sites
+# disallow: Squarespace's "Disallow: /*?format=json" five times, and a "Disallow: /*?" twice).
 
-    The parser gives a reader its own group's delay, or that of the file's first group for "*", and only a
-    whole number. It gives nothing for a Crawl-delay written before any User-agent line (seven of the 59
-    hosts read on 18 Dec 2026 begin "Crawl-delay: 10": the Bluebird, Cannery Hall, 3rd and Lindsley), for
-    one in a later group for "*", or for "2.5". A site that wrote a delay down meant it, so those are read
-    here, plainly: a group is the User-agent lines that stand together and the rules under them. A delay
-    written for another reader by name is not ours. @return: seconds, 0 where there is none
+# What a site may write after "User-agent:" to mean this tool, letters only and in lower case. RFC 9309
+# (2.2.1) wants a name of letters, hyphens and underscores that is part of what the reader sends:
+# "PickiPedia" is, and so is "Scene_Dumb" (in its page's address). The whole name is taken too, however it
+# is joined.
+ROBOT_NAMES = frozenset(("pickipedia", "scenedumb", "pickipediascenedumb"))
+UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+HEX2 = re.compile(rb"[0-9A-Fa-f]{2}")
+
+
+def robots_octets(text):
     """
-    longest, agents, in_rules = 0.0, [], False
-    for raw in text.splitlines():
-        key, colon, value = raw.split("#", 1)[0].partition(":")
-        key, value = key.strip().lower(), value.strip()
-        if not colon:
+    A path as RFC 9309 compares paths (2.2.2): what is written %XX is read back where it is a plain
+    letter, a digit, "-", ".", "_" or "~", and is otherwise left written so, in capitals; whatever is
+    outside ASCII is written %XX; and so are a "*" and a "$" that stand for themselves (2.2.3).
+    """
+    raw, out, at = text.encode("utf-8", errors="replace"), [], 0
+    while at < len(raw):
+        byte = raw[at]
+        if byte == 0x25 and HEX2.fullmatch(raw[at + 1:at + 3]):
+            value = int(raw[at + 1:at + 3], 16)
+            out.append(chr(value) if chr(value) in UNRESERVED else "%%%02X" % value)
+            at += 3
             continue
-        if key == "user-agent":
-            if in_rules:
-                agents, in_rules = [], False
-            agents.append(value)
-        elif key in ("allow", "disallow", "crawl-delay", "request-rate"):
-            in_rules = bool(agents)
-            if key == "crawl-delay" and (not agents or "*" in agents):
+        out.append(chr(byte) if 0x20 < byte < 0x7F and byte not in (0x2A, 0x24) else "%%%02X" % byte)
+        at += 1
+    return "".join(out)
+
+
+def robots_path(url):
+    """The part of an address that a rule is laid against: its path and what follows the "?", as written."""
+    rest = url.split("#", 1)[0]
+    rest = rest.split("://", 1)[1] if "://" in rest else rest
+    slash, mark = rest.find("/"), rest.find("?")
+    if slash < 0 or 0 <= mark < slash:               # "https://a.example?x=1" has no path: it is "/"
+        return robots_octets("/" + (rest[mark:] if mark >= 0 else ""))
+    return robots_octets(rest[slash:])
+
+
+def robots_meets(pieces, end, path):
+    """
+    Whether a rule's path meets an address's, from its first character on (2.2.2). `pieces` is the rule's
+    path cut at its stars, and `end` says it closed with a "$". Each piece is looked for once, after the
+    one before it: a rule of forty stars cannot stall the build, as the same rule made into a regular
+    expression could.
+    """
+    if not path.startswith(pieces[0]):
+        return False
+    at = len(pieces[0])
+    if len(pieces) == 1:
+        return at == len(path) or not end
+    for piece in pieces[1:-1]:
+        at = path.find(piece, at)
+        if at < 0:
+            return False
+        at += len(piece)
+    last = pieces[-1]
+    if end:
+        return len(path) - len(last) >= at and path.endswith(last)
+    return path.find(last, at) >= 0
+
+
+class Robots:
+    """
+    One site's robots.txt, read for this tool as RFC 9309 says to read one.
+
+    A group is the User-agent lines that stand together and the Allow and Disallow lines after them. A
+    blank line does not end it, nor does a line of another kind (Sitemap, Crawl-delay). The groups that
+    name this tool (ROBOT_NAMES) are taken together as one group; where none does, the groups for "*" are,
+    all of them. A rule in no group is no rule. In a rule's path a "*" is any run of characters and a "$"
+    at its end is the end of the address. Of the rules that meet an address the longest decides, and Allow
+    wins a tie. An address no rule meets may be read, and so may /robots.txt itself.
+
+    Crawl-delay is no part of that standard, and sites write it all the same, so it is kept: the longest
+    written for us, a Crawl-delay being for the User-agent lines that stand right above it. Where there is
+    none for us, one written above every User-agent line is taken as written for everyone: seven of the 59
+    hosts read on 18 Dec 2026 begin their file "Crawl-delay: 10". A number with a point in it is a number.
+    A delay written for another reader by name is not ours.
+
+    shut: the host would not show us the file at all, and what is kept is our own note of that (SHUT).
+    named: the site wrote rules for this tool by name. delay: seconds, 0 where it asks for none.
+    """
+
+    def __init__(self, text):
+        self.shut = text.startswith("# refused")
+        groups, group, in_rules = [], None, False    # for rules, as the standard groups them
+        delays, above, said = [], set(), False       # for delays: (the names right above it, seconds)
+        for line in re.split(r"\r\n|\r|\n", text.lstrip("\ufeff")):
+            key, colon, value = line.split("#", 1)[0].partition(":")
+            key, value = key.strip().lower(), value.strip()
+            if not colon:
+                continue
+            if key == "user-agent":
+                name = "*" if value == "*" else re.sub(r"[^a-z]", "", value.lower())
+                if group is None or in_rules:
+                    group, in_rules = {"names": set(), "rules": []}, False
+                    groups.append(group)
+                group["names"].add(name)
+                if said:
+                    above, said = set(), False
+                above.add(name)
+            elif key in ("allow", "disallow"):
+                said = True
+                if group is not None:
+                    in_rules = True
+                    if value:
+                        group["rules"].append((key == "allow", value))
+            elif key == "crawl-delay":
+                said = True
                 try:
                     seconds = float(value)
                 except ValueError:
                     continue
                 if 0 < seconds < float("inf"):
-                    longest = max(longest, seconds)
-    return longest
+                    delays.append((frozenset(above), seconds))
+        self.named = any(g["names"] & ROBOT_NAMES for g in groups) or any(names & ROBOT_NAMES for names, _ in delays)
+        mine = (lambda names: names & ROBOT_NAMES) if self.named else (lambda names: "*" in names)
+        self.rules = []                              # (allow, length, ends with "$", its path cut at its stars)
+        for allow, path in (rule for g in groups if mine(g["names"]) for rule in g["rules"]):
+            if path[0] not in "/*":
+                path = "/" + path                    # "Disallow: private" is taken as it was meant
+            end = path.endswith("$")
+            pieces = [robots_octets(piece) for piece in (path[:-1] if end else path).split("*")]
+            self.rules.append((allow, len("*".join(pieces)) + end, end, pieces))
+        ours = [seconds for names, seconds in delays if mine(names)]
+        ours = ours or [seconds for names, seconds in delays if not names]
+        self.delay = max(ours) if ours else 0.0
+
+    def allows(self, url):
+        """Whether this tool may ask for an address."""
+        path = robots_path(url)
+        if path == "/robots.txt":
+            return True
+        decides = None                               # (length, allow) of the longest rule that meets it
+        for allow, length, end, pieces in self.rules:
+            if (decides is None or (length, allow) > decides) and robots_meets(pieces, end, path):
+                decides = (length, allow)
+        return decides is None or decides[1]
+
+
+class Turned(Exception):
+    """A redirect was not followed. `url` is where it led, `said` what robots() says of that address."""
+
+    def __init__(self, url, said):
+        super().__init__("it leads to %s (%s)" % (url, said))
+        self.url, self.said = url, said
 
 
 class _Guarded(urllib.request.HTTPRedirectHandler):
-    """A redirect is a new address: it is checked like the first."""
+    """
+    A redirect is a new address: it is checked like the first, against our own network and, by `hop`
+    (Net._hop), against its own host's robots.txt.
+    """
+
+    def __init__(self, hop=None):
+        self.hop = hop
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         podcast_net.assert_safe_url(newurl)
+        if self.hop:
+            self.hop(req.full_url, newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -691,8 +823,9 @@ class Net:
         self.waited = []      # addresses left for a later run: their host was asked too lately
         self.untried = []     # offline: addresses asked for that are not settled
         self.fetched = 0
-        self.opener = opener or urllib.request.build_opener(_Guarded())
+        self.opener = opener or urllib.request.build_opener(_Guarded(self._hop))
         self._robots = {}
+        self._reading_robots = False      # a robots.txt is being fetched: its own redirects are followed
 
     # -- what is kept ---------------------------------------------------------------------------------
 
@@ -847,6 +980,8 @@ class Net:
         self._note(url, "asked, and the run was stopped before an answer came", False, count)
         try:
             got = self._open(url)
+        except Turned:                    # a redirect not followed: get() says what becomes of the address
+            raise
         except urllib.error.HTTPError as error:
             self._note(url, "HTTP %d %s" % (error.code, str(error.reason)[:60]), 400 <= error.code < 500, count)
             raise
@@ -856,12 +991,16 @@ class Net:
         self._forget(url)
         return got
 
-    def robots(self, url):
+    def robots(self, url, fetch=True):
         """
-        What the host's robots.txt says of this address, for us: "yes", "no", "shut" (the host would not
-        show us the file at all, 401 or 403: a no to everything), "unread" (it could not be read: not this
-        run) or "wait" (it has to be read first, and its host was asked too lately). A robots.txt that is
-        not there is a yes. It is read again when its copy is four times as old as a calendar's may be.
+        What the host's robots.txt says of this address, for us (class Robots): "yes", "no", "shut" (the
+        host would not show us the file at all, 401 or 403: a no to everything), "unread" (it could not be
+        read: not this run) or "wait" (it has to be read first, and its host was asked too lately). A
+        robots.txt that is not there is a yes. It is read again when its copy is four times as old as a
+        calendar's may be: a day, which is as long as RFC 9309 (2.4) lets a copy stand.
+
+        With fetch=False nothing is asked of the network: the answer is from a copy that is kept and not
+        yet due, or it is "unread". That is for a redirect, met in the middle of a request (_hop).
         """
         parts = urllib.parse.urlparse(url)
         host, origin = parts.netloc, parts.scheme + "://" + parts.netloc
@@ -870,6 +1009,8 @@ class Net:
             kept = self.robots_dir / (re.sub(r"[^a-z0-9.-]", "_", host.lower()) + ".txt")
             text = kept.read_text(errors="replace") if kept.exists() else None
             due = text is None or self.clock() - self.hosts.get(host, {}).get("robots", 0) >= self.max_age * 4
+            if not fetch and due:
+                return "unread"                           # and nothing is kept of that answer: it is read later
             if due and not self.offline and not self.spent():
                 miss = self.missed(address)
                 if miss and self._resting(miss):
@@ -879,6 +1020,7 @@ class Net:
                         return "wait"                     # and it is asked again at this host's next address
                 else:
                     answer = None
+                    self._reading_robots = True
                     try:
                         answer = self._ask(address)[3].decode("utf-8", errors="replace")
                     except urllib.error.HTTPError as error:
@@ -890,32 +1032,68 @@ class Net:
                             self._forget(address)
                     except Exception:                     # noted by _ask; the older copy stands, if there is one
                         pass
+                    finally:
+                        self._reading_robots = False
                     if answer is not None:
                         text = answer
                         self.robots_dir.mkdir(parents=True, exist_ok=True)
                         kept.write_text(text)
                         self.hosts.setdefault(host, {})["robots"] = self.clock()
                         self._keep_hosts()
-            parser = None
-            if text is not None:
-                parser = urllib.robotparser.RobotFileParser()
-                parser.parse(text.splitlines())
-                parser.shut = text.startswith("# refused")
-                parser.for_all = delay_for_all(text)
-            self._robots[origin] = parser
-        parser = self._robots[origin]
-        if parser is None:
+            self._robots[origin] = Robots(text) if text is not None else None
+        said = self._robots[origin]
+        if said is None:
             return "unread"
-        if parser.shut:
+        if said.shut:
             return "shut"
-        # The delay the parser reads for us, where it reads one; else the one the file writes for everyone.
-        own = None
-        try:
-            own = parser.crawl_delay(USER_AGENT)
-        except (TypeError, ValueError):
-            pass
-        self.delay[host] = float(own) if own else parser.for_all
-        return "yes" if parser.can_fetch(USER_AGENT, url) else "no"
+        self.delay[host] = said.delay
+        return "yes" if said.allows(url) else "no"
+
+    def _hop(self, old, new):
+        """
+        A redirect's new address, before it is followed (_Guarded calls this from inside the request). It
+        is asked of its own host's robots.txt, as the first address was: the page a room's calendar line
+        names may lead to a search on another room's site. Only a kept copy of that file is consulted:
+        nothing is fetched from inside a request, whose clock must not be stopped (podcast_budget). Where
+        the new host is another host it is given its own pace, and its Crawl-delay. A robots.txt's own
+        redirects are followed as they come (RFC 9309, 2.3.1.2). @raises Turned: where it is not followed
+        """
+        if self._reading_robots:
+            return
+        host = urllib.parse.urlparse(new).netloc
+        said = self.robots(new, fetch=False)
+        if said == "yes" and host != urllib.parse.urlparse(old).netloc and not self._ready(host):
+            said = "wait"
+        if said != "yes":
+            raise Turned(new, said)
+        self.hosts.setdefault(host, {})["asked"] = self.clock()
+        self._keep_hosts()
+
+    def _turned(self, url, turned, kept):
+        """What becomes of an address whose redirect was not followed. @return: what get() hands back for it"""
+        if turned.said in ("no", "shut"):
+            # Where it leads says not to. That is an answer: the address is settled, and a copy from before is let go.
+            why = "it leads to %s, %s" % (turned.url, "where robots.txt says no" if turned.said == "no"
+                                           else "a host that refuses us its robots.txt, which is a no")
+            self._note(url, why, True, self._tries(url))
+            self.problems.append((url, why))
+            for path in self._paths(url):
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            return None
+        # Its new host's robots.txt is not kept yet, or that host was asked too lately. The file is read
+        # now, outside the request, if it may be, and the address is asked again at the next run. Where the
+        # file cannot be read that is a failure of the address, counted like any other.
+        if self.robots(turned.url) == "unread":
+            why = "it leads to %s, whose robots.txt could not be read" % turned.url
+            self._note(url, why, False, self._tries(url))
+            self.problems.append((url, why))
+        else:
+            self._forget(url)
+            self.waited.append(url)
+        return kept
 
     def get(self, url):
         kept = self.cached(url)
@@ -951,6 +1129,8 @@ class Net:
             return kept
         try:
             final, status, ctype, body = self._ask(url)
+        except Turned as turned:
+            return self._turned(url, turned, kept)
         except Exception as error:
             self.problems.append((url, "%s: %s" % (type(error).__name__, str(error)[:120])))
             return kept
