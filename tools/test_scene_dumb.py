@@ -7,6 +7,8 @@ Tests for scene_dumb.py. No network: calendars are strings here, and the wiki is
 
 import datetime as dt
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -640,6 +642,49 @@ class Clock:
 @pytest.fixture
 def open_door(monkeypatch):
     monkeypatch.setattr(podcast_net, "assert_safe_url", lambda url: None)
+
+
+def test_the_tool_has_one_name_and_its_environment_cannot_give_it_another():
+    """
+    SCENE_DUMB_UA once replaced the name. A workbench set it to a browser's, and read a feed that answers
+    403 to the tool's own: what the build would be refused went unseen (re, #jams-and-events, 18 Dec 2026).
+    """
+    browser = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+    said = subprocess.run([sys.executable, "-c", "import scene_dumb; print(scene_dumb.USER_AGENT, end='')"],
+                          cwd=str(Path(sd.__file__).resolve().parent), capture_output=True, text=True, check=True,
+                          env={**os.environ, "SCENE_DUMB_UA": browser, "SCENE_DUMB_USER_AGENT": browser}).stdout
+    assert said == sd.USER_AGENT
+    assert said.startswith("PickiPedia Scene Dumb/") and "pickipedia.xyz/wiki/PickiPedia:Scene_Dumb" in said
+    assert "Mozilla" not in said
+
+
+def test_every_request_to_a_site_carries_the_tools_name_robots_txt_too(tmp_path, open_door):
+    class Listens(FakeOpener):
+        def __init__(self, pages):
+            super().__init__(pages)
+            self.names = []
+
+        def open(self, request, timeout=None):
+            self.names.append((request.full_url, request.get_header("User-agent")))
+            return super().open(request, timeout)
+
+    opener = Listens({"https://a.example/robots.txt": b"User-agent: *\nAllow: /\n", "https://a.example/shows": b"<p>shows</p>"})
+    clock = Clock()
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://a.example/shows").text == "<p>shows</p>"
+    assert opener.names == [("https://a.example/robots.txt", sd.USER_AGENT), ("https://a.example/shows", sd.USER_AGENT)]
+
+
+def test_a_site_may_turn_the_tool_away_by_its_name_in_robots_txt(tmp_path, open_door):
+    """The name a site is asked under is the name its robots.txt is read for: a rule for us alone is kept."""
+    opener = FakeOpener({"https://picky.example/robots.txt": b"User-agent: PickiPedia Scene Dumb\nDisallow: /\n\n"
+                                                             b"User-agent: *\nAllow: /\n",
+                         "https://picky.example/shows": b"<p>shows</p>"})
+    clock = Clock()
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert net.get("https://picky.example/shows") is None
+    assert opener.asked == ["https://picky.example/robots.txt"]
+    assert net.problems == [("https://picky.example/shows", "robots.txt says no")]
 
 
 def test_robots_is_asked_first_and_no_means_no(tmp_path, open_door):

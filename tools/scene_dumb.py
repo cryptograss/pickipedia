@@ -93,9 +93,11 @@ except ImportError:  # pragma: no cover
     zoneinfo = None
 
 WIKI_API = "https://pickipedia.xyz/api.php"
-# A polite reader says who it is and where to complain. SCENE_DUMB_UA replaces it (a workbench run).
-USER_AGENT = os.environ.get("SCENE_DUMB_UA") or \
-    "PickiPedia Scene Dumb/1.0 (+https://pickipedia.xyz/wiki/PickiPedia:Scene_Dumb)"
+# A polite reader says who it is and where to complain. This is the only name the tool has: nothing in its
+# environment or on its command line gives it another, so a run on a workbench is told what the build is
+# told. (Until 18 Dec 2026 a SCENE_DUMB_UA variable replaced it. A workbench set that to a browser's name,
+# read a feed that refuses this one, and the refusal went unseen until the build's own name was tried.)
+USER_AGENT = "PickiPedia Scene Dumb/1.0 (+https://pickipedia.xyz/wiki/PickiPedia:Scene_Dumb)"
 ETH_RPC = os.environ.get("SCENE_DUMB_RPC") or "https://ethereum-rpc.publicnode.com"
 TIMEOUT = 15          # seconds one request may take
 MIN_REQUEST = 5       # ...and the least a request begun inside the budget is given
