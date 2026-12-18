@@ -273,7 +273,7 @@ local function masthead( args, file, now, scene )
 	end
 	out[#out + 1] = div( '', kicker( 'A music scene' .. ( #place > 0 and ' · ' .. table.concat( place, ' · ' ) or '' ), RUST ) )
 	if args.blurb and args.blurb ~= '' then
-		out[#out + 1] = div( 'font-size:1.12em;line-height:1.45;margin:.25em 0 .2em;max-width:46em', args.blurb )
+		out[#out + 1] = div( 'font-size:1.12em;line-height:1.45;margin:.25em 0 .2em;max-width:46em;color:' .. INK, args.blurb )
 	end
 	if args.includes and args.includes ~= '' then
 		out[#out + 1] = div( 'color:' .. SOFT .. ';font-size:.94em', span( 'font-style:italic', 'Takes in ' ) .. args.includes )
