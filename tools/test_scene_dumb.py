@@ -308,6 +308,24 @@ def test_a_day_said_once_is_the_day_of_the_nights_under_it():
     assert not [e for e in entries if "NO DAY" in e["title"]]
 
 
+def test_hours_that_run_backwards_under_one_day_end_that_day():
+    """re's guard: a day's line the pattern missed costs that day its nights; they do not land on the day before."""
+    page = """<h3>SATURDAY, 12/19</h3><p>7:00 PM</p><p>ZG SMITH</p><p>9:00 PM</p><p>THE COUNTRYSIDERS</p>
+<h3>NEW YEAR'S EVE EVE!</h3><p>3:00 PM</p><p>SANTA'S ICE COLD PICKERS</p><p>9:00 PM</p><p>COWTOWN COUNTDOWN</p>
+<h3>MONDAY, 12/21</h3><p>8:00 PM</p><p>ROCK NITE</p><p>8:00 PM</p><p>ROCK NITE, ON THE PATIO</p>
+<p>11:00 PM</p><p>LATE BAND</p><p>1:00 AM</p><p>LATER BAND</p><p>2:00 AM</p><p>LAST BAND</p>
+<h3>TUESDAY, 12/22</h3><p>5:00 PM</p><p>POP A TOP</p>"""
+    entries, note = sd.read_pattern(page, TONK_PATTERN, D(2026, 12, 18), "https://tonk.example/calendar/")
+    assert note == ""
+    assert [(e["start"], e["title"]) for e in entries] == [
+        (T(2026, 12, 19, 19, 0), "ZG SMITH"),
+        (T(2026, 12, 19, 21, 0), "THE COUNTRYSIDERS"),          # and not the two bands of the day whose line was missed
+        (T(2026, 12, 21, 20, 0), "ROCK NITE"),
+        (T(2026, 12, 21, 20, 0), "ROCK NITE, ON THE PATIO"),    # the same hour twice is two stages, not a day gone by
+        (T(2026, 12, 21, 23, 0), "LATE BAND"),                  # the sets after midnight end their day, and are left out
+        (T(2026, 12, 22, 17, 0), "POP A TOP")]
+
+
 def test_a_pattern_whose_every_night_names_its_own_day_reads_as_it_did():
     """A day's line changes nothing for an expression that never meets one: the three St. Pete rooms' kind."""
     entries, _ = sd.read_pattern(WITCH, WITCH_PATTERN, D(2026, 12, 18), "https://witch.example/about")

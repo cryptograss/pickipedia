@@ -1381,6 +1381,14 @@ def read_pattern(page, pattern, today, base, seconds=2):
     day of every night it meets after, until it meets the next day's line. A night met before any day's
     line is left out, and so are the nights under a day that is no day (2/30): a day is never guessed.
 
+    Under one day's line the hours run forward. A night whose hour is earlier than the one before it ends
+    that day: it and the nights after it are left out, until the next day's line. So a day's line the
+    expression did not meet ("NEW YEAR'S EVE" where it looks for a weekday) costs that day its nights, and
+    does not put them on the day before (re's guard, #jams-and-events, 18 Dec 2026). It is not the whole
+    of a cure: where the missed day's first hour is no earlier than the last hour above it, its nights do
+    fall under the day before. And a set after midnight, written under the night it belongs to ("1:00
+    AM" below "11:00 PM"), ends its day too and is left out.
+
     The expression came off a wiki page, so it runs against the clock: one that will not finish in
     `seconds` is given up on, and says so. @return: (entries, a note or '')
     """
@@ -1391,24 +1399,31 @@ def read_pattern(page, pattern, today, base, seconds=2):
     text = "\n".join(page_lines(page))
     out = []
     under = None          # the day of the last line met that named a day and no night
+    hour = None           # ...and the hour of the last night met under it
     try:
         with podcast_budget.budget(seconds, "a room's calendar pattern"):
             for match in regex.finditer(text):
                 found = {key: (value or "").strip() for key, value in match.groupdict().items()}
                 month = int(found["month"]) if found.get("month", "").isdigit() else month_number(found.get("mon"))
+                carried = False
                 if 1 <= month <= 12 and found.get("day", "").isdigit():
                     year = int(found["year"]) if found.get("year", "").isdigit() and len(found["year"]) == 4 else None
                     day = nearest_day(month, int(found["day"]), today, year)
                     if not found.get("title"):
-                        under = day                    # a day's own line: the nights under it are that day's
+                        under, hour = day, None        # a day's own line: the nights under it are that day's
                         continue
                 elif found.get("title") and not any(found.get(part) for part in ("month", "mon", "day", "year")):
-                    day = under                        # a night that names no day: the day it stands under
+                    day, carried = under, True         # a night that names no day: the day it stands under
                 else:
                     continue
                 if not day:
                     continue
                 begin, finish = pattern_times(found.get("start"), found.get("end"), found.get("half"), found.get("starthalf"))
+                if carried and begin is not None:
+                    if hour is not None and begin < hour:
+                        under = None                   # the hours ran backwards: a day's line was missed
+                        continue
+                    hour = begin
                 start = dt.datetime.combine(day, begin or dt.time(0))
                 end = dt.datetime.combine(day, finish) if finish else None
                 if end and end <= start:
