@@ -608,9 +608,16 @@ $wgHooks['SetupAfterCache'][] = function() {
     ]);
 };
 
-## Email (disabled by default)
-$wgEnableEmail = false;
+## Email: password resets and address confirmation, sent through Fastmail's SMTP as wiki@pickipedia.xyz
+## (Justin, #interfaces.other-web, 17 Dec 2026). $wgSMTP comes from LocalSettings.local.php, written by
+## maybelle-config's pickipedia-vps wiki-secrets role from the vault; without it (Jenkins builds, previews,
+## a dev wiki) the wiki sends no mail at all. Users can't email each other through the wiki: an open
+## relay for anyone with an account isn't what we're after.
+$wgEnableEmail = !empty( $wgSMTP );
 $wgEnableUserEmail = false;
+$wgPasswordSender = 'wiki@pickipedia.xyz';
+$wgEmergencyContact = 'wiki@pickipedia.xyz';
+$wgNoReplyAddress = 'wiki@pickipedia.xyz';
 
 ## Debugging (disable in production)
 $wgShowExceptionDetails = false;
