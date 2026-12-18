@@ -309,6 +309,9 @@ body.shell #astray:not( [hidden] ) { padding-left: 84px; }
 #opts #shot[ disabled ] { opacity: 0.5; cursor: progress; }
 #opts .off, #opts .off label { color: var( --hair2, var( --ink2 ) ); opacity: 0.6; cursor: default; }
 #opts .off input { cursor: default; }
+#opts select { flex: 1; min-width: 0; margin: 0; padding: 1px 2px; border: 1px solid var( --hair ); border-radius: 5px; background: var( --surface ); color: inherit; font: inherit; cursor: pointer; }
+#opts #longer span { white-space: nowrap; }
+#opts .off select { cursor: default; }
 #allbox a { color: var( --ink2 ); text-decoration: none; border: 1px solid var( --hair ); border-radius: 50%; width: 16px; height: 16px; line-height: 15px; text-align: center; font-size: 11px; }
 #allbox a:hover { color: var( --ink ); border-color: var( --axis ); }
 body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
@@ -1027,6 +1030,7 @@ a.out:focus { text-decoration: underline; }
 	#opts { bottom: calc( var( --path, 0px ) + 50px ); font-size: 15px; }
 	#opts > * { padding: 9px 10px; }
 	#opts input { width: 18px; height: 18px; }
+	#opts select { padding: 5px 4px; }
 	#allbox a { width: 22px; height: 22px; line-height: 21px; font-size: 13px; }
 	#legend { bottom: calc( var( --path, 0px ) + 48px ); max-height: calc( 100% - var( --path, 0px ) - 58px ); }
 }

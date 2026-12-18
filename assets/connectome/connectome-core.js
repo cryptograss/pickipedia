@@ -1478,8 +1478,19 @@ export function distances( G, src ) {
  * the turns after that let the first way go, and the way with the most new pickers takes its place. When nobody
  * is left at all, the turn after is the first again. Turn 0 is as it always was. `turns`: how many turns there are.
  * Returns { hops, chains: [[a, .., b]], others: [[ids at hop 1], .., [ids at hop L-1]], turns }, or null with no way.
+ *
+ * `more`: ways longer than the shortest as well (Justin, #connectome, 18 Dec 2026, 17:59Z: "If two pickers have a
+ * single one-hop, I don't want to only see that (at least not most of the time), I also want to see the 2-hops and
+ * 3-hops ... The different lengths of hops on the left and right side of the pasted graph are part of what make it
+ * interesting - showing the shorter vs longer relations"). { longer: 1 or 2, how many hops longer than the shortest
+ * a way may be; sure: they have places whatever the shortest ways number, one way of each length before a second of
+ * any; few (3): without `sure`, they come only where the shortest ways that share no picker are fewer than this;
+ * most (4): the most of them in a turn }. A longer way is stretch()'s: it shares no picker with a way already
+ * chosen, and has no shortcut inside it. They follow the shortest in `chains`, the shorter first, and come round
+ * with the turns as the others do (up to four turns of their own). With no `more`, all is as it was. `longer` in
+ * what is returned: how many of the chains are longer than the shortest.
  */
-export function routes( G, a, b, want = 3, turn = 0 ) {
+export function routes( G, a, b, want = 3, turn = 0, more = null ) {
 	const da = distances( G, a );
 	const L = da[ b ];
 	if ( L < 0 ) {
@@ -1533,10 +1544,10 @@ export function routes( G, a, b, want = 3, turn = 0 ) {
 		return { chain, fresh: best.get( b ).f };
 	};
 	// one turn's ways: `kept` (the first way, on a turn after the first) and the loudest left, one after another
-	const ways = ( kept, stale ) => {
+	const ways = ( kept, stale, most ) => {
 		const set = kept.slice(), used = new Set( kept.flatMap( ( c ) => c.slice( 1, -1 ) ) );
 		let fresh = 0;
-		while ( set.length < want ) {
+		while ( set.length < most ) {
 			const got = loudest( used, stale );
 			if ( !got ) {
 				break;
@@ -1550,23 +1561,163 @@ export function routes( G, a, b, want = 3, turn = 0 ) {
 		}
 		return { set, used, fresh };
 	};
-	const sets = [ ways( [], null ) ];
-	if ( L > 1 && sets[ 0 ].set.length ) {
-		const stale = new Set( sets[ 0 ].used );
-		for ( const kept of [ [ sets[ 0 ].set[ 0 ] ], [] ] ) {     // round the first way; then whoever only a way through one of its pickers reaches
-			while ( sets.length < 60 ) {
-				const next = ways( kept, stale );
-				if ( !next.fresh ) {
-					break;                                  // nobody left who has not stood on a way
+	const setsFor = ( most ) => {
+		const sets = [ ways( [], null, most ) ];
+		if ( L > 1 && sets[ 0 ].set.length ) {
+			const stale = new Set( sets[ 0 ].used );
+			for ( const kept of [ [ sets[ 0 ].set[ 0 ] ], [] ] ) {     // round the first way; then whoever only a way through one of its pickers reaches
+				while ( sets.length < 60 ) {
+					const next = ways( kept, stale, most );
+					if ( !next.fresh ) {
+						break;                                  // nobody left who has not stood on a way
+					}
+					sets.push( next );
+					next.used.forEach( ( v ) => stale.add( v ) );
 				}
-				sets.push( next );
-				next.used.forEach( ( v ) => stale.add( v ) );
 			}
 		}
+		return sets;
+	};
+	const pick = ( list, t ) => list[ ( ( t % list.length ) + list.length ) % list.length ];
+	const longer = more && more.longer > 0 && L > 1 ? Math.min( 2, Math.round( more.longer ) ) : 0;
+	const lengths = [];
+	for ( let n = L + 1; n <= L + longer && n <= STRETCH_MOST; n++ ) {
+		lengths.push( n );
 	}
-	const { set: chains, used } = sets[ ( ( turn % sets.length ) + sets.length ) % sets.length ];
+	// The longer ways of each turn: a way of each length in turn, while the turn's shortest ways leave places. A turn
+	// after the first is by pickers who have stood on no longer way yet, and with none left there are no more turns.
+	const farFor = ( sets ) => {
+		const out = [], stale = new Set(), most = Math.min( want, more.most || 4 );
+		for ( let t = 0; t < 4; t++ ) {
+			const sh = pick( sets, t ), used = new Set( sh.used ), chains = [], room = Math.min( most, want - sh.set.length );
+			let fresh = 0;
+			for ( let found = true; found && chains.length < room; ) {
+				found = false;
+				for ( const n of lengths ) {
+					const got = chains.length < room ? stretch( G, a, b, n, used, t ? stale : null, db ) : null;
+					if ( got ) {
+						chains.push( got.chain );
+						got.chain.slice( 1, -1 ).forEach( ( v ) => used.add( v ) );
+						fresh += got.fresh;
+						found = true;
+					}
+				}
+			}
+			if ( t && !fresh ) {
+				break;
+			}
+			out.push( chains );
+			chains.forEach( ( c ) => c.slice( 1, -1 ).forEach( ( v ) => stale.add( v ) ) );
+		}
+		return out.length ? out : [ [] ];
+	};
+	const made = () => {
+		let sets = setsFor( want ), far = [ [] ];
+		if ( lengths.length && more.sure ) {
+			const kept = Math.max( 1, want - lengths.length );         // the shortest ways' places, with one left for each longer length
+			sets = setsFor( kept );
+			far = farFor( sets );
+			if ( far[ 0 ].length < want - kept ) {                      // a place no longer way took goes back to the shortest
+				sets = setsFor( Math.max( 1, want - far[ 0 ].length ) );
+				far = far[ 0 ].length ? farFor( sets ) : [ [] ];
+			}
+		} else if ( lengths.length && sets[ 0 ].set.length < Math.min( want, more.few || 3 ) ) {
+			far = farFor( sets );
+		}
+		return { sets, far };
+	};
+	// (the longer ways are searched through the whole graph: found once for a pair, and kept while the graph is this one)
+	const { sets, far } = lengths.length ? memo( G, [ 'routes', a, b, want, longer, !!more.sure, more.few || 3, more.most || 4, LENS ].join( '|' ), made ) : made();
+	const sh = pick( sets, turn ), used = new Set( sh.used );
+	// a longer way found beside another turn's shortest ways may pass a picker of this turn's: it stands down
+	const lg = pick( far, turn ).filter( ( c ) => !c.slice( 1, -1 ).some( ( v ) => sh.used.has( v ) ) ).slice( 0, Math.max( 0, want - sh.set.length ) )
+		.sort( ( x, y ) => x.length - y.length );
+	lg.forEach( ( c ) => c.slice( 1, -1 ).forEach( ( v ) => used.add( v ) ) );
 	const others = on.slice( 1, L ).map( ( level ) => level.filter( ( v ) => !used.has( v ) ) );
-	return { hops: L, chains, others, turns: sets.length };
+	return { hops: L, chains: sh.set.concat( lg ), others, turns: Math.max( sets.length, far.length ), longer: lg.length };
+}
+
+/** A longer way is of this many hops at most: past that the search is slow, and the picture says little. */
+const STRETCH_MOST = 6;
+
+/** What was found once for a graph, kept by a key while that graph is the one in hand. */
+const MEMO = new WeakMap();
+function memo( G, key, make ) {
+	let kept = MEMO.get( G );
+	if ( !kept ) {
+		kept = new Map();
+		MEMO.set( G, kept );
+	}
+	if ( !kept.has( key ) ) {
+		if ( kept.size > 400 ) {
+			kept.clear();
+		}
+		kept.set( key, make() );
+	}
+	return kept.get( key );
+}
+
+/**
+ * A way from a to b of exactly n hops, longer than their shortest (routes, stretches): by pickers who are not in
+ * `used`, each hop two who have played together (a record shared and no track named is no hop of a longer way), and
+ * with no shortcut inside it: nobody on it has any tie to anyone on it but the one before them and the one after.
+ * So it is a way of its own length and not a shorter one with a detour: a picker tied to both ends is on none, and
+ * neither is anyone a hop from the wrong end. (The two ends may share something themselves: then this is a way round
+ * what they share.) Of those, the loudest found (a way is as loud as its quietest hop; with a lens on, the way with
+ * more hops it takes in first; with `stale`, before either, the way with more pickers who are not in it). Found
+ * layer by layer, each picker keeping the best way to them so far: it finds a loud way, and may miss the loudest.
+ * db: distances( G, b ). Returns { chain: [a, .., b], fresh }, or null with no such way.
+ */
+function stretch( G, a, b, n, used, stale, db ) {
+	let layer = new Map( [ [ a, { s: Infinity, sum: 0, n: 0, f: 0, path: [ a ] } ] ] );
+	for ( let i = 1; i <= n && layer.size; i++ ) {
+		const next = new Map(), last = i === n;
+		for ( const [ u, from ] of layer ) {
+			for ( const [ v, tie ] of G.adj[ u ] ) {
+				if ( !tie.played || ( last ? v !== b : ( v === b || used.has( v ) || db[ v ] < 1 || db[ v ] > n - i || ( i < n - 1 && G.adj[ b ].has( v ) ) ) ) ) {
+					continue;
+				}
+				if ( from.path.some( ( p, k ) => k < i - 1 && ( p === v || ( G.adj[ p ].has( v ) && !( k === 0 && last ) ) ) ) ) {
+					continue;                                   // a shortcut, or a picker passed already
+				}
+				const l = loudness( tie ), got = { s: Math.min( from.s, l ), sum: from.sum + l, n: from.n + ( inTie( tie ) ? 1 : 0 ), f: from.f + ( stale && !last && !stale.has( v ) ? 1 : 0 ) };
+				const had = next.get( v );
+				if ( !had || got.f > had.f || ( got.f === had.f && ( got.n > had.n || ( got.n === had.n && ( got.s > had.s || ( got.s === had.s && got.sum > had.sum ) ) ) ) ) ) {
+					got.path = from.path.concat( v );
+					next.set( v, got );
+				}
+			}
+		}
+		layer = next;
+	}
+	const end = layer.get( b );
+	return end && end.path.length === n + 1 ? { chain: end.path, fresh: stale ? end.f : n - 1 } : null;
+}
+
+/**
+ * Ways across of exactly n hops (stretch), no picker on two of them and none of `skip` on any: up to `want`, the
+ * loudest found first. For two pickers a hop or two apart, whose ways by one picker and by two are found otherwise
+ * (mutuals, ways): the ways by three, and the ways by two where they stand beside a pair's own line. `turn`: the next
+ * `want` of them, and round to the first again. Returns [[a, .., b]], with `turns` on it.
+ */
+export function stretches( G, a, b, n, want = 2, skip = [], turn = 0 ) {
+	if ( want < 1 || n < 2 || n > STRETCH_MOST ) {
+		return Object.defineProperty( [], 'turns', { value: 1 } );
+	}
+	const found = memo( G, [ 'stretches', a, b, n, want, LENS, skip.join( '.' ) ].join( '|' ), () => {
+		const db = distances( G, b ), used = new Set( skip ), out = [];
+		while ( out.length < want * 4 ) {
+			const got = stretch( G, a, b, n, used, null, db );
+			if ( !got ) {
+				break;
+			}
+			out.push( got.chain );
+			got.chain.slice( 1, -1 ).forEach( ( v ) => used.add( v ) );
+		}
+		return out;
+	} );
+	const turns = Math.max( 1, Math.ceil( found.length / want ) ), at = ( ( turn % turns ) + turns ) % turns;
+	return Object.defineProperty( found.slice( at * want, at * want + want ), 'turns', { value: turns } );
 }
 
 /**
