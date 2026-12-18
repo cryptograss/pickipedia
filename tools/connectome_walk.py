@@ -26,6 +26,11 @@ trigger Artificial Dumb only." So a walk is plain lookups, the same for whoever 
   links        Discogs releases and artists, MusicBrainz releases and artists, and archive.org items linked from the
                page or its talk page, taken as they are. That is how a person says which "Frank Evans" is meant.
                A link that is only inside a {{Which picker}} box is the question, not the answer, and isn't taken.
+  a show       a show's page ("Show:BillyStrings-26596517") is walked by its links and nothing else: no name is
+               looked up, its title's or a redirect's, since neither is anybody's. That is where one tape wanted by
+               itself goes: the night's page, the tape linked on it, in Walk Requested (Justin, #connectome, 18 Dec
+               2026, 21:03Z: "Where can I put a show that I'd like walked as a one-off?"). The walk says how many
+               of the links it took, so a tape the store had already is not a silence.
   Discogs      for each name, the one artist Discogs has by that name (ignoring case and its "(2)"), unless the links
                name an artist: their releases as Main, Appearance or TrackAppearance, one per title, newest first.
   MusicBrainz  the same: the one artist of that name, unless linked; the releases they have a performance
@@ -329,6 +334,7 @@ LINKS = (
     (re.compile(r"archive\.org/details/([A-Za-z0-9._-]+)"), "lma"),
 )
 BAND_PAGE = re.compile(r"\{\{\s*(?:BandInfo|Band[ _]member)\s*[|}]", re.I)
+SHOW_PAGE = re.compile(r"^\s*Show\s*:", re.I)   # a night's page: Template:Show says to name it Show:ArtistName-blockheight
 MUSICIAN_NAME = re.compile(r"\{\{\s*MusicianInfo\b[^{}]*?\|\s*name\s*=\s*([^|}\n]+)", re.I)
 
 
@@ -415,9 +421,9 @@ def without_boxes(text):
 
 
 def page_facts(wiki_get, title):
-    """The names to look the page's picker up by, what the page and its talk page link, whether the page asks
-    which picker it is already, which of the walk's two categories it is in (a set of their names), and whether
-    it is a band's page. The artists a {{Which picker}} box lists are links on the page too, and they are the
+    """The names to look the page's picker up by (none, for a show's page), what the page and its talk page link,
+    whether the page asks which picker it is already, which of the walk's two categories it is in (a set of their
+    names), and whether it is a band's page. The artists a {{Which picker}} box lists are links on the page too, and they are the
     question: with a box on it, the page's links are those it has without the box (the wiki parses it so)."""
     data = wiki_get({"action": "query", "titles": f"{title}|Talk:{title}", "prop": "redirects|extlinks|revisions|categories",
                      "rvprop": "content", "rvslots": "main", "rdlimit": "max", "ellimit": "max",
@@ -450,6 +456,8 @@ def page_facts(wiki_get, title):
         if BAND_PAGE.search(NOT_WIKITEXT.sub("", text)):
             band = True
             names += (connectome_store.band_page(title, text) or {}).get("billed_as", [])
+    if SHOW_PAGE.match(title):
+        names = []                                           # a night is nobody's name, and neither is a redirect to it
     seen, kept = set(), []
     for n in names:
         n = " ".join(n.replace("_", " ").split())
@@ -612,8 +620,15 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
             n += 1
         return n
 
-    add([f"discogs {i}" for i in links.get("discogs", [])] + [f"mb {i}" for i in links.get("mb", [])] +
-        [f"lma {i}" for i in links.get("lma", [])], LINKS_CAP)
+    by_link = [f"discogs {i}" for i in links.get("discogs", [])] + [f"mb {i}" for i in links.get("mb", [])] + \
+        [f"lma {i}" for i in links.get("lma", [])]
+    n = add(by_link, LINKS_CAP)
+    if not names:
+        # A show's page, or a picker's of one word: what it links is all there is, so the walk says what came of that
+        # (a link to a tape the store has already adds nothing, and "0 added of 0 found" said nothing of why).
+        notes.append(f"No name to look anybody up by: the page's links only, {n} added of {len(by_link)} linked"
+                     + ("" if n == len(by_link) else f"; a walk takes {LINKS_CAP} at most" if n == LINKS_CAP
+                        else "; the store has the rest already"))
     # MusicBrainz is asked who first, so that it can say which of several Discogs artists is meant (said). Its
     # notes and questions are kept aside, and its candidates asked about after Discogs', so what a walk reports,
     # adds and spends its ABOUT_BUDGET on stays in the order Discogs, MusicBrainz.
@@ -661,7 +676,8 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
         except Exception as e:
             notes.append(f"archive.org: {name}: {e}")
     n = add(lines, CAP["lma"])
-    notes.append(f"archive.org: {n} added of {len(lines)} found")
+    if names:
+        notes.append(f"archive.org: {n} added of {len(lines)} found")
     if sides:
         n = add(sides, CAP["78"])
         notes.append(f"archive.org 78s: {n} added of {len(sides)} found")

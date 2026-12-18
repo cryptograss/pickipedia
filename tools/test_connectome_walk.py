@@ -121,6 +121,53 @@ def test_links_on_a_page_are_capped_too():
     assert len(sources) == walk.LINKS_CAP
 
 
+def test_a_shows_page_is_walked_by_its_links_and_by_no_name():
+    # Justin, #connectome, 18 Dec 2026: "Where can I put a show that I'd like walked as a one-off?" On the night's page.
+    def wiki_get(params, post=False):
+        assert params["titles"] == "Show: Some Night-1|Talk:Show: Some Night-1"
+        return {"query": {"pages": [
+            {"title": "Show: Some Night-1", "redirects": [{"title": "Billy Strings at Sugar Land"}],
+             "extlinks": [{"url": "https://etherscan.io/block/26596517"},
+                          {"url": "https://archive.org/details/billystrings2026-12-09"}],
+             "revisions": [{"slots": {"main": {"content": "{{Show\n|artists=Billy Strings\n|venue=A Room\n}}"}}}]},
+            {"title": "Talk:Show: Some Night-1", "extlinks": [{"url": "https://www.discogs.com/release/77"}]}]}}
+    names, links, boxed, cats, band = walk.page_facts(wiki_get, "Show: Some Night-1")
+    # its title and the redirect to it are words enough for a picker's page; a night is nobody's name
+    assert names == [] and band is False
+    assert links == {"lma": ["billystrings2026-12-09"], "discogs": ["77"]}
+    asked = []
+    look = {k: (lambda *a, k=k: asked.append(k) or []) for k in fake_look()}
+    sources, notes = walk.walk_one("Show: Some Night-1", names, links, set(), look)
+    assert sources == ["discogs 77", "lma billystrings2026-12-09"] and asked == []      # nobody was looked up anywhere
+    assert notes == ["No name to look anybody up by: the page's links only, 2 added of 2 linked"]
+    # a tape the store has already is not a silence
+    sources, notes = walk.walk_one("Show: Some Night-1", names, links, {"lma billystrings2026-12-09"}, look)
+    assert sources == ["discogs 77"]
+    assert notes == ["No name to look anybody up by: the page's links only, 1 added of 2 linked; the store has the rest already"]
+    many = {"lma": [f"t{i}" for i in range(walk.LINKS_CAP + 5)]}
+    assert walk.walk_one("Show: Some Night-1", [], many, set(), look)[1] == [
+        f"No name to look anybody up by: the page's links only, {walk.LINKS_CAP} added of {walk.LINKS_CAP + 5} linked; "
+        f"a walk takes {walk.LINKS_CAP} at most"]
+    # and a picker's page is looked up as it was, its links said nothing of
+    assert walk.walk_one("A B", ["A B"], {"lma": ["x"]}, set(), fake_look(0, 0, 0))[1] == ["archive.org: 0 added of 0 found"]
+
+
+def test_a_show_walked_leaves_the_queue_with_its_note_and_gives_the_tape_reader_no_name(tmp_path):
+    cache, title = str(tmp_path), "Show:BillyStrings-26596517"
+    wrote, moved = [], []
+    facts = lambda t: ([], {"lma": ["billystrings2026-12-09"]}, False, {"Category:Walk_Requested"}, False)
+    done, waiting, report = walk.run(cache, [(title, "2026-12-18T21:10:27Z")], facts, [], look=fake_look(),
+                                     stamp=lambda: "2026-12-18T21:15:00Z", swap=lambda t, why: moved.append(t) or 5,
+                                     talk=lambda t, h, x, why: wrote.append((t, h, x)) or 6)
+    walked = json.load(open(os.path.join(cache, "walked.json")))[title]
+    assert (done, waiting) == (1, 0) and walked["names"] == [] and walked["sources"] == ["lma billystrings2026-12-09"]
+    assert "lma billystrings2026-12-09" in open(os.path.join(cache, "walked_sources.txt")).read()
+    assert open(os.path.join(cache, "walked_names.txt")).read() == ""
+    assert moved == [title] and [w[:2] for w in wrote] == [(title, "Walk of 2026-12-18")]
+    assert "* No name to look anybody up by: the page&#39;s links only, 1 added of 1 linked" in wrote[0][2]
+    assert "[https://archive.org/details/billystrings2026-12-09 lma billystrings2026-12-09]" in wrote[0][2]
+
+
 def test_a_run_walks_the_due_oldest_first_and_starts_none_past_its_budget(tmp_path):
     cache = str(tmp_path)
     sources_file = tmp_path / "connectome_sources.txt"
