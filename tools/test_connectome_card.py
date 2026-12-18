@@ -1208,6 +1208,71 @@ def test_with_no_verified_band_page_nothing_is_presumed():
 
 
 
+# A band that goes by one of its members' names (Justin, #connectome, 18 Dec 2026, 21:24Z: "'William Apostol' is Billy
+# Strings, the man. Who is in turn the frontman of a band that is usually also called Billy Strings.")
+BILLYS = {'band': 'Billy Strings (band)', 'kind': 'regular', 'leader': 'Billy Strings', 'offshoot_of': '',
+          'billed_as': ['Billy Strings'],
+          'stints': [{'name': 'Billy Strings', 'plays': 'guitar, vocals', 'from': '', 'until': ''},
+                     {'name': 'Billy Failing', 'plays': 'banjo, vocals', 'from': '', 'until': ''},
+                     {'name': 'Alex Hargreaves', 'plays': 'fiddle', 'from': '2022-07-03', 'until': ''}]}
+BILLYS_NIGHTS = {
+    'lma:bs2025': {'kind': 'show', 'title': 'Billy Strings Live', 'date': '2025-05-15', 'artist': 'Billy Strings',
+                   'grp': 'lma:bs2025', 'formats': []},
+    'lma:bs2019': {'kind': 'show', 'title': 'Billy Strings Live', 'date': '2019-03-31', 'artist': 'billy  strings',
+                   'grp': 'lma:bs2019', 'formats': []},
+    'lma:duo2014': {'kind': 'show', 'title': 'Live', 'date': '2014-06-01', 'artist': 'Billy Strings & Don Julin',
+                    'grp': 'lma:duo2014', 'formats': []}}
+
+only = lambda *nights: {t: BILLYS_NIGHTS[t] for t in nights}
+
+
+def test_a_band_that_goes_by_its_leaders_name_has_the_rest_presumed_beside_him():
+    # the tape of 15 May 2025: "Billy Strings", as every tape of the band says, and Sierra Hull sitting in
+    g, names, music, ties = presumed_graph([('Billy Strings', '', 'lma:bs2025', 'show', 'u'),
+                                            ('Sierra Hull', 'mandolin', 'lma:bs2025', 'show', 'u')],
+                                           whole=only('lma:bs2025'), bands=(BILLYS,))
+    show = str(music.index('lma:bs2025'))
+    # the two the tape doesn't name, by the band's page; Billy himself is there by the tape, not presumed
+    assert g['presumed'] == {show: ['Billy Strings (band)', [names.index('Billy Failing'), names.index('Alex Hargreaves')]]}
+    assert ties[('Billy Strings', 'Sierra Hull', 'lma:bs2025')] == 2                   # the source's word
+    assert ties[('Billy Failing', 'Billy Strings', 'lma:bs2025')] == 0                 # the band's page
+    assert ties[('Billy Failing', 'Sierra Hull', 'lma:bs2025')] == 0
+    assert ties[('Alex Hargreaves', 'Billy Failing', 'lma:bs2025')] == 0
+    assert len(ties) == 1 + 2 * 2 + 1
+    cast = {names[p]: r for p, r in g['cast'][int(show)]}
+    assert cast['Billy Failing'] == 'banjo, vocals' and cast['Billy Strings'] == ''    # his line is the tape's, as it was
+    assert names.count('Billy Strings') == 1 and 'Billy Strings (band)' not in names   # the man stays a picker
+    band = next(b for b in g['bands'] if b[0] == 'Billy Strings (band)')
+    assert int(show) in band[6]                                                        # and the night is the band's
+
+
+def test_the_namesake_alone_is_the_billing_and_a_bandmate_named_is_the_sources_word():
+    g, names, music, ties = presumed_graph([('Billy Strings', '', 'lma:bs2025', 'show', 'u'),
+                                            ('Alex Hargreaves', 'fiddle', 'lma:bs2025', 'show', 'u')],
+                                           whole=only('lma:bs2025'), bands=(BILLYS,))
+    assert 'presumed' not in g                                   # the tape names one of the band: nothing is added to it
+    assert ties == {('Alex Hargreaves', 'Billy Strings', 'lma:bs2025'): 2}
+
+
+def test_a_leader_named_bands_night_takes_its_lineup_of_that_day_and_another_acts_night_is_not_its():
+    g, names, music, ties = presumed_graph([('Billy Strings', '', 'lma:bs2019', 'show', 'u'),
+                                            ('Billy Strings', '', 'lma:duo2014', 'show', 'u'),
+                                            ('Don Julin', 'mandolin', 'lma:duo2014', 'show', 'u')],
+                                           whole=only('lma:bs2019', 'lma:duo2014'), bands=(BILLYS,))
+    # 31 Mar 2019, however the tape spaces the name: the fiddler joined on 3 Jul 2022 and is not presumed there
+    assert g['presumed'] == {str(music.index('lma:bs2019')): ['Billy Strings (band)', [names.index('Billy Failing')]]}
+    # "Billy Strings & Don Julin" is another act: nobody of the band is presumed on its night
+    assert all(t != 'lma:duo2014' or h == 2 for (_, _, t), h in ties.items())
+    assert ('Billy Strings', 'Don Julin', 'lma:duo2014') in ties
+
+
+def test_a_person_billed_alone_with_no_band_page_is_only_himself():
+    g, names, music, ties = presumed_graph([('Billy Strings', '', 'lma:bs2025', 'show', 'u'),
+                                            ('Sierra Hull', 'mandolin', 'lma:bs2025', 'show', 'u')],
+                                           whole=only('lma:bs2025'), bands=(FULL_CORD,))
+    assert 'presumed' not in g and ties == {('Billy Strings', 'Sierra Hull', 'lma:bs2025'): 2}
+
+
 STRING_BAND = {'band': 'Some String Band', 'kind': '', 'leader': '', 'offshoot_of': '', 'billed_as': [],
                'stints': [{'name': 'Picker One', 'plays': 'fiddle', 'from': '', 'until': ''},
                           {'name': 'Picker Two', 'plays': 'banjo', 'from': '', 'until': ''}]}

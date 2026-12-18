@@ -1636,7 +1636,11 @@ def presume(bands, named_on, whole, credits, alias):
     members, presumed on that stage (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup'
     thing for now - it's better than listing nothing. Just make sure it's clearly marked where appropriate"). Eight of
     Full Cord's eleven tapes name the band and nobody in it; a tape that names any member of the band is the source's
-    word on who of it was there, and nothing is presumed of it. Shows, and the sides of 78s (connectome_store.from_78:
+    word on who of it was there, and nothing is presumed of it. A band that goes by one of its members' names
+    ("Billy Strings" is the man, and the band he fronts: Justin, #connectome, 18 Dec 2026, 21:24Z) is the exception
+    in one thing: that member is named wherever the band is billed, so their name alone is the billing, not word of
+    who else was there, and the rest are presumed beside them; they themselves, on the stage by the source, are not.
+    Shows, and the sides of 78s (connectome_store.from_78:
     Justin, #connectome, 17 Dec 2026, 07:21Z, of "if the band page is verified, its members go on as presumed
     players": "yes that sounds good; build it"); another record's players are a session's. A 78's label gives a year
     or a month at most, read as its middle; a side with none is presumed only where the band's page gives one lineup.
@@ -1667,6 +1671,9 @@ def presume(bands, named_on, whole, credits, alias):
     for b in bands:
         stints = b.get('stints') or []
         members = {alias.get(s['name'], s['name']) for s in stints}
+        # whose name the band goes by: named on every night billed to it, which says nothing of the others
+        goes_by = {fold(n) for n in [b['band']] + list(b.get('billed_as') or []) if n}
+        namesake = {m for m in members | {alias.get(b.get('leader'), b.get('leader'))} if m and fold(m) in goes_by}
         page = WIKI_BASE + 'wiki/' + urllib.parse.quote(b['band'].replace(' ', '_'))
         for t in sorted(named_on.get(b['band'], ())):
             d = (whole or {}).get(t) or {}
@@ -1674,7 +1681,7 @@ def presume(bands, named_on, whole, credits, alias):
             side = t.startswith(connectome_graph.G78)
             if side and len(day) in (4, 7):
                 day = day + ('-07-01' if len(day) == 4 else '-15')
-            if not (d.get('kind') == 'show' or side) or on_stage[t] & members or t in presumed or not billed(d, b):
+            if not (d.get('kind') == 'show' or side) or on_stage[t] & (members - namesake) or t in presumed or not billed(d, b):
                 continue
             if len(day) == 10:
                 at = lambda some: connectome_store.lineup_at(some, day)
@@ -1682,7 +1689,8 @@ def presume(bands, named_on, whole, credits, alias):
                 at = lambda some: [s['name'] for s in some]
             else:
                 continue
-            who = [w for w in dict.fromkeys(alias.get(n, n) for n in at(stints))]
+            # the band's namesake, where the source has them on the stage, is there by the source and not presumed
+            who = [w for w in dict.fromkeys(alias.get(n, n) for n in at(stints)) if w not in on_stage[t]]
             if not who:
                 continue
             for w in who:
@@ -1770,6 +1778,18 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     for c in credits:
         if c[0] in banded and c[3] != 'none':
             named_on[banded[c[0]]].add(c[2])
+    # A band that goes by a person's name is in no credit: a credit of that name is the person's. Its nights are the
+    # shows billed to exactly that name, the tape's own artist line or a show page's ("Billy Strings Live at ..." is
+    # the band's night, and Billy Strings the man is on its stage). Exactly: "Billy Strings & Don Julin" is another act.
+    fold = lambda x: ' '.join(str(x or '').casefold().split())
+    goes_by_a_person = {}
+    for b in bands:
+        for n in [b['band']] + list(b.get('billed_as') or []):
+            if n.lower() in persons or alias.get(n, n).lower() in persons:
+                goes_by_a_person.setdefault(fold(n), b['band'])
+    for t, d in (whole or {}).items() if goes_by_a_person else ():
+        if d.get('kind') == 'show' and fold(d.get('artist')) in goes_by_a_person:
+            named_on[goes_by_a_person[fold(d.get('artist'))]].add(t)
     pairs = [p for p in pairs if p['a'] not in banded and p['b'] not in banded]
     credits = [c for c in credits if c[0] not in banded]
     # and where a show is billed to a band and names nobody in it, its lineup that night, presumed (presume)
