@@ -7358,7 +7358,7 @@ function onKeep() {
 	} },
 	h( 'label', null, 'Call it', title ),
 	h( 'label', null, 'A line of your own', note ),
-	h( 'label', { class: 'keep-post' }, post, ' Post it in the Trophy case too' ),
+	h( 'label', { class: 'keep-post' }, post, ' Post to Trophy Case' ),
 	h( 'div', { class: 'keep-act' }, h( 'button', { type: 'button', onclick: () => ( box.hidden = true ) }, 'Not now' ), go ),
 	err );
 	box.replaceChildren( h( 'div', { class: 'keep-top' }, '⭐ Keep this graph' ), form );
