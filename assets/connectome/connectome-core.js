@@ -2175,7 +2175,7 @@ export function showSays( G, piece, all ) {
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
 		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name',
 		presumed ? plural( presumed.who.size, 'of them', 'of them' ) + ' presumed: billed to ' + presumed.band +
-			', the tape names nobody in it, so its members are as ' + presumed.band + '\'s page has them' : '' ].filter( Boolean );
+			', ' + presumedWhy( G, piece.m, piece.cast ) + ', so its members are as ' + presumed.band + '\'s page has them' : '' ].filter( Boolean );
 }
 
 /**
@@ -2184,6 +2184,26 @@ export function showSays( G, piece, all ) {
 export function presumedOn( G, m ) {
 	const said = G.presumed && G.presumed[ m ];
 	return said ? { band: said[ 0 ], who: new Set( said[ 1 ] ) } : null;
+}
+
+/**
+ * Why a show's band is presumed, in words: its tape names nobody in the band; or nobody but the one it goes by. A
+ * band that goes by its leader's name is named on every tape of its own ("Billy Strings" is the man, and the band
+ * he fronts: Justin, #connectome, 18 Dec 2026, 21:24Z), so he is on the stage by the tape and the rest by the band's
+ * page (tools/connectome_card.py, presume), and "names nobody in it" was said of a tape that names him.
+ * cast: the pickers on the show's stage. '' for a show nobody is presumed on.
+ */
+export function presumedWhy( G, m, cast ) {
+	const presumed = presumedOn( G, m );
+	if ( !presumed ) {
+		return '';
+	}
+	const band = ( G.bands || [] ).find( ( b ) => b.name === presumed.band );
+	const its = new Set( band ? [ band.leader, ...band.stints.map( ( s ) => s[ 0 ] ) ] : [] );
+	const named = [ ...( cast || [] ) ].filter( ( id ) => its.has( id ) && !presumed.who.has( id ) && G.people[ id ] )
+		.map( ( id ) => G.people[ id ].name );
+	const but = named.length > 1 ? named.slice( 0, -1 ).join( ', ' ) + ' and ' + named[ named.length - 1 ] : named[ 0 ];
+	return 'the tape names nobody in it' + ( named.length ? ' but ' + but : '' );
 }
 
 /**

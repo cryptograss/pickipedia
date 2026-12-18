@@ -4473,7 +4473,7 @@ function showScene( v ) {
 	sc.sub = [ 'A show · ', h( 'b', null, K.plural( cast.length, 'picker' ) ), ' on its stage',
 		billed.length ? [ ' · ', billed.join( ', then ' ) ] : '', ring.length > mine.length ? ` (${ mine.length } of them named)` : '',
 		// who is there by the band's page alone, said where the count is (K.PRESUMED)
-		presumed ? ` · ${ presumed.who.size } presumed, from ${ presumed.band }'s page: the tape names nobody in it` : '' ].flat();
+		presumed ? ` · ${ presumed.who.size } presumed, from ${ presumed.band }'s page: ${ K.presumedWhy( G, me.m, cast ) }` : '' ].flat();
 	for ( const hd of badged ) {                                      // on stage, and holding one of its stones: the gem on their own mark
 		const d = sc.nodes.get( 'p' + pickerOf( hd ) );
 		if ( d ) {
