@@ -36,7 +36,7 @@ $record = [
 		[ 'cid' => $victory, 'title' => 'Victory', 'track_number' => 10 ],
 	],
 ];
-$gateway = 'https://ipfs.delivery-kid.cryptograss.live/ipfs/';
+$gateway = 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/';
 $out = CutFlac::render( $track, $victory, $record, $masks );
 
 check( strpos( $out, "\n" ) === false, 'one line, so no stray paragraphs inside the div' );

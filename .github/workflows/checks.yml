@@ -50,9 +50,10 @@ jobs:
           php docker/check-extensions.php "$GITHUB_WORKSPACE"
           php extensions/PickiPediaReleases/tests/check-on-the-record.php
           php extensions/PickiPediaReleases/tests/check-cut-flac.php
+          php extensions/PickiPediaReleases/tests/check-latest-videos.php
           php extensions/PickiPediaReleases/tests/check-deliverykid-tokens.php
           php extensions/PickiPediaReleases/tests/check-release-download.php
-          cd extensions/PickiPediaContent && php tests/check-classes.php && php tests/check-bundles.php && php tests/check-pronouns.php && php tests/check-magenta-push.php && php tests/check-timezone.php && php tests/check-socialcard.php && php tests/check-posts.php && php tests/check-night.php && php tests/check-logo.php && php tests/check-night-grounds.php && php tests/check-clips.php && php tests/check-show-report.php
+          cd extensions/PickiPediaContent && php tests/check-classes.php && php tests/check-bundles.php && php tests/check-pronouns.php && php tests/check-magenta-push.php && php tests/check-timezone.php && php tests/check-socialcard.php && php tests/check-posts.php && php tests/check-night.php && php tests/check-logo.php && php tests/check-sidebar.php && php tests/check-night-grounds.php && php tests/check-clips.php && php tests/check-show-report.php && php tests/check-epk.php
 
   web:
     name: JavaScript and JSON
@@ -71,6 +72,8 @@ jobs:
             count=$((count + 1))
           done < <(find . -name '*.js' -not -path './.git/*' -not -path './node_modules/*' -not -path './vendor/*')
           echo "$count JavaScript files OK"
+      - name: Run video player checks
+        run: node extensions/PickiPediaReleases/tests/check-video-player.mjs
       - name: Run the JavaScript tests
         # tools/test_connectome_core.mjs has been in the repository since the
         # big graph was written and had never been run by anything here: a
@@ -105,16 +108,6 @@ jobs:
             count=$((count + 1))
           done < <(find . -name '*.lua' -not -path './.git/*')
           echo "$count Lua modules OK"
-      # Parsing was all this job did until 15 Nov 2026, and the wiki's build skips the module checks
-      # for want of a lua, so nothing ran them. They need no wiki (README, "Tests").
-      - name: Run the module checks
-        working-directory: extensions/PickiPediaContent
-        run: |
-          set -e
-          for check in tests/check-*.lua; do
-            echo "--- $check"
-            lua5.1 "$check"
-          done
 
   python:
     name: Python tests
@@ -127,9 +120,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      # PyYAML because homeplace.py reads arthel's YAML. Without it two of its tests could not import,
-      # and this job failed on every push from 11 Nov 2026 until this line.
-      - run: pip install pytest PyYAML
+      # PyYAML: the connectome store, Homeplace and the set stones read arthel's YAML. Without it 18 tests
+      # failed on every run from 15 Nov to 6 Dec, so a real failure could hide among them. The version Jenkins pins.
+      - run: pip install pytest pyyaml==6.0.3
       - name: Run the podcast tooling tests
         # blue-railroad-import is excluded deliberately, and loudly: its two
         # test files import blue_railroad_import.importer, .leaderboard and

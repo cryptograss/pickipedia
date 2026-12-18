@@ -59,3 +59,58 @@ a.vplink {
 a.vplink:hover {
 	background-image: url(../img/play-hover.png);
 }
+/* PickiPedia: a player is a button until pressed (EmbedVideoHooks::facade, js/facade.js). */
+.embedvideo-facade-wrap {
+	position: relative;
+	display: inline-block;
+	max-width: 100%;
+	line-height: 0;
+}
+
+.embedvideo-facade-wrap iframe[data-ev-src] {
+	visibility: hidden;
+}
+
+.embedvideo-facade {
+	position: absolute;
+	inset: 0;
+	display: block;
+	background:
+		repeating-linear-gradient( 0deg, rgba( 0, 0, 0, 0.25 ) 0 2px, transparent 2px 4px ),
+		linear-gradient( 135deg, #2a2350 0%, #12101f 55%, #3a1d3f 100% );
+	color: #f4f0e6;
+	text-decoration: none;
+	line-height: 1.4;
+}
+
+.embedvideo-facade:hover,
+.embedvideo-facade:focus-visible {
+	color: #fff;
+	text-decoration: none;
+}
+
+.embedvideo-facade-play {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 0;
+	height: 0;
+	margin: -22px 0 0 -14px;
+	border-style: solid;
+	border-width: 22px 0 22px 36px;
+	border-color: transparent transparent transparent currentColor;
+	opacity: 0.85;
+}
+
+.embedvideo-facade:hover .embedvideo-facade-play,
+.embedvideo-facade:focus-visible .embedvideo-facade-play {
+	opacity: 1;
+}
+
+.embedvideo-facade-word {
+	position: absolute;
+	left: 0.7em;
+	bottom: 0.5em;
+	font-size: 0.85em;
+	opacity: 0.75;
+}

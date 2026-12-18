@@ -115,7 +115,7 @@ _CAT = r"\[\[\s*Category\s*:\s*{}\s*(\|[^\]\n]*)?\]\]"
 REQUESTED_LINK = re.compile(_CAT.format(r"Walk[ _]+Requested"), re.I)
 WALKED_LINK = re.compile(_CAT.format("Walked"), re.I)
 NOT_WIKITEXT = re.compile(r"<nowiki\b.*?</nowiki\s*>|<!--.*?-->|<pre\b.*?</pre\s*>", re.I | re.S)
-CAP = {"discogs": 20, "mb": 10, "lma": 20}
+CAP = {"discogs": 20, "mb": 10, "lma": 20, "78": 40}
 LINKS_CAP = 50                    # sources a page and its talk page can name, taken as they are
 CANDIDATES_CAP = 6                # artists of one name a walk lists for a site
 ABOUT_BUDGET = 25                 # seconds a walk spends asking the sites about them: each is a paced request or two,
@@ -139,6 +139,13 @@ IA_INTERVAL = 1.0
 # and 74 are other acts' (27 Nov 2026), a venue's name among them. A band named on somebody else's tape is read there
 # by the tape reader, when that tape comes in by its own road.
 IA_BAND_QUERY = 'creator:"{name}" AND (mediatype:etree OR mediatype:audio)'
+# A 78's sides (the Great 78 Project), asked for apart, with a cap of their own, so they never crowd out the tapes:
+# whose label names the walked name as its performer, a picker's or a band's (Justin, #connectome, 17 Dec 2026,
+# 07:21Z: "On the Great78 thing: yes that sounds good; build it"). The store reads each side as a record
+# (connectome_store.from_78), and archive.org plays it as it plays a tape.
+IA_78 = "78rpm"
+IA_78_QUERY = 'creator:"{name}" AND collection:' + IA_78
+NOT_78 = " AND NOT collection:" + IA_78
 _last_ia = [0.0]
 
 
@@ -245,7 +252,35 @@ def wiki_editor(wiki, user, password, opener=None, sleep=time.sleep):
         return done.get("newrevid")
     prepend.swap = swap
     prepend.talk = talk
+    # For another Artificial Dumb that writes as this login does (album_art.py): the same session, asked its own way.
+    prepend.api, prepend.call, prepend.login, prepend.opener = api, call, login, opener
     return prepend
+
+
+def ia_78(name, rows):
+    """The sides of 78s whose label names `name` as a performer, newest first: archive.org's creator field holds the
+    writers too ("Roy Hall" finds a Vivien Garry Quartet side he wrote), so the description's "Performer:" says, as
+    George Blood's transfers write it (connectome_store.label_says), and the first creator where there is none."""
+    wait = _last_ia[0] + IA_INTERVAL - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        params = [("q", IA_78_QUERY.format(name=name)), ("fl[]", "identifier"), ("fl[]", "description"),
+                  ("fl[]", "creator"), ("sort[]", "date desc"), ("rows", rows), ("output", "json")]
+        docs = _json(IA_SEARCH + "?" + urlencode(params))["response"]["docs"]
+    finally:
+        _last_ia[0] = time.monotonic()
+    return [d["identifier"] for d in docs if performs(name, d)]
+
+
+def performs(name, doc):
+    """Does an archive.org search answer for a 78's side name `name` among its performers?"""
+    desc = doc.get("description")
+    desc = html.unescape(" ".join(desc) if isinstance(desc, list) else str(desc or ""))
+    said = re.search(r"<b>\s*Performer\s*:?\s*</b>\s*:?\s*(.*?)(?=<br\s*/?>|</p>|<b>|$)", desc, re.I | re.S)
+    creator = doc.get("creator")
+    who = said.group(1) if said else (creator[0] if isinstance(creator, list) and creator else str(creator or ""))
+    return name.casefold() in re.sub(r"<[^>]+>", "", who).casefold()
 
 
 def ia_search(query, rows):
@@ -617,14 +652,19 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
         n = add(lines, CAP[key])
         if lines:
             notes.append(f"{site}: {n} added of {len(lines)} found")
-    lines = []
+    lines, sides = [], []
     for name in names:
+        bare = name.replace('"', "")
         try:
-            lines += [f"lma {i}" for i in look["ia_search"]((IA_BAND_QUERY if band else IA_QUERY).format(name=name.replace('"', "")), 100)]
+            lines += [f"lma {i}" for i in look["ia_search"]("(" + (IA_BAND_QUERY if band else IA_QUERY).format(name=bare) + ")" + NOT_78, 100)]
+            sides += [f"lma {i}" for i in look["ia_78"](bare, 100)] if look.get("ia_78") else []
         except Exception as e:
             notes.append(f"archive.org: {name}: {e}")
     n = add(lines, CAP["lma"])
     notes.append(f"archive.org: {n} added of {len(lines)} found")
+    if sides:
+        n = add(sides, CAP["78"])
+        notes.append(f"archive.org 78s: {n} added of {len(sides)} found")
     return adding, notes
 
 
@@ -634,6 +674,7 @@ LOOKUPS = {
     "mb_named": rambler.mb_artists_named,
     "mb_releases": lambda a: mb_releases(a, rambler.mb_records_of),
     "ia_search": ia_search,
+    "ia_78": ia_78,
     "discogs_about": lambda a: discogs_about(a, sideman.discogs_get),
     "mb_about": lambda a: mb_about(a, sideman.mb_get),
     "mb_discogs": lambda a: mb_discogs_artists(a, sideman.mb_get),

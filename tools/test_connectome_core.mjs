@@ -258,6 +258,64 @@ test( 'across three hops, a chain of Permanent Releases comes before a stronger 
 	assert.deepEqual( r.chains.map( free ), [ [ 'S', 'M1', 'N1', 'T' ], [ 'S', 'M2', 'N2', 'T' ] ] );
 } );
 
+// A night nobody can keep a tape of (the build gives its tape the Full tier: connectome_graph.tier, a stream-only
+// soundboard with no other tape of its night) is lower in priority too, and by the tier alone (Justin, by voice in
+// #ramp, 11 Dec 2026, 20:27Z: "we are gonna show a downgraded line there, and we're gonna lower the priority of that
+// connection"): it is one of the "other shows", after a Full studio track.
+test( 'a way over a night nobody can keep comes after one over a night that can be kept, and after a Full studio track', () => {
+	const g = K.build( {
+		people: [ 'A', 'B', 'Kept', 'Board', 'Pressed' ].map( ( n ) => [ n, 0, '' ] ),
+		music: [ [ 'lma:kept', 'show', 'Band', '1971-07-02', 'A night with a tape to keep', 2, '', '' ],
+			[ 'lma:board', 'show', 'Band', '1971-08-06', 'A night only streamed', 1, '', '' ],
+			[ 'discogs:1', 'record', 'X', '1971', 'A CD', 1, '', '' ] ],
+		ties: [
+			[ 0, 2, [ [ 0, 2, 0.2, [] ] ] ], [ 1, 2, [ [ 0, 2, 0.2, [] ] ] ],
+			[ 0, 3, [ [ 1, 2, 1, [] ] ] ], [ 1, 3, [ [ 1, 2, 1, [] ] ] ],             // a duo each time: the closest there is
+			[ 0, 4, [ [ 2, 3, 0.5, [ 'a' ] ] ] ], [ 1, 4, [ [ 2, 3, 0.5, [ 'a' ] ] ] ]
+		]
+	} );
+	const named = ( list ) => list.map( ( x ) => g.people[ x.id === undefined ? x : x.id ].name );
+	assert.deepEqual( named( K.mutuals( g, 0, 1 ) ), [ 'Kept', 'Pressed', 'Board' ] );
+	assert.deepEqual( K.routes( g, 0, 1 ).chains.map( named ), [ [ 'A', 'Kept', 'B' ], [ 'A', 'Pressed', 'B' ], [ 'A', 'Board', 'B' ] ] );
+	assert.deepEqual( named( K.company( g, 0 ) ), [ 'Kept', 'Pressed', 'Board' ] );
+	assert.equal( K.tieShade( g.adj[ 0 ].get( 3 ), g.music ), 'fs' );            // and its line is the Full show's, ink
+	assert.equal( K.tieShade( g.adj[ 0 ].get( 2 ), g.music ), 'ps' );
+} );
+
+// Presumed lineups (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup' thing for now - it's
+// better than listing nothing. Just make sure it's clearly marked where appropriate"): a show billed to a band whose
+// tape names nobody in it, its members as the band's page has them, how 0 (tools/connectome_card.py presume).
+test( 'a presumed tie is drawn dash and dot in ink, comes after every way of playing together, and says it is presumed', () => {
+	const g = K.build( {
+		people: [ 'Billy Strings', 'Brian Oberlin', 'Eric Langejans', 'Alex Hargreaves' ].map( ( n ) => [ n, 1, '' ] ),
+		music: [ [ 'lma:fcb2026-08-28', 'show', 'Full Cord Bluegrass', '2026-08-28', 'Ionia', 2, '', '' ],
+			[ 'lma:other', 'show', 'Billy Strings', '2025-01-01', 'Another night', 2, '', '' ] ],
+		cast: [ [ [ 0, 'guitar' ], [ 1, 'mandolin, vocals' ], [ 2, 'guitar, vocals' ], [ 3, 'fiddle' ] ], [ [ 0, 'guitar' ], [ 3, 'fiddle' ] ] ],
+		presumed: { 0: [ 'Full Cord', [ 1, 2 ] ] },
+		ties: [
+			[ 0, 1, [ [ 0, 0, 0.33, [] ] ] ],                              // Billy and Brian: presumed at Ionia, and no more
+			[ 0, 3, [ [ 1, 2, 1, [] ], [ 0, 2, 0.33, [] ] ] ],               // Billy and Alex: the sources' word, twice
+			[ 1, 2, [ [ 0, 0, 0.33, [] ] ] ]
+		]
+	} );
+	const presumed = g.adj[ 0 ].get( 1 ), played = g.adj[ 0 ].get( 3 );
+	assert.equal( K.tieShade( presumed, g.music ), 'pd' );                 // never gold, never green
+	assert.equal( K.tieShade( played, g.music ), 'ps' );
+	assert.equal( K.shade( g.music[ 0 ], K.PRESUMED ), 'pd' );
+	assert.equal( presumed.played, false );
+	assert.equal( presumed.presumed, 1 );
+	assert.equal( presumed.looseRecords, 0 );
+	assert.equal( K.together( presumed ), 'presumed on 1 show together: billed to a band, its lineup from the band\'s page' );
+	assert.equal( K.times( presumed ), 'presumed' );
+	assert.ok( K.loudness( played ) > K.loudness( presumed ) );
+	// the show's card says who of it is presumed, and why
+	const ionia = g.pieces.find( ( p ) => p.kind === 'show' && p.m === 0 );
+	assert.deepEqual( K.presumedOn( g, 0 ), { band: 'Full Cord', who: new Set( [ 1, 2 ] ) } );
+	assert.equal( K.presumedOn( g, 1 ), null );
+	assert.ok( K.showSays( g, ionia ).includes( '2 of them presumed: billed to Full Cord, the tape names nobody in it, so its members are as Full Cord\'s page has them' ) );
+	assert.ok( !K.showSays( g, g.pieces.find( ( p ) => p.kind === 'show' && p.m === 1 ) ).some( ( l ) => /presumed/.test( l ) ) );
+} );
+
 test( 'a hop drawn top to bottom has its rainbow to its right, the rows a name apart (Justin, 3 Dec 2026)', () => {
 	const A = { x: 200, y: 100 }, B = { x: 200, y: 500 };
 	const spots = K.hopLens( A, B, 9, 400, 12, 30, 108, 122 );
@@ -371,6 +429,27 @@ test( 'names are found whatever their case, and not found when they are not ther
 	assert.equal( K.find( G, ' kyle ' ), KYLE );
 	assert.equal( K.find( G, 'Nobody' ), null );
 	assert.equal( K.find( G, null ), null );
+} );
+
+test( 'a name typed without its accents finds the picker who has them, unless two fold alike', () => {
+	// Justin, #connectome, 16 Dec 2026, 23:12Z: "can we have plain characters also match for characters with
+	// diacritics? ie, 'Bela Fleck' matches Béla Fleck?"
+	const g = K.build( { people: [ [ 'Béla Fleck', 1, 'banjo' ], [ 'Stéphane Grappelli', 1, 'fiddle' ], [ 'Ondra Kozák', 1, '' ],
+		[ 'Ondra Kozak', 1, '' ], [ 'Tony Rice', 1, 'guitar' ] ], music: [], ties: [] } );
+	assert.equal( K.find( g, 'Bela Fleck' ), 0 );
+	assert.equal( K.find( g, ' bela fleck ' ), 0 );
+	assert.equal( K.find( g, 'BÉLA FLECK' ), 0, 'and with its accents, in any case, as before' );
+	assert.equal( K.find( g, 'stephane grappelli' ), 1 );
+	assert.equal( K.find( g, 'Ondra Kozák' ), 2, 'as spelled, each is found' );
+	assert.equal( K.find( g, 'ondra kozak' ), 3 );
+	assert.equal( K.find( g, 'Ondra Kózak' ), null, 'spelled as neither, two fold alike: nobody, rather than the wrong one' );
+	assert.equal( K.find( g, 'Bela Flec' ), null );
+	assert.equal( K.plain( 'Béla Fleck' ), 'Bela Fleck' );
+	assert.equal( K.plain( 'Siobhán Skates' ), 'Siobhan Skates' );
+	assert.equal( K.plain( 'Tony Rice' ), 'Tony Rice' );
+	assert.equal( K.folded( '  Jirka Hoření ' ), 'jirka horeni' );
+	assert.deepEqual( [ ...K.foldedNames( [ [ 'Ondra Kozák', 'a' ], [ 'Ondra Kozak', 'b' ], [ 'Béla Fleck', 'c' ], [ 'béla fleck', 'c' ] ] ) ],
+		[ [ 'ondra kozak', null ], [ 'bela fleck', 'c' ] ] );
 } );
 
 test( 'a date is read only where its shape is certain', () => {
@@ -1014,6 +1093,8 @@ test( 'a rabbithole walk, as the graph knows it: each cut, who was followed to i
 	assert.equal( steps[ 2 ].piece, undefined );                              // a cut the graph doesn't know: its name, as the walk wrote it
 	assert.equal( steps[ 2 ].viaName, 'Nobody Here' );
 	assert.deepEqual( K.walkSum( steps ), { songs: 4, followed: 3, since: 1000 } );
+	// a warp is the rabbit sent where nothing connects (Justin, #connectome, 7 Dec 2026): nobody on the song before led there
+	assert.equal( K.walkSum( K.walkSteps( g, [ { cid: 'QmAug', at: 1 }, { cid: 'QmVic', via: { name: 'Kyle Tuttle' }, why: 'warp', at: 2 } ] ) ).followed, 0 );
 	assert.deepEqual( K.walkSteps( g, null ), [] );
 	// a Song page and a record's track list may spell a song two ways: the same track either way
 	assert.deepEqual( [ 'Barlow\'s Jig', 'Barlows Jig', 'Gm☕', 'GM', 'Señor', 'Senor' ].map( K.songKey ), [ 'barlows jig', 'barlows jig', 'gm', 'gm', 'senor', 'senor' ] );
@@ -1212,6 +1293,30 @@ test( 'between two pieces: the pickers on both, those on the most pieces first',
 	assert.deepEqual( K.between( G, SILVER, old ).map( ( p ) => NAMES[ p ] ), [ 'Kyle' ] );
 	assert.deepEqual( K.between( G, duet, old ).map( ( p ) => NAMES[ p ] ), [ 'Molly' ] );
 } );
+test( 'the ways across between two pieces by a third: a picker of each on it, neither on both (Justin, 11 Dec 2026)', () => {
+	const sgp = K.findPiece( G, 'lma:sgp' ), old = K.findPiece( G, 'lma:old' ), duet = K.findPiece( G, 'discogs:7', 'A Duet' );
+	const unknown = K.findPiece( G, 'discogs:8', 'Unknown' ), girl = K.findPiece( G, 'discogs:7', 'Girl, Have Money When You\'re Old' );
+	const hello = K.findPiece( G, 'arthel:show:0-1' ), safe = K.findPiece( G, 'discogs:7' );
+	const said = ( x, y ) => K.thirds( G, x, y ).map( ( z ) => [ z.id, z.a.map( ( p ) => NAMES[ p ] ).join(), z.b.map( ( p ) => NAMES[ p ] ).join() ] );
+	// Kyle and Molly were at Grassfire, Justin and Sam are on Unknown, and nobody is on both. The freest way first: a
+	// Permanent track, a Permanent show, then a Full track; and a way by the same two pickers as one already said
+	// (Victory and the show, by Kyle and Justin as Silver 44 is) comes after every way by other pickers.
+	assert.deepEqual( said( sgp, unknown ), [ [ SILVER, 'Kyle', 'Justin' ], [ old, 'Kyle,Molly', 'Sam' ], [ duet, 'Molly', 'Justin' ],
+		[ VICTORY, 'Kyle', 'Justin' ], [ hello, 'Kyle', 'Justin' ] ] );
+	// the same ways from the other end, each one's pickers the other way round
+	assert.deepEqual( said( unknown, sgp ), said( sgp, unknown ).map( ( [ z, a, b ] ) => [ z, b, a ] ) );
+	// Those on both are the two's own lines, and no way across: two tracks with one cast have none.
+	assert.deepEqual( K.between( G, SILVER, VICTORY ).length, 2 );
+	assert.deepEqual( said( SILVER, VICTORY ), [] );
+	assert.deepEqual( said( old, sgp ), [] );                          // Sam alone is not on both, and nobody of the other is left to meet him
+	// A record's own tracks are not a way from it: from the whole of Safe, Sensible And Sane, neither A Duet nor Girl.
+	assert.ok( said( safe, old ).every( ( [ z ] ) => z !== duet && z !== girl ) );
+	assert.ok( said( SILVER, girl ).some( ( [ z, a, b ] ) => z === duet && a === 'Justin' && b === 'Molly' ) );
+	// two pieces, and what is between them, are not kept as a page yet: their address is their link
+	assert.equal( K.kindOf( { m: SILVER, mb: VICTORY } ), null );
+	assert.equal( K.kindOf( { m: SILVER } ), 'm' );
+} );
+
 
 /** Points along the curve from pa to pb whose control point is `off` from the middle of the straight line. */
 function along( pa, pb, off, steps = 48 ) {
@@ -1899,6 +2004,29 @@ test( 'a trunk in the rainbow: its pickers one over another, clear of each other
 	assert.ok( stub.tM > K.fork( 1014, 668, 110, 110, 157, 157 ).tM );
 } );
 
+test( 'who holds a show\'s stones, each once, and every stone one of them holds', () => {
+	// Justin, #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the graph ... I can't, for
+	// example, click one and get an infobox about it."
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night' ], [ 'lma:x', 'show', 'Band', 'block 1', 'Tape' ],
+			[ 'arthel:show:0-2', 'show', 'Band', 'block 2', 'Other' ], [ 'arthel:rec', 'record', 'Band', '2024', 'Rec' ] ],
+		cast: [ [ [ 0, 'guitar' ] ], [ [ 1, 'bass' ] ], [ [ 0, '' ], [ 1, '' ] ], [] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 2, 2, 1, [] ] ] ] ],
+		stones: { 0: [ [ 4, 0, [ 23, 10, 34 ], '', 'Fire on the Mountain', '0.1', '0xAA', 'Somebody' ], [ 5, 1, [ 1, 2, 3 ], '', '', '0.1', '0xbb' ] ],
+			1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', '0xaa', 'Somebody' ] ],
+			2: [ [ 11, 0, [ 4, 5, 6 ], '', '', '0.2', '0xaa', 'Somebody' ] ] },
+	};
+	const G = K.build( g );
+	const held = K.holdersOf( G, 0 );
+	assert.deepEqual( held.map( ( x ) => [ x.holder, x.name, x.stones.map( ( st ) => st.token ) ] ),
+		[ [ '0xaa', 'Somebody', [ 4, 9 ] ], [ '0xbb', '0xbb', [ 5 ] ] ], 'one mark each, by address in any case; the night\'s other tape too' );
+	assert.deepEqual( K.heldBy( G, '0xAA' ).map( ( x ) => [ x.m, x.stone.token ] ), [ [ 0, 4 ], [ 1, 9 ], [ 2, 11 ] ] );
+	assert.deepEqual( K.heldBy( G, '' ), [] );
+	assert.deepEqual( K.holdersOf( G, 3 ), [], 'a record has no stones, so nobody holds one' );
+	assert.deepEqual( K.holdersOf( K.build( Object.assign( {}, g, { stones: undefined } ) ), 0 ), [] );
+} );
+
 test( 'a show carries its set stones, and the other tapes of its night theirs; a record none', () => {
 	const g = {
 		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
@@ -1974,7 +2102,7 @@ test( 'a piece says where its sources are, by name, their site where it isn’t 
 	assert.equal( K.hostOf( '/wiki/Show:_X-1' ), '' );
 	assert.equal( K.sourceName( 'https://www.si.edu/object/siris_arc_324623' ), "the Smithsonian's Folklife catalog" );
 	assert.equal( K.hostOf( 'https://www.discogs.com/release/7' ), 'discogs.com' );
-	assert.equal( K.hostOf( 'https://connectome0.hunter.cryptograss.live/x', 'https://connectome0.hunter.cryptograss.live' ), '' );
+	assert.equal( K.hostOf( 'https://connectome0.hunter.pickipedia.xyz/x', 'https://connectome0.hunter.pickipedia.xyz' ), '' );
 	// a night's tapes: the one in the middle first, then each other tape of it
 	const night = Object.values( G.pieces ).find( ( pc ) => pc.m === 0 );
 	assert.deepEqual( K.sourcesOf( G, night.id ).map( ( s ) => [ s.name, s.host, s.fetched ] ).slice( 0, 1 ),
@@ -2130,6 +2258,15 @@ test( 'a tape on archive.org plays in Rabbithole, whole or by the song a source 
 	assert.equal( K.tapeOf( G.music[ 0 ] ), '' );                               // a record
 	assert.equal( K.tapeOf( G.music[ 5 ] ), '' );                               // a show of ours: no tape of it on archive.org
 	assert.equal( K.tapeOf( { key: 'lma:SGP2025-05-18.flac16-schoepsmk41', kind: 'show' } ), 'SGP2025-05-18.flac16-schoepsmk41' );
+	// a 78's side is a record that plays from its archive.org item as a tape does (Justin, #connectome, 17 Dec 2026)
+	const side = { key: '78:78_the-dying-cowboys-prayer_the-hill-billies-hill-billies_gbia7034061a', kind: 'record', tier: 1 };
+	assert.equal( K.tapeOf( side ), '78_the-dying-cowboys-prayer_the-hill-billies-hill-billies_gbia7034061a' );
+	assert.equal( K.tapeOf( { key: '78:x', kind: 'show' } ), '' );
+	assert.equal( K.tapeOf( { key: 'lma:x', kind: 'record' } ), '' );
+	assert.ok( K.plays( side ) );
+	assert.equal( K.tapePlay( side, "The dying Cowboy's prayer" ), '/rabbithole/?track=' + encodeURIComponent( 'archive.org/' + side.key.slice( 3 ) )
+		+ '&song=' + encodeURIComponent( "The dying Cowboy's prayer" ) );
+	assert.equal( K.sourceName( 'https://archive.org/details/' + side.key.slice( 3 ), side ), 'the Great 78 Project' );
 	assert.equal( K.tapePlay( G.music[ 1 ], '' ), '/rabbithole/?track=archive.org%2Fsgp' );
 	assert.equal( K.tapePlay( G.music[ 1 ], '06. *^When I Was A Cowboy' ), '/rabbithole/?track=archive.org%2Fsgp&song=06.%20*%5EWhen%20I%20Was%20A%20Cowboy' );
 	assert.equal( K.tapePlay( G.music[ 2 ], 'A Duet' ), '' );
@@ -2247,12 +2384,19 @@ test( "an address the graph doesn't hold: a show page is said to be unread, anyt
 
 /* ---- a picker's card as a column, and what it says of them (Justin, #connectome, 8 Dec 2026, 08:32Z) ---- */
 
-test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 280 to 400', () => {
+test( 'cardColumn: a column beside the graph where the frame is wide enough, three tenths of it, 240 to 400', () => {
 	assert.equal( K.cardColumn( 895, 734 ), 280 );                       // Rabbithole's pane on a 1366px laptop
 	assert.equal( K.cardColumn( 1075, 734 ), 323 );
 	assert.equal( K.cardColumn( 1449, 1046 ), 400 );                     // and on a 1920px screen
-	assert.equal( K.cardColumn( 819, 734 ), 0 );                         // narrower: the corner
-	assert.equal( K.cardColumn( 1449, 479 ), 0 );                        // too low for a column
+	assert.equal( K.cardColumn( 809, 766 ), 280 );                       // the pane on a 1280px laptop: a column too (15 Dec 2026)
+	assert.equal( K.cardColumn( 680, 734 ), 280 );                       // and down to where the graph keeps 400 beside it
+	// narrower, the column narrows, to 240 (16 Dec 2026: the corner's card there was the one Justin hated)
+	assert.equal( K.cardColumn( 679, 734 ), 279 );
+	assert.equal( K.cardColumn( 640, 734 ), 240 );
+	assert.equal( K.cardColumn( 540, 380 ), 240 );                       // his frame of 16 Dec, by his card's size
+	assert.equal( K.cardColumn( 520, 340 ), 240 );
+	assert.equal( K.cardColumn( 519, 734 ), 0 );                         // narrower still: the corner
+	assert.equal( K.cardColumn( 1449, 339 ), 0 );                        // too low for a column
 	assert.equal( K.cardColumn( 412, 860 ), 0 );                         // a phone
 } );
 
@@ -2302,4 +2446,141 @@ test( 'career: in order by the day, however the source wrote it: in words, by bl
 	assert.deepEqual( c.records.map( ( m ) => m.title ), [ 'Labor Of Lust', '4masks', 'Some Time In 2024', 'Bobcat', 'A Sleeve Of The Sixties' ] );
 	assert.deepEqual( c.shows.map( ( m ) => m.title ), [ 'After', 'MOOS Space', 'Before' ] );
 	assert.deepEqual( c.years, [ 2013, 2024 ] );
+} );
+
+test( 'a cut is said short in a link, and read back from its beginning', () => {
+	const AUGUST = 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a', PAINT = 'QmcBuh5HCvVCCdCz6KqWf891QkXeKc3T7QBaToYE8mSLtS';
+	const VIDEO = 'bafybeiavz2kvaf4rfv7q46hxse4fk2tcqpzm4mgr67jbdqa2wpdarcie5y';
+	const songcast = { [ AUGUST ]: { song: 'August' }, [ PAINT ]: { song: 'Paint Exchange' } };
+	// 12 characters, as git takes the beginning of a hash; 16 of a bafy… one, whose first seven are every one's
+	assert.equal( K.shortCid( AUGUST ), 'QmS3QEZFa1c7' );
+	assert.equal( K.shortCid( VIDEO ), 'bafybeiavz2kvaf4' );
+	assert.equal( K.shortCid( 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
+	assert.equal( K.shortCid( 'lma:sgp' ), 'lma:sgp' );
+	// the link the QR code and the 🔗 hand out: the cut short, the rest as it was
+	assert.equal( K.shortLink( '?s=August&cut=' + AUGUST ), '?s=August&cut=QmS3QEZFa1c7' );
+	assert.equal( K.shortLink( '?p=Cory+Walker&playing=' + AUGUST + '&card=0' ), '?p=Cory+Walker&playing=QmS3QEZFa1c7&card=0' );
+	assert.equal( K.shortLink( 'https://pickipedia.xyz/bacon?s=August&cut=' + AUGUST ), 'https://pickipedia.xyz/bacon?s=August&cut=QmS3QEZFa1c7' );
+	assert.equal( K.shortLink( '?p=Kyle+Tuttle' ), '?p=Kyle+Tuttle' );
+	assert.equal( K.shortLink( '/bacon' ), '/bacon' );
+	// read: the whole CID stands, a beginning is the one cut that begins so
+	assert.equal( K.cutFrom( songcast, AUGUST ), AUGUST );
+	assert.equal( K.cutFrom( songcast, 'QmS3QEZFa1c7' ), AUGUST );
+	assert.equal( K.cutFrom( songcast, 'QmcBuh5H' ), PAINT );
+	// none begins so, or two do, or it is no beginning of a CID: as said, and the graph holds no such cut
+	assert.equal( K.cutFrom( songcast, 'QmZZZZZZZZZZ' ), 'QmZZZZZZZZZZ' );
+	assert.equal( K.cutFrom( { QmAbCdEf12aaaa: {}, QmAbCdEf12bbbb: {} }, 'QmAbCdEf12' ), 'QmAbCdEf12' );
+	assert.equal( K.cutFrom( songcast, 'Qm' ), 'Qm' );
+	assert.equal( K.cutFrom( songcast, null ), null );
+	assert.equal( K.cutFrom( null, 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
+} );
+
+test( 'seatClose: laid out again, everyone together moves the least, none across the ring', () => {
+	// Five who stood round a middle, a sixth place over the gap they left (Justin, #connectome, 17 Dec 2026, 01:23Z:
+	// "compress but not really move too much"). First in line choosing first (seat), the last had to cross to the
+	// gap; seated together, each moves a little and keeps their side.
+	const on = ( deg ) => ( { x: Math.round( 100 * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( 100 * Math.sin( deg * Math.PI / 180 ) ) } );
+	const places = [ -75, -15, 45, 105, 165, -135 ].map( on );
+	const wants = [ -87, -52, 7, 60, 93 ].map( on );
+	const greedy = K.seat( places, wants ), close = K.seatClose( places, wants );
+	const turn = ( at ) => wants.map( ( w, i ) => Math.abs( Math.atan2( places[ at[ i ] ].y, places[ at[ i ] ].x ) - Math.atan2( w.y, w.x ) ) * 180 / Math.PI )
+		.map( ( d ) => ( d > 180 ? 360 - d : d ) );
+	assert.ok( Math.max( ...turn( greedy ) ) > 60, 'the greedy seating sends one across: ' + turn( greedy ) );
+	assert.ok( Math.max( ...turn( close ) ) < 50, 'seated together, none moves far: ' + turn( close ) );
+	assert.equal( new Set( close ).size, close.length );
+	// newcomers fill what is left, in order; with more who want places than there are, it is seat
+	assert.deepEqual( K.seatClose( [ on( 0 ), on( 90 ), on( 180 ) ], [ null, on( 85 ), null ] ), [ 0, 1, 2 ] );
+	assert.deepEqual( K.seatClose( [ on( 0 ) ], [ on( 10 ), on( 170 ) ] ), K.seat( [ on( 0 ) ], [ on( 10 ), on( 170 ) ] ) );
+} );
+
+test( 'seatCost: a turn of the places that suits where everyone stood costs less', () => {
+	const on = ( deg ) => ( { x: Math.round( 100 * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( 100 * Math.sin( deg * Math.PI / 180 ) ) } );
+	const wants = [ -90, 0, 90, 180 ].map( on );
+	assert.ok( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ) < K.seatCost( [ -45, 45, 135, 225 ].map( on ), wants ) );
+	assert.equal( K.seatCost( [ -90, 0, 90, 180 ].map( on ), wants ), 0 );
+} );
+
+test( "tapeTitle: a tape's song by its name, without the track's number, the taper's marks or the segue", () => {
+	// the song on now over its show (Justin, #connectome, 17 Dec 2026, 01:09Z)
+	assert.equal( K.tapeTitle( '#The Music Never Stopped' ), 'The Music Never Stopped' );
+	assert.equal( K.tapeTitle( '#@China-Cat Sunflower >' ), 'China-Cat Sunflower' );
+	assert.equal( K.tapeTitle( '06 #@Row Jimmy' ), 'Row Jimmy' );
+	assert.equal( K.tapeTitle( '14. Ripple' ), 'Ripple' );
+	assert.equal( K.tapeTitle( 'd1t02 Althea' ), 'Althea' );
+	assert.equal( K.tapeTitle( 'Scarlet Begonias ->' ), 'Scarlet Begonias' );
+	// a number that may be the song's own stays: "500 Miles", "16 Tons", and a file's name with one in front
+	assert.equal( K.tapeTitle( '500 Miles' ), '500 Miles' );
+	assert.equal( K.tapeTitle( '16 Tons' ), '16 Tons' );
+	assert.equal( K.tapeTitle( '7 Bridges Road' ), '7 Bridges Road' );
+	assert.equal( K.tapeTitle( '14 Terrapin Station' ), '14 Terrapin Station' );
+	assert.equal( K.tapeTitle( null ), '' );
+} );
+
+test( 'a band\'s eras: vectors below everything played, its own words, and the band found by its names', () => {
+	// Justin, #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which
+	// can then serve as very simple vectors. It'd be nice to just be able to have a band at the center of a graph"
+	const G = K.build( {
+		people: [ [ 'Ronnie McCoury', 1, 'mandolin' ], [ 'Jason Carter', 1, 'fiddle' ], [ 'Christian Ward', 1, 'fiddle' ] ],
+		music: [ [ "era:The Travelin' McCourys|2015-11-10", 'era', "The Travelin' McCourys", '2015-11-10', "The Travelin' McCourys (2015–2025)", 0, '', '', '' ],
+			[ "era:The Travelin' McCourys|2025-02-24", 'era', "The Travelin' McCourys", '2025-02-24', "The Travelin' McCourys (2025–now)", 0, '', '', '' ],
+			[ 'lma:tmc', 'show', "The Travelin' McCourys", '2016-01-01', 'A night', 2, '', '', '' ] ],
+		cast: [ [ [ 0, 'mandolin' ], [ 1, 'fiddle' ] ], [ [ 0, 'mandolin' ], [ 2, 'fiddle' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 2, 2, 1, [] ], [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 0, 1, [] ] ] ] ],
+		bands: [ [ "The Travelin' McCourys", '', -1, '', [ 'TMC' ], [ [ 0, 'mandolin', '', '' ], [ 1, 'fiddle', '', '2025-02-10' ], [ 2, 'fiddle', '2025-02-24', '' ] ], [ 2 ], [ 0, 1 ] ] ]
+	} );
+	assert.ok( K.isEra( G.music[ 0 ] ) && !K.isEra( G.music[ 2 ] ) );
+	assert.ok( K.shownFirst( G.music[ 0 ] ) );                                  // a vector before anyone asks for all
+	const played = G.adj[ 0 ].get( 1 ), era = G.adj[ 0 ].get( 2 );
+	assert.ok( played.played && played.eras.length === 1 );                     // a show first; the era after it
+	assert.ok( !era.played && era.presumed === 0 );
+	assert.deepEqual( era.eras, [ "The Travelin' McCourys (2025–now)" ] );
+	assert.equal( K.tieShade( era, G.music ), 'pd' );                           // by a band's page: dash and dot, in ink
+	assert.equal( K.together( era ), "in The Travelin' McCourys (2025–now) together, by the band's page" );
+	assert.equal( K.times( era ), 'bandmates' );
+	assert.equal( K.called( G, G.pieces[ 0 ] ).glyph, 'era' );
+	assert.match( K.pieceSays( G, G.pieces[ 0 ] )[ 0 ], /^a lineup of The Travelin' McCourys/ );
+	// the band, by its page's name or one it's billed as, case and accents aside; who it has, and in which eras
+	const band = K.bandPage( G, 'the travelin\' mccourys' );
+	assert.equal( band, K.bandPage( G, 'tmc' ) );
+	assert.equal( K.bandPage( G, 'Della Mae' ), null );
+	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
+} );
+
+test( 'a band as an address names it, its lineups by their spans, and who is a step out from a lineup', () => {
+	// Justin, #connectome, 17 Dec 2026, 19:33Z, of /bacon?m=era%3AWater+tower%7C: "The URL can use some improvement - this
+	// is a URL that bands are likely to share", and "the nodes need to be the members ... with their second-hops surrounding them"
+	const G = K.build( {
+		people: [ [ 'Ronnie McCoury', 1, '' ], [ 'Jason Carter', 1, '' ], [ 'Christian Ward', 1, '' ], [ 'Del McCoury', 1, '' ], [ 'Sam Bush', 1, '' ], [ 'Béla Fleck', 1, '' ], [ "Tim O'Brien", 1, '' ] ],
+		music: [ [ "era:The Travelin' McCourys|", 'era', "The Travelin' McCourys", '', "The Travelin' McCourys (until 2025)", 0, '', '', '' ],
+			[ "era:The Travelin' McCourys|2025-02-24", 'era', "The Travelin' McCourys", '2025-02-24', "The Travelin' McCourys (2025–now)", 0, '', '', '' ],
+			[ 'lma:a', 'show', 'X', '2016-01-01', 'A night', 2, '', '', '' ], [ 'lma:b', 'show', 'X', '2017-01-01', 'Another', 2, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 0, '' ], [ 2, '' ], [ 3, '' ], [ 4, '' ] ], [ [ 2, '' ], [ 5, '' ] ], [] ],
+		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 2, 2, 1, [] ], [ 1, 0, 1, [] ] ] ], [ 0, 3, [ [ 2, 2, 1, [] ] ] ], [ 0, 4, [ [ 2, 2, 1, [] ] ] ],
+			[ 2, 3, [ [ 2, 2, 1, [] ] ] ], [ 2, 4, [ [ 2, 2, 1, [] ] ] ], [ 3, 4, [ [ 2, 2, 1, [] ] ] ], [ 2, 5, [ [ 3, 2, 1, [] ] ] ],
+			[ 0, 6, [ [ 2, 2, 1, [] ] ] ], [ 2, 6, [ [ 2, 2, 1, [] ] ] ] ],
+		bands: [ [ "The Travelin' McCourys", '', -1, '', [], [ [ 0, 'mandolin', '', '' ], [ 1, 'fiddle', '', '2025-02-10' ], [ 2, 'fiddle', '2025-02-24', '' ] ], [], [ 0, 1 ] ] ]
+	} );
+	assert.equal( K.bandSlug( "The Travelin' McCourys" ), 'the-travelin-mccourys' );
+	assert.equal( K.bandSlug( '  Béla & the Flecktones ' ), 'bela-the-flecktones' );
+	const band = K.bandPage( G, 'the-travelin-mccourys' );                       // found by the name as an address says it
+	assert.ok( band && band === K.bandPage( G, "The Travelin' McCourys" ) );
+	assert.equal( K.bandPage( G, 'travelin-mccourys' ), null );                  // not by part of it
+	assert.equal( K.lineupSpan( G, band, 1 ), '2025–now' );
+	assert.equal( K.lineupOf( G, band, 'until-2025' ), 0 );                     // by its span
+	assert.equal( K.lineupOf( G, band, '2025' ), 1 );                           // by the year it starts
+	assert.equal( K.lineupOf( G, band, 'all' ), -1 );
+	assert.equal( K.lineupOf( G, band, 'never' ), undefined );
+	assert.equal( K.lineupOf( G, band, '' ), undefined );
+	assert.equal( K.lineupSaid( G, band, 1 ), '' );                             // the newest is the band's own address
+	assert.equal( K.lineupSaid( G, band, undefined ), '' );
+	assert.equal( K.lineupSaid( G, band, 0 ), 'until-2025' );
+	assert.equal( K.lineupSaid( G, band, -1 ), 'all' );
+	// a step out from the 2025 lineup (Ronnie, Christian): who they played with that isn't of it, each once; Béla is
+	// Christian's alone, and Del, Sam and Tim, who played with both, each go to whoever has the fewest yet
+	const out = K.beyond( G, null, [ 0, 2 ], 3 );
+	const ids = out.map( ( l ) => l.map( ( f ) => f.id ) );
+	assert.deepEqual( ids, [ [ 3, 4 ], [ 5, 6 ] ] );
+	assert.ok( !ids.flat().includes( 1 ) );                                     // Jason, a lineup and no show with them: nobody's
+	assert.deepEqual( K.beyond( G, null, [ 0, 2 ], 1 ).map( ( l ) => l.map( ( f ) => f.id ) ), [ [ 3 ], [ 5 ] ] );   // one each
+	assert.ok( out.flat().every( ( f ) => f.tie.played && ( f.by === 0 || f.by === 2 ) ) );
 } );

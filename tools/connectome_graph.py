@@ -51,15 +51,18 @@ graph.json:
             name is its page; kind is regular, rotating, pickup or '' where the page doesn't say; leader is a picker,
             or -1; the stints are its page's {{Band member}} lines in its order, dates as written ('' where no source
             gives a start, or for someone still in it); the music is where a source names the band itself ("w/ Della
-            Mae"). A stint says who you'd expect to see and is no tie: nothing in `ties` comes from one. The key is
-            absent while the wiki has no band
+            Mae"). A stint says who you'd expect to see and is no tie of its own. Then the band's eras, oldest first:
+            the music entries (kind 'era') of its lineups (connectome_card.eras), each tying its members at how 0,
+            below everything played. The key is absent while the wiki has no band
 
 how:    3 the same track, 2 the same stage, 1 the same record (no source puts them
         on the same track). Only 3 and 2 are "played with".
 
 tier (PickiPedia:Release_Types), read from the source and never guessed:
         2 Permanent Release: a Live Music Archive tape (archive.org's etree collection,
-          whose policy keeps a tape free to trade), one of cryptograss's Creative
+          whose policy keeps a tape free to trade; one it only streams, a Grateful Dead
+          soundboard, counts where archive.org hands over another tape of the same
+          night: a night is drawn by its best tape), one of cryptograss's Creative
           Commons records, or anything a source states a Creative Commons licence for
           (a record's own Bandcamp page: connectome_store.bandcamp_says)
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
@@ -68,9 +71,11 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
           record its artist sells on Bandcamp, which sells files with no DRM; or
           a tape archive.org holds outside etree (taperssection, audio_music,
           opensource_audio): free to download, but no policy we've read says it stays so
-          (Justin, #connectome, 15 Nov 2026). This says a copy without DRM was put out, and
-          not that one can be had today: no source we read says that (Justin asked what
-          the blue lines stand on, #connectome, 1 Dec 2026, 20:48Z)
+          (Justin, #connectome, 15 Nov 2026); or an etree tape archive.org only streams, on
+          a night it hands over no tape of (Justin, #ramp, 11 Dec 2026). This says a copy
+          without DRM was put out, and not that one can be had today: no source we read
+          says that (Justin asked what the blue lines stand on, #connectome, 1 Dec 2026,
+          20:48Z)
         0 not known to be either: counted, and not named up front
 
 weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev. E 64,
@@ -94,7 +99,16 @@ PERMANENT = ('arthel:',)
 # recordings"): its Release is there by torrent and IPFS.
 RELEASE = ('release:', 'video:')
 ETREE = 'archive.org collection: etree'
-HOW = {'track': 3, 'show': 2, 'record': 1}
+STREAM_ONLY = 'archive.org collection: stream_only'
+KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
+# A side of a 78 off archive.org (connectome_store.from_78): it plays from there as a tape does, so a Full Release; a
+# Permanent one where it is in the public domain in the US, as connectome_store.public_domain_us says by the year
+# its label gives (Justin, #connectome, 4 Dec 2026, 08:09Z: "We'll also want to harvest material that is direct to
+# public domain or which has entered public domain through expiry").
+G78 = '78:'
+PUBLIC_DOMAIN = 'public domain in the US'
+HOW = {'track': 3, 'show': 2, 'record': 1, 'presumed': 0, 'era': 0}   # presumed: on a show's stage by its band's page
+# alone; era: in one lineup of a band, by its page (connectome_card.eras)
 ON_STAGE = {'song', 'song?', 'show', 'stage', 'track', 'release'}   # a credit that puts the picker in the music
 
 # Where an artist credit names several: "Jerry Garcia, David Grisman", "Johnny Campbell & The Bluegrass
@@ -131,7 +145,7 @@ OPEN_FILES = {'flac', 'wav', 'aiff', 'aifc', 'ape', 'shn'}
 NOT_PUT_OUT = {'promo', 'test pressing', 'unofficial release'}
 
 SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbrainz.org/release/',
-          'lma': 'https://archive.org/details/'}
+          'lma': 'https://archive.org/details/', '78': 'https://archive.org/details/'}
 
 
 # What a record's own Bandcamp page says of it, among its formats (connectome_store.bandcamp_says): the page, and
@@ -165,8 +179,15 @@ def tier(target_id, formats=()):
         return 2
     if target_id.startswith(RELEASE):
         return 1
+    if target_id.startswith(G78):
+        return 2 if any(f.startswith(PUBLIC_DOMAIN) for f in formats or ()) else 1
     if target_id.startswith('lma:'):
-        return 2 if ETREE in (formats or ()) else 1
+        said = formats or ()
+        if ETREE not in said:
+            return 1
+        # a tape archive.org only streams is a step down by itself; its night is still Permanent where a tape of it
+        # can be kept (connectome_store.night_query, which asks; Justin, #ramp, 11 Dec 2026, 20:09Z)
+        return 1 if STREAM_ONLY in said and not any(f.startswith(KEEPABLE) for f in said) else 2
     for f in formats or ():
         if f.startswith(BANDCAMP):
             return 1
@@ -269,7 +290,7 @@ def casts(pairs):
         if p['kind'] == 'track':
             for t in p.get('tracks', []):
                 track[(p['target'],) + tuple(t)] |= both
-        if p['kind'] == 'show':
+        if p['kind'] in ('show', 'presumed', 'era'):
             stage[p['target']] |= both
         if p['kind'] in ('track', 'record'):
             record[p['target']] |= both
@@ -283,7 +304,7 @@ def weight(p, track, stage, record, show=False):
     if p['kind'] == 'track':
         each = [one(len(track[(p['target'],) + tuple(t)])) for t in p.get('tracks', [])] or [one(2)]
         return max(each) if show else sum(each)
-    if p['kind'] == 'show':
+    if p['kind'] in ('show', 'presumed', 'era'):
         return one(len(stage[p['target']]))
     return one(len(record[p['target']]))
 
@@ -315,7 +336,7 @@ def icon_for(roles, icons):
 
 
 def export(pairs, targets, credits, has_page, inst, featured, month, song_title, pages, built, plays=None, songcuts=None, icons=(),
-           pics=None, bands=(), shorts=None):
+           pics=None, bands=(), shorts=None, presumed=None):
     """
     pairs     the store's pairs, each name already as the wiki knows it
     targets   id -> {kind, title, date, artist, grp, formats: [..]}
@@ -326,6 +347,8 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     plays     song title -> the CID of the track its Song: page plays in Rabbithole
     bands     [{band, kind, leader, offshoot_of, billed_as, stints: [{name, plays, from, until}], on: [target, ...]}],
               names as the wiki knows them
+    presumed  target -> (band, [member, ...]): a show billed to a band whose source names none of it, its lineup that
+              night presumed from the band's page (connectome_card.presume); their pairs are of kind 'presumed'
     """
     track, stage, record = casts(pairs)
 
@@ -335,7 +358,10 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         if p['kind'] not in HOW:
             continue                                        # one show, but not on its stage together
         t = targets.get(p['target'], {})
-        key = (p['a'], p['b'], t.get('grp') or p['target'])
+        # the two in one order whatever order a pair came in: a band's lineups gave theirs in its page's order, and the
+        # pair was two ties, the later (its lineup alone) standing for both in the viewer (17 Dec 2026: the McCourys'
+        # Rob and Ronnie, sixty shows and records together, drawn as bandmates and no more)
+        key = (*sorted((p['a'], p['b'])), t.get('grp') or p['target'])
         cand = (HOW[p['kind']], tier(p['target'], t.get('formats')),
                 weight(p, track, stage, record, t.get('kind') == 'show'), p['target'])
         if key not in best or cand[:3] > best[key][0][:3]:
@@ -412,7 +438,7 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         if target not in mid:
             continue
         sources[target].add(source)
-        if scope in ON_STAGE and person in pid:
+        if (scope in ON_STAGE or scope in ('presumed', 'era')) and person in pid:
             said = cast[target].setdefault(person, [])
             for r in (roles or '').split(';'):
                 r = r.strip()
@@ -455,7 +481,9 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     band_rows = [[b['band'], b.get('kind', ''), pid.get(b.get('leader'), -1), b.get('offshoot_of', ''),
                   list(b.get('billed_as') or []),
                   [[pid[s['name']], s.get('plays', ''), s.get('from', ''), s.get('until', '')] for s in b.get('stints', [])],
-                  [mid[t] for t in b.get('on', []) if t in mid]] for b in sorted(bands, key=lambda b: b['band'])]
+                  [mid[t] for t in b.get('on', []) if t in mid],
+                  # its eras, oldest first (connectome_card.eras): a band in the middle of its own graph
+                  [mid[t] for t in b.get('eras', []) if t in mid]] for b in sorted(bands, key=lambda b: b['band'])]
     out = {
         'v': 1, 'built': built, 'month': month, 'featured': [pid[f] for f in featured if f in pid],
         # name, has a page, instrument; and, only where their page gives one, the file that is their picture
@@ -475,6 +503,11 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     }
     if band_rows:
         out['bands'] = band_rows
+    # music -> [band, [picker, ...]]: who on it is there by its band's page alone, presumed (Justin, #connectome,
+    # 17 Dec 2026, 04:52Z: "clearly marked where appropriate"). Their ties to it say how 0. Absent while none is.
+    shown = {str(mid[t]): [band, [pid[n] for n in who if n in pid]] for t, (band, who) in (presumed or {}).items() if t in mid}
+    if shown:
+        out['presumed'] = dict(sorted(shown.items(), key=lambda kv: int(kv[0])))
     fetched = [targets.get(t, {}).get('fetched', '') or '' for t in used]
     if any(fetched):
         out['fetched'] = fetched

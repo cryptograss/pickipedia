@@ -1,0 +1,37 @@
+<!doctype html>
+<!--
+  A press kit, at /epks/<who>/<which> (.htaccess serves this page there for every kit).
+
+  The kit is the wiki page User:<who>/EPKs/<which>: its <epk> block says which style to wear and holds the
+  settings, and its words are the kit's words (Justin, #interfaces.other-web, 17 Dec 2026). kit.js asks the
+  wiki for the page, once, and hands it to the style, under styles/<style>/, which lays it out.
+
+  It lives on PickiPedia because a bacon graph is a page of this site's, shown in a frame, and the site lets
+  only itself frame its pages.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Press kit</title>
+<link rel="icon" href="/assets/favicon.ico">
+<script>
+/* Day or night as the reader chose on the wiki (the cookie "pickipedia-mode"), as the bacon graphs in the
+   kit's frames read it, so the page and its graphs agree; with no choice made, both follow the system. */
+( function () {
+	var m = /(?:^|;\s*)pickipedia-mode=(dark|light)(?:;|$)/.exec( document.cookie );
+	if ( m ) {
+		document.documentElement.classList.add( 'pp-' + m[ 1 ] );
+	}
+}() );
+</script>
+<style>
+body.kit-waiting { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+.kit-trouble { max-width: 36em; margin: 18vh auto; padding: 0 22px; }
+</style>
+</head>
+<body class="kit-waiting">
+<script src="/assets/epks/kit.js"></script>
+</body>
+</html>

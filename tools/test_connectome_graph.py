@@ -18,6 +18,32 @@ def test_an_etree_tape_or_a_cryptograss_record_is_permanent():
     assert cg.tier('release:QmNogiUdf4xR98WZ3beGCUHJJ9RK9gkd91dsBKereUNVBd', []) == 1
 
 
+def test_a_stream_only_tape_is_full_unless_its_night_has_a_tape_to_keep():
+    # Justin, by voice in #ramp, 11 Dec 2026, 20:09Z: the board alone is "degraded, impaired"; a night with a tape
+    # that can be kept "qualifies on our graph as a permanently released vector"
+    board = ['archive.org collection: GratefulDead', 'archive.org collection: etree', 'archive.org collection: stream_only']
+    assert cg.tier('lma:gd1971-08-06.sbd', board) == 1
+    assert cg.tier('lma:gd1971-07-02.sbd', board + ['archive.org same night, downloadable: gd1971-07-02.prefm']) == 2
+    assert cg.tier('lma:gd1971-07-02.aud', board[:2]) == 2                   # the tape to keep, as before
+    # outside etree nothing lifts it: a night's other tape counts only for a tape etree holds
+    assert cg.tier('lma:x', ['archive.org collection: stream_only', 'archive.org same night, downloadable: y']) == 1
+
+
+def test_a_night_is_drawn_by_its_best_tape():
+    # two tapes of one night in the store, the pair on both: the line is the one that can be kept
+    board = ['archive.org collection: etree', 'archive.org collection: stream_only']
+    targets = {'lma:b.sbd': {'kind': 'show', 'title': 'Board', 'date': '1971-08-06', 'artist': 'Grateful Dead',
+                             'grp': 'lma-show:Grateful Dead|1971-08-06', 'formats': board},
+               'lma:a.aud': {'kind': 'show', 'title': 'Audience', 'date': '1971-08-06', 'artist': 'Grateful Dead',
+                             'grp': 'lma-show:Grateful Dead|1971-08-06', 'formats': board[:1]}}
+    pairs = [pair('Bob Weir', 'Jerry Garcia', 'show', t) for t in targets]
+    out = cg.export(pairs, targets, [], {}.get, {}, [], '', lambda t, n: n, {}, 'now')
+    assert [(m[0], m[5]) for m in out['music']] == [('lma:a.aud', 2)]
+    # the board by itself: a step down
+    out = cg.export(pairs[:1], targets, [], {}.get, {}, [], '', lambda t, n: n, {}, 'now')
+    assert [(m[0], m[5]) for m in out['music']] == [('lma:b.sbd', 1)]
+
+
 def test_a_tape_outside_etree_is_full():
     # Justin, #connectome, 15 Nov 2026: Frank Evans's and Luke Munday's tapes, full but not permanent
     assert cg.tier('lma:slocanramblers-2025-06-22', ['archive.org collection: taperssection']) == 1
@@ -240,6 +266,16 @@ def test_a_shows_acts_are_its_bands_the_main_one_first():
     assert '2' not in acts and '0' not in acts                         # a video is billed to nobody; a record isn't a show
 
 
+def test_two_who_came_in_either_order_are_one_tie():
+    # a band's lineup gave its pairs in the page's order, the store's own in the alphabet's: two rows for one pair, and
+    # the viewer kept the later, the lineup alone (17 Dec 2026: Rob and Ronnie McCoury drawn as bandmates and no more)
+    targets = dict(TARGETS, **{'era:B|': {'kind': 'era', 'title': 'B (current)', 'date': '', 'artist': 'B', 'grp': 'era:B|', 'formats': []}})
+    pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1'), pair('Molly Tuttle', 'Kyle Tuttle', 'era', 'era:B|')]
+    g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-27')
+    assert len(g['ties']) == 1
+    assert sorted(g['music'][e[0]][1] for e in g['ties'][0][2]) == ['era', 'show']
+
+
 def test_a_band_is_its_stints_and_where_a_source_names_it_and_makes_no_tie():
     pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1')]
     bands = [{'band': 'The Band', 'kind': 'regular', 'leader': 'Kyle Tuttle', 'offshoot_of': 'An Older Band', 'billed_as': ['Band, The'],
@@ -250,10 +286,10 @@ def test_a_band_is_its_stints_and_where_a_source_names_it_and_makes_no_tie():
     g = cg.export(pairs, TARGETS, [], lambda n: True, {}, [], '2026-11', cc.song, {}, '2026-11-27', bands=bands)
     names = [p[0] for p in g['people']]
     assert names == ['Kyle Tuttle', 'Molly Tuttle', 'Never Taped']             # a member is a picker, tied to anyone or not
-    assert g['bands'] == [['A Band With A Page Only', '', -1, '', [], [], []],
+    assert g['bands'] == [['A Band With A Page Only', '', -1, '', [], [], [], []],
                           ['The Band', 'regular', 0, 'An Older Band', ['Band, The'],
                            [[0, 'banjo', '', ''], [2, 'fiddle', '2015-11-10', '2025']],
-                           [[m[0] for m in g['music']].index('lma:tape1')]]]    # only music the graph holds
+                           [[m[0] for m in g['music']].index('lma:tape1')], []]]    # only music the graph holds; no eras given
     assert len(g['ties']) == 1                                                  # a stint ties nobody to anybody
     assert 'bands' not in _export(pairs)                                        # and with no band, nothing is added
 
@@ -305,3 +341,13 @@ def test_export_says_which_music_has_a_licence_stated_and_where():
     assert g['music'][at][5] == 2
     assert g['licences'] == {str(at): [CC_ND, 'https://thesteelwheels.bandcamp.com/album/sideways']}
     assert 'licences' not in cg.export(pairs, TARGETS, [], *args)             # no key while nothing has one
+
+
+def test_a_78s_side_plays_from_archive_org_and_is_permanent_once_in_the_public_domain():
+    # Justin, #connectome, 17 Dec 2026, 07:21Z (the Great 78 Project), and 4 Dec 2026, 08:09Z: "material ... which has
+    # entered public domain through expiry"
+    side = ['archive.org collection: 78rpm', '78 rpm: Coast 2010-B']
+    assert cg.tier('78:78_two-timed_walt', side) == 1
+    assert cg.tier('78:78_dying-cowboy_hb', side + ['public domain in the US (published 1925)']) == 2
+    assert cg.tier('discogs:1', side + ['public domain in the US (published 1925)']) == 0      # the words alone are no tier
+    assert cg.source_url('78:78_two-timed_walt') == 'https://archive.org/details/78_two-timed_walt'

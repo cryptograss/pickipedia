@@ -16,7 +16,7 @@ namespace MediaWiki\Extension\PickiPediaReleases;
 class ReleaseDownload {
 
 	/** delivery-kid's gateway: where Releases are pinned */
-	public const GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live/ipfs/';
+	public const GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs/';
 
 	/**
 	 * delivery-kid's downloads: a video Release, stored as HLS segments, sent
@@ -24,7 +24,7 @@ class ReleaseDownload {
 	 * 2026: "a very obvious 'download' button (and if it's a video, one for
 	 * video and one for audio)".
 	 */
-	public const DOWNLOADS = 'https://delivery-kid.cryptograss.live/download/';
+	public const DOWNLOADS = 'https://delivery-kid.pickipedia.xyz/download/';
 
 	/**
 	 * Where a video Release's file of a kind ("video" or "audio") is fetched,

@@ -100,9 +100,12 @@ pipeline {
                     # Posts (a user's subpages, read in the Broadside skin): which titles, their headlines and
                     # series, the rail, their videos' shapes, and what is kept of magenta's word on a tiding.
                     php tests/check-posts.php
+                    php tests/check-epk.php
                     php tests/check-night.php
                     # The sidebar's mark: each drawing the server may choose has its pictures and its rules.
                     php tests/check-logo.php
+                    # The sidebar: magenta where the Main Page link was.
+                    php tests/check-sidebar.php
                     # A pale ground written in a stylesheet of ours is answered by night, or named in the
                     # list there of what is not yet answered.
                     php tests/check-night-grounds.php
@@ -424,6 +427,25 @@ REQS
                         fi
                         touch "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt"
 
+                        # Album art (Justin, #ramp, 12 Dec 2026, 02:12Z: "I do wanna gather album art whenever we
+                        # need it ... I want that all done via Artificial Dumb"). A record page whose box has no
+                        # art= gets its cover from a page already tied to the record (album_art.py): whole where the
+                        # page states a Creative Commons licence, 1024 on its long side otherwise. The file is
+                        # uploaded with a page saying where it came from, and the box gains its art line, by the
+                        # dumb itself: no emergent and no person uploads a cover (Justin, #ramp, 12 Dec 2026, 02:30Z).
+                        # Its login is the walk's (CONNECTOME_WALK_BOT_USER, CONNECTOME_WALK_BOT_PASSWORD), whose bot
+                        # password has the grant "Upload new files" too. Without the login, or without that grant,
+                        # it lists what wants art and why, and fetches nothing; where the wiki refuses a file, the
+                        # reason is said here and the record is tried again a day later. A run that fails leaves
+                        # the build to go on.
+                        ARTED=0
+                        timeout 90 "${PY}" album_art.py gather --sources connectome_sources.txt --cache "${CACHE}" --budget 20 || ARTED=$?
+                        if [ "${ARTED}" -eq 124 ]; then
+                            echo "Album art: ran past 90 seconds and was stopped"
+                        elif [ "${ARTED}" -ne 0 ]; then
+                            echo "Album art: failed (${ARTED}); the build goes on without it"
+                        fi
+
                         FETCHED=0
                         timeout 90 "${PY}" connectome_store.py fetch --raw "${CACHE}/raw" --sources connectome_sources.txt "${CACHE}/walked_sources.txt" --budget 20 || FETCHED=$?
                         if [ "${FETCHED}" -eq 124 ]; then
@@ -452,14 +474,14 @@ REQS
                         touch "${CACHE}/releases.json"
 
                         # The store, built again only when something it's built from has changed.
-                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
+                        KEY=$( { cat connectome_store.py recording_credits.py homeplace.py rambler.py lma_lineup.py folkways.py connectome_sources.txt connectome_names.txt connectome_same_names.txt "${CACHE}/walked_sources.txt" "${CACHE}/walked_names.txt" "${CACHE}/releases.json"
                                  git -C "${CACHE}/arthel" rev-parse HEAD
                                  find "${CACHE}/raw" -name '*.json' | sort; } | sha256sum | cut -c1-16 )
                         STORE="${CACHE}/store-${KEY}"
                         if [ ! -f "${STORE}/pairs.json" ]; then
                             rm -rf "${STORE}.part"
                             mkdir -p "${STORE}.part"
-                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt "${CACHE}/walked_names.txt" --releases "${CACHE}/releases.json" --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
+                            "${PY}" connectome_store.py build --raw "${CACHE}/raw" --arthel "${CACHE}/arthel/src/data" --lma-names connectome_names.txt "${CACHE}/walked_names.txt" --releases "${CACHE}/releases.json" --same-names connectome_same_names.txt --out "${STORE}.part/credits.jsonl" --db "${STORE}.part/connectome.sqlite"
                             "${PY}" connectome_store.py pairs --credits "${STORE}.part/credits.jsonl" --out "${STORE}.part/pairs.json"
                             mv "${STORE}.part" "${STORE}"
                             ls -dt "${CACHE}"/store-* | tail -n +4 | xargs -r rm -rf
@@ -497,7 +519,15 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
+                        # Names the tapes may spell one picker by, as a page for a person: where a group is one picker,
+                        # its page's {{MusicianInfo|also_spelled=}} joins them at the next build (Justin, #connectome, 17
+                        # Dec 2026, 06:39Z: "yes, go on `also_spelled`"). Nothing here joins anyone. No network.
+                        "${PY}" connectome_store.py spellings --db "${STORE}/connectome.sqlite" --out "${OUT}/spellings.html" || echo "Connectome: the spellings page wasn't written; the build goes on"
                         cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
+                        # Every tape's songs by name, for Rabbithole's search box (song_index.py; Justin, #connectome, 16 Dec
+                        # 2026, 03:51Z, of a hankering for Terrapin Station: "yes want it"). graph.json names a tape, never
+                        # its songs; the store's raw answers from archive.org do. No network. Where it fails, the last stands.
+                        "${PY}" song_index.py --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" --graph "${OUT}/graph.json" --names "${OUT}/names.json" --out "${OUT}/songs-index.json" || echo "Connectome: the songs' index wasn't written; the last one stands"
 
                         # What a shared /bacon link's card is called (Justin, #interfaces, 28 Nov 2026: "the
                         # social card for a link to the show needs to use the show name as the title"). A
@@ -514,8 +544,12 @@ REQS
                         fi
                         rm -rf "${OUT}/cards"
                         mv "${CACHE}/cards.part/cards" "${OUT}/cards"
+                        # Each picker's page in words (connectome_words.py; Justin, #ramp, 11 Dec 2026), from the same
+                        # build as the cards, so a page's card and its words never disagree.
+                        rm -rf "${OUT}/words"
+                        mv "${CACHE}/cards.part/words" "${OUT}/words"
                         rm -rf "${CACHE}/cards.part"
-                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, store ${KEY}"
+                        echo "Connectome: $(ls "${OUT}/cards" | wc -l) cards, $(ls "${OUT}/words" | wc -l) pickers in words, store ${KEY}"
                     '''
                 }
             }

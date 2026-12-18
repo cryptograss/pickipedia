@@ -43,6 +43,14 @@ RewriteRule ^bacon/[cfmr][0-9a-hjkmnp-tv-z]{10}/?$ assets/connectome/index.html 
 # the address.
 RewriteRule ^bacon/challenge(/[^/]+)?/?$ assets/connectome/index.html [END]
 
+# A press kit: /epks/<whose>/<which> (Justin, #interfaces.other-web, 17 Dec 2026, of
+# /epks/justin-holmes/2027-tour-epk). Like /bacon, a page of files kept under assets/, served at an address of
+# its own, with or without the slash; the page names its files by their whole path. It is here, and not on the
+# artist's own site, because it frames bacon graphs, and only a page of this site may. Every kit is the same
+# page, kit.html, which reads the address and shows the wiki page User:<who>/EPKs/<which> (Justin, 17 Dec 2026):
+# a kit that isn't there says so, and where to write it.
+RewriteRule ^epks/[^/]+/[^/]+/?$ assets/epks/kit.html [END]
+
 # Its old address still works, and says where the page lives now, with the query (?p=, ?walk=, ?host=).
 # THE_REQUEST is the request line as the reader sent it, so only a reader's own request is sent on. Caddy ends
 # TLS in front of this Apache, and a redirect Apache makes alone says http:// (as /assets/connectome without

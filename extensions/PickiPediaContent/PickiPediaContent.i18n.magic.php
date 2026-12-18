@@ -2,7 +2,7 @@
 /**
  * Magic words of the PickiPediaContent extension: {{#pronouns:Name}} (src/Pronouns.php), {{#timezone:Name}}
  * (src/TimeZone.php), {{#connectome:}} (src/Connectome.php), {{#clip:}} (src/Clips.php), and for posts (src/Posts/) {{#byline:}},
- * __NOTAPOST__ and __UNLISTED__.
+ * __NOTAPOST__ and __UNLISTED__; and __NOMAGENTALINKS__ (src/MoodLinks.php).
  *
  * @file
  * @ingroup Extensions
@@ -19,4 +19,5 @@ $magicWords['en'] = [
 	'byline' => [ 0, 'byline' ],
 	'notapost' => [ 0, '__NOTAPOST__' ],
 	'unlisted' => [ 0, '__UNLISTED__' ],
+	'nomagentalinks' => [ 0, '__NOMAGENTALINKS__' ],
 ];

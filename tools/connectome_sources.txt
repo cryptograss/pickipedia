@@ -1797,6 +1797,12 @@ bandcamp https://michaelcleveland.bandcamp.com/album/lovin-of-the-game discogs:2
 # which Discogs lists as "File (MP3, Album)" and he sells on Bandcamp, all rights reserved: a Full Release.
 bandcamp https://thesteelwheels.bandcamp.com/album/lay-down-low discogs:3496445
 bandcamp https://lluisgomez.bandcamp.com/album/dotze-temps discogs:30793380
+# cryptograss's own, which arthel holds and Justin also gives away or sells on Bandcamp, CC BY-SA 4.0 (Justin,
+# #connectome, 4 Dec 2026, 07:26Z: Vowel Sounds as the test case for Bandcamp, "preserve the link to the bandcamp page").
+# They were Permanent already; the line gives each its Bandcamp page and the licence stated there.
+bandcamp https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds
+bandcamp https://justinholmes.bandcamp.com/album/4masks arthel:4masks
+bandcamp https://justinholmes.bandcamp.com/album/nanny-state-fiddler-single arthel:nanny state fiddler
 # The Daughters Of Bluegrass, Pickin' Like A Girl (2013): the copy the graph has is a walk's `discogs 13676457`, which
 # Discogs lists as a promo CD-R box and nothing else, so it is no Full Release by that line. MusicBrainz has the four CDs Blue Circle
 # Records sold, with who played on what (blu, 2 Dec 2026).

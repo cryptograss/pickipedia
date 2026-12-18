@@ -375,3 +375,48 @@ body.pp-logo-3 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day
 body.pp-logo-4 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-4.png ); background-size: 135px 135px; }
 body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-5.png ); background-size: 135px 135px; }
 body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-6.png ); background-size: 135px 135px; }
+
+/* The mark on a phone (Skyler, #interfaces, 11 and 16 Dec 2026: "on the mobile - we are missing the logo";
+   then "small and off to the side above the title letterings", and "a little smaller"). MonoBook's phone layout (550px and narrower)
+   gives #p-logo no size, so it never showed there. Now it sits small, 30px, in the top-left corner of the
+   page, above the title, and the page starts 44px lower to make room; the Main Page, which wears no title,
+   gets the same. Which of the six drawings, and its night version, come from the rules above and
+   night/night.less: only the size and the place are set here. */
+@media screen and ( max-width: 550px ) {
+	#p-logo { position: absolute; top: 84px; left: 10px; right: auto; width: 30px; height: 30px; z-index: 2; }
+	#p-logo a,
+	#p-logo a:hover {
+		width: 30px !important;
+		height: 30px !important;
+		background-size: 30px 30px !important;
+		background-position: center !important;
+	}
+	#content { padding-top: 44px !important; }
+}
+
+/* The Main Page wears no title (Justin, #interfaces, 14 Dec 2026): the masthead says what this is. Only on
+   reading it; editing it, or its history, keeps the heading. */
+body.page-Main_Page.action-view #firstHeading { display: none; }
+
+/* magenta's mark, small, as the bullet of its link in the sidebar (Justin, #interfaces, 15 Dec 2026: "a very
+   small magenta logo on the navigation on the left"). By night, night.less gives the night mark. */
+#n-magenta { list-style: none; }
+#n-magenta a::before {
+	content: '';
+	display: inline-block;
+	width: 1.15em;
+	height: 1.15em;
+	margin: 0 .3em 0 -1.45em;
+	vertical-align: -.25em;
+	background: url( /assets/magenta-mark.png ) center / contain no-repeat;
+}
+
+/* <epk>: a press kit's settings, on its page (src/Epk.php). */
+/* Its colours are the page's own, so it reads by day, by night and on a user subpage's zine paper. */
+.pp-epk-settings { border: 1px solid color-mix( in srgb, currentColor 25%, transparent ); border-radius: 4px; padding: 6px 12px 10px;
+	margin: 0 0 1em; font-size: 0.9em; }
+.pp-epk-settings p { margin: 0.2em 0 0.4em; font-weight: bold; }
+.pp-epk-settings table { border-collapse: collapse; background: none; color: inherit; }
+.pp-epk-settings th { text-align: left; padding: 1px 14px 1px 0; font-weight: normal; color: inherit; opacity: 0.7; vertical-align: top;
+	background: none; white-space: nowrap; }
+.pp-epk-settings td { padding: 1px 0; word-break: break-word; }

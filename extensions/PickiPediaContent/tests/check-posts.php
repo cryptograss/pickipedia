@@ -34,6 +34,7 @@ same( 'nor one that starts with one', Post::isPostTitle( '/My Long Forgotten Dre
 same( "an invitation's attestations are not", Post::isPostTitle( 'JMyles/Attestations/invite-record' ), false );
 same( 'nor their index', Post::isPostTitle( 'JMyles/Attestations' ), false );
 same( 'a post that only begins with the word is', Post::isPostTitle( 'JMyles/Attestations of a picker' ), true );
+same( 'a press kit is not', Post::isPostTitle( 'JMyles/EPKs/2027-tour' ), false );
 same( "a user's script is not", Post::isPostTitle( 'JMyles/common.js' ), false );
 same( 'nor their stylesheet', Post::isPostTitle( 'JMyles/monobook.CSS' ), false );
 same( 'nor their data', Post::isPostTitle( 'JMyles/things.json' ), false );
@@ -227,7 +228,7 @@ same( 'a timeline that is only a word is no chart', Post::charted( [ 'timeline' 
 same( 'nor is nothing, or what is no YAML map', [ Post::charted( null ), Post::charted( 'timeline' ), Post::charted( [] ) ], [ false, false, false ] );
 
 echo "\nWhat magenta says of its tiding\n";
-$magenta = 'https://magenta.cryptograss.live';
+$magenta = 'https://magenta.pickipedia.xyz';
 $tiding = $magenta . '/tidings/3f0c5a52-1111-4222-8333-444455556666/';
 same( 'not a tiding', Post::tiding( [ 'tiding' => null ], $magenta ), null );
 same( 'no answer at all', [ Post::tiding( null, $magenta ), Post::tiding( 'tiding', $magenta ) ], [ null, null ] );

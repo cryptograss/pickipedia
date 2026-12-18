@@ -195,6 +195,36 @@
 	.mw-json .mw-json-empty { color: var( --night-muted ); }
 	.mw-json .mw-json-value { background-color: var( --night-add ); }
 
+	/* The OAuth extension's lists (Special:OAuthConsumerRegistration/list, OAuthManageConsumers,
+	   OAuthManageMyGrants): each application a row tinted by its status, holding a table of its facts on
+	   notice-grey, all of them day's pale grounds under night's pale words (Justin, 14 Dec 2026). By night,
+	   each status takes night's own tint for the same meaning, and the table night's panel. */
+	.mw-mwoauthconsumerregistration-body,
+	.mw-mwoauthmanageconsumers-body,
+	.mw-mwoauthconsumerregistration-body td,
+	.mw-mwoauthmanageconsumers-body td {
+		border-color: var( --night-line );
+		background-color: var( --night-panel );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-proposed, .mw-mwoauthmanageconsumers-proposed, .mw-mwoauthmanagemygrants-proposed,
+	.mw-mwoauthconsumerregistration-disabled, .mw-mwoauthmanageconsumers-disabled, .mw-mwoauthmanagemygrants-disabled {
+		background-color: var( --night-wash );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-approved, .mw-mwoauthmanageconsumers-approved, .mw-mwoauthmanagemygrants-approved {
+		background-color: var( --night-add );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-rejected, .mw-mwoauthmanageconsumers-rejected, .mw-mwoauthmanagemygrants-rejected {
+		background-color: var( --night-del );
+		color: var( --night-ink );
+	}
+	.mw-mwoauthconsumerregistration-expired, .mw-mwoauthmanageconsumers-expired, .mw-mwoauthmanagemygrants-expired {
+		background-color: var( --night-warn );
+		color: var( --night-ink );
+	}
+
 	.mw-message-box, .cdx-message {
 		border-color: var( --night-line );
 		background-color: var( --night-wash );
@@ -323,6 +353,13 @@
 	#pagehistory li.selected a { color: var( --night-link ); }
 	.pp-qualifier, .pp-cut-links { color: var( --night-muted ); }
 	.pp-players-what, .pp-players-who, .pp-row, .pp-todo-text, .pp-todo-item { color: var( --night-soft ); }
+	/* A row's second line, its "by" and its chip kept day's greens on night's ground: 1.79:1, 2.84:1 and 2.69:1 on
+	   Kyle Tuttle's page and on 4masks' (blu, measured live, 11 Dec 2026). A picker's page in words is rows from top to
+	   bottom ({{#connectome:|words}}), so they are answered here, and the rule between two rows is night's line. */
+	.pp-row-detail { color: var( --night-soft ); }
+	.pp-by { color: var( --night-muted ); }
+	.pp-chip { color: var( --night-green ); border-color: #4f7a5e; }
+	.pp-row { border-bottom-color: var( --night-line ); }
 	.pp-todo-item { border-color: var( --night-line ); }
 	.noarticletext, .mw-search-form-wrapper, .mw-search-results li, #mw-search-top-table,
 	.mw-htmlform, .mw-htmlform-ooui, .oo-ui-fieldLayout, .oo-ui-layout.oo-ui-labelElement,
@@ -334,14 +371,12 @@
 		background-color: var( --night-panel );
 		color: var( --night-ink );
 	}
-	/* A box of ours that stays pale by night keeps day's ink and day's links on it. */
-	.bot-proposal, .claim-unverified, .pp-record-box, .pp-record-box .pp-record-meta,
-	.pp-song-card, .pp-connectome-card { color: #261c15; }
-	.bot-proposal a:not( .new ), .claim-unverified a:not( .new ),
-	.pp-record-box a:not( .new ), .pp-song-card a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
+	/* A box of ours that stays pale by night keeps day's ink and day's links on it. (The infoboxes were
+	   here too, until they went dark: "Infoboxes, drawn for night", below.) */
+	.bot-proposal, .claim-unverified, .pp-connectome-card { color: #261c15; }
+	.bot-proposal a:not( .new ), .claim-unverified a:not( .new ), .pp-connectome-card a:not( .new ) { color: #2c5cb5; }
 	/* A red link on a pale box: darker than day's (#c2372d is 4.1:1 on the grey of an unverified claim). */
-	.bot-proposal a.new, .claim-unverified a.new,
-	.pp-record-box a.new, .pp-song-card a.new, .pp-connectome-card a.new { color: #a82a22; }
+	.bot-proposal a.new, .claim-unverified a.new, .pp-connectome-card a.new { color: #a82a22; }
 
 	/* ---- A proposal (<proposed>, PickiPediaVerification), drawn for night ----
 	   It was one of the pale boxes above (magent, 15 Nov 2026). But a proposal is often a whole block: a new
@@ -390,6 +425,13 @@
 	.connectome-card .cc-blue { border-top-color: #4f94d4; }
 	.connectome-card .cc-ink { border-top-color: var( --night-soft ); }
 	.connectome-card .cc-rest { border-top-color: var( --night-muted ); }
+	/* and the same keys beside a picker's page in words ({{#connectome:|words}}) */
+	.connectome-words .cw-green { border-top-color: #259a52; }
+	.connectome-words .cw-blue { border-top-color: #4f94d4; }
+	.connectome-words .cw-ink { border-top-color: var( --night-soft ); }
+	.connectome-words .cw-rest { border-top-color: var( --night-muted ); }
+	.connectome-words .cw-by, .connectome-words .cw-when, .connectome-words .cw-roles { color: var( --night-muted ); }
+	.connectome-words .cw-more > summary { color: var( --night-link ); }
 	svg.cc { fill: var( --night-ink ); }                    /* a mark with no fill of its own is ink */
 	/* Every colour connectome_card.py names has both rules here, as a fill and as a stroke, whether or not
 	   the card draws it both ways today; tests/check-night.php fails when one is missing (magent, #connectome,
@@ -413,12 +455,31 @@
 	   night gives any drawing (img[src$=".svg"], below). */
 	svg.cc circle[fill="#fcfcfb"]:has( + image ) { fill: #f1e9db; }
 
-	/* Template:Show's box sets a pale ground and, for its words, one of the inks below; night made that ink
-	   pale too, so the box read pale on pale, 1.1:1 (the same message of Justin's). A pale box keeps day's
-	   ink and day's links. */
-	.show-infobox { color: #261c15 !important; }
-	.show-infobox a:not( .new ), .show-infobox a:not( .new ):visited { color: #2c5cb5 !important; }
-	.show-infobox a.new { color: #a82a22 !important; }
+	/* ---- Infoboxes, drawn for night ----
+	   Each infobox template set its own pale ground (#f9f9f9, #f8f9fa, Template:Show's cream, the record's
+	   card) and a coloured band for its name, and night left them lit: a white box down the right of nearly
+	   every article (Justin, #interfaces, 15 Dec 2026: "Do we like the bright infoboxes in dark mode? Feels
+	   like they'd be better in a dark mode color."). Template:Show's box had been kept pale on purpose, with
+	   day's ink, after night made its words pale on pale (6 Dec); it goes dark with the rest now. The box is
+	   night's wash. A band or a section row inside keeps its hue under a veil of night's paper, so a
+	   festival's is still green and a venue's still rose. Words, rules and links are night's. A show page with
+	   a hero is left to its gadget (MediaWiki:Gadget-pickipedia-show.css), which draws its lineup with no box. */
+	body:not( .has-show-hero ) .mw-parser-output :is( .infobox, .ensemble-infobox, .show-infobox, .pp-record-box, .pp-song-card ) {
+		border-color: var( --night-line ) !important;
+		background-color: var( --night-wash ) !important;
+		background-image: none !important;
+		color: var( --night-ink ) !important;
+		:is( [style*="background"], [bgcolor] ) {
+			background-image: linear-gradient( rgba( 24, 21, 26, 0.74 ), rgba( 24, 21, 26, 0.74 ) ) !important;
+			color: var( --night-ink ) !important;
+		}
+		:is( [style*="border"], hr, .pp-record-listen ) { border-color: var( --night-line ) !important; }
+		.pp-record-head { color: var( --night-ink ) !important; }
+		.pp-record-meta { color: var( --night-soft ) !important; }
+		a:not( .new ) { color: var( --night-link ) !important; }
+		a:not( .new ):visited { color: var( --night-link-seen ) !important; }
+		a.new { color: var( --night-link-new ) !important; }
+	}
 	.pp-listen-rh, .pp-listen-rh a, .pp-listen-rh span, .plainlinks [style*="background"] span { color: #fff; }
 
 	/* Reporting a show (resources/showReport): the box on a show page, Special:ReportShow, and the link to it
@@ -618,6 +679,8 @@
 	body.pp-logo-4 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/night-4.png ) !important; }
 	body.pp-logo-5 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/night-5.png ) !important; }
 	body.pp-logo-6 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/night-6.png ) !important; }
+	/* magenta's mark in the sidebar, in night's magenta (File:Magenta logo (dark).png). */
+	#n-magenta a::before { background-image: url( /assets/magenta-mark-night.png ); }
 
 	/* A Show page is drawn by a gadget from a handful of colours of its own, set on <body>
 	   (MediaWiki:Gadget-pickipedia-show.css): by night they are these. */
@@ -639,6 +702,19 @@
 	body.pickipedia-show.has-show-hero .ensemble-infobox a.new { color: var( --night-link-new ) !important; }
 	/* The gadget's "verified" is day's green, 4.1:1 on the dark. */
 	body.pickipedia-show .show-poster .pp-status.is-verified { color: var( --night-green ); }
+
+	/* A user's subpage that isn't a post (a press kit, an invitation's attestations) still wears the old zine
+	   of MediaWiki:Common.js and Common.css, whose paper is cream unless its own switch (localStorage) says
+	   dark. By night, its night paper, so night's pale ink isn't on cream (Justin, #interfaces.other-web,
+	   17 Dec 2026, of User:JMyles/EPKs/2027-tour). The colours are the zine's own night ones. */
+	body.pickipedia-userpost {
+		--pp-paper: #1a1410;
+		--pp-ink: #e8dccb;
+		--pp-muted: #a89888;
+		--pp-rule: #3a2e22;
+		--pp-accent: #d97a4a;
+		--pp-card: #221a14;
+	}
 
 	/* A picture drawn in black on nothing (a diagram, an icon) is on a pale ground, not lost in the dark. */
 	.mw-parser-output img[src$=".svg"], .mw-parser-output img[src*=".svg/"] { background: #f1e9db; border-radius: 2px; }

@@ -24,7 +24,7 @@ use MediaWiki\Title\Title;
 class PageCard {
 
 	private const TTL = 3600;
-	private const GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live/ipfs';
+	private const GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz/ipfs';
 
 	/**
 	 * @param string $text a title as written, or as it stands in an address

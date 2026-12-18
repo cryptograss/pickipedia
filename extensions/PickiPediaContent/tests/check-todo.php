@@ -55,8 +55,8 @@ check( 'a PR link is the task, linked', str_contains( $out,
 	'<a href="https://github.com/jMyles/memory-lane/pull/117" class="external" rel="nofollow">Merge memory-lane#117' ), $out );
 check( 'a page here is linked as one', str_contains( $out, '<a href="/wiki/Special:BotPasswords">Tick High-volume' ) );
 check( "a message is linked in its Mood", str_contains( $out,
-	'href="https://magenta.cryptograss.live/moods/magenta-interface/#m-0f132ada"' ) );
-check( 'a Mood is linked in magenta', str_contains( $out, 'href="https://magenta.cryptograss.live/moods/jams-and-events/"' ) );
+	'href="https://magenta.pickipedia.xyz/moods/magenta-interface/#m-0f132ada"' ) );
+check( 'a Mood is linked in magenta', str_contains( $out, 'href="https://magenta.pickipedia.xyz/moods/jams-and-events/"' ) );
 check( 'who and kind beneath', str_contains( $out, '<div class="pp-todo-meta">edit · justin, skyler</div>' ) );
 check( 'a note beneath, escaped', str_contains( $out, "deploy-log edits are marked as a bot&#039;s." ) );
 check( 'nothing written runs', !str_contains( $out, '<script>' ) && str_contains( $out, '&lt;script&gt;' ) );
@@ -83,7 +83,7 @@ check( 'a message link elsewhere has no Mood to go to',
 	Todo::hrefFrom( '#m-0f132ada', 'Cryptograss:Elsewhere', static fn ( $t ) => null ) === null );
 check( 'a namespaced thread (#interfaces.threads) is linked in magenta',
 	Todo::hrefFrom( '#interfaces.threads', 'Cryptograss:Moods/interfaces/todo', static fn ( $t ) => null )
-	=== 'https://magenta.cryptograss.live/moods/interfaces.threads/' );
+	=== 'https://magenta.pickipedia.xyz/moods/interfaces.threads/' );
 check( 'a namespaced thread to-do list is one too', Todo::isMoodList( 3000, 'Moods/interfaces.threads/todo' ) );
 
 // The live page's list, as it was written (fixture beside this test, when present).

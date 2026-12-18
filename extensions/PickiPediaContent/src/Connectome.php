@@ -23,6 +23,35 @@ class Connectome {
 		return rtrim( (string)$root, '/' ) . '/assets/connectome/cards';
 	}
 
+	/** How every picker's page in words begins (tools/connectome_words.py); anything else there is not one. */
+	public const WORDS_OPENING = '<div class="connectome-words"';
+
+	/** Where the builder keeps each picker's page in words: beside the cards folder. */
+	public static function wordsDir( ?string $cards = null ): string {
+		return dirname( rtrim( $cards ?? self::dir(), '/' ) ) . '/words';
+	}
+
+	/**
+	 * A picker's page in words, as HTML: the records and shows the bacon graphs have them on, in the graphs' own
+	 * order (Justin, by voice in #ramp, 11 Dec 2026, 18:05Z: the wiki and the graphs are to "stop being two different
+	 * things"). Written at each build from the graph just made, one file a picker, named as a card is. '' for a
+	 * page the graph has on nothing.
+	 */
+	public static function wordsFor( string $dir, string $title ): string {
+		if ( $title === '' ) {
+			return '';
+		}
+		$file = self::fileFor( $dir, $title );
+		if ( !is_file( $file ) ) {
+			return '';
+		}
+		$html = file_get_contents( $file );
+		if ( !is_string( $html ) || strncmp( $html, self::WORDS_OPENING, strlen( self::WORDS_OPENING ) ) !== 0 ) {
+			return '';
+		}
+		return $html;
+	}
+
 	/** The graph's names (tools/connectome_card.py writes names.json beside the cards): each picker the graph
 	 *  knows -> the spellings its sources used. */
 	public static function namesFile( string $dir ): string {

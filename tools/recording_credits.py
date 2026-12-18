@@ -424,6 +424,77 @@ def discogs_credit_rows(release):
     return rows
 
 
+# Discogs roles that mean someone wrote the song (Justin, #connectome, 10 Dec 2026: other kinds of connection than
+# picking, each kept apart from it). Normalized as a role is, and matched as whole words anywhere in one job of a
+# role, as DISCOGS_OTHER_ROLES are: 'Written-By [Uncredited]' and 'Lyrics By, Music By' are both writing.
+DISCOGS_WRITING_ROLES = tuple(_norm_role(r) for r in (
+    "written by", "songwriter", "composed by", "composer", "lyrics by", "music by", "words by"))
+
+# Names Discogs files a credit under that are nobody: a song two people are credited with beside "Traditional" was
+# not written by three.
+NOT_A_WRITER = {"traditional", "trad", "public domain", "p d", "pd", "unknown", "unknown artist", "anonymous", "anon",
+                "various", "various artists", "not known", "no artist"}
+
+
+# What Discogs puts in a writing job's square brackets when it is a word about the credit and not the name of a song.
+NOT_A_PART = {"uncredited", "credited", "credited as", "as"}
+
+
+def writing_roles(role):
+    """The jobs in a Discogs role that are writing the song, as written: 'Banjo, Written-By' -> ['Written-By'].
+    A job Discogs itself marks [Miscredited] is the sleeve's mistake, and is left out."""
+    parts = []
+    for part in re.split(r"[,/](?![^\[\]]*\])", role):
+        norm = _norm_role(part)
+        if norm and any(re.search(rf"\b{re.escape(w)}\b", norm) for w in DISCOGS_WRITING_ROLES) \
+                and not re.search(r"\[[^\]]*miscredited", part, re.I):
+            parts.append(part.strip())
+    return parts
+
+
+def written_part(role):
+    """Which song of a track a writing job says it is for, where its brackets name one: a medley's track has one
+    writer '[Honey Babe]' and another '[Pastures Of Plenty]', and they wrote nothing together. '' where the job says
+    no part, or its brackets are a word about the credit (NOT_A_PART)."""
+    m = re.search(r"\[([^\]]*)\]", role)
+    said = m.group(1).strip() if m else ""
+    return "" if _norm_role(said) in NOT_A_PART or _norm_role(said).startswith("credited as") else said
+
+
+def discogs_writing_rows(release):
+    """Who wrote which track of a Discogs release, one row a person a track (and a part of it, where the credit
+    names one: written_part): [{"name", "roles", "position", "title", "part"}], in the release's order.
+
+    Only where Discogs says which track: a credit on the track itself, or a release-level one whose "tracks" names
+    them. A release-level writing credit with no tracks says these people wrote something on the record, not that
+    they wrote one song together, and is left out. Names that are nobody (NOT_A_WRITER) are left out too.
+    """
+    tracks = [t for t in discogs_tracks(release)]
+    found = {}
+
+    def add(e, t):
+        roles = writing_roles(e.get("role", ""))
+        name = strip_discogs_suffix(e.get("name", "")).strip()
+        if not roles or not name or _norm_role(name) in NOT_A_WRITER:
+            return
+        for role in roles:
+            part = written_part(role)
+            row = found.setdefault((t.get("position", ""), t.get("title", ""), part, name),
+                                   {"name": name, "roles": [], "position": t.get("position", ""),
+                                    "title": t.get("title", ""), "part": part})
+            if role not in row["roles"]:
+                row["roles"].append(role)
+    for t in tracks:
+        for e in t.get("extraartists", []):
+            add(e, t)
+    for e in release.get("extraartists", []):
+        spec = (e.get("tracks") or "").strip()
+        for t in tracks:
+            if spec and t.get("position") and track_in_spec(t["position"], spec):
+                add(e, t)
+    return list(found.values())
+
+
 def mb_credit_rows(release):
     """Every performance credit on a MusicBrainz release (fetched with
     recording-level relations), same shape as discogs_credit_rows. A track's

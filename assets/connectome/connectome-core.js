@@ -37,6 +37,10 @@
  */
 
 export const TRACK = 3, STAGE = 2, RECORD = 1;     // how two pickers are on one record or show
+// and one of them on a show by its band's page alone: billed to the band, the tape naming nobody in it, its members as
+// the page has them that night (graph.json `presumed`; Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the
+// 'presumed lineup' thing for now - it's better than listing nothing. Just make sure it's clearly marked")
+export const PRESUMED = 0;
 export const PERMANENT = 2, FULL = 1, UNKNOWN = 0;  // PickiPedia:Release_Types
 const BOOST = [ 0.35, 0.7, 1 ];                     // how much music counts toward closeness, by how free it is
 const LOOSE = 0.1;                                  // a same-record tie, beside a played-with one
@@ -115,10 +119,11 @@ export function sleeveBox( sleeve, side ) {
 
 /**
  * The tape on archive.org a show was read from, by its item's name there ("lma:<item>", whether the Live Music
- * Archive's or another of archive.org's collections); '' for anything else.
+ * Archive's or another of archive.org's collections), or the side of a 78 a record is ("78:<item>", the Great 78
+ * Project's: it plays as a tape does); '' for anything else.
  */
 export function tapeOf( m ) {
-	const at = m && m.kind === 'show' ? /^lma:(.+)$/.exec( m.key || '' ) : null;
+	const at = m && m.kind === 'show' ? /^lma:(.+)$/.exec( m.key || '' ) : m && m.kind === 'record' ? /^78:(.+)$/.exec( m.key || '' ) : null;
 	return at ? at[ 1 ] : '';
 }
 
@@ -149,7 +154,89 @@ export function plays( m ) {
  * 07:06Z, of a track of Vowel Sounds called a Defective Release: "it's not - it's straight-to-copyleft!").
  */
 export function shownFirst( m ) {
-	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT );
+	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT ) || isEra( m );
+}
+
+/**
+ * A band's era: one of its lineups as its verified page gives them (tools/connectome_card.py eras; Justin,
+ * #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which can then
+ * serve as very simple vectors"). Its members are one step apart through it, below everything they played (how 0).
+ * It is a roster, never evidence of who played, and nothing plays.
+ */
+export function isEra( m ) {
+	return !!m && m.kind === 'era';
+}
+
+/**
+ * A band with a verified page, by its page's name or a name it is billed as, letters folded (folded): its G.bands
+ * entry, or null. "water tower", "Water Tower" and "Water tower" are one band.
+ */
+export function bandPage( G, name ) {
+	const want = folded( name ), slug = bandSlug( name );
+	return want ? ( G.bands || [] ).find( ( b ) => [ b.name, ...( b.billed || [] ) ].some( ( n ) => folded( n ) === want || ( !!slug && bandSlug( n ) === slug ) ) ) || null : null;
+}
+
+/**
+ * A band as an address names it (Justin, #connectome, 17 Dec 2026, 19:33Z, of /bacon?m=era%3AWater+tower%7C: "The URL
+ * can use some improvement - this is a URL that bands are likely to share"): its letters folded, each run of anything
+ * else one hyphen. "The Travelin' McCourys" is the-travelin-mccourys, and bandPage finds it by that. Pure.
+ */
+export function bandSlug( name ) {
+	return folded( name ).replace( /[^a-z0-9]+/g, '-' ).replace( /^-+|-+$/g, '' );
+}
+
+/** A lineup's span, its title without its band: "2015–2025", "current", "until 2014". */
+export function lineupSpan( G, band, e ) {
+	const t = String( ( G.music[ e ] && G.music[ e ].title ) || '' );
+	return t.replace( band.name, '' ).trim().replace( /^\((.*)\)$/, '$1' ) || t;
+}
+
+/**
+ * Which of a band's lineups an address names: by its span as bandSlug says it ("2015-2025", "until-2014", "current"),
+ * or by the year it starts ("2015"); "all", everyone its page names (-1). undefined where it names none of them: the
+ * newest is the one to show.
+ */
+export function lineupOf( G, band, said ) {
+	const want = bandSlug( said || '' );
+	if ( !want ) {
+		return undefined;
+	}
+	if ( want === 'all' ) {
+		return -1;
+	}
+	const eras = ( band.eras || [] ).filter( ( e ) => !!G.music[ e ] );
+	const bySpan = eras.find( ( e ) => bandSlug( lineupSpan( G, band, e ) ) === want );
+	return bySpan !== undefined ? bySpan : eras.find( ( e ) => /^\d{4}$/.test( want ) && String( G.music[ e ].date || '' ).slice( 0, 4 ) === want );
+}
+
+/** A lineup as an address says it: nothing for the newest, which a bare ?band= shows; "all" for everyone (-1). */
+export function lineupSaid( G, band, e ) {
+	const eras = ( band.eras || [] ).filter( ( x ) => !!G.music[ x ] );
+	if ( e === undefined || e === null || ( eras.length && e === eras[ eras.length - 1 ] ) ) {
+		return '';
+	}
+	return e === -1 ? 'all' : bandSlug( lineupSpan( G, band, e ) );
+}
+
+/**
+ * Who a band's page has in it, each once, in its page's order: { id, plays, eras: [music, ...] }, the eras they are in
+ * oldest first. A member of no era (one the cut of a short era left out) is listed with none.
+ */
+export function bandMembers( G, band ) {
+	const out = new Map();
+	for ( const [ id, plays ] of band.stints || [] ) {
+		if ( id >= 0 && !out.has( id ) ) {
+			out.set( id, { id, plays: plays || '', eras: [] } );
+		}
+	}
+	for ( const e of band.eras || [] ) {
+		for ( const [ id ] of ( G.music[ e ] && G.music[ e ].cast ) || [] ) {
+			if ( out.has( id ) ) {
+				out.get( id ).eras.push( e );
+			}
+		}
+	}
+	return [ ...out.values() ];
 }
 
 /**
@@ -188,12 +275,17 @@ export function build( g ) {
 		adj[ b ].set( a, tie );
 	}
 	const byName = new Map( people.map( ( p ) => [ p.name.toLowerCase(), p.id ] ) );
-	return Object.assign( { people, music, adj, byName, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
+	const byFolded = foldedNames( people.map( ( p ) => [ p.name, p.id ] ) );
+	return Object.assign( { people, music, adj, byName, byFolded, featured: g.featured || [], month: g.month || '', songs: g.songs || {},
 		away: new Set( g.away || [] ),                                 // who has no tie left where only part is shown (shownPart)
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
 		acts: actsFrom( g ), wikipages: g.wikipages || {},
-		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ) },   // each band's page, and what else it's billed as
+		presumed: g.presumed || {},                                    // music -> [band, [picker, ...]]: who is there by the band's page alone
+		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ),   // each band's page, and what else it's billed as
+		// each band with a verified page: its stints ([picker, plays, from, until]) and its eras (music, oldest first)
+		bands: ( g.bands || [] ).map( ( b ) => ( { name: b[ 0 ], kind: b[ 1 ] || '', leader: b[ 2 ], billed: b[ 4 ] || [], stints: b[ 5 ] || [],
+			on: b[ 6 ] || [], eras: b[ 7 ] || [] } ) ) },
 	makers( g, music, byName ), pieces( g, people, music ) );   // pages: a page's own graph's pickers, and no tie
 }
 
@@ -383,6 +475,34 @@ export function stoneParts( st ) {
 }
 
 /**
+ * Who holds a show's set stones, each once, as marks on its own graph: [{ holder, name, stones }], holder the address
+ * in small letters (or the stone's own number, where the build had no address), name as bearerOf says, stones in the
+ * order stonesOf gives them. Justin, #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the
+ * graph ... I can't, for example, click one and get an infobox about it"; and the rule he took on 10 Dec, 23:53Z:
+ * holders of one show's stones are joined by holding it, and a holder and a picker both stand on the show's own
+ * graph, with no line between them. A stone still gives no tie and no Bacon number. Pure.
+ */
+export function holdersOf( G, piece ) {
+	const out = new Map();
+	for ( const st of stonesOf( G, piece ) ) {
+		const key = String( st.holder || '' ).toLowerCase() || 'stone ' + st.token;
+		if ( !out.has( key ) ) {
+			out.set( key, { holder: key, name: bearerOf( st ), stones: [] } );
+		}
+		out.get( key ).stones.push( st );
+	}
+	return [ ...out.values() ];
+}
+
+/** Every stone one holder holds, at every show the graph has: [{ m, stone }], m the music's number. Pure. */
+export function heldBy( G, holder ) {
+	const want = String( holder || '' ).toLowerCase();
+	return Object.entries( G.stones || {} ).flatMap( ( [ m, list ] ) => list
+		.filter( ( st ) => want && String( st.holder || '' ).toLowerCase() === want )
+		.map( ( stone ) => ( { m: Number( m ), stone } ) ) );
+}
+
+/**
  * Whose each record is, and who wrote each song (Justin, #connectome, 15 Nov 2026, 07:29Z: at the other end of a
  * song's line, its recording artist first, then its writer). made, for each record: the pickers who made it,
  * graph.json's own list (each picker its artist credit names, as the wiki knows them) or, from a file without
@@ -542,6 +662,9 @@ export function standing( m, how ) {
  * are on one track of it. Such a tie comes after every tie of playing together, whatever its colour (loudness).
  */
 export function shade( m, how ) {
+	if ( how === PRESUMED ) {
+		return 'pd';                                               // presumed: never gold, never green (PRESUMED)
+	}
 	if ( how < STAGE || m.tier < FULL ) {
 		return 't0';
 	}
@@ -558,6 +681,9 @@ export function shade( m, how ) {
 export function tieShade( tie, music ) {
 	if ( !tie ) {
 		return 't0';
+	}
+	if ( !tie.played && ( tie.presumed || ( tie.eras || [] ).length ) && !tie.looseRecords ) {   // a band's page and no more: dash and dot, in ink
+		return 'pd';
 	}
 	if ( !tie.played ) {                                           // a record shared and no more: its colour, dashed
 		return tie.tier === PERMANENT ? 'pr' : tie.tier === FULL ? 'fr' : 't0';
@@ -645,7 +771,7 @@ export function inLens( m ) {
 /** Everything two pickers share, added up. */
 export function summarize( a, b, ev, music ) {
 	ev.sort( byProminence( music ) );
-	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, tier: UNKNOWN,
+	const t = { a, b, ev, w: 0, loose: 0, eff: 0, times: 0, shows: 0, records: 0, tracks: 0, looseRecords: 0, presumed: 0, eras: [], tier: UNKNOWN,
 		rank: 0, played: false, stones: 0 };
 	let bestLoose = UNKNOWN;
 	for ( const e of ev ) {
@@ -666,7 +792,13 @@ export function summarize( a, b, ev, music ) {
 		} else {
 			t.loose += e.w;
 			t.eff += LOOSE * e.w * BOOST[ m.tier ];
-			t.looseRecords++;
+			if ( e.how === PRESUMED && isEra( m ) ) {
+				t.eras.push( m.title || m.key );                  // in one lineup of a band, by its page (isEra)
+			} else if ( e.how === PRESUMED ) {
+				t.presumed++;                                      // a show, presumed (PRESUMED): no record shared
+			} else {
+				t.looseRecords++;
+			}
 			bestLoose = Math.max( bestLoose, m.tier );
 		}
 	}
@@ -691,9 +823,44 @@ export function loudness( tie ) {
 	return ( inTie( tie ) ? 1e9 : 0 ) + tie.rank * 1e6 + ( tie.played ? 0 : tie.tier * 1e5 ) + Math.min( tie.stones || 0, 9 ) * 1e4 + Math.min( tie.eff, 9e3 );
 }
 
+/**
+ * A name without its accents, as somebody types it who hasn't them on their keyboard: "Béla Fleck" is "Bela Fleck"
+ * (Justin, #connectome, 16 Dec 2026, 23:12Z: "can we have plain characters also match for characters with
+ * diacritics?"). Its case stays. Rabbithole's search box compares names so (its wiki/search.js words()). Pure.
+ */
+export function plain( name ) {
+	return String( name || '' ).normalize( 'NFD' ).replace( /[\u0300-\u036f]/g, '' ).normalize( 'NFC' );
+}
+
+/** A name as a box compares it: without accents, case or the spaces around it. Pure. */
+export function folded( name ) {
+	return plain( name ).trim().toLowerCase();
+}
+
+/**
+ * Names by folded(), each to what it names; null where two of them fold alike ("Ondra Kozák" and "Ondra Kozak"
+ * are two pickers in the graph), so that a name typed plain finds nobody rather than the wrong one. Pure.
+ *
+ * @param {Array<[string, *]>} named [name, what it names] pairs.
+ * @return {Map<string, *>}
+ */
+export function foldedNames( named ) {
+	const out = new Map();
+	for ( const [ name, what ] of named ) {
+		const key = folded( name );
+		out.set( key, out.has( key ) && out.get( key ) !== what ? null : what );
+	}
+	return out;
+}
+
+/** A picker by name: as the graph spells it, in any case; else as typed without accents, where that is one picker. */
 export function find( G, name ) {
 	const id = G.byName.get( String( name || '' ).trim().toLowerCase() );
-	return id === undefined ? null : id;
+	if ( id !== undefined ) {
+		return id;
+	}
+	const plainly = G.byFolded ? G.byFolded.get( folded( name ) ) : undefined;
+	return plainly === undefined || plainly === null ? null : plainly;
 }
 
 /** The pickers someone has played with (or, with loose, also shared a record with), the loudest first. */
@@ -1143,6 +1310,54 @@ export function between( G, x, y ) {
 }
 
 /**
+ * The ways across between two pieces by a third (Justin, #connectome, 11 Dec 2026, 00:24Z: "if I click a line between
+ * two records, I'd like to get a relationship graph of those records"): every other piece that has on it a picker of
+ * the one and a picker of the other, neither of them on both. Those on both are the two's own lines (between), and
+ * say nothing new here: a third piece is a way from the one to the other by two pickers who met somewhere else.
+ *
+ * In the order a piece's leads are named (leads): the freest first; then the one the fewest of the two's pickers
+ * are on, since a band's next record shares everyone and says the least; then the newest. Those reached by a set of
+ * pickers no earlier one was reached by come before every repeat of a set. As with leads, a record's own tracks are
+ * not somewhere it leads.
+ *
+ * Returns [{ id, a, b }]: a, the first piece's pickers on the third; b, the second's.
+ */
+export function thirds( G, x, y ) {
+	const X = G.pieces[ x ], Y = G.pieces[ y ];
+	const both = new Set( between( G, x, y ) );
+	const order = ( p, q ) => ( G.on[ q ].length - G.on[ p ].length ) || G.people[ p ].name.localeCompare( G.people[ q ].name );
+	const own = ( z ) => z === x || z === y || ( X.kind !== 'track' && G.pieces[ z ].m === X.m ) || ( Y.kind !== 'track' && G.pieces[ z ].m === Y.m );
+	// where each one's pickers lead, as leads has it (G.on: a picker's own pieces), so the way is the same from either end
+	const reach = ( P ) => {
+		const to = new Map();
+		for ( const p of P.cast.filter( ( q ) => !both.has( q ) ).sort( order ) ) {
+			for ( const z of G.on[ p ] ) {
+				if ( !own( z ) ) {
+					to.set( z, ( to.get( z ) || [] ).concat( p ) );
+				}
+			}
+		}
+		return to;
+	};
+	const fromX = reach( X ), fromY = reach( Y ), via = new Map();
+	for ( const [ z, a ] of fromX ) {
+		if ( fromY.has( z ) ) {
+			via.set( z, { id: z, a, b: fromY.get( z ) } );
+		}
+	}
+	const tier = ( z ) => pieceStanding( G, G.pieces[ z.id ] ), day = ( z ) => roughly( G.music[ G.pieces[ z.id ].m ].date );
+	const all = [ ...via.values() ].sort( ( p, q ) => ( tier( q ) - tier( p ) ) ||
+		( ( p.a.length + p.b.length ) - ( q.a.length + q.b.length ) ) || ( day( q ) - day( p ) || 0 ) || ( p.id - q.id ) );
+	const said = new Set(), fresh = [], again = [];
+	for ( const z of all ) {
+		const key = z.a.join() + '|' + z.b.join();
+		( said.has( key ) ? again : fresh ).push( z );
+		said.add( key );
+	}
+	return fresh.concat( again );
+}
+
+/**
  * A step further out from a picker: for each of those round them (ring, in order), up to `per` pickers that one
  * has played with and the picker in the middle has no tie to at all, not even a shared record. Each is two hops
  * from the middle, and is given once, under the one of the ring they have played with the most loudly (see
@@ -1160,8 +1375,9 @@ export function between( G, x, y ) {
  * the line says ({ piece, e }, as lineSays()).
  */
 export function beyond( G, id, ring, per = 2, prefer = [] ) {
-	const near = new Set( [ id, ...G.adj[ id ].keys() ] );
-	const seen = new Set( [ id, ...ring ] );
+	// id null: no picker in the middle, a band's lineup round nothing but itself (bandScene): a step out from them is anyone not of it
+	const near = new Set( id === null ? ring : [ id, ...G.adj[ id ].keys() ] );
+	const seen = new Set( id === null ? ring : [ id, ...ring ] );
 	const first = new Map( prefer.map( ( p, i ) => [ p, i ] ) );
 	const rank = ( o ) => ( first.has( o ) ? first.get( o ) : Infinity );
 	const best = new Map();                              // each one two hops out: the way in
@@ -1182,6 +1398,27 @@ export function beyond( G, id, ring, per = 2, prefer = [] ) {
 	const order = ( x, y ) => ( rank( x.id ) - rank( y.id ) || 0 ) || ( loudness( y.tie ) - loudness( x.tie ) ) || ( y.tie.w - x.tie.w ) ||
 		G.people[ x.id ].name.localeCompare( G.people[ y.id ].name );
 	const out = ring.map( () => [] ), shown = new Set();
+	if ( id === null ) {
+		// Round a band's lineup, each goes by whichever of those they played with has the fewest yet, the loudest of
+		// those first: one who played with the whole band stands by one of them, and each member has company of their own.
+		const ways = new Map();
+		ring.forEach( ( s, i ) => {
+			for ( const [ o, tie ] of G.adj[ s ] ) {
+				const say = tie.played && !near.has( o ) ? lineSays( G, tie, o, seen ) : undefined;
+				if ( say ) {
+					( ways.get( o ) || ways.set( o, [] ).get( o ) ).push( { id: o, tie, by: s, i, say } );
+				}
+			}
+		} );
+		const each = [ ...ways.values() ].map( ( l ) => l.sort( order ) ).sort( ( x, y ) => order( x[ 0 ], y[ 0 ] ) );
+		for ( const l of each ) {
+			const f = l.filter( ( w ) => out[ w.i ].length < per ).sort( ( x, y ) => out[ x.i ].length - out[ y.i ].length )[ 0 ];
+			if ( f ) {
+				out[ f.i ].push( { id: f.id, tie: f.tie, by: f.by, say: f.say } );
+			}
+		}
+		return out;
+	}
 	for ( const f of [ ...best.values() ].sort( order ) ) {
 		if ( out[ f.i ].length < per ) {
 			out[ f.i ].push( { id: f.id, tie: f.tie, by: f.by, say: f.say } );
@@ -1781,10 +2018,21 @@ export function night( date, full ) {
 export function showSays( G, piece, all ) {
 	const m = G.music[ piece.m ], n = naming( G, { m: piece.m, how: STAGE, songs: [] } );
 	const stones = stonesOf( G, piece.id ), said = all || stones.length <= 2 ? stones : stones.slice( 0, 1 );
+	const presumed = presumedOn( G, piece.m );
 	return [ n.band && n.band !== n.who ? n.band : '', n.place, night( m.date, true ),
 		...said.map( ( st ) => ( { stone: st } ) ),
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
-		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name' ].filter( Boolean );
+		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name',
+		presumed ? plural( presumed.who.size, 'of them', 'of them' ) + ' presumed: billed to ' + presumed.band +
+			', the tape names nobody in it, so its members are as ' + presumed.band + '\'s page has them' : '' ].filter( Boolean );
+}
+
+/**
+ * Who is on a show by its band's page alone (PRESUMED): { band, who: Set of pickers }, or null, by the piece's own tape.
+ */
+export function presumedOn( G, m ) {
+	const said = G.presumed && G.presumed[ m ];
+	return said ? { band: said[ 0 ], who: new Set( said[ 1 ] ) } : null;
 }
 
 /**
@@ -1797,6 +2045,10 @@ export function pieceSays( G, piece ) {
 	// A track's first line names its record, and is a way to it (Justin, #connectome, 6 Dec 2026, 22:59Z: "on cards for
 	// track names, it says 'a track on <record>' - let's make that a link to the bacon graph for that record"):
 	// { on, title, whose }, on the record's own piece (G.whole). saidText says it as words; the card draws the link.
+	if ( isEra( m ) ) {
+		return [ 'a lineup of ' + m.artist + ', as its page has it', plural( piece.cast.length, 'member' ),
+			'who you\'d expect to see then: no source says they played together' ];
+	}
 	return [ piece.kind === 'track' ? { on: G.whole[ piece.m ], title: m.title || m.key, whose } : 'a record' + whose,
 		[ when( m.date ), m.tier ? tierSays( m ) : '' ].filter( Boolean ).join( ' · ' ),
 		plural( piece.cast.length, 'picker' ) + ' on it, of those the sources name' ].filter( Boolean );
@@ -1835,6 +2087,9 @@ export function sourceOf( G, id, home ) {
 export function sourceName( url, m ) {
 	const u = String( url || '' );
 	if ( /archive\.org/.test( u ) ) {
+		if ( m && /^78:/.test( m.key || '' ) ) {
+			return 'the Great 78 Project';
+		}
 		return m && m.tier !== PERMANENT && /^lma:/.test( m.key || '' ) ? 'archive.org' : 'the Live Music Archive';
 	}
 	if ( /discogs\.com/.test( u ) ) {
@@ -1897,7 +2152,10 @@ export function together( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown';
+		return [ tie.looseRecords ? 'on ' + plural( tie.looseRecords, 'record' ) + ' together, tracks unknown' : '',
+			tie.presumed ? 'presumed on ' + plural( tie.presumed, 'show' ) + ' together: billed to a band, its lineup from the band\'s page' : '',
+			( tie.eras || [] ).length ? 'in ' + tie.eras.join( ' and ' ) + ' together, by the band\'s page' : '' ]
+			.filter( Boolean ).join( '; ' );
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -1915,7 +2173,7 @@ export function times( tie ) {
 		return '';
 	}
 	if ( !tie.played ) {
-		return 'same record';
+		return tie.looseRecords ? 'same record' : tie.presumed ? 'presumed' : ( tie.eras || [] ).length ? 'bandmates' : 'presumed';
 	}
 	const parts = [];
 	if ( tie.shows ) {
@@ -1978,6 +2236,9 @@ export function naming( G, e ) {
 		const sur = by === null ? '' : ( by === TRAD ? 'trad.' : by.map( ( n ) => n.trim().split( /\s+/ ).pop() ).join( ' & ' ) );
 		return { glyph: 'track', short: e.songs[ 0 ] + ( who ? ' · ' + who : '' ) + plus, brief: e.songs[ 0 ] + plus, song: e.songs[ 0 ], plus, by: who, sur,
 			long: record, songs: e.songs };
+	}
+	if ( isEra( m ) ) {
+		return { glyph: 'era', short: m.title || m.key, brief: m.title || m.key, long: ( m.title || m.key ) + ', a lineup by the band\'s page', songs: [] };
 	}
 	return { glyph: 'record', short: m.title || m.key, brief: m.title || m.key, long: record, songs: e.songs };
 }
@@ -2166,6 +2427,21 @@ export function walkSteps( G, hops ) {
 }
 
 /**
+ * A song of a tape by its name, as a reader wants it said: without the track's number in front ("06 Althea"), the
+ * taper's marks for who sits in on it ("#@China-Cat Sunflower", the notes keying each mark to a
+ * guest), or the segue after it ("I Know You Rider >", "Scarlet Begonias ->"). '' for nothing.
+ */
+export function tapeTitle( name ) {
+	return String( name || '' ).trim()
+		// a number only where it can't be the song's own ("500 Miles", "16 Tons", "7 Bridges Road"): zero-padded,
+		// or set off by a stop, a bracket or a dash ("06 ", "14. ", "3) ", "12 - "), or a disc and track ("d1t02")
+		.replace( /^(?:d\d+t\d+[\s._-]*|0\d(?:[\s._-]+|(?=[*#@^+%$!&~]))|\d{1,3}(?:[.)]|\s+-)\s*)/i, '' )
+		.replace( /^[*#@^+%$!&~]+\s*/, '' )
+		.replace( /\s*-*>+\s*$/, '' )
+		.trim();
+}
+
+/**
  * A song's name as two spellings of it agree: "Barlow's Jig" and "Barlows Jig", "Gm☕" and "Gm" (a Song page and a
  * record's track list don't always spell a song alike).
  */
@@ -2180,10 +2456,11 @@ function trackLike( G, m, song ) {
 	return like.length === 1 ? like[ 0 ] : undefined;
 }
 
-/** What a walk comes to: how many songs, how many of them reached by following someone, and since when. */
+/** What a walk comes to: how many songs, how many of them reached by following someone, and since when. A warp is
+ *  the rabbit sent where nothing connects (walkScene): nobody on the song before led there. */
 export function walkSum( steps ) {
 	const at = steps.map( ( s ) => s.at ).filter( ( t ) => t !== null );
-	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName ).length, since: at.length ? Math.min( ...at ) : null };
+	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName && s.why !== 'warp' ).length, since: at.length ? Math.min( ...at ) : null };
 }
 
 /**
@@ -2323,6 +2600,9 @@ export function called( G, piece ) {
 		// A band and a night of theirs often have one name. A show always says it is one (Justin, #connectome, 15 Nov 2026).
 		// and whose it was and where, under its name, where the name is not the band's own
 		return { glyph: 'show', name: n.who, sub: [ 'live', n.who !== n.band ? n.band : '', n.place, night( m.date ) ].filter( Boolean ).join( ' · ' ), long: n.long };
+	}
+	if ( isEra( m ) ) {
+		return { glyph: 'era', name: m.title || m.key, sub: 'a lineup of ' + m.artist + ', by its page', long: n.long };
 	}
 	return { glyph: 'record', name: n.brief, sub: [ m.artist, when( m.date ) ].filter( Boolean ).join( ' · ' ), long: n.long };
 }
@@ -2581,6 +2861,68 @@ export function seat( places, wants ) {
 		out[ i ] = free.splice( best, 1 )[ 0 ];
 	} );
 	return out.map( ( at ) => ( at < 0 && free.length ? free.shift() : at ) );
+}
+
+/**
+ * seat, for a view laid out again where it stood (a frame of another size): those who were in it are seated so that,
+ * all together, they move the least (each way's length to the fourth: one long way costs more than several short), rather than the first in line taking the nearest place and the last whatever
+ * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact for up
+ * to 12 places (every way of seating them, over which places are taken); with more, or more who want one than there
+ * are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
+ */
+export function seatClose( places, wants ) {
+	const who = wants.map( ( w, i ) => ( w ? i : -1 ) ).filter( ( i ) => i >= 0 );
+	const m = places.length;
+	if ( m > 12 || who.length > m ) {
+		return seat( places, wants );
+	}
+	// a long way for one costs more than a short way for several: the square of the square
+	const far = ( p, w ) => ( ( p.x - w.x ) * ( p.x - w.x ) + ( p.y - w.y ) * ( p.y - w.y ) ) ** 2;
+	const size = 1 << m, cost = new Float64Array( size ).fill( Infinity ), from = new Int32Array( size ).fill( -1 );
+	const count = ( mask ) => {
+		let c = 0;
+		for ( let x = mask; x; x &= x - 1 ) {
+			c++;
+		}
+		return c;
+	};
+	cost[ 0 ] = 0;
+	let best = who.length ? -1 : 0;
+	for ( let mask = 0; mask < size; mask++ ) {
+		if ( cost[ mask ] === Infinity ) {
+			continue;
+		}
+		const j = count( mask );
+		if ( j === who.length ) {
+			if ( best < 0 || cost[ mask ] < cost[ best ] ) {
+				best = mask;
+			}
+			continue;
+		}
+		for ( let k = 0; k < m; k++ ) {
+			if ( !( mask & ( 1 << k ) ) ) {
+				const next = mask | ( 1 << k ), c = cost[ mask ] + far( places[ k ], wants[ who[ j ] ] );
+				if ( c < cost[ next ] ) {
+					cost[ next ] = c;
+					from[ next ] = k;
+				}
+			}
+		}
+	}
+	const out = wants.map( () => -1 );
+	for ( let mask = best, j = who.length - 1; mask > 0; j-- ) {
+		const k = from[ mask ];
+		out[ who[ j ] ] = k;
+		mask &= ~( 1 << k );
+	}
+	const free = places.map( ( _, i ) => i ).filter( ( i ) => !out.includes( i ) );
+	return out.map( ( at ) => ( at < 0 && free.length ? free.shift() : at ) );
+}
+
+/** How far, all told, those who want a place move when seatClose seats them, as seatClose counts it: each way's length to the fourth, summed. */
+export function seatCost( places, wants ) {
+	const at = seatClose( places, wants );
+	return wants.reduce( ( sum, w, i ) => ( w && at[ i ] >= 0 ? sum + ( ( places[ at[ i ] ].x - w.x ) ** 2 + ( places[ at[ i ] ].y - w.y ) ** 2 ) ** 2 : sum ), 0 );
 }
 
 /**
@@ -3077,12 +3419,26 @@ export function foxZoom( r, least ) {
  * (career), and the graph has everything beside it, top to bottom, with every place of its ring.
  *
  * From CARD_COL.from wide (Rabbithole's pane on a 1366px laptop is 895, and keeps 607 for the graph): three tenths of
- * the frame, 280 to 400px.
+ * the frame, 280 to 400px. It was 820, and below that the card sat in the corner, over the drawing's upper right
+ * (Justin, #connectome, 15 Dec 2026, 21:08Z: "With the card open, it's very easy for it to cover the graph ... I'd
+ * really like the graph to somewhat prefer not appearing under the card; if the card is present, then let's increase
+ * the information density on the left side of the pane"). From 680 (the pane on a 1280px laptop is 809) the graph
+ * keeps 400px or more beside the column, as much as a phone gives it.
+ *
+ * And from 520 by 340: under 680 the corner's card was the one with a line of each of the page's lines, "...is the
+ * current touring…" (Justin, #connectome, 16 Dec 2026, 02:13Z: "Somehow the card reverted to a very primitive form,
+ * with extremely truncated summaries. I hated this version. How did it come back?"; his frame was some 540 by 380,
+ * by the size his card was drawn at). There the column narrows to 240 (CARD_COL.thin), so the graph keeps 400 beside
+ * it down to a 640 frame, and 280 at the least; a column lower than 480 scrolls, as a long one always has. Under
+ * that, a phone held upright, the corner as before.
  */
-export const CARD_COL = { from: 820, tall: 480, part: 0.3, least: 280, most: 400 };
+export const CARD_COL = { from: 520, tall: 340, part: 0.3, least: 280, thin: 240, most: 400, graph: 400 };
 export function cardColumn( wide, tall ) {
-	return wide >= CARD_COL.from && tall >= CARD_COL.tall
-		? Math.round( Math.max( CARD_COL.least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) ) : 0;
+	if ( wide < CARD_COL.from || tall < CARD_COL.tall ) {
+		return 0;
+	}
+	const least = Math.max( CARD_COL.thin, Math.min( CARD_COL.least, wide - CARD_COL.graph ) );
+	return Math.round( Math.max( least, Math.min( CARD_COL.most, wide * CARD_COL.part ) ) );
 }
 
 /**
@@ -3271,7 +3627,7 @@ const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
 
 /** The kind of view this is, as a kept graph's letter; null for a view that can't be kept yet (the walk). */
 export function kindOf( v ) {
-	if ( !v || v.walk || v.x ) {                         // several ways at once (x) are not kept yet: their address is their link
+	if ( !v || v.walk || v.x || v.mb !== undefined ) {   // several ways at once (x), and two pieces (mb), are not kept yet: their address is their link
 		return null;
 	}
 	if ( v.m !== undefined || v.s !== undefined || v.cut !== undefined ) {
@@ -3690,6 +4046,49 @@ function qrPenalty( rows ) {
 	const total = size * size;
 	p += Math.floor( Math.abs( darkCount * 20 - total * 10 ) / total ) * 10;
 	return p;
+}
+
+/*
+ * A cut's CID, said short in a link (Justin, #rabbithole, 15 Dec 2026, 22:29Z: "urls by default are outrageously
+ * long, including two full UUIDs"; 22:51Z: "sounds good to take truncated UUIDs for uris. And we need a way to
+ * harvest them for sharing too"). A link the graph hands out (its QR code, its 🔗) says a cut by its first 12
+ * characters, as git takes the beginning of a hash: 16 of a bafy… one, whose first seven every one of them shares.
+ * Read, a beginning is the one cut the graph holds that begins so. Rabbithole says the same in its own address
+ * (rabbithole, src/cid.js). Inside the graph, and in what it tells the shell, a cut is its whole CID.
+ */
+const CID_WHOLE = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/, CID_START = /^(Qm[1-9A-HJ-NP-Za-km-z]{6,43}|baf[a-z2-7]{9,})$/;
+
+/** A CID as a link says it; anything else as it is. */
+export function shortCid( cid ) {
+	return CID_WHOLE.test( cid || '' ) ? cid.slice( 0, cid[ 0 ] === 'Q' ? 12 : 16 ) : cid;
+}
+
+/**
+ * The cut a link names, out of those the graph holds (songcast's keys): itself where the graph holds it, else the
+ * one that begins so. As said, where none does or two do (git refuses a short hash two commits share), or where it
+ * is no beginning of a CID at all: the graph then holds no such cut, as it always could.
+ */
+export function cutFrom( songcast, said ) {
+	if ( !said || !songcast || songcast[ said ] || !CID_START.test( said ) ) {
+		return said;
+	}
+	const found = Object.keys( songcast ).filter( ( cid ) => cid.startsWith( said ) );
+	return found.length === 1 ? found[ 0 ] : said;
+}
+
+/** A link to a view with its cut said short: the query of a view's address (rawAddress), or a whole URL. */
+export function shortLink( link ) {
+	const at = link.indexOf( '?' );
+	if ( at < 0 ) {
+		return link;
+	}
+	const q = new URLSearchParams( link.slice( at + 1 ) );
+	for ( const key of [ 'cut', 'playing' ] ) {
+		if ( q.get( key ) ) {
+			q.set( key, shortCid( q.get( key ) ) );
+		}
+	}
+	return link.slice( 0, at + 1 ) + q;
 }
 
 /** A QR code as one SVG path, a module a unit, inside a quiet zone of four. */

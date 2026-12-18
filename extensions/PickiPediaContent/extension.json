@@ -39,7 +39,8 @@
 		"SpecialSearchResultsPrepend": "main",
 		"UploadComplete": "main",
 		"SkinTemplateNavigation::Universal": "main",
-		"LoginFormValidErrorMessages": "main"
+		"LoginFormValidErrorMessages": "main",
+		"SidebarBeforeOutput": "main"
 	},
 	"MessagesDirs": {
 		"PickiPediaContent": [
@@ -270,7 +271,7 @@
 	},
 	"config": {
 		"PickiPediaContentMagentaUrl": {
-			"value": "https://memory-lane.maybelle.cryptograss.live",
+			"value": "https://memory-lane.maybelle.pickipedia.xyz",
 			"description": "Where magenta is: Special:EmergentBundles reads the emergents' bundle records from its /api/bundles/, and each save, move and upload here is pushed to its /api/wiki/hook/ (MagentaPush.php)"
 		},
 		"PickiPediaContentMagentaHookSecret": {
@@ -278,7 +279,7 @@
 			"description": "Signs the push to magenta's /api/wiki/hook/ (HMAC-SHA256, X-Magenta-Signature); the same secret is magenta's WIKI_HOOK_SECRET. Empty: nothing is pushed, and magenta's minute sweep alone serves."
 		},
 		"PickiPediaContentMagentaPublicUrl": {
-			"value": "https://magenta.cryptograss.live",
+			"value": "https://magenta.pickipedia.xyz",
 			"description": "magenta as a reader's browser reaches it: a page that is a tiding there asks its /api/wiki/tiding/, and links to it, in a banner atop the page (ext.pickipediaContent.tidingBanner)"
 		},
 		"PickiPediaContentPosts": {

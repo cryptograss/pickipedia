@@ -177,3 +177,62 @@ svg.cc a {
 .connectome-search .connectome-search-line {
 	font-size: 110%;
 }
+
+/*
+ * A picker's page in words ({{#connectome:|words}}, src/Connectome.php): the records and shows the bacon graphs have
+ * them on, in the graphs' own order, a line each (tools/connectome_words.py). Quiet and close-set (Justin, #interfaces,
+ * 15 Dec 2026: "messy and loud ... much more compact"): each line's key is the line the graph draws for it, as the
+ * card's legend draws it; its name is a link, in no extra weight; the rest is muted, and cut short where it runs over.
+ */
+.connectome-words .cw-line {
+	padding: .12em 0;
+	line-height: 1.45;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.connectome-words .cw-by,
+.connectome-words .cw-when,
+.connectome-words .cw-roles {
+	font-size: .88em;
+	color: #6b7566;
+}
+
+.connectome-words .cw-roles::before {
+	content: '\00b7\00a0';
+}
+
+.connectome-words .cw-key {
+	display: inline-block;
+	width: 18px;
+	margin-right: 2px;
+	vertical-align: middle;
+}
+
+.connectome-words .cw-gold {
+	border-top: 5px solid #eda100;
+}
+
+.connectome-words .cw-green {
+	border-top: 3px solid #2a9441;
+}
+
+.connectome-words .cw-blue {
+	border-top: 3px solid #2f6fb3;
+}
+
+.connectome-words .cw-ink {
+	border-top: 2px solid #52514e;
+}
+
+.connectome-words .cw-rest {
+	border-top: 2px dotted #898781;
+}
+
+/* What folds away: its summary is the way in, so it looks like one. */
+.connectome-words .cw-more > summary {
+	padding: .2em 0;
+	color: #0645ad;
+	cursor: pointer;
+}

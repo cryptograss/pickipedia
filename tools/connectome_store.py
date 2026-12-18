@@ -41,13 +41,16 @@ the cache still lacks wait for the next run, so a long list of new ones comes in
 over several builds and nothing queues behind it.
 """
 import argparse
+import datetime
 import glob
+import html
 import json
 import os
 import re
 import sqlite3
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from urllib.parse import quote
@@ -95,6 +98,54 @@ def from_discogs(release):
                    "recording_credits.discogs_credit_rows",
                    **({"tracks_as_written": r["tracks_as_written"]} if "tracks_as_written" in r else {}))
             for r in sideman.discogs_credit_rows(release)]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Work of other kinds than picking (Justin, #connectome, 10 Dec 2026, 23:40Z: "'picked with' is special and
+# sacred - I don't want to create a situation where 'picked with' gets mistaken for any other kind of connection.
+# However... other connections are extremely meaningful as well"; 23:53Z, of the rule below: "Go with it").
+#
+# The rule: a line joins two people who did the same work on the same thing. Two who wrote one song are joined, by
+# writing; whoever plays that song is joined to the others who played it, never to its writers.
+#
+# So this work is kept apart by construction: its own rows (never a credit), its own table (`works`), its own
+# pairs (work_pairs). Nothing that reads credits, targets or pairs sees any of it, and no Bacon number counts it.
+# The first kind is `wrote`, from what Discogs says of a track; nothing draws it yet.
+# ---------------------------------------------------------------------------------------------------------------
+def works_from_discogs(release):
+    """Who wrote which track of one Discogs release: [{person, work: "wrote", roles, target, record, position, title,
+    part, source, source_kind, read_by}]. `target` is the release's id as the store names it, whether or not anybody
+    is credited as playing on it; `part` is the song of a medley's track a credit names, '' otherwise."""
+    rid = str(release["id"])
+    return [{"person": r["name"], "work": "wrote", "roles": r["roles"], "target": f"discogs:{rid}",
+             "record": release.get("title", ""), "position": r["position"], "title": r["title"], "part": r["part"],
+             "source": DISCOGS_PAGE + rid, "source_kind": "Discogs", "read_by": "recording_credits.discogs_writing_rows"}
+            for r in sideman.discogs_writing_rows(release)]
+
+
+def works(raw):
+    """Every work of another kind than picking that the raw files say, in the files' order."""
+    rows = []
+    for fn in sorted(glob.glob(os.path.join(raw, "discogs", "*.json"))):
+        rows += works_from_discogs(json.load(open(fn)))
+    return rows
+
+
+def work_pairs(rows):
+    """Each two people who did the same work on the same thing: [{a, b, work, things: [[target, position, title,
+    part]]}], names sorted, one row a pair a kind of work. The thing is one track of one release as its source numbers
+    it (one song of it, where the track is a medley and the credits say which): the same song on another record is
+    another thing, and the pair is still one row."""
+    by_thing = {}
+    for r in rows:
+        by_thing.setdefault((r["work"], r["target"], r["position"], r["title"], r.get("part", "")), set()).add(r["person"])
+    found = {}
+    for (work, target, position, title, part), people in sorted(by_thing.items()):
+        names = sorted(people)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                found.setdefault((work, a, b), []).append([target, position, title, part])
+    return [{"a": a, "b": b, "work": work, "things": things} for (work, a, b), things in sorted(found.items())]
 
 
 def from_mb(release):
@@ -209,7 +260,7 @@ READY = "production"
 def fetch_releases(wiki, get=None):
     """What the wiki itself says was played, for the store: every Release whose /Metadata says `state: production`
     ({cid, title, ensemble}); every video Release that names two or more performers ({video: cid, title, performers,
-    venue, block}); every Show: page ({show: title, artist, venue, block, ensemble}); and every band's page
+    venue, block}); every Show: page ({show: title, artist, venue, block, day, ensemble}); and every band's page
     ({band: title, kind, leader, offshoot_of, billed_as, stints}), as far as a person has verified it. By cid, then
     by title."""
     import yaml
@@ -288,6 +339,7 @@ def fetch_releases(wiki, get=None):
     out = [v for v in out if not v.get("video") or len(v["performers"]) >= 2]
     out += fetch_show_pages(get)
     out += fetch_band_pages(get)
+    out += fetch_spellings(get)
     return out
 
 
@@ -332,11 +384,48 @@ def fetch_show_pages(get):
     return sorted(out, key=lambda s: s["show"])
 
 
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+          "december")
+
+
+def day_said(said):
+    """The day a show page's date= names, as 1965-06-17: from that, from "17 June 1965" or "June 17, 1965", with or
+    without a weekday before it ("Thursday, 17 June 1965", as the pages write it). A year alone, or a year and a
+    month, are kept as far as they go ("1965", "1965-06"). '' for anything else, a day the calendar doesn't have
+    among them: a date nobody can read is no date."""
+    s = re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", said or "").replace("'", "").strip()
+    if re.fullmatch(r"\d{4}(-\d\d){0,2}", s):
+        y, mo, d = (s.split("-") + ["", ""])[:3]
+    else:
+        s = re.sub(r"^[A-Za-z]+,\s*", "", s)                               # the weekday
+        m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(\d{4})", s)
+        n = re.fullmatch(r"([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", s)
+        if not (m or n):
+            return ""
+        d, name, y = m.groups() if m else (n.group(2), n.group(1), n.group(3))
+        if name.lower() not in MONTHS:
+            return ""
+        mo = "%02d" % (MONTHS.index(name.lower()) + 1)
+    try:
+        datetime.date(int(y), int(mo or 1), int(d or 1))
+    except ValueError:
+        return ""
+    return y + ("-" + mo if mo else "") + ("-%02d" % int(d) if mo and d else "")
+
+
 def show_page(title, text):
     """One Show: page's {show, artist, venue, block, poster, ensemble: {name: [instruments]}, bands: [{title, members}]};
     None with nobody on stage. Each {{Ensemble}} block is a band of the night, in the page's order, under its title= (one
     per band: headliner, openers, sit-ins, as Template:Show says); names given otherwise (|ensemble=, an "== Ensemble =="
-    list) not in a band already are one more, untitled."""
+    list) not in a band already are one more, untitled.
+
+    A night with no block has `day`, the day its date= says (day_said): a night before the chain has no block to give
+    (Tex Logan's house, 17 June 1965; Justin, #connectome, 10 Dec 2026). With a block, the block is the night's date
+    and `day` is ''.
+
+    Who was on stage is read from what a person has verified, as a band's page is (verified_text): an {{Ensemble}} an
+    emergent proposed, whole inside its wrapper, puts nobody on a stage until someone verifies it. A list line in a
+    wrapper was never read; a block in one was, until 10 Dec 2026."""
     m = re.search(r"\{\{\s*Show\s*\|(.*?)\}\}", text, re.S)
     params = {}
     for part in (m.group(1).split("|") if m else []):
@@ -357,7 +446,8 @@ def show_page(title, text):
                 into.append(name)
     for entry in (params.get("ensemble") or "").split(";"):
         add(entry, loose)
-    for e in re.finditer(r"\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}", text):
+    stood = verified_text(text)
+    for e in re.finditer(r"\{\{\s*Ensemble\s*((?:\|[^{}]*)*)\}\}", stood):
         band = {"title": "", "members": []}
         for entry in e.group(1).split("|"):
             k, eq, v = entry.partition("=")
@@ -377,7 +467,7 @@ def show_page(title, text):
     # night's stage (Justin, #connectome, 28 Nov 2026, the Warblers at the Station Inn), and the names under such a
     # heading are an act of their own, named by it, as an {{Ensemble|title=...}} block would be: who sat in stood on
     # the stage, not in the band. (The show view puts anyone in no act into the main one, so "in no act" won't do.)
-    sec = re.search(r"^==\s*Ensemble\s*==\s*$(.*?)(?=^==?(?!=)|\Z)", text, re.M | re.S)
+    sec = re.search(r"^==\s*Ensemble\s*==\s*$(.*?)(?=^==?(?!=)|\Z)", stood, re.M | re.S)
     into, sub_acts = loose, []
     for line in (sec.group(1).splitlines() if sec else []):
         sub = re.match(r"^===+\s*(.*?)\s*=+\s*$", line.strip())
@@ -401,6 +491,7 @@ def show_page(title, text):
     block = re.sub(r"[^\d]", "", params.get("blockheight", ""))
     return {"show": title, "artist": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("artists", "")),
             "venue": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("venue", "")), "block": block,
+            "day": "" if block else day_said(params.get("date", "")),
             # its picture, a file on the wiki (Template:Show: official_poster, or the older image)
             "poster": re.sub(r"^(?:File|Image):", "", params.get("official_poster") or params.get("image") or "").strip(),
             "ensemble": ens, "bands": bands}
@@ -643,7 +734,8 @@ def from_releases(releases, arthel=None):
         if rel.get("show"):
             # a show page: the night it names, `wiki:<page>`, its ensemble on stage
             target = {"kind": "show", "id": "wiki:" + rel["show"], "title": rel["show"],
-                      "date": "block " + rel["block"] if rel.get("block") else "", "artist": rel.get("artist") or "",
+                      "date": "block " + rel["block"] if rel.get("block") else rel.get("day") or "",
+                      "artist": rel.get("artist") or "",
                       "group": "wiki:" + rel["show"], "venue": rel.get("venue") or "", "city": "",
                       "poster": rel.get("poster") or "", "bands": rel.get("bands") or []}
             for name, roles in rel["ensemble"].items():
@@ -661,24 +753,106 @@ def from_releases(releases, arthel=None):
     return rows
 
 
-def from_lma(item, names):
-    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given)."""
+# A tape archive.org plays and hands nobody the files of: its `stream_only` collection, which is every soundboard of
+# the Grateful Dead since December 2005 ([[Grateful Dead and the Internet Archive, 2005]] on the wiki). By itself that
+# is a step down, and a night is drawn by its best tape (Justin, by voice in #ramp, 11 Dec 2026, 20:09Z: "we do wanna
+# show that as degraded, impaired"; and "If there's an audience recording of a show that is copy left, then that show
+# qualifies on our graph as a permanently released vector for the connectome"). So archive.org is asked once, for each
+# such tape in the cache, which tapes of the same night it does hand over: the same creator and day (what the store
+# calls a night: a tape's `group`), in etree and out of stream_only. Its answer is kept as raw/lma-nights/<item>.json,
+# and the first of them is said among the tape's formats, for connectome_graph.tier to read and a reader to check.
+# "Hands over" is all that is asked: on 2 Jul 1971 the tapes to be had are radio and board tapes, not audience ones.
+# An answer is not asked for again: a night whose first tape to keep comes later stays a step down until its file
+# under lma-nights is taken away.
+STREAM_ONLY = "stream_only"
+KEEPABLE = "archive.org same night, downloadable: "
+ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php?"
+
+
+def tape_says(item):
+    """A tape's name on archive.org, who it says played, its collections and its day, as its metadata gives them."""
     m = item.get("metadata", {})
-    ident = m.get("identifier", "")
     creator = m.get("creator")
     creator = creator[0] if isinstance(creator, list) else (creator or "")
     collections = m.get("collection")
     collections = collections if isinstance(collections, list) else [collections] if collections else []
+    return m.get("identifier", ""), creator, collections, m.get("date", "")
+
+
+def night_query(item):
+    """What to ask archive.org for the tapes of a stream-only tape's night that it hands over; '' for a tape that
+    isn't stream-only, or that doesn't say who played or on which day."""
+    ident, creator, collections, date = tape_says(item)
+    creator, day = str(creator).replace('"', " ").strip(), str(date)[:10]
+    if STREAM_ONLY not in collections or not creator or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        return ""
+    return f'creator:"{creator}" AND date:{day} AND collection:etree AND NOT collection:{STREAM_ONLY}'
+
+
+def archive_search(query, rows=200):
+    """The names of archive.org's items a query finds, in order."""
+    req = urllib.request.Request(ARCHIVE_SEARCH + urllib.parse.urlencode(
+        {"q": query, "fl[]": "identifier", "rows": rows, "output": "json"}),
+        headers={"User-Agent": "pickipedia-connectome/1.0 (https://pickipedia.xyz)"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return sorted(d["identifier"] for d in json.load(resp)["response"]["docs"] if d.get("identifier"))
+
+
+def night_path(raw, ident):
+    return os.path.join(raw, "lma-nights", f"{ident}.json")
+
+
+def keepable(raw, ident):
+    """The tapes of a stream-only tape's night that archive.org hands over, as it answered when asked: [] where it
+    named none, or hasn't been asked yet."""
+    try:
+        with open(night_path(raw, ident)) as f:
+            found = json.load(f).get("downloadable")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
+
+
+def plain(name):
+    """A name's letters, without case or accents: 'Béla Fleck' and 'BELA FLECK' are one."""
+    return "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
+
+
+def from_lma(item, names, keep=(), lineup_only=(), acts=()):
+    """One archive.org item, read by lma_lineup for each of names (the parser finds names it's given). `keep` is
+    the tapes of its night that archive.org hands over, where it is a stream-only one (keepable). `lineup_only`: names
+    read only where the notes give them a line of their own with an instrument ("Jed Clark - bass"); see build.
+    And everyone the tape's own lineup names, though nobody asked about them (lma_lineup.read_lineup), on the lines
+    that name them and only where those put them on the stage. `acts`: the names, casefolded, of acts, not people."""
+    m = item.get("metadata", {})
+    ident, creator, collections, _ = tape_says(item)
     # The tape's collections, as archive.org lists them: the release tier is read from these (etree's
     # policy makes a tape a Permanent Release; connectome_graph.tier).
     # Where the tape was made, as the taper filled it in: archive.org's `venue` and `coverage` (the town).
     target = {"kind": "show", "id": f"lma:{ident}", "title": m.get("title", ""), "date": m.get("date", ""),
               "artist": creator, "group": f"lma-show:{creator}|{m.get('date', '')}",
-              "formats": [f"archive.org collection: {c}" for c in collections],
+              "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
     rows = []
-    for name, readings in lma_lineup.read_item(item, names).items():
+    # Justin, #connectome, 17 Dec 2026, 06:12Z: "if we are capturing a show, we don't want to fail to credit the
+    # pickers on that show under any circumstances." The names list says whom to look for everywhere on a tape; a
+    # tape's lineup says who was on its stage, whoever they are. Only the tapes the cache holds are read: "What I
+    # don't want is for that logic to creep into capturing all of archive.org - not yet anyway."
+    # A name the store has already, spelt as the store spells it: "JESSICA SMITH" is Jessica Smith, "Bela Fleck" is
+    # Béla Fleck, as the names list's names are, which read_item reads as the list spells them.
+    canon = {plain(n): n for n in list(lineup_only) + list(names)}
+    lineup = {}
+    for n, rs in lma_lineup.read_lineup(item, skip=names, acts=acts).items():
+        rs = [r for r in rs if r[2] in lma_lineup.ON_STAGE]
+        if rs:
+            lineup.setdefault(canon.get(plain(n), n), []).extend(rs)
+    strict = {n for n in lineup_only if n not in lineup}
+    read = lma_lineup.read_item(item, list(names) + sorted(strict))
+    lineup = {n: rs for n, rs in lineup.items() if n not in read}
+    for name, readings in list(read.items()) + list(lineup.items()):
         for where, shape, scope, detail in readings:
+            if name in strict and shape != "name-instrument":
+                continue
             songs = detail if isinstance(detail, list) else []
             rows.append(credit(name, [], target, scope or "unread",
                                [{"position": "", "title": s} for s in songs] if scope == "song" and songs else [],
@@ -689,11 +863,114 @@ def from_lma(item, names):
 
 
 # ---------------------------------------------------------------------------
+# 78s: the Great 78 Project's sides on archive.org, each a record
+# ---------------------------------------------------------------------------
+
+# Justin, #connectome, 17 Dec 2026, of the 78s a walk finds (blu, 07:10Z: "when a walked page's act has 78s on
+# archive.org, the walk reads each one as a record, with its sides as tracks. If the band page is verified, its
+# members go on as presumed players"); 07:21Z: "yes that sounds good; build it". archive.org holds a disc as one item
+# a side, each with its own files, so a side is a record of one track here: "78:<item>", and it plays from its item
+# as a tape does. Who played is what the label says: George Blood's transfers write it as "<b>Performer:</b>"
+# (several, ';' between) and "<b>Writer:</b>"; a performer that is a person is credited on the side, and one that is
+# an act is the record's artist. A writer is not a player and is left out.
+GREAT78 = "78rpm"
+G78_FIELD = r"<b>\s*{}\s*:?\s*</b>\s*:?\s*(.*?)(?=<br\s*/?>|</p>|<b>|$)"
+# "WALT SHRUM and His Colorado Hillbillies": the leader, then the band; "Jeannie Akers and Trio": the singer
+G78_LEADS = re.compile(r"^(.*?)\s+(?:and|&|with)\s+(?:his|her|their|the)\s+(.+)$", re.I)
+G78_BACKED = re.compile(r"^(.*?)\s+(?:and|&|with)\s+(?:trio|quartet|orchestra|chorus|band|string band|"
+                        r"guitar|banjo|fiddle|piano|accompaniment|instrumental accomp\.?)\b.*$", re.I)
+
+
+def is_78(item):
+    """Is this archive.org item a side of a 78 (the Great 78 Project's collection)?"""
+    c = item.get("metadata", {}).get("collection")
+    return GREAT78 in (c if isinstance(c, list) else [c])
+
+
+def public_domain_us(date, today=None):
+    """Whether a US sound recording published on `date` (a year at least) is in the public domain today: before 1923,
+    or (Music Modernization Act) 1923 to 1946 once its 100 years are out, on 1 January after. None for no year."""
+    year = re.match(r"\s*(\d{4})", date or "")
+    if not year:
+        return None
+    year, now = int(year.group(1)), (today or datetime.date.today()).year
+    return year < 1923 or (year <= 1946 and year + 100 < now)
+
+
+def label_says(item, field):
+    """What a 78's description gives for a field ("Performer", "Writer"), each one of them, as written."""
+    desc = item.get("metadata", {}).get("description")
+    desc = "".join(desc) if isinstance(desc, list) else str(desc or "")
+    m = re.search(G78_FIELD.format(field), html.unescape(desc), re.I | re.S)
+    out = [re.sub(r"<[^>]+>", "", x).strip(" .") for x in (m.group(1).split(";") if m else [])]
+    return [x for x in out if x]
+
+
+def g78_name(name):
+    """A name as a label prints it, cased as a name: "WALT SHRUM" is Walt Shrum."""
+    name = re.sub(r"\s+", " ", name).strip(" .,")
+    if name.isupper():
+        name = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m.group(1).upper(), name.title())
+    return name
+
+
+def g78_performers(item):
+    """(people, acts): who a 78's label says performed it, the persons and the acts apart. A performer is a person
+    where it is a name of two words or more and no act's (lma_lineup's test for a lineup's name); "X and his Y" is X,
+    with Y the act; "X and Trio" is X."""
+    names = label_says(item, "Performer")
+    if not names:
+        c = item.get("metadata", {}).get("creator")
+        names = [said(c)] if said(c) else []
+    people, acts = [], []
+    for n in names:
+        n = g78_name(n)
+        lead = G78_LEADS.match(n) or G78_BACKED.match(n)
+        if lead and lma_lineup._a_name(g78_name(lead.group(1))):
+            people.append(g78_name(lead.group(1)))
+            acts.append(n)
+        elif not re.match(r"(?i)the\s", n) and lma_lineup._a_name(n):
+            people.append(n)
+        else:
+            acts.append(n)
+    return list(dict.fromkeys(people)), list(dict.fromkeys(acts))
+
+
+def from_78(item, bands=()):
+    """One side of a 78, as a record of one track: its performers who are people on it, and where the act it is by
+    has a verified band page (bands: the names, casefolded, band_names gives), the act too, so the band's page can
+    say who of it is presumed there (connectome_card.presume)."""
+    m = item.get("metadata", {})
+    ident = m.get("identifier", "")
+    title = said(m.get("title"))
+    people, acts = g78_performers(item)
+    date = said(m.get("date"))[:10]
+    pd = public_domain_us(date)
+    formats = [f"archive.org collection: {GREAT78}"] + \
+        ([f"78 rpm: {said(m.get('publisher'))} {said(m.get('publisher-catalog-number'))}".strip()] if said(m.get("publisher")) else []) + \
+        ([f"public domain in the US (published {date[:4]})"] if pd else [])
+    target = {"kind": "record", "id": f"78:{ident}", "title": title, "date": date,
+              "artist": "; ".join(acts) or "; ".join(people), "group": f"78:{ident}", "formats": formats}
+    url = f"https://archive.org/details/{ident}"
+    track = [{"position": "", "title": title}]
+    rows = [credit(p, [], target, "track", track, url, "Great 78", "connectome_store.from_78",
+                   excerpt="Performer: " + "; ".join(label_says(item, "Performer") or [said(m.get("creator"))]))
+            for p in people]
+    rows += [credit(a, [], target, "track", track, url, "Great 78", "connectome_store.from_78", excerpt="Performer: " + a)
+             for a in acts if a.casefold() in bands]
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Fetch (raw, once) and build
 # ---------------------------------------------------------------------------
 
 MBID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID + r")$")
+# The record it is: a Discogs or a MusicBrainz one, or one of cryptograss's own as arthel has it ("arthel:vowel
+# sounds": Justin, #connectome, 4 Dec 2026, 07:26Z, of Vowel Sounds as the test: "preserve the link to the bandcamp
+# page"), whose name may have spaces in it.
+BANDCAMP_LINE = re.compile(r"^https://([a-z0-9-]+)\.bandcamp\.com/(album|track)/([A-Za-z0-9_-]+) (discogs:[0-9]+|mb:" + MBID +
+                           r"|arthel:[a-z0-9]+(?: [a-z0-9]+)*)$")
 SOURCE_LINE = re.compile(r"^(discogs [0-9]+|mb " + MBID +
                          r"|lma [A-Za-z0-9._-]+|folkways siris_arc_[0-9]+|bandcamp " + BANDCAMP_LINE.pattern[1:-1] + r")$")
 
@@ -752,7 +1029,7 @@ def bandcamp_page(lines):
     """How fetch gets a `bandcamp` source: the record's own page, read by Sideman (recording_credits.bandcamp_reading:
     with curl, a page every 1.5 seconds, under the name it has always given), kept with the record its line says it
     is. Bandcamp's challenge page, or a page that is no record, is a failure, and waits for the next run."""
-    said = {bandcamp_ident(l): l.split(" ") for l in lines}
+    said = {bandcamp_ident(l): l.split(" ", 1) for l in lines}
 
     def get(ident):
         url, is_ = said[ident]
@@ -767,8 +1044,8 @@ def bandcamp_named(raw, lines):
         path = os.path.join(raw, "bandcamp", bandcamp_ident(line) + ".json")
         if os.path.exists(path):
             doc = json.load(open(path))
-            if doc.get("is") != line.split(" ")[1]:
-                doc["is"] = line.split(" ")[1]
+            if doc.get("is") != line.split(" ", 1)[1]:
+                doc["is"] = line.split(" ", 1)[1]
                 with open(path + ".part", "w") as out:
                     json.dump(doc, out)
                 os.replace(path + ".part", path)
@@ -803,7 +1080,8 @@ def bandcamp_says(rows, raw):
     return rows
 
 
-def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=()):
+def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, folkways=(), again=(), bandcamp=(),
+          search=None):
     """Fetch what the cache under raw lacks; a source that fails is reported and left for the next run.
 
     budget is how many seconds this run may go on starting fetches; None is as long as it takes. Past it,
@@ -819,6 +1097,9 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
     every pickipedia deploy waiting 8 to 18 minutes.
 
     A fetch already started is not cut short: a run can go past its budget by one request's own timeout.
+
+    Last, each stream-only tape in the cache has archive.org asked, once, which tapes of its night can be kept
+    (night_query; `search` is the asking, archive_search unless a test hands in its own). Under the same budget.
 
     Returns (got, failed, waiting).
     """
@@ -855,6 +1136,33 @@ def fetch(raw, discogs=(), mb=(), lma=(), budget=None, clock=time.monotonic, fol
                 json.dump(doc, out)
             os.replace(path + ".part", path)
             got += 1
+    for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
+        with open(fn, "rb") as f:
+            text = f.read()
+        if STREAM_ONLY.encode() not in text:            # most tapes: not worth reading as JSON to find out
+            continue
+        try:
+            item = json.loads(text)
+        except ValueError:
+            continue
+        query = night_query(item) if isinstance(item, dict) else ""
+        ident = tape_says(item)[0] if query else ""
+        if not ident or os.path.exists(night_path(raw, ident)):
+            continue
+        if budget is not None and clock() - start >= budget:
+            waiting += 1
+            continue
+        try:
+            found = (search or archive_search)(query)
+        except Exception as e:                          # asked again next time
+            failed.append(f"lma night {ident}: {e}")
+            continue
+        path = night_path(raw, ident)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w") as out:
+            json.dump({"item": ident, "asked": query, "downloadable": [i for i in found if i != ident]}, out)
+        os.replace(path + ".part", path)
+        got += 1
     return got, failed, waiting
 
 
@@ -874,15 +1182,219 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     # every tape, so verifying a stint is what puts that picker on the list
     known = {n.casefold() for n in lma_names}
     lma_names = list(lma_names) + [n for n in band_names([r for r in releases if r.get("band")]) if n.casefold() not in known]
-    if lma_names:
+    # And every picker another source here already names, read on a tape only in a line of their own with an
+    # instrument, the lineup's own shape ("Jed Clark - bass"). Justin, #connectome, 17 Dec 2026: Jed Clark was in the
+    # graph from two Discogs records and named on a Station Inn tape the cache held, and the reader never looked for
+    # him, since only the names list, the walk and the band pages told it whom to look for (05:51Z: "it's probably time
+    # to revisit this process"). Nothing more is fetched: these are pickers the store has, read on tapes it has, so
+    # the graph keeps the center of gravity its sources give it (05:59Z: "I'd like to keep bluegrass as a
+    # center-of-gravity"). A name of one word is too loose to look for; anywhere else in the notes (a song's writer,
+    # a dedication, the file tags) such a name is not read, since that is where writers turn up as players.
+    known = {n.casefold() for n in lma_names}
+    lineup_only = sorted({r["person"] for r in rows if len(r["person"].split()) >= 2 and r["person"].casefold() not in known})
+    def tapes():
         for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
             try:
                 item = json.load(open(fn))
             except ValueError:
                 continue
             if isinstance(item, dict) and "metadata" in item:
-                rows += from_lma(item, lma_names)
+                yield item
+    # the acts the tapes are by, so a band listed under a tape's "Special Guests:" isn't taken for a person; read in
+    # a pass of its own, so the tapes aren't all held at once
+    acts = {tape_says(item)[1].casefold() for item in tapes()} - {""}
+    # a 78's side is a record, not a night (from_78); the acts with a verified band page are credited on it, so the
+    # page can say who of the band is presumed there
+    banded = {n.casefold() for r in releases if r.get("band") for n in [r["band"]] + list(r.get("billed_as") or []) if n}
+    for item in tapes():
+        if is_78(item):
+            rows += from_78(item, banded)
+        else:
+            rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only, acts)
     return bandcamp_says(rows, raw)
+
+
+# ---------------------------------------------------------------------------
+# One picker, spelt several ways (also_spelled= on the picker's page)
+# ---------------------------------------------------------------------------
+
+# Justin, #connectome, 17 Dec 2026, 06:26Z, of the five Max Flansburgs the tapes make: "I think we need a 'also
+# spelled as, on taper notes' thing on the pickipedia pages for those pickers"; 06:39Z: "yes, go on `also_spelled`".
+# A picker's page says it, {{MusicianInfo|also_spelled=Max Flansburgh; Max Flasburg}}, and the template shows it and
+# puts the page in this category, so the build asks only for those pages.
+ALSO_SPELLED_CATEGORY = "Category:Also spelled on taper notes"
+ALSO_SPELLED = re.compile(r"\{\{\s*MusicianInfo\b.*?\|\s*also_spelled\s*=\s*([^|{}\[\]<>\n]+)", re.S | re.I)
+
+
+def also_spelled(text, title):
+    """The other spellings a picker's page gives, in its order: none that is the page's own name."""
+    m = ALSO_SPELLED.search(text or "")
+    names = [re.sub(r"\s+", " ", n).strip() for n in (m.group(1).split(";") if m else [])]
+    return list(dict.fromkeys(n for n in names if n and plain(n) != plain(title)))
+
+
+def fetch_spellings(get):
+    """[{spelled: the page, as: [its other spellings]}] for each page in ALSO_SPELLED_CATEGORY that gives any, as far
+    as a person has verified it (verified_text)."""
+    titles, cont = [], {}
+    while True:
+        r = get(dict({"action": "query", "list": "categorymembers", "cmtitle": ALSO_SPELLED_CATEGORY,
+                      "cmnamespace": 0, "cmlimit": 500}, **cont))
+        titles += [p["title"] for p in r["query"]["categorymembers"]]
+        if "continue" not in r:
+            break
+        cont = r["continue"]
+    out = []
+    for i in range(0, len(titles), 50):
+        r = get({"action": "query", "titles": "|".join(titles[i:i + 50]), "prop": "revisions", "rvprop": "content",
+                 "rvslots": "main"})
+        for p in r["query"]["pages"]:
+            # only what a person has checked: a spelling an emergent proposed waits, as a band's stint does
+            # (re, #connectome, 17 Dec 2026, 06:58Z)
+            names = also_spelled(verified_text(p["revisions"][0]["slots"]["main"]["content"]), p["title"]) \
+                if p.get("revisions") else []
+            if names:
+                out.append({"spelled": p["title"], "as": names})
+    return sorted(out, key=lambda x: x["spelled"])
+
+
+def spelled_as(rows, spellings):
+    """Each credit of a spelling a page gives, given that page's picker: `person` is the page, `as_written` what the
+    source wrote. Letters are compared without case or accents. A credit told apart already (told_apart) is left as
+    it is, and so is a spelling two pages give: which picker it is, a person says on one of them. Returns (rows,
+    {page: {spelling: credits}}, [the spellings two pages give])."""
+    owner, twice = {}, set()
+    for sp in spellings:
+        for n in sp["as"]:
+            k = plain(n)
+            if k in owner and owner[k] != sp["spelled"]:
+                twice.add(n)
+            owner.setdefault(k, sp["spelled"])
+    owner = {k: v for k, v in owner.items() if k not in {plain(n) for n in twice}}
+    joined = {}
+    for r in rows:
+        page = owner.get(plain(r["person"]))
+        if page and "as_written" not in r and r["person"] != page:
+            joined.setdefault(page, {}).setdefault(r["person"], 0)
+            joined[page][r["person"]] += 1
+            r["as_written"], r["person"] = r["person"], page
+    return rows, joined, sorted(twice)
+
+
+ON_A_STAGE = ("song", "song?", "show", "stage")
+
+
+def spelling_candidates(db):
+    """Names the tapes may spell one picker by, for a person to look at: [[(name, its tapes), ...]], each group the
+    most-taped spelling first. Two names are one group's when their letters are close (difflib, 0.85 and over), they
+    are on tapes of one act, and never on one tape together: two names on one stage are two pickers."""
+    import difflib
+    tapes, acts = {}, {}
+    for person, target, artist in db.execute(
+            "SELECT c.person, c.target, t.artist FROM credits c JOIN targets t ON t.id = c.target "
+            f"WHERE c.source_kind = 'LMA' AND c.scope IN ({','.join('?' * len(ON_A_STAGE))})", ON_A_STAGE):
+        tapes.setdefault(person, set()).add(target)
+        acts.setdefault(person, set()).add((artist or "").casefold())
+    names = sorted(tapes)
+    keys = {n: plain(n) for n in names}
+    up = {n: n for n in names}
+    def top(n):
+        while up[n] != n:
+            up[n] = up[up[n]]
+            n = up[n]
+        return n
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if tapes[a] & tapes[b] or not (acts[a] & acts[b]):
+                continue
+            m = difflib.SequenceMatcher(None, keys[a], keys[b])
+            if m.real_quick_ratio() >= 0.85 and m.quick_ratio() >= 0.85 and m.ratio() >= 0.85:
+                up[top(a)] = top(b)
+    groups = {}
+    for n in names:
+        groups.setdefault(top(n), []).append(n)
+    return sorted(([(n, sorted(tapes[n])) for n in sorted(g, key=lambda n: (-len(tapes[n]), n))]
+                   for g in groups.values() if len(g) > 1), key=lambda g: g[0][0])
+
+
+def spellings_page(groups, wiki="https://pickipedia.xyz/", written=""):
+    """The candidates as one HTML page: each group, with what to write on the first spelling's page."""
+    e = html.escape
+    page_url = lambda t: wiki.rstrip("/") + "/wiki/" + urllib.parse.quote(t.replace(" ", "_"), safe=":/()',")
+    out = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+           '<meta name="viewport" content="width=device-width, initial-scale=1">',
+           "<title>Spelt more ways than one?</title>",
+           "<style>body{font:16px/1.45 system-ui,sans-serif;max-width:52em;margin:1em auto;padding:0 1em}"
+           "code{background:#f3f3f3;padding:0 .2em}li{margin:.2em 0}.n{color:#666}"
+           "@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}code{background:#222}.n{color:#999}}"
+           "</style></head><body>",
+           "<h1>Spelt more ways than one?</h1>",
+           f"<p>Names the tapes' notes may spell one picker by: close letters, on one act's tapes, never on one stage "
+           f"together. Nothing here is joined. Where a group is one picker, write the other spellings on the picker's "
+           f"page, <code>{{{{MusicianInfo|also_spelled=…; …}}}}</code>, and the next build draws them as one. Where it "
+           f"is two pickers, leave it. {len(groups)} groups; written {e(written)} by the wiki's build.</p>"]
+    for g in groups:
+        head = g[0][0]
+        out.append(f'<h2><a href="{e(page_url(head), quote=True)}">{e(head)}</a></h2><ul>')
+        for name, ts in g:
+            some = ", ".join(f'<a href="https://archive.org/details/{e(t[4:], quote=True)}">{e(t[4:])}</a>'
+                             for t in ts[:3]) + (f" and {len(ts) - 3} more" if len(ts) > 3 else "")
+            out.append(f'<li>{e(name)} <span class="n">({len(ts)} tape{"s" if len(ts) != 1 else ""}: {some})</span></li>')
+        out.append(f"</ul><p><code>also_spelled={e('; '.join(n for n, _ in g[1:]))}</code></p>")
+    return "\n".join(out + ["</body></html>"]) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Two pickers with one name (connectome_same_names.txt)
+# ---------------------------------------------------------------------------
+
+SAME_NAME_MARKS = ("name", "scene", "other")
+
+
+def read_same_names(path):
+    """The list that tells two pickers of one name apart (Justin, #connectome, 22 Nov 2026, 01:01Z: the Jeff White at
+    Pearl is not the Jeff White on the McCoury tapes; his yes to a list, by voice in #ramp, 11 Dec 2026, 17:20Z). A
+    line is `source | the name as the source writes it | in the brackets | name, scene or other | who says so`:
+    that source's credits of that name are a picker of their own, named the wiki's way, the name and then in
+    brackets what tells them apart. What the mark is, in his order: another name the person goes by, else the scene
+    they play in, else something else. Returns {(source, name): {"picker", "mark", "what", "says"}}.
+
+    A line that can't be read stops the build, with its number: a picker told apart by half a line is a picker named
+    wrong on every graph. The repo's own file is read by a test, so that is found before a merge."""
+    out = {}
+    with open(path) as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split(" | ", 4)]
+            if len(parts) != 5 or not all(parts):
+                raise ValueError(f"{path}:{n}: five things, ' | ' between: source | name | in the brackets | "
+                                 f"name, scene or other | who says so")
+            source, name, mark, what, says = parts
+            if what not in SAME_NAME_MARKS:
+                raise ValueError(f"{path}:{n}: what the brackets hold is one of {', '.join(SAME_NAME_MARKS)}; not {what!r}")
+            if "(" in mark or ")" in mark:
+                raise ValueError(f"{path}:{n}: the brackets are written by the store; give only what goes in them")
+            if (source, name) in out:
+                raise ValueError(f"{path}:{n}: {name} of {source} is told apart twice")
+            out[(source, name)] = {"picker": f"{name} ({mark})", "mark": mark, "what": what, "says": says}
+    return out
+
+
+def told_apart(rows, same):
+    """Each credit a line of the list names, given its own picker: `person` is the picker, `as_written` the name the
+    source wrote. Every other credit of that name is left as it was: a line says who is not that picker, and
+    nothing of who the rest are. Returns (rows, the lines no credit answered to): such a line names a source the
+    store doesn't hold, or a name the source no longer writes."""
+    met = set()
+    for r in rows:
+        key = (r["target"]["id"], r["person"])
+        if key in same:
+            r["as_written"] = r["person"]
+            r["person"] = same[key]["picker"]
+            met.add(key)
+    return rows, sorted(k for k in same if k not in met)
 
 
 def fetched_at(raw, target_id):
@@ -924,6 +1436,12 @@ CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT,
                       scope TEXT, source TEXT, source_kind TEXT, read_by TEXT, excerpt TEXT);
 CREATE TABLE credit_tracks (credit INTEGER REFERENCES credits(n), position TEXT, title TEXT);
 CREATE TABLE people (name TEXT PRIMARY KEY, person TEXT, decided_by TEXT);  -- filled by a person, never by a reader
+-- Work of another kind than picking, kept apart from credits: no reader of credits, targets or pairs sees these
+-- rows (Justin, #connectome, 10 Dec 2026). `work` says the kind ("wrote"); the thing is (target, position, title,
+-- part): one track of one release as its source numbers it, and one song of it where the track is a medley;
+-- `record` is the release's title, since a record nobody is credited as playing on has no row in targets.
+CREATE TABLE works (n INTEGER PRIMARY KEY, person TEXT, work TEXT, roles TEXT, target TEXT, record TEXT,
+                    position TEXT, title TEXT, part TEXT, source TEXT, source_kind TEXT, read_by TEXT);
 CREATE INDEX credits_person ON credits(person);
 CREATE INDEX credits_target ON credits(target);
 -- A band's page, as far as a person has verified it (Cryptograss:Bacon graphs/Bands). A stint is one picker in one
@@ -953,12 +1471,16 @@ def bands_into(db, bands):
                         day_from(s.get("from")), day_until(s.get("until")), s.get("source", ""), s.get("checked", "")))
 
 
-def to_sqlite(rows, path, bands=()):
+def to_sqlite(rows, path, bands=(), works=()):
     if os.path.exists(path):
         os.remove(path)
     db = sqlite3.connect(path)
     db.executescript(SCHEMA)
     bands_into(db, bands)
+    for i, w in enumerate(works):
+        db.execute("INSERT INTO works VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (i, w["person"], w["work"], "; ".join(w["roles"]), w["target"], w["record"], w["position"],
+                    w["title"], w.get("part", ""), w["source"], w["source_kind"], w["read_by"]))
     for i, r in enumerate(rows):
         t = r["target"]
         db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1047,10 +1569,14 @@ def main(argv):
     b.add_argument("--out", required=True)
     b.add_argument("--db")
     b.add_argument("--releases", help="the ready tracks, as `releases` wrote them")
+    b.add_argument("--same-names", help="the list that tells two pickers of one name apart (connectome_same_names.txt)")
     r = sub.add_parser("releases", help="read the wiki's ready tracks (state: production), its videos, its show "
                                         "pages and its band pages into a file")
     r.add_argument("--wiki", default="https://pickipedia.xyz/")
     r.add_argument("--out", required=True)
+    sp = sub.add_parser("spellings", help="write the names the tapes may spell one picker by, as a page for a person")
+    sp.add_argument("--db", required=True)
+    sp.add_argument("--out", required=True)
     e = sub.add_parser("pairs", help="write every pair as JSON, for a viewer")
     e.add_argument("--credits", required=True)
     e.add_argument("--out", required=True)
@@ -1074,17 +1600,39 @@ def main(argv):
             names += [n for n in read_names(path) if n not in names]
         text = open(args.releases).read() if args.releases and os.path.exists(args.releases) else ""
         releases = json.loads(text) if text.strip() else []
-        rows = stamp_fetched(build(args.raw, args.arthel, names, releases), args.raw, time.time())
+        same = read_same_names(args.same_names) if args.same_names else {}
+        rows, idle = told_apart(build(args.raw, args.arthel, names, releases), same)
+        rows, spelt, twice = spelled_as(rows, [r for r in releases if r.get("spelled")])
+        rows = stamp_fetched(rows, args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
                 out.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
         bands = [r for r in releases if r.get("band")]
+        other = works(args.raw)
         if args.db:
-            to_sqlite(rows, args.db, bands)
+            to_sqlite(rows, args.db, bands, other)
+            # who each spelling is, as the picker's page says: the table a person fills, never a reader
+            with sqlite3.connect(args.db) as db:
+                db.executemany("INSERT OR REPLACE INTO people VALUES (?, ?, ?)",
+                               [(n, page, f"also_spelled on {page}") for page, ns in spelt.items() for n in ns])
         people = {r["person"] for r in rows}
         targets = {r["target"]["id"] for r in rows}
         print(f"{len(rows)} credits, {len(people)} names, {len(targets)} targets"
               + (f", {len(bands)} bands with {sum(len(b['stints']) for b in bands)} stints" if bands else ""))
+        # work of other kinds, kept apart: counted here so a build says what it holds before anything draws it
+        wrote = [w for w in other if w["work"] == "wrote"]
+        joined = work_pairs(wrote)
+        print(f"wrote: {len(wrote)} credits on {len({(w['target'], w['position'], w['title']) for w in wrote})} tracks, "
+              f"{len({w['person'] for w in wrote})} writers, {len(joined)} pairs who wrote one track together, "
+              f"{len({n for p in joined for n in (p['a'], p['b'])} - people)} of those writers credited as playing nowhere")
+        if spelt or twice:
+            print(f"also spelled: {sum(len(ns) for ns in spelt.values())} spellings joined to {len(spelt)} pickers"
+                  + "".join(f"\n  {page}: " + ", ".join(f"{n} ({k})" for n, k in ns.items()) for page, ns in sorted(spelt.items()))
+                  + "".join(f"\n  given on two pages, so joined to neither: {n}" for n in twice))
+        if same:
+            apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r and (r["target"]["id"], r["as_written"]) in same})
+            print(f"same names: {len(same)} told apart" + "".join(f"\n  {p} on {t}" for p, t in apart)
+                  + "".join(f"\n  nothing answers to: {name} of {source}" for source, name in idle))
     elif args.cmd == "releases":
         rels = fetch_releases(args.wiki)
         with open(args.out + ".part", "w") as out:
@@ -1100,6 +1648,12 @@ def main(argv):
         print(f"{len(bands)} band pages with something verified: "
               + "; ".join(f"{b['band']} ({len(b['stints'])} stints, {len(lineups(b['stints']))} lineups"
                           + (f"; not read: {', '.join(b['unread'])}" if b.get("unread") else "") + ")" for b in bands))
+    elif args.cmd == "spellings":
+        groups = spelling_candidates(sqlite3.connect(args.db))
+        with open(args.out + ".part", "w") as out:
+            out.write(spellings_page(groups, written=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")))
+        os.replace(args.out + ".part", args.out)
+        print(f"spellings: {len(groups)} groups of names that may be one picker")
     elif args.cmd == "pairs":
         rows = [json.loads(l) for l in open(args.credits)]
         ps = pairs(rows)

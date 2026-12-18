@@ -97,6 +97,77 @@ def test_a_record_keeps_the_formats_its_source_lists(tmp_path):
     assert db.execute("SELECT formats FROM targets").fetchall() == [("Vinyl (LP, Album); CD (Album, Copy Protected)",)]
 
 
+# A tape archive.org only streams, and the night it is of (Justin, by voice in #ramp, 11 Dec 2026, 20:09Z).
+BOARD = {"metadata": {"identifier": "gd1971-07-02.sbd.vault", "creator": "Grateful Dead", "date": "1971-07-02",
+                      "collection": ["GratefulDead", "etree", "stream_only"],
+                      "description": "Jerry Garcia - guitar; Bob Weir - guitar"}}
+
+
+def test_a_stream_only_tape_asks_for_its_night_and_no_other_tape_does():
+    assert S.night_query(BOARD) == ('creator:"Grateful Dead" AND date:1971-07-02 AND collection:etree '
+                                    'AND NOT collection:stream_only')
+    kept = {"metadata": dict(BOARD["metadata"], collection=["GratefulDead", "etree"])}
+    assert S.night_query(kept) == ""                                        # it can be kept: nothing to ask
+    for lacking in ("creator", "date"):
+        assert S.night_query({"metadata": {k: v for k, v in BOARD["metadata"].items() if k != lacking}}) == ""
+    assert S.night_query({"metadata": dict(BOARD["metadata"], date="1971")}) == ""      # a year is no night
+    # a day with a time on it is that day; a name is never let end the quote it is asked in
+    assert "date:1971-07-02 " in S.night_query({"metadata": dict(BOARD["metadata"], date="1971-07-02T00:00:00Z")})
+    assert S.night_query({"metadata": dict(BOARD["metadata"], creator='The "Dead"')}).startswith('creator:"The  Dead" AND')
+
+
+def test_fetch_asks_a_stream_only_tapes_night_once_and_the_store_says_a_tape_to_keep(tmp_path):
+    raw = tmp_path / "raw"
+    (raw / "lma" / "items").mkdir(parents=True)
+    (raw / "lma" / "items" / "gd1971-07-02.sbd.vault.json").write_text(json.dumps(BOARD))
+    kept = {"metadata": dict(BOARD["metadata"], identifier="gd1971-07-02.aud", collection=["GratefulDead", "etree"])}
+    (raw / "lma" / "items" / "gd1971-07-02.aud.json").write_text(json.dumps(kept))
+    asked = []
+
+    def search(query):
+        asked.append(query)
+        return ["gd1971-07-02.sbd.vault", "gd1971-07-02.prefm", "gd1971-07-02.aud"]    # itself too, were it to come back
+
+    assert S.fetch(str(raw), search=search) == (1, [], 0)
+    assert asked == [S.night_query(BOARD)]                                  # the board's night, and not the kept tape's
+    assert json.loads((raw / "lma-nights" / "gd1971-07-02.sbd.vault.json").read_text()) == {
+        "item": "gd1971-07-02.sbd.vault", "asked": asked[0], "downloadable": ["gd1971-07-02.prefm", "gd1971-07-02.aud"]}
+    assert S.fetch(str(raw), search=search) == (0, [], 0) and len(asked) == 1           # kept: not asked again
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == ["gd1971-07-02.prefm", "gd1971-07-02.aud"]
+    formats = {r["target"]["id"]: r["target"]["formats"] for r in S.build(str(raw), lma_names=["Jerry Garcia"])}
+    assert formats["lma:gd1971-07-02.sbd.vault"] == [
+        "archive.org collection: GratefulDead", "archive.org collection: etree", "archive.org collection: stream_only",
+        "archive.org same night, downloadable: gd1971-07-02.prefm"]         # one, for a reader to check
+    assert formats["lma:gd1971-07-02.aud"] == ["archive.org collection: GratefulDead", "archive.org collection: etree"]
+    # the answers are not tapes: the store reads none of them as one
+    assert sorted(formats) == ["lma:gd1971-07-02.aud", "lma:gd1971-07-02.sbd.vault"]
+
+
+def test_a_night_with_no_tape_to_keep_says_none_and_one_not_asked_yet_says_none(tmp_path):
+    raw = tmp_path / "raw"
+    (raw / "lma" / "items").mkdir(parents=True)
+    (raw / "lma" / "items" / "gd1971-07-02.sbd.vault.json").write_text(json.dumps(BOARD))
+    collections = ["archive.org collection: GratefulDead", "archive.org collection: etree", "archive.org collection: stream_only"]
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []             # not asked yet
+    assert S.build(str(raw), lma_names=["Jerry Garcia"])[0]["target"]["formats"] == collections
+    assert S.fetch(str(raw), budget=0) == (0, [], 1)                        # no time: it waits, and says so
+    down = lambda query: (_ for _ in ()).throw(OSError("no answer"))
+    got, failed, waiting = S.fetch(str(raw), search=down)
+    assert (got, waiting) == (0, 0) and failed == ["lma night gd1971-07-02.sbd.vault: no answer"]
+    assert not (raw / "lma-nights").exists()                                # nothing kept of a failure: asked next time
+    assert S.fetch(str(raw), search=lambda query: ["gd1971-07-02.sbd.vault"]) == (1, [], 0)     # only itself
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []
+    assert S.build(str(raw), lma_names=["Jerry Garcia"])[0]["target"]["formats"] == collections
+    (raw / "lma-nights" / "gd1971-07-02.sbd.vault.json").write_text("not json")
+    assert S.keepable(str(raw), "gd1971-07-02.sbd.vault") == []             # a broken answer is no answer
+
+
+def test_the_store_and_the_graph_say_a_tape_to_keep_in_the_same_words():
+    import connectome_graph
+    assert connectome_graph.KEEPABLE == S.KEEPABLE
+    assert connectome_graph.STREAM_ONLY == "archive.org collection: " + S.STREAM_ONLY
+
+
 # ---------------------------------------------------------------------------
 # fetch, and its budget
 # ---------------------------------------------------------------------------
@@ -262,6 +333,8 @@ def _wiki(pages, people=(), redirects=None):
         if q.get("list") == "embeddedin":
             used = "{{" + q["eititle"][len("Template:"):]
             return {"query": {"embeddedin": [{"title": t, "ns": 0} for t in sorted(pages) if used in pages[t]]}}
+        if q.get("list") == "categorymembers":         # the template puts a page giving also_spelled= in it
+            return {"query": {"categorymembers": [{"title": t, "ns": 0} for t in sorted(pages) if "also_spelled" in pages[t]]}}
         if q.get("redirects"):
             asked = q["titles"].split("|")
             return {"query": {"redirects": [{"from": n, "to": redirects[n]} for n in asked if n in redirects],
@@ -309,7 +382,7 @@ def test_a_show_page_is_read_with_its_ensemble_however_it_is_written():
 """
     got = S.show_page("Show:KyleTuttle-26482267", text)
     assert got == {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's Country Cocktail Lounge",
-                   "block": "26482267", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
+                   "block": "26482267", "day": "", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
                                                      "Geoff Saunders": ["bass"]}}
     assert S.show_page("Show:Nobody-1", "{{Show|artists=X|venue=Y|blockheight=1}}") is None     # nobody on stage
     assert S.show_page("Show:A-1", "{{Show|artists=X|official_poster=File:Dees.jpg}}\n{{Ensemble|Ann}}")["poster"] == "Dees.jpg"
@@ -395,6 +468,64 @@ def test_a_show_pages_sit_ins_under_a_heading_are_an_act_of_their_own():
     assert got["bands"] == [{"title": "", "members": ["John Beck", "Luke Sands"]},               # the band, by the page's artist
                             {"title": "Sit-ins", "members": ["Allen Cooke"]},
                             {"title": "More of the band", "members": ["Adam Dalton"]}]
+
+
+def test_a_night_with_no_block_is_dated_by_the_day_its_page_says():
+    # Justin, #connectome, 10 Dec 2026: the nights at Tex Logan's house, 1965 and 1966, as show pages. Ethereum's
+    # first block is from 2015: such a night has no block to give, and its page's date= is its date.
+    for said, day in (("1965-06-17", "1965-06-17"), ("17 June 1965", "1965-06-17"), ("June 17, 1965", "1965-06-17"),
+                      ("Thursday, 17 June 1965", "1965-06-17"), ("Friday, November 27, 2026", "2026-11-27"),
+                      ("Wednesday, 2 September 2026", "2026-09-02"), ("[[1966]]", "1966"), ("1964-10", "1964-10"),
+                      ("June 20th, 1966", "1966-06-20"), ("31 Oct 1964", ""), ("30 February 1965", ""),
+                      ("1965-13-01", ""), ("a summer night", ""), ("", ""), (None, "")):
+        assert S.day_said(said) == day, said
+    night = S.show_page("Show:TexLoganHouse-1965-06-17", """{{Show
+|status=proposed
+|artists=[[Bill Monroe]]
+|venue=Tex Logan's house
+|date=Thursday, 17 June 1965
+}}
+== Ensemble ==
+* [[Tex Logan]]: fiddle, vocals
+* [[Bill Monroe]]: mandolin
+""")
+    assert night["block"] == "" and night["day"] == "1965-06-17"
+    assert set(night["ensemble"]) == {"Tex Logan", "Bill Monroe"}
+    rows = S.from_releases([night])
+    assert {r["target"]["date"] for r in rows} == {"1965-06-17"} and {r["target"]["kind"] for r in rows} == {"show"}
+    # with a block, the block is the date, whatever date= says beside it (every show page of 2026 has both)
+    both = S.show_page("Show:X-26510890", "{{Show|artists=X|blockheight=26510890|date=Friday, November 27, 2026}}\n{{Ensemble|Ann|Bob}}")
+    assert both["block"] == "26510890" and both["day"] == ""
+    assert {r["target"]["date"] for r in S.from_releases([both])} == {"block 26510890"}
+    # and a date nobody can read is no date: the night is still read, undated
+    vague = S.show_page("Show:X-1", "{{Show|artists=X|date=a summer night}}\n{{Ensemble|Ann|Bob}}")
+    assert vague["day"] == "" and {r["target"]["date"] for r in S.from_releases([vague])} == {""}
+
+
+def test_a_show_pages_lineup_is_read_only_as_far_as_a_person_has_verified_it():
+    # A whole {{Ensemble}} inside a wrapper used to be read: the names in it carry no brace of their own.
+    box = "{{Show|artists=X|date=1965-06-17}}\n"
+    block = "{{Ensemble\n|Tex Logan\n|Bill Monroe\n|title=Cotton-Eyed Joe\n}}"
+    assert set(S.show_page("Show:A-1", box + block)["ensemble"]) == {"Tex Logan", "Bill Monroe"}
+    assert S.show_page("Show:A-1", box + '<proposed by="Blu">' + block + "</proposed>") is None
+    assert S.show_page("Show:A-1", box + "{{Bot_proposes|" + block + "|by=Blu}}") is None
+    # a verified block beside a proposed one: only the verified one's people stood there
+    mixed = S.show_page("Show:A-1", box + "{{Ensemble|Peter Rowan|Bill Keith}}\n{{Bot_proposes|" + block + "|by=Blu}}")
+    assert set(mixed["ensemble"]) == {"Peter Rowan", "Bill Keith"}
+    # list lines: the verified ones, and a heading whose every line still waits names no act
+    listed = S.show_page("Show:A-1", box + """== Ensemble ==
+* [[Tex Logan]]: fiddle
+* {{Bot_proposes|[[David Grisman]]: bass|by=Blu}}
+<proposed by="Blu">
+* [[Bill Keith]]: banjo
+</proposed>
+=== White House Blues ===
+* {{Bot_proposes|[[Richard Greene]]: fiddle|by=Blu}}
+""")
+    assert listed["ensemble"] == {"Tex Logan": ["fiddle"]} and [b["title"] for b in listed["bands"]] == [""]
+    # what somebody proposes to take off still stands until a person agrees
+    going = S.show_page("Show:A-1", box + '== Ensemble ==\n<proposed by="Blu" action="remove">\n* [[Tex Logan]]\n</proposed>\n')
+    assert set(going["ensemble"]) == {"Tex Logan"}
 
 
 def test_videos_and_show_pages_put_their_people_on_stage_together():
@@ -565,6 +696,55 @@ def test_a_verified_bands_members_and_its_names_are_given_to_the_tape_reader(tmp
     assert read([dict(b, kind="", offshoot_of="") for b in bands]) == ["Arkansauce", "Bob Member", "Kyle Tuttle"]
 
 
+def test_everyone_a_tapes_lineup_names_is_on_its_stage_known_or_not(tmp_path):
+    # Justin, #connectome, 17 Dec 2026, 06:12Z: "If somebody is on an archive.org page, regardless of whether they are
+    # on any of our lists, we definitely want to capture that information". Jed Clark, "Jed Clark - bass" on a Station
+    # Inn tape the cache held, was never read, since nothing told the reader to look for him.
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
+        "description": "Maddie Denton - fiddle\nKyle Tuttle - banjo\nBass: Jed Clark\nBS Billy Strings - guitar, vocals\n"
+                       "Special Guests:\nSam Leslie\nLeftover Salmon\n"
+                       "04. Lonesome Road (a Vickie Vaughn song)\n05. Shady Grove $\n$ w/ Silas Herman (electric guitar)\n"
+                       "Thanks to Some Engineer for the board\nDawg - mandolin\n"
+                       "As the sons of bluegrass legend Del McCoury, Ronnie McCoury (mandolin) and Rob McCoury (banjo) "
+                       "continue their father's work."}}))
+    (tmp_path / "lma" / "x" / "other.json").write_text(json.dumps({"metadata": {
+        "identifier": "other", "creator": "Leftover Salmon", "date": "2020-01-02", "description": ""}}))
+    on_tape = lambda: {r["person"]: (r["scope"], r["shape"]) for r in S.build(str(tmp_path), None, ["Kyle Tuttle"])
+                       if r["target"]["id"] == "lma:tape"}
+    assert on_tape() == {
+        "Kyle Tuttle": ("show", "name-instrument"),             # on the list, as before
+        "Maddie Denton": ("show", "name-instrument"),           # on no list, in a lineup line of each shape
+        "Jed Clark": ("show", "name-instrument"),
+        "Billy Strings": ("show", "name-instrument"),           # a key's initials before the name are not the name
+        "Sam Leslie": ("show", "listed under header"),          # under a lineup's header, bare
+        "Silas Herman": ("song", "footnote"),                   # a footnote's guest, on the song it marks
+    }   # not a writer, a thank-you, one word, an act listed bare (Leftover Salmon made a tape of its own), or a
+        # biography's pickers, though it gives them instruments (the reader puts them off the stage)
+    silas = [r for r in S.build(str(tmp_path), None, []) if r["person"] == "Silas Herman"]
+    assert [t["title"] for r in silas for t in r["tracks"]] == ["05. Shady Grove"]
+
+
+def test_a_picker_another_source_names_is_read_in_a_name_instrument_line_and_nowhere_else(tmp_path):
+    # Jed Clark was in the graph from Discogs (Justin, #connectome, 17 Dec 2026, 05:51Z: "it's probably time to revisit
+    # this process"): a picker another source names is read where a line gives them an instrument, though the line is
+    # no lineup's, and nowhere else
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01",
+        "description": "Kyle Tuttle - banjo\nMaddie Denton played fiddle all night.\n04. Lonesome Road (a Vickie Vaughn song)"}}))
+    on_tape = lambda: sorted({r["person"] for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["target"]["id"] == "lma:tape"})
+    assert on_tape() == ["Kyle Tuttle"]                          # nobody else is known, and no lineup line names them
+    (tmp_path / "discogs").mkdir()
+    (tmp_path / "discogs" / "34168519.json").write_text(json.dumps(JULIA))
+    # Maddie Denton and Vickie Vaughn are on a Discogs record now: Maddie's line is read; Vickie, named as the
+    # song's writer, is not
+    assert on_tape() == ["Kyle Tuttle", "Maddie Denton"]
+    maddie = [r for r in S.build(str(tmp_path), None, ["Kyle Tuttle"]) if r["person"] == "Maddie Denton" and r["target"]["id"] == "lma:tape"]
+    assert [(r["scope"], r["shape"]) for r in maddie] == [("show", "name-instrument")]
+
+
 def test_a_source_was_fetched_when_its_file_was_written_and_the_rest_when_the_store_was_built(tmp_path):
     import os
     raw = tmp_path / "raw"
@@ -615,7 +795,14 @@ def test_a_bandcamp_line_names_a_record_page_and_the_record_it_is(tmp_path):
     got = S.read_sources(str(f))
     assert got["bandcamp"] == [SIDEWAYS, "https://x.bandcamp.com/track/one mb:656396d5-0224-4959-9ba2-734697fe0117"]
     assert S.bandcamp_ident(SIDEWAYS) == "thesteelwheels--album--sideways"
+    # one of cryptograss's own records, as arthel names it, spaces and all (Vowel Sounds, 4 Dec 2026)
+    f.write_text("bandcamp https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds\n")
+    own = S.read_sources(str(f))["bandcamp"]
+    assert own == ["https://justinholmes.bandcamp.com/album/vowel-sounds arthel:vowel sounds"]
+    assert S.bandcamp_ident(own[0]) == "justinholmes--album--vowel-sounds"
     for bad in ("bandcamp https://thesteelwheels.bandcamp.com/album/sideways",            # no record named
+                "bandcamp https://x.bandcamp.com/album/x arthel:",                        # nor one of ours with no name
+                "bandcamp https://x.bandcamp.com/album/x arthel:Vowel Sounds",            # arthel's names are lower case
                 "bandcamp https://bandcamp.com.example.org/album/x discogs:1",            # not Bandcamp
                 "bandcamp http://x.bandcamp.com/album/x discogs:1",
                 "bandcamp https://x.bandcamp.com/album/../x discogs:1",
@@ -739,3 +926,254 @@ def test_a_release_that_states_a_licence_carries_it_onto_its_target():
     assert cg.tier("release:QmOne", ["licence: CC BY-ND 4.0"]) == 1
     assert cg.licence_of(["licence source: javascript:alert(1)", "licence: " + BY_ND]) == (BY_ND, "")
     assert cg.licence_of(["licence source: " + WHISKEY + '"><b>', "licence: " + BY_ND]) == (BY_ND, "")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Work of other kinds than picking: wrote (Justin, #connectome, 10 Dec 2026)
+# ---------------------------------------------------------------------------------------------------------------
+CASSIDY = {"id": 77, "title": "Ace", "artists": [{"name": "Bob Weir"}], "tracklist": [
+    {"position": "A1", "title": "Greatest Story Ever Told", "extraartists": [
+        {"name": "Bob Weir", "role": "Guitar, Vocals, Written-By"}, {"name": "Robert Hunter", "role": "Written By"},
+        {"name": "Mickey Hart (2)", "role": "Songwriter"}, {"name": "Keith Godchaux", "role": "Piano"}]},
+    {"position": "B4", "title": "Cassidy", "extraartists": [
+        {"name": "Bob Weir", "role": "Guitar, Vocals"}, {"name": "Jerry Garcia", "role": "Guitar"}]},
+    {"position": "B5", "title": "A Medley", "extraartists": [
+        {"name": "Ann One", "role": "Written-By [Honey Babe]"}, {"name": "Woody Guthrie", "role": "Written-By [Pastures Of Plenty]"},
+        {"name": "Bob Two", "role": "Written-By [Honey Babe]"}, {"name": "Traditional", "role": "Written-By"},
+        {"name": "Cat Three", "role": "Written-By"}, {"name": "Dan Four", "role": "Written By [Miscredited]"},
+        {"name": "Eve Five", "role": "Written-By [Uncredited]"}]}],
+    "extraartists": [{"name": "Bob Weir", "role": "Music By", "tracks": "B4"},
+                     {"name": "John Barlow", "role": "Lyrics By", "tracks": "B4"},
+                     {"name": "Some Publisher", "role": "Written-By"},                # which track? it doesn't say
+                     {"name": "Phil Lesh", "role": "Bass", "tracks": "B4"}]}
+
+
+def test_who_wrote_a_track_is_read_apart_from_who_played_it():
+    rows = S.works_from_discogs(CASSIDY)
+    assert {r["work"] for r in rows} == {"wrote"} and {r["target"] for r in rows} == {"discogs:77"}
+    by = {}
+    for r in rows:
+        by.setdefault(r["title"], set()).add(r["person"])
+    assert by["Greatest Story Ever Told"] == {"Bob Weir", "Robert Hunter", "Mickey Hart"}   # 'Guitar, Vocals, Written-By'; "(2)" off
+    assert by["Cassidy"] == {"Bob Weir", "John Barlow"}                                   # release-level, with its tracks
+    # nobody (Traditional), the sleeve's mistake (Miscredited) and a credit that names no track are left out
+    assert by["A Medley"] == {"Ann One", "Bob Two", "Woody Guthrie", "Cat Three", "Eve Five"}
+    assert not {"Traditional", "Dan Four", "Some Publisher", "Keith Godchaux", "Jerry Garcia", "Phil Lesh"} & {r["person"] for r in rows}
+    assert [r["roles"] for r in rows if r["person"] == "Bob Weir" and r["title"] == "Cassidy"] == [["Music By"]]
+    # and the players are what they were: writing changes no credit
+    played = {(r["person"], tuple(r["roles"])) for r in S.from_discogs(CASSIDY)}
+    assert ("John Barlow", ("Lyrics By",)) not in played and not any(p == "John Barlow" for p, _ in played)
+    assert ("Bob Weir", ("Guitar", "Vocals")) in played and ("Jerry Garcia", ("Guitar",)) in played
+
+
+def test_two_who_wrote_one_song_are_joined_and_nobody_who_only_played_it():
+    pairs = {(p["a"], p["b"]): p for p in S.work_pairs(S.works_from_discogs(CASSIDY))}
+    assert pairs[("Bob Weir", "John Barlow")]["things"] == [["discogs:77", "B4", "Cassidy", ""]]
+    assert pairs[("Bob Weir", "John Barlow")]["work"] == "wrote"
+    # Garcia played Cassidy and Lesh played bass on it: neither is joined to Barlow, by this or by anything
+    assert not [k for k in pairs if "Jerry Garcia" in k or "Phil Lesh" in k or "Keith Godchaux" in k]
+    assert {k for k in pairs if "Robert Hunter" in k} == {("Bob Weir", "Robert Hunter"), ("Mickey Hart", "Robert Hunter")}
+    # a medley: the two who wrote Honey Babe are joined; Guthrie wrote another song of it, and is joined to nobody;
+    # the two whose credits name no part are joined to each other and to neither song's writers
+    assert ("Ann One", "Bob Two") in pairs and pairs[("Ann One", "Bob Two")]["things"][0][3] == "Honey Babe"
+    assert not [k for k in pairs if "Woody Guthrie" in k]
+    assert ("Cat Three", "Eve Five") in pairs and ("Ann One", "Cat Three") not in pairs
+    # the same song on a second record is a second thing, and still one pair
+    again = dict(CASSIDY, id=78, title="A cover band plays Ace")
+    both = S.work_pairs(S.works_from_discogs(CASSIDY) + S.works_from_discogs(again))
+    weir = [p for p in both if (p["a"], p["b"]) == ("Bob Weir", "John Barlow")]
+    assert len(weir) == 1 and [t[0] for t in weir[0]["things"]] == ["discogs:77", "discogs:78"]
+
+
+def test_works_have_a_table_of_their_own_and_change_no_other(tmp_path):
+    rows = S.from_discogs(CASSIDY)
+    S.to_sqlite(rows, str(tmp_path / "without.sqlite")).close()
+    S.to_sqlite(rows, str(tmp_path / "with.sqlite"), works=S.works_from_discogs(CASSIDY)).close()
+    import sqlite3
+    a, b = sqlite3.connect(str(tmp_path / "without.sqlite")), sqlite3.connect(str(tmp_path / "with.sqlite"))
+    for table in ("targets", "credits", "credit_tracks", "people", "bands", "stints"):
+        q = f"SELECT * FROM {table} ORDER BY 1, 2, 3"
+        assert a.execute(q).fetchall() == b.execute(q).fetchall(), table
+    assert a.execute("SELECT count(*) FROM works").fetchone() == (0,)
+    got = b.execute("SELECT person, work, roles, target, record, position, title, part FROM works WHERE title = 'Cassidy' ORDER BY person").fetchall()
+    assert got == [("Bob Weir", "wrote", "Music By", "discogs:77", "Ace", "B4", "Cassidy", ""),
+                   ("John Barlow", "wrote", "Lyrics By", "discogs:77", "Ace", "B4", "Cassidy", "")]
+    assert b.execute("SELECT count(*) FROM credits WHERE person = 'John Barlow'").fetchone() == (0,)
+
+
+# ---- two pickers with one name (connectome_same_names.txt) ----
+
+def _named(person, target_id, kind="show", scope="show"):
+    return S.credit(person, [], {"kind": kind, "id": target_id, "title": target_id, "date": ""}, scope, [],
+                    "https://example.org/" + target_id, "arthel", "test")
+
+
+def _same(tmp_path, text):
+    path = tmp_path / "same.txt"
+    path.write_text(text)
+    return S.read_same_names(str(path))
+
+
+def test_one_sources_name_is_a_picker_of_its_own_and_the_rest_stay(tmp_path):
+    same = _same(tmp_path, "# a note\n\narthel:show:pearl | Jeff White | Pearl | scene | Justin, 22 Nov 2026\n")
+    assert same == {("arthel:show:pearl", "Jeff White"): {"picker": "Jeff White (Pearl)", "mark": "Pearl", "what": "scene",
+                                                         "says": "Justin, 22 Nov 2026"}}
+    rows = [_named("Jeff White", "arthel:show:pearl"), _named("Justin Holmes", "arthel:show:pearl"),
+            _named("Jeff White", "lma:mcb2002"), _named("Ronnie McCoury", "lma:mcb2002")]
+    rows, idle = S.told_apart(rows, same)
+    assert idle == []
+    assert [(r["person"], r.get("as_written")) for r in rows] == [
+        ("Jeff White (Pearl)", "Jeff White"), ("Justin Holmes", None), ("Jeff White", None), ("Ronnie McCoury", None)]
+    # and so the two are tied to nobody the other played with
+    assert {(p["a"], p["b"]) for p in S.pairs(rows)} == {("Jeff White (Pearl)", "Justin Holmes"), ("Jeff White", "Ronnie McCoury")}
+
+
+def test_a_line_nothing_answers_to_is_said(tmp_path):
+    same = _same(tmp_path, "discogs:1 | Jeff White | Pearl | scene | somebody\narthel:show:pearl | Jeff Whyte | Pearl | scene | somebody\n")
+    rows, idle = S.told_apart([_named("Jeff White", "arthel:show:pearl")], same)
+    assert idle == [("arthel:show:pearl", "Jeff Whyte"), ("discogs:1", "Jeff White")]
+    assert rows[0]["person"] == "Jeff White" and "as_written" not in rows[0]
+
+
+def test_a_line_that_cant_be_read_stops_the_build_with_its_number(tmp_path):
+    import pytest
+    for text, word in [("arthel:show:pearl | Jeff White | Pearl | scene\n", "five things"),
+                       ("arthel:show:pearl | Jeff White |  | scene | somebody\n", "five things"),
+                       ("arthel:show:pearl | Jeff White | Pearl | town | somebody\n", "name, scene, other"),
+                       ("arthel:show:pearl | Jeff White | (Pearl) | scene | somebody\n", "brackets"),
+                       ("a | Jeff White | Pearl | scene | x\na | Jeff White | Texas | scene | y\n", "twice")]:
+        with pytest.raises(ValueError) as e:
+            _same(tmp_path, "# first line\n" + text)
+        assert word in str(e.value) and "same.txt:" in str(e.value)
+    with pytest.raises(ValueError) as e:
+        _same(tmp_path, "# one\n\na | Jeff White | Pearl | town | x\n")
+    assert "same.txt:3:" in str(e.value)
+
+
+def test_the_repos_own_list_reads_and_says_who_says_so():
+    same = S.read_same_names(os.path.join(os.path.dirname(__file__), "connectome_same_names.txt"))
+    assert same[("arthel:show:0-23955770", "Jeff White")]["picker"] == "Jeff White (Pearl)"
+    for line in same.values():
+        assert line["what"] in S.SAME_NAME_MARKS and len(line["says"]) > 10
+
+
+# ---- one picker, spelt several ways: also_spelled= on the picker's page (Justin, #connectome, 17 Dec 2026) ----
+
+def test_a_pickers_page_gives_its_other_spellings():
+    page = "{{MusicianInfo\n|name=Max Flansburg\n|show_instrument=bass\n|also_spelled=Max Flansburgh;  Max Flasburg ; MAX FLANSBURG;\n}}"
+    assert S.also_spelled(page, "Max Flansburg") == ["Max Flansburgh", "Max Flasburg"]     # never the page's own name
+    assert S.also_spelled("{{MusicianInfo|name=X Y}}", "X Y") == []
+    pages = {"Max Flansburg": page, "Kyle Tuttle": "{{MusicianInfo|show_instrument=banjo}}"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r for r in got if r.get("spelled")] == [{"spelled": "Max Flansburg", "as": ["Max Flansburgh", "Max Flasburg"]}]
+    # what an emergent proposed waits for a person, as a band's stint does (re, #connectome, 17 Dec 2026, 06:58Z)
+    pages = {"Max Flansburg": "{{MusicianInfo\n|name=Max Flansburg\n<proposed by=\"blu\">|also_spelled=Max Flansburgh</proposed>\n}}",
+             "Dominick Leslie": "{{MusicianInfo\n|name=Dominick Leslie\n{{Bot_proposes|also_spelled=Dominic Leslie|by=blu}}\n}}",
+             "Cody Kilby": "{{MusicianInfo\n|also_spelled=Kody Kilby\n}} <proposed by=\"blu\">More.</proposed>"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r for r in got if r.get("spelled")] == [{"spelled": "Cody Kilby", "as": ["Kody Kilby"]}]
+
+
+def test_each_spelling_a_page_gives_is_that_pages_picker():
+    spellings = [{"spelled": "Max Flansburg", "as": ["Max Flansburgh", "Max Flasburg"]},
+                 {"spelled": "Béla Fleck", "as": ["Bela Fleck"]},
+                 {"spelled": "Dave Johnston", "as": ["Dave Johnson"]}, {"spelled": "Dave Johnson Sr", "as": ["dave johnson"]},
+                 {"spelled": "Jeff White", "as": ["Jeff White (Pearl)"]}]
+    rows = [_named("Max Flansburgh", "lma:a"), _named("max flasburg", "lma:b"), _named("Max Flansburg", "lma:c"),
+            _named("BELA FLECK", "lma:d"), _named("Dave Johnson", "lma:e"), _named("Jeff White (Pearl)", "arthel:show:pearl")]
+    rows[-1]["as_written"] = "Jeff White"             # told apart already (told_apart), so no page's spelling moves it
+    rows, joined, twice = S.spelled_as(rows, spellings)
+    assert [(r["person"], r.get("as_written")) for r in rows] == [
+        ("Max Flansburg", "Max Flansburgh"), ("Max Flansburg", "max flasburg"), ("Max Flansburg", None),
+        ("Béla Fleck", "BELA FLECK"),                                        # letters, without case or accents
+        ("Dave Johnson", None),                                              # two pages give it: neither has it
+        ("Jeff White (Pearl)", "Jeff White")]
+    assert joined == {"Max Flansburg": {"Max Flansburgh": 1, "max flasburg": 1}, "Béla Fleck": {"BELA FLECK": 1}}
+    assert twice == ["dave johnson"]
+
+
+def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path, capsys):
+    (tmp_path / "raw" / "lma" / "x").mkdir(parents=True)
+    # and writers, two of one track: the build's count of who wrote together beside it (it took the spellings' name,
+    # and every build with both stopped there: 17 Dec 2026, Jenkins 104025-104029)
+    (tmp_path / "raw" / "discogs").mkdir()
+    (tmp_path / "raw" / "discogs" / "77.json").write_text(json.dumps(CASSIDY))
+    for ident, line in (("t1", "Max Flansburg - bass"), ("t2", "Max Flansburgh - bass"), ("t3", "Max Flasburg - bass")):
+        (tmp_path / "raw" / "lma" / "x" / f"{ident}.json").write_text(json.dumps({"metadata": {
+            "identifier": ident, "creator": "Sam Grisman Project", "date": "2024-01-01",
+            "description": f"Sam Grisman - bass\n{line}\nKyle Tuttle - banjo"}}))
+    (tmp_path / "releases.json").write_text(json.dumps([{"spelled": "Max Flansburg", "as": ["Max Flansburgh"]}]))
+    db = tmp_path / "c.sqlite"
+    assert S.main(["x", "build", "--raw", str(tmp_path / "raw"), "--releases", str(tmp_path / "releases.json"),
+                   "--out", str(tmp_path / "c.jsonl"), "--db", str(db)]) == 0
+    said = capsys.readouterr().out
+    assert "pairs who wrote one track together" in said and "0 pairs who wrote" not in said
+    assert "also spelled: 1 spellings joined to 1 pickers\n  Max Flansburg: Max Flansburgh (1)" in said
+    import sqlite3
+    c = sqlite3.connect(str(db))
+    assert sorted(r[0] for r in c.execute("SELECT DISTINCT target FROM credits WHERE person = 'Max Flansburg'")) == ["lma:t1", "lma:t2"]
+    assert list(c.execute("SELECT * FROM people")) == [("Max Flansburgh", "Max Flansburg", "also_spelled on Max Flansburg")]
+    # the spelling no page gives yet is a candidate, beside the picker it may be; the two on one stage never are
+    groups = S.spelling_candidates(c)
+    assert groups == [[("Max Flansburg", ["lma:t1", "lma:t2"]), ("Max Flasburg", ["lma:t3"])]]
+    page = S.spellings_page(groups + [[("A <b>", ["lma:x&y"]), ("A <c>", ["lma:z"])]], written="now")
+    assert "<code>also_spelled=Max Flasburg</code>" in page and "A &lt;b&gt;" in page and "x&amp;y" in page and "<b>" not in page
+
+
+def test_close_names_on_one_stage_or_on_no_act_in_common_are_no_candidates(tmp_path):
+    rows = []
+    for ident, act, names in (("a", "Act", ["Rob McCoury", "Ron McCoury"]), ("b", "Act", ["Rob McCoury"]),
+                              ("c", "Other", ["Dave Johnson"]), ("d", "Act", ["Dave Johnston"])):
+        target = {"kind": "show", "id": f"lma:{ident}", "title": ident, "date": "", "artist": act}
+        rows += [S.credit(n, [], target, "show", [], "https://archive.org/details/" + ident, "LMA", "test") for n in names]
+    S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    import sqlite3
+    assert S.spelling_candidates(sqlite3.connect(str(tmp_path / "c.sqlite"))) == []
+
+
+# ---- 78s: the Great 78 Project's sides, each a record (Justin, #connectome, 17 Dec 2026, 07:21Z: "build it") ----
+
+def _side(ident, performer, creator, date="", writer=""):
+    desc = f"<p><b>Performer:</b> {performer}" + (f"<br /><b>Writer:</b> {writer}" if writer else "") + "</p><p>Arr.</p>"
+    return {"metadata": {"identifier": ident, "collection": ["78rpm", "georgeblood", "audio_music"], "creator": creator,
+                         "title": ident.split("_")[1].replace("-", " "), "description": desc, "publisher": "Coast",
+                         "publisher-catalog-number": "2010-B", **({"date": date} if date else {})}}
+
+
+def test_a_78s_side_is_a_record_with_the_people_its_label_names_on_it():
+    walt = _side("78_two-timed_walt", "WALT SHRUM and His Colorado Hillbillies; Jeannie Akers and Trio",
+                 ["WALT SHRUM and His Colorado Hillbillies", "Jeannie Akers and Trio", "JENNY LOU CARSON"], "1945-09", "JENNY LOU CARSON")
+    assert S.is_78(walt) and not S.is_78({"metadata": {"collection": ["etree"]}})
+    assert S.label_says(walt, "Writer") == ["JENNY LOU CARSON"]
+    rows = S.from_78(walt)
+    assert [(r["person"], r["scope"], r["tracks"]) for r in rows] == [
+        ("Walt Shrum", "track", [{"position": "", "title": "two timed"}]),      # the leader, cased as a name
+        ("Jeannie Akers", "track", [{"position": "", "title": "two timed"}])]   # the writer is no player
+    t = rows[0]["target"]
+    assert (t["kind"], t["id"], t["date"], t["artist"]) == \
+        ("record", "78:78_two-timed_walt", "1945-09", "WALT SHRUM and His Colorado Hillbillies; Jeannie Akers and Trio")
+    assert t["formats"] == ["archive.org collection: 78rpm", "78 rpm: Coast 2010-B"]          # 1945: not public domain yet
+    # an act is no picker: a side by a band alone credits nobody, unless the band's page is verified, and then the
+    # band itself, so the page can say who of it is presumed there (connectome_card.presume)
+    hb = _side("78_dying-cowboy_hb", "The Hill Billies", ["The Hill Billies", "Hill Billies"], "1925")
+    assert S.from_78(hb) == []
+    rows = S.from_78(hb, {"the hill billies"})
+    assert [r["person"] for r in rows] == ["The Hill Billies"]
+    assert "public domain in the US (published 1925)" in rows[0]["target"]["formats"]
+
+
+def test_public_domain_in_the_us_by_the_year_a_side_was_published():
+    from datetime import date
+    on = date(2026, 12, 17)
+    assert [S.public_domain_us(y, on) for y in ("1922", "1925-03", "1926", "1946", "1950", "")] == [True, True, False, False, False, None]
+    assert S.public_domain_us("1926", date(2027, 1, 1))                       # 1 January 2027: 1926 is out
+
+
+def test_the_build_reads_a_78_as_a_record_and_a_tape_as_a_night(tmp_path):
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "side.json").write_text(json.dumps(_side("78_side_x", "Roy Hall", ["Roy Hall"], "1953")))
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Somebody", "date": "2020-01-01", "description": "Roy Hall - guitar\nKyle Tuttle - banjo"}}))
+    rows = S.build(str(tmp_path), None, ["Kyle Tuttle"])
+    assert sorted((r["person"], r["target"]["kind"], r["target"]["id"]) for r in rows) == [
+        ("Kyle Tuttle", "show", "lma:tape"), ("Roy Hall", "record", "78:78_side_x"), ("Roy Hall", "show", "lma:tape")]

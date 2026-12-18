@@ -47,9 +47,9 @@ namespace {
 			Clips::width( (string)$asked ) );
 	}
 
-	$public = 'https://magenta.cryptograss.live';
+	$public = 'https://magenta.pickipedia.xyz';
 	check( "magenta's path, as a browser reaches it",
-		Clips::absolute( '/moods/media/abc.mp4', $public ) === 'https://magenta.cryptograss.live/moods/media/abc.mp4' );
+		Clips::absolute( '/moods/media/abc.mp4', $public ) === 'https://magenta.pickipedia.xyz/moods/media/abc.mp4' );
 	check( 'a full address kept', Clips::absolute( 'https://x.example/a.mp4', $public ) === 'https://x.example/a.mp4' );
 	check( 'a slash at the end of the base', Clips::absolute( '/m.mp4', "$public/" ) === "$public/m.mp4" );
 

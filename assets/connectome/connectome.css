@@ -244,6 +244,19 @@ main {
 	cursor: pointer;
 }
 #optbtn:hover, #optbtn[aria-expanded="true"], #optbtn.set { border-color: var( --axis ); color: var( --ink ); }
+/* On a bacon graph in Rabbithole, the options are in the graph's top left corner, and open down from it (Justin,
+   #connectome, 16 Dec 2026, 02:03Z: "let's move options to the upper-left on bacon graphs"): there the graph has no
+   headline (body.shell #say), so the corner is the drawing's own, and the key's row along the foot keeps the key and
+   "↻ others". A strip over the graph (#astray) leaves the button its room. Elsewhere the headline is in that corner,
+   and the options stay by the key. */
+body.shell #optbtn { left: 8px; top: 8px; bottom: auto; }
+body.shell #opts { top: 38px; bottom: auto; }
+body.shell #more { left: 58px; }
+body.shell #astray:not( [hidden] ) { padding-left: 84px; }
+/* Not in your rabbithole: what the options change (what is shown, the lens, the way's turn) is how a graph is drawn,
+   and the walk draws none of it (Justin, 02:03Z: "I'm looking at my rabbithole here, so I'm not even sure what
+   'options' is supposed to do?"). */
+#stage.walking #optbtn, #stage.walking #opts { display: none; }
 /* What a headline's buttons do, where there is no headline: in Rabbithole the graph has none (body.shell #say, below),
    and "↻ others", another turn of a picker's company, went out of sight with it on 21 Nov 2026 (Justin, #connectome,
    4 Dec 2026, 06:30Z: "what happened to the 'others' button with the refresh-like icon?"). There it stands in this
@@ -396,6 +409,17 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 	stroke-linecap: butt;
 }
 
+/* Presumed on a show's stage by its band's page alone: billed to the band, the tape naming nobody in it (Justin,
+   #connectome, 17 Dec 2026, 04:52Z: "clearly marked"). Ink, never gold or green, in dash and dot: a guess, said so. */
+/* Being in a band: the spoke from a band in the middle to each of its members (bandScene). Plain ink, the darkest. */
+.core.mb { stroke: var( --ink ); }
+
+.core.pd {
+	stroke: var( --ink2 );
+	stroke-dasharray: 9 4 2 4;
+	stroke-linecap: butt;
+}
+
 .thread {
 	fill: none;
 	stroke: var( --gold );
@@ -445,6 +469,9 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.song text,
 .pk.page text { font-size: calc( 17px * var( --t, 1 ) ); }
 
+/* Which of a band's lineups is round it, under its name (bandScene). */
+.pk.page.band text.span { font-size: calc( 13px * var( --t, 1 ) ); font-weight: 400; fill: var( --ink2 ); }
+
 /* A page in the middle of its own graph: a sheet with a turned corner and three lines of writing. */
 .pk.page .leaf { fill: var( --surface ); stroke: var( --ink ); stroke-width: 1.4; stroke-linejoin: round; }
 .pk.page .writ { fill: none; stroke: var( --ink ); stroke-width: 1.1; }
@@ -456,6 +483,20 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.mark .roof { fill: none; stroke: var( --ink ); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 .pk.mark.venue .ring { stroke-dasharray: 3 2.5; }
 .pk.mark.nopage text { fill: var( --ink2 ); }
+
+/* Who holds a show's set stones (showScene): their stone's gem, big, named as a picker is; how many, where more than one.
+   The line to the show is dotted, in the stone's own colour: holding it, never playing it. */
+.pk.mark.holder .gem path { stroke: none; }
+.pk.mark.holder .gem path.cut { stroke: var( --ink ); stroke-width: 0.6px; stroke-linejoin: round; }
+.pk.mark.holder.hot .gem path.cut,
+.pk.mark.holder.lit .gem path.cut { stroke-width: 1.3px; }
+.pk.mark.holder text.n { font: 700 calc( 11px * var( --t, 1 ) ) var( --ui ); fill: var( --ink ); stroke: var( --surface ); stroke-width: 3px; paint-order: stroke; }
+.ln.holding .hold { fill: none; stroke-width: 2.2px; stroke-dasharray: 0.5 5; stroke-linecap: round; }
+#card .card-holder { display: flex; align-items: center; gap: 8px; }
+#card .card-holder .card-gem { flex: none; }
+#card .card-holder .card-who { display: flex; flex-direction: column; min-width: 0; }
+#card .card-holder .card-addr { font-size: 12px; color: var( --ink2 ); }
+#card .card-holder .card-gem .gem path.cut { stroke: var( --ink ); stroke-width: 0.6px; }
 
 /* What kind of thing a headline names, when it isn't a picker. */
 #say .kind svg { vertical-align: -2px; margin-right: 6px; }
@@ -978,6 +1019,10 @@ a.out:focus { text-decoration: underline; }
 	#key { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#optbtn { left: 68px; padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#more { left: 152px; }
+	body.shell #optbtn { left: 8px; }
+	body.shell #opts { top: 50px; }
+	body.shell #more { left: 68px; }
+	body.shell #astray:not( [hidden] ) { padding-left: 104px; }
 	#more button.turn { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#opts { bottom: calc( var( --path, 0px ) + 50px ); font-size: 15px; }
 	#opts > * { padding: 9px 10px; }
@@ -995,13 +1040,55 @@ a.out:focus { text-decoration: underline; }
 /* ---- your rabbithole: the walk, top to bottom (Justin, #connectome, 15 Nov 2026) ---- */
 #stage.walking { overflow-y: auto; }
 #stage.walking #g { flex: none; }
+/* The walk scrolls, and so did what stood on it: scrolled to the song on now, the headline was cut through its last
+   line and the key's button stood over a song's name (Justin, #connectome, 16 Dec 2026, 02:03Z: "'Constellation' is
+   cut off"). So the headline stays at the top while the walk scrolls under it (where the frame is tall enough to
+   spare it), the key's button and its box stay in the frame's bottom left corner, and the walk ends a button's
+   height above that corner. */
+@media ( min-height: 480px ) {               /* a phone's drawer is too short to give the headline that much for good */
+	#stage.walking #say { position: sticky; top: 0; z-index: 4; padding-bottom: 8px; background: var( --surface ); }
+}
+#stage.walking #key { position: fixed; bottom: 6px; }
+#stage.walking #legend { position: fixed; bottom: 34px; max-height: calc( 100% - 44px ); }
+body:not( .mini ) #stage.walking #g { margin-bottom: 40px; }
+/* The dock's few steps: the frame's own size, never a scroll (Justin, #connectome, 17 Dec 2026, 04:18Z: shut, "the small
+   view then scrolls out of control"). Without this the drawing's height was its own last viewBox's: 150px, the
+   default, until the drawer opened, and the drawer's height after it shut. */
+body.mini #stage.walking { overflow: hidden; }
+body.mini #stage.walking #g { flex: 1 1 auto; }
+@media ( pointer: coarse ) {                 /* the key's button is a finger's size there */
+	#stage.walking #legend { bottom: 48px; max-height: calc( 100% - 58px ); }
+	body:not( .mini ) #stage.walking #g { margin-bottom: 52px; }
+}
 .pk text.note { font: 600 11.5px var( --ui ); fill: var( --ink2 ); stroke-width: 0; }
 .pk text.note.now { fill: var( --play ); }
 g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .04em; text-transform: uppercase; }
 /* The roads it didn't take: a bead on a thin line, behind the walk, plain when pointed at. */
 .ln.road .core.th { stroke: var( --ink2 ); }
+/* a warp in the walk: no connection, the rabbit sent across (connectome.js walkScene) */
+.ln.th.warp .core.th { stroke-dasharray: 2 6; stroke-linecap: round; }
+/* Where you are, and what is ahead (Justin, #connectome, 17 Dec 2026, 00:19Z: "The past is behind you, make it super
+   clear where you are, and then ahead, where you're going"). Where you are: a ring in the colour of playing round the
+   song on now, breathing while it plays. Ahead: hollow and dashed, the way there dashed too; a warp to come keeps its
+   dots. */
+.pk circle.here { fill: none; stroke: var( --play ); stroke-width: 3.2; pointer-events: none; }
+.pk circle.here.on { animation: here-breathes 2.4s ease-in-out infinite; }
+@keyframes here-breathes { 50% { stroke-opacity: .35; stroke-width: 5; } }
+@media ( prefers-reduced-motion: reduce ) { .pk circle.here.on { animation: none; } }
+.pk text.note.now { font-size: 13px; }
+.pk text.note.ahead { fill: var( --ink ); font-style: italic; }
+.pk.ahead > circle.ring { stroke-dasharray: 4 3; }
+.pk.mu.ahead > circle.ring { fill: var( --surface ); }
+.pk.ahead > a > text:not( .note ) { font-style: italic; }
+.ln.th.ahead:not( .warp ) .core.th { stroke-dasharray: 7 5; }
+.pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
 .pill.rn { pointer-events: none; }
+/* The song on now, over its show (connectome.js showScene; Justin, #connectome, 17 Dec 2026, 01:09Z) */
+.pill.nowsong { pointer-events: none; }
+.pill.nowsong text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 5px;
+	paint-order: stroke; stroke-linejoin: round; }
+.pill.nowsong.lit text { fill: var( --play ); }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 
 /* In the player, the graph sits right under the player's own bar, with no search or "connect to" over it
@@ -1035,20 +1122,10 @@ body.mini #g { cursor: pointer; }
 
 /* A bacon graph kept as shared (connectome.js, keptSay and onShare): the 🔗 that keeps it, the note that says
    the link, and over a kept one, what it is and what has changed since; a line that has lost a source since is
-   dashed, one that has lost them all dotted and faint. */
-#share {
-	margin-left: auto;
-	padding: 2px 9px;
-	border: 1px solid var( --axis );
-	border-radius: 6px;
-	background: var( --surface );
-	color: var( --ink );
-	font: 15px var( --ui );
-	cursor: pointer;
-}
-#share:hover { background: var( --hover ); }
+   dashed, one that has lost them all dotted and faint. The 🔗 itself was in the bar until 15 Dec 2026, and is
+   beside the QR code now (#qrbox, below). */
 
-/* The FAQ's link in the bar, at its right end (beside the 🔗 when that shows), and the FAQ over the graph
+/* The FAQ's link in the bar, at its right end, and the FAQ over the graph
    (connectome.js, openFaq): the wiki page's words in the graph's own type. */
 #faqlink {
 	margin-left: auto;
@@ -1061,7 +1138,6 @@ body.mini #g { cursor: pointer; }
 	text-decoration: none;
 	white-space: nowrap;
 }
-#share:not( [hidden] ) + #faqlink { margin-left: 0; }
 /* Whose graph this is, at the bar's right end, and the way to the wiki's front page (Justin, #connectome, 20 Nov
    2026: "Full-screen bacon graphs need to have a nice pickipedia logo in the top-right"): the mark, which is the
    logo's art with no word under it, and the word set beside it at a size it can be read. On a phone, where the
@@ -1170,8 +1246,9 @@ body.mini #g { cursor: pointer; }
 	margin-top: 1.5em;
 	font-size: 13px;
 }
-#share:disabled { opacity: .5; cursor: progress; }
-#share[hidden] { display: none; }
+/* The note that says the link: over everything, and beside the QR code where the 🔗 was pressed (onShare puts it
+   just above that corner, `right` and `bottom` set on it). Where there is no code to stand by (the Oracle's front
+   page, asked by a shell's bar from before the 🔗 moved), under where the bar is, as it was. */
 #shared {
 	position: fixed;
 	top: 46px;
@@ -1190,6 +1267,7 @@ body.mini #g { cursor: pointer; }
 	box-shadow: 0 4px 18px rgba( 0, 0, 0, .18 );
 }
 #shared[hidden] { display: none; }
+#shared.by-qr { top: auto; }
 #shared input {
 	width: 100%;
 	box-sizing: border-box;
@@ -1223,12 +1301,23 @@ body.mini #g { cursor: pointer; }
    corner is where a graph has least, but a name or a mark does come to stand there in some views, and the code
    lay over them once (Justin, 20 Nov, 01:03Z: "the cards need to do a better job of staying out of the way"). So
    where anything of the drawing would be under it, it folds to a mark of itself (.tight, set by qrRoom()). A
-   click makes it big enough to scan across a table, for as long as that is wanted, and another puts it back. */
-#qr {
+   click makes it big enough to scan across a table, for as long as that is wanted, and another puts it back.
+
+   The link to this graph is here with it: the two are one thing, this view to pick up somewhere else, said two
+   ways (Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area - to the left at first, and
+   then in the QR code area if you click."). So the 🔗 stands to the code's left while the code is small, and
+   once the code is opened they are one plate: the code, and under it the 🔗 with its words. The note that says
+   the link comes up just above (#shared). #qrbox is the corner; .tight and .big are its, for both. */
+#qrbox {
 	position: absolute;
 	right: 8px;
 	bottom: calc( var( --path, 0px ) + 6px );
 	z-index: 6;
+	display: flex;
+	align-items: flex-end;
+	gap: 5px;
+}
+#qr {
 	display: flex;
 	flex-direction: row-reverse;
 	align-items: center;
@@ -1247,9 +1336,42 @@ body.mini #g { cursor: pointer; }
 #qr svg { display: block; flex: 1 1 0; min-width: 0; aspect-ratio: 1; }
 #qr path { fill: #111; }
 #qr span { flex: none; writing-mode: vertical-rl; transform: rotate( 180deg ); }
-#qr:not( .big ) span { display: none; }
-#qr.tight:not( .big ) { width: 26px; padding: 2px; border-radius: 4px; opacity: .8; }
-#qr.big { width: min( 70vmin, 380px ); padding: 4px 4px 4px 2px; cursor: zoom-out; font-size: 13px; box-shadow: 0 6px 24px rgba( 0, 0, 0, .25 ); }
+#qrbox:not( .big ) #qr span { display: none; }
+#qrbox.tight:not( .big ) #qr { width: 26px; padding: 2px; border-radius: 4px; opacity: .8; }
+#share {
+	flex: none;
+	min-width: 28px;
+	height: 26px;
+	padding: 0 6px;
+	border: 1px solid var( --axis );
+	border-radius: 6px;
+	background: var( --surface );
+	color: var( --ink );
+	font: 14px/1 var( --ui );
+	white-space: nowrap;
+	cursor: pointer;
+}
+#share:hover { background: var( --hover ); }
+#share:disabled { opacity: .5; cursor: progress; }
+#share[hidden] { display: none; }
+#qrbox:not( .big ) #share span { display: none; }
+#qrbox.tight:not( .big ) #share { min-width: 24px; height: 24px; padding: 0 4px; font-size: 12px; opacity: .8; }
+/* Opened: one white plate, whatever the paper, so the code scans. The code first, the link under it. */
+#qrbox.big {
+	z-index: 7;                              /* over the key, the options and "others" (6), which it reaches on a phone */
+	flex-direction: column-reverse;
+	align-items: stretch;
+	gap: 4px;
+	width: min( 70vmin, 380px );
+	padding: 4px;
+	border: 1px solid var( --hair );
+	border-radius: 6px;
+	background: #fff;
+	box-shadow: 0 6px 24px rgba( 0, 0, 0, .25 );
+}
+#qrbox.big #qr { width: auto; padding: 0 0 0 2px; border: 0; cursor: zoom-out; font-size: 13px; }
+#qrbox.big #share { height: 30px; border-color: #bbb; background: #f4f4f4; color: #111; font-size: 13px; }
+#qrbox.big #share:hover { background: #e8e8e8; }
 @media ( max-width: 760px ), ( max-height: 480px ) {
 	#qr { width: 54px; }
 	#legend .lg { white-space: normal; }
@@ -1321,18 +1443,23 @@ body.mini #g { cursor: pointer; }
 	transition: background-color .18s;
 }
 #card:hover, #card:focus-within { background: var( --surface ); }
-#card[hidden] { display: none; }
+/* The column says display: block, and as #card.column it would outrank this rule and stand there hidden: the × put
+   the card away and the graph took its room back, but the card stayed (Justin, #connectome, 16 Dec 2026, 04:00Z:
+   "When I click it, the graph moves as if the box had disappeared, but it doesn't"). */
+#card[hidden], #card.column[hidden] { display: none; }
 /* A picker's card as a column down the right of the drawing (colOf, columnCard; Justin, #connectome, 8 Dec 2026,
    08:32Z: "we need to see more - much more - in the musician card ... the bacon graph doesn't come up beside it").
    The drawing gives up the column's width and has all its own height; the card is as tall as what it says, to the
    frame's foot, and scrolls past that. The code in the corner stands beside it. */
 #stage.card-col #g { width: calc( 100% - var( --card-col, 0px ) ); }
-#stage.card-col #qr { right: calc( var( --card-col, 0px ) + 8px ); }
+#stage.card-col #qrbox { right: calc( var( --card-col, 0px ) + 8px ); }
 #card.column {
 	right: 6px;
 	display: block;
 	padding: 10px 12px 12px;
-	background: var( --surface );
+	/* see-through too, a little less than the corner's, its words being many (Justin, #connectome, 15 Dec 2026, 21:08Z:
+	   "Make the entire card slightly transparent"); whole again while it's pointed at or in use */
+	background: color-mix( in srgb, var( --surface ) 86%, transparent );
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -1340,12 +1467,16 @@ body.mini #g { cursor: pointer; }
 	/* the words and the picture grow with the column: 12.5px and 84px in the narrowest, 14px and 116px in the widest */
 	font-size: clamp( 12.5px, calc( var( --card-col, 280px ) / 28 ), 14px );
 }
-#card.column .col-head { display: flex; gap: 10px; align-items: flex-start; }
+#card.column:hover, #card.column:focus-within { background: var( --surface ); }
+/* the name, and what they play on the track on now where they're on it, in the middle of the picture's height */
+#card.column .col-head { display: flex; gap: 10px; align-items: center; }
 #card.column .card-face img { width: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); height: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); }
 #card.column .col-who { flex: 1 1 auto; min-width: 0; }
 #card.column .card-name { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; font-size: 1.5em; }
 #card.column .col-inst { margin: 1px 0 0; color: var( --link ); font: 400 1.12em var( --name ); }
-#card.column .col-sums { margin: 5px 0 0; color: var( --ink2 ); }
+#card.column .col-inst[hidden] { display: none; }
+#card.column .col-sums { margin: 0; color: var( --ink ); }
+#card.column .col-years { white-space: nowrap; }
 #card.column .col-sec { margin-top: 11px; padding-top: 8px; border-top: 1px solid var( --hair ); }
 #card.column .col-sec[hidden] { display: none; }
 #card.column h3 { margin: 0 0 4px; color: var( --ink2 ); font: 600 .84em/1.2 var( --ui ); letter-spacing: .06em; text-transform: uppercase; }
@@ -1500,7 +1631,14 @@ body.mini #g { cursor: pointer; }
 /* The rabbit in a picker's card's upper right, inside Rabbithole (connectome.js cardRabbit): an outline where a press
    sends the rabbit to them, green where the automatic rabbit is on them for now; the white rabbit on green where
    the reader put it there. */
-#card .card-rabbit { position: absolute; top: 4px; right: 4px; box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
+/* The card's corner (cardActs): the x that puts it away, and the rabbit under it. In a column they float at its top
+   right and keep there as it scrolls. */
+#card .card-acts { position: absolute; top: 4px; right: 4px; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#card.column .card-acts { position: sticky; top: 0; float: right; margin: -6px -8px 2px 6px; }
+#card .card-x { box-sizing: border-box; width: 28px; height: 28px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); font: 400 24px/1 var( --ui ); cursor: pointer; }
+#card .card-x:hover, #card .card-x:focus-visible { color: var( --ink ); background: color-mix( in srgb, var( --ink ) 10%, transparent ); }
+#card .card-x:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
+#card .card-rabbit { box-sizing: border-box; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 50%; background: none; color: var( --ink2 ); cursor: pointer; opacity: .7; }
 #card .card-rabbit:hover, #card .card-rabbit:focus-visible { opacity: 1; background: color-mix( in srgb, var( --green ) 16%, transparent ); }
 #card .card-rabbit:focus-visible { outline: 2px solid var( --ink ); outline-offset: 1px; }
 #card .card-rabbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -1510,9 +1648,14 @@ body.mini #g { cursor: pointer; }
 #card .card-rabbit.set { background: var( --green ); color: var( --green ); opacity: 1; }
 #card .card-rabbit.set .rab { fill: #fff; stroke: none; }
 #card .card-rabbit.set .rab .eye { fill: var( --green ); }
-#card.has-rabbit .card-name { padding-right: 26px; }
-#card.compact .card-rabbit { top: 2px; right: 2px; width: 22px; height: 22px; padding: 2px; }
-#card.compact.has-rabbit .card-name { padding-right: 20px; }
+#card .card-name { padding-right: 26px; }
+#card.column .card-name { padding-right: 0; }
+#card.has-rabbit:not( .column ) .card-does { padding-right: 26px; }
+#card.compact .card-acts { top: 2px; right: 2px; gap: 2px; }
+#card.compact .card-x { width: 22px; height: 22px; font-size: 19px; }
+#card.compact .card-rabbit { width: 22px; height: 22px; padding: 2px; }
+#card.compact .card-name { padding-right: 20px; }
+#card.compact.has-rabbit .card-does { padding-right: 20px; }
 /* A song's card: what the headline's second line says of it. */
 #card .card-more { grid-area: does; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 /* A card's last line: where what it says came from, and when the build read it (sourceLine; Justin, #connectome, 29 Nov
@@ -1522,6 +1665,8 @@ body.mini #g { cursor: pointer; }
 #card .card-src { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 	margin: 0; color: var( --ink ); font-size: 11.5px; line-height: 1.3; }
 #card .card-src a, #zoom .zoom-src a { color: var( --link ); text-decoration: none; }
+/* "Support this artist on Bandcamp" (Justin, #connectome, 4 Dec 2026, 07:26Z): a little heavier than the source beside it. */
+#card .card-src .support a, #zoom .support a { font-weight: 600; }
 #card .card-src a:hover, #card .card-src a:focus, #zoom .zoom-src a:hover, #zoom .zoom-src a:focus { text-decoration: underline; }
 #card .card-name .host, #zoom .zoom-name .host { color: var( --ink2 ); font: 400 12px var( --ui ); }
 #zoom .zoom-name .host { font-size: 14px; }
@@ -1908,8 +2053,9 @@ body.in-rabbithole:not(.steering) #path { display: none; }
 	font-variant: small-caps;
 	letter-spacing: .06em;
 }
-/* "beta 2", after the Oracle's name wherever it stands (Justin, #connectome, 4 Dec 2026, 06:30Z): small, in the
-   interface's own letters, level with the name's capitals. */
+/* "beta 3" (it was "beta 2" until Justin, #rabbithole, 15 Dec 2026, 20:07Z), after the Oracle's name wherever it
+   stands (Justin, #connectome, 4 Dec 2026, 06:30Z): small, in the interface's own letters, level with the name's
+   capitals. */
 #oracle h1 .beta {
 	display: inline-block;
 	margin-left: 6px;

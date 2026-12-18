@@ -22,9 +22,10 @@ class Post {
 
 	/**
 	 * Under User:, these are not writing: the attestations an invitation
-	 * leaves behind, and a user's own scripts and styles.
+	 * leaves behind, a user's press kits (shown at /epks/, src/Epk.php), and
+	 * a user's own scripts and styles.
 	 */
-	public const NOT_POSTS = [ '#^[^/]+/Attestations(/|$)#', '#\.(js|css|json)$#i' ];
+	public const NOT_POSTS = [ '#^[^/]+/Attestations(/|$)#', '#^[^/]+/EPKs(/|$)#', '#\.(js|css|json)$#i' ];
 
 	/** An unhurried reader of English prose. */
 	public const WORDS_PER_MINUTE = 230;
@@ -535,7 +536,7 @@ class Post {
 	 * so nothing magenta sends is trusted as markup here.
 	 *
 	 * @param mixed $found the decoded answer
-	 * @param string $magenta magenta's public address, e.g. https://magenta.cryptograss.live
+	 * @param string $magenta magenta's public address, e.g. https://magenta.pickipedia.xyz
 	 * @return array|null null: not a tiding
 	 */
 	public static function tiding( $found, string $magenta ): ?array {

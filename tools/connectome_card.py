@@ -55,10 +55,13 @@ from datetime import date, datetime, timezone
 from html import escape
 
 import connectome_graph
+import connectome_store
+import connectome_words
 import set_stones
 from connectome_graph import icon_for
 
 FEATURED_PAGE = 'Cryptograss:Connectome/Featured'
+WIKI_BASE = 'https://pickipedia.xyz/'                     # where a band's page is, as a presumed credit's source says
 TEMPLATE = 'Template:MusicianInfo'
 # The picture a musician's page gives for them: {{MusicianInfo|image=Some file.jpg|...}}, with or without "File:".
 PORTRAIT = re.compile(r'\{\{\s*MusicianInfo\b[^{}]*?\|\s*image\s*=\s*(?:File:|Image:)?\s*([^|{}\[\]<>\n]+)', re.S | re.I)
@@ -1628,6 +1631,117 @@ def load_bands(db_path):
     return list(bands.values())
 
 
+def presume(bands, named_on, whole, credits, alias):
+    """Who a band's page says was in it on the night of each show billed to the band whose source names none of its
+    members, presumed on that stage (Justin, #connectome, 17 Dec 2026, 04:52Z: "let's do the 'presumed lineup'
+    thing for now - it's better than listing nothing. Just make sure it's clearly marked where appropriate"). Eight of
+    Full Cord's eleven tapes name the band and nobody in it; a tape that names any member of the band is the source's
+    word on who of it was there, and nothing is presumed of it. Shows, and the sides of 78s (connectome_store.from_78:
+    Justin, #connectome, 17 Dec 2026, 07:21Z, of "if the band page is verified, its members go on as presumed
+    players": "yes that sounds good; build it"); another record's players are a session's. A 78's label gives a year
+    or a month at most, read as its middle; a side with none is presumed only where the band's page gives one lineup.
+
+    bands: verified pages only (load_bands), each member by their stints that day (connectome_store.lineup_at, read
+    generously at both ends); named_on: band -> the targets a source names it on; credits: (person, roles, target,
+    scope, source), the bands already out of them. Returns (credits, pairs, presumed): credits of scope 'presumed',
+    each member's instrument as their stint that day says it and the band's page as the source; pairs of kind
+    'presumed' between each presumed member and everyone else on that stage; and target -> (band, [members]).
+    Names as the wiki knows them."""
+    on_stage = defaultdict(set)
+    for person, roles, target, scope, source in credits:
+        if scope in connectome_graph.ON_STAGE:
+            on_stage[target].add(alias.get(person, person))
+    def fold(x):
+        return ' '.join(str(x or '').casefold().split())
+
+    def billed(d, b):
+        # billed to the band: the tape's artist is the band, by its name or one it is billed as, with or without more
+        # words after it ("Full Cord Bluegrass"), or a show page's act is. A band a source names on somebody else's
+        # night (Della Mae on Sam Bush's) is named there, not billed: who of it sat in, nobody says.
+        names = [fold(n) for n in [b['band']] + list(b.get('billed_as') or []) if n]
+        a = fold(d.get('artist'))
+        return any(a == n or a.startswith(n + ' ') for n in names) or \
+            any(fold(act.get('title')) in names for act in d.get('bands') or [])
+
+    out_credits, out_pairs, presumed = [], [], {}
+    for b in bands:
+        stints = b.get('stints') or []
+        members = {alias.get(s['name'], s['name']) for s in stints}
+        page = WIKI_BASE + 'wiki/' + urllib.parse.quote(b['band'].replace(' ', '_'))
+        for t in sorted(named_on.get(b['band'], ())):
+            d = (whole or {}).get(t) or {}
+            day = (d.get('date') or '')[:10]
+            side = t.startswith(connectome_graph.G78)
+            if side and len(day) in (4, 7):
+                day = day + ('-07-01' if len(day) == 4 else '-15')
+            if not (d.get('kind') == 'show' or side) or on_stage[t] & members or t in presumed or not billed(d, b):
+                continue
+            if len(day) == 10:
+                at = lambda some: connectome_store.lineup_at(some, day)
+            elif side and len(connectome_store.lineups(stints)) == 1:
+                at = lambda some: [s['name'] for s in some]
+            else:
+                continue
+            who = [w for w in dict.fromkeys(alias.get(n, n) for n in at(stints))]
+            if not who:
+                continue
+            for w in who:
+                plays = [s.get('plays') or '' for s in stints if alias.get(s['name'], s['name']) == w
+                         and w in [alias.get(n, n) for n in at([s])]]
+                out_credits.append((w, '; '.join(p for p in plays if p), t, 'presumed', page))
+            everyone = sorted(set(who) | on_stage[t])
+            for i, x in enumerate(everyone):
+                for y in everyone[i + 1:]:
+                    if x in who or y in who:
+                        out_pairs.append({'a': x, 'b': y, 'target': t, 'kind': 'presumed', 'tracks': []})
+            presumed[t] = (b['band'], who)
+    return out_credits, out_pairs, presumed
+
+
+ERA_SHORTEST = 90          # days: a lineup that lasted less is the news of two changes landing apart, not an era
+
+
+def eras(bands, alias):
+    """Each verified band's lineups (connectome_store.lineups, from its page's stints) as eras, each a node two of its
+    members are one step apart through (Justin, #connectome, 17 Dec 2026, 17:39Z: "For bands whose personnel are
+    documented on pickipedia, we can, at a minimum, have snapshots/eras with discrete membership (including
+    'current'), which can then serve as very simple vectors. It'd be nice to just be able to have a band at the center
+    of a graph"; 17:47Z, to blu's eras, era lines below every shared show and record, and dropping an era shorter than
+    90 days: "sure"). It is a roster, not a recording: who you'd expect, never evidence of who played.
+
+    An era shorter than ERA_SHORTEST, between two dated changes, is left out: the McCourys' page makes one of 14 days
+    in February 2025, between Jason Carter's leaving and Christian Ward's coming, each the day it was news.
+
+    Returns (credits, pairs, whole, of): credits of scope 'era', each member's instrument as their stint says and the
+    band's page as the source; pairs of kind 'era' between each two members; whole: era id -> its target ({kind:
+    'era', title, date, until, artist: the band}); of: band -> its era ids, oldest first. Names as the wiki knows them."""
+    import datetime as dt
+    credits, pairs, whole, of = [], [], {}, {}
+    for b in bands:
+        stints = b.get('stints') or []
+        page = WIKI_BASE + 'wiki/' + urllib.parse.quote(b['band'].replace(' ', '_'))
+        for start, until, names in connectome_store.lineups(stints):
+            if start and until and (dt.date.fromisoformat(until) - dt.date.fromisoformat(start)).days < ERA_SHORTEST:
+                continue
+            last = (dt.date.fromisoformat(until) - dt.timedelta(days=1)).year if until else None
+            span = (f"{start[:4]}–{last}" if start[:4] != str(last) else start[:4]) if start and last else \
+                f"{start[:4]}–now" if start else f"until {last}" if last else 'current'
+            era = f"era:{b['band']}|{start}"
+            who = list(dict.fromkeys(alias.get(n, n) for n in names))
+            whole[era] = {'kind': 'era', 'title': f"{b['band']} ({span})", 'date': start, 'until': until,
+                          'artist': b['band'], 'grp': era, 'formats': [], 'makers': []}
+            of.setdefault(b['band'], []).append(era)
+            day = start or '0000-01-01'
+            for w in who:
+                plays = [st.get('plays') or '' for st in stints if alias.get(st['name'], st['name']) == w
+                         and st['name'] in connectome_store.lineup_at([st], day)]
+                credits.append((w, '; '.join(dict.fromkeys(x for x in plays if x)), era, 'era', page))
+            for i, x in enumerate(who):
+                for y in who[i + 1:]:
+                    pairs.append({'a': x, 'b': y, 'target': era, 'kind': 'era', 'tracks': []})
+    return credits, pairs, whole, of
+
+
 def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=(), bands=()):
     names = {p['a'] for p in pairs} | {p['b'] for p in pairs} | {c[0] for c in credits}   # a credit's spelling joins too
     # and each band's members and leader, who are pickers whether or not a source has put them on a stage yet
@@ -1658,6 +1772,9 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             named_on[banded[c[0]]].add(c[2])
     pairs = [p for p in pairs if p['a'] not in banded and p['b'] not in banded]
     credits = [c for c in credits if c[0] not in banded]
+    # and where a show is billed to a band and names nobody in it, its lineup that night, presumed (presume)
+    more_credits, more_pairs, presumed = presume(bands, named_on, whole, credits, alias)
+    pairs, credits = pairs + more_pairs, list(credits) + more_credits
     store = Store(pairs, targets, groups, alias, tiers, shows)
 
     # The featured pickers are set aside for now (Justin, #connectome, 15 Nov 2026): the page isn't read.
@@ -1757,13 +1874,16 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             if d.get('bands'):                                      # a show page's bands, by the wiki's names
                 d['bands'] = [{'title': b.get('title', ''), 'members': [alias.get(n, n) for n in b.get('members', [])]}
                               for b in d['bands']]
+        # and each band's eras, a node of their own (eras): the graph's alone, as presumed shows are the cards' too
+        era_credits, era_pairs, era_whole, era_of = eras(bands, alias)
         graph = connectome_graph.export(
-            store.pairs, whole, [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits],
+            store.pairs + era_pairs, dict(whole, **era_whole),
+            [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits] + era_credits,
             has_page, inst, featured, month, song, pages, today.isoformat(), plays, cutmap, icons,
-            pics=pics, shorts=shorts,
+            pics=pics, shorts=shorts, presumed=presumed,
             bands=[dict(b, leader=alias.get(b.get('leader'), b.get('leader') or ''),
                         stints=[dict(s, name=alias.get(s['name'], s['name'])) for s in b.get('stints', [])],
-                        on=sorted(named_on.get(b['band'], ()))) for b in bands])
+                        on=sorted(named_on.get(b['band'], ())), eras=era_of.get(b['band'], [])) for b in bands])
         # Who wrote each song, where its page says (Justin, #connectome, 23 Nov 2026, 18:30Z: a song's card says
         # "by <author(s)>" or "traditional", and its pills the authors "in most situations"): song -> [names], or
         # 'traditional'. Only songs the graph names: a track's songs, and the cuts'.
@@ -1858,7 +1978,16 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             html = show_card(t, mi, graph, store, has_page, icons)
             if html:
                 show_cards[t] = html
+    # Each picker's page in words: what the graph just made knows of them, in the graphs' own order (Justin, by voice
+    # in #ramp, 11 Dec 2026, 18:05Z: picker pages "include ... all that we know from bacon graphs"; connectome_words.py).
+    # The tapes of one night are one line there, by the store's own groups.
+    words = {}
+    if graph is not None and not (only and only.startswith(('Song:', 'Show:'))):
+        words = connectome_words.words(graph, {t: d.get('grp') for t, d in whole.items()})
+        if only:
+            words = {n: h for n, h in words.items() if n == only}
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
+            'words': words,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
             'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
 
@@ -1889,6 +2018,11 @@ def write(result, out_dir, built_from):
             with open(os.path.join(out_dir, 'cards',
                                    card_file(title + '|' + record + '|' + number + '|' + cid)), 'w') as f:
                 f.write(html)
+    # A picker's page in words, beside the cards and named as a card is; a folder of its own, swapped in whole.
+    os.makedirs(os.path.join(out_dir, 'words'), exist_ok=True)
+    for name, html in result.get('words', {}).items():
+        with open(os.path.join(out_dir, 'words', connectome_words.file_for(name)), 'w') as f:
+            f.write(html)
     with open(os.path.join(out_dir, 'pairs.json'), 'w') as f:
         json.dump(result['pairs'], f)
     with open(os.path.join(out_dir, 'names.json'), 'w') as f:
@@ -1938,6 +2072,7 @@ def main(argv):
           f"{len(result.get('page_cards', {}))} page cards; "
           f"{len(result.get('show_cards', {}))} show cards; "
           f"{len(result.get('search_cards', {}))} cards for the search; "
+          f"{len(result.get('words', {}))} pickers in words; "
           f"no card for {len(result['skipped'])} pages", file=sys.stderr)
 
 
