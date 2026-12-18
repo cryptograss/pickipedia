@@ -836,20 +836,206 @@ def test_a_long_crawl_delay_is_kept_from_one_run_to_the_next_and_never_slept_thr
     assert clock.slept == []                         # its twenty seconds were kept each time, and none slept through
 
 
-def test_a_crawl_delay_written_for_everyone_is_read_where_the_parser_drops_it():
+# -- robots.txt, by RFC 9309 ------------------------------------------------------------------------------
+
+def may(robots, path):
+    return sd.Robots(robots).allows("https://room.example" + path)
+
+
+def test_a_star_in_a_rule_is_any_run_of_characters_and_a_dollar_is_the_end():
+    """What re found the tool asking for, 18 Dec 2026: Python's parser reads these two rules as plain letters."""
+    squarespace = "User-agent: *\nDisallow: /config\nDisallow: /*?format=json\nDisallow: /*&format=json\nAllow: /api/ui-extensions/\n"
+    assert may(squarespace, "/music") and may(squarespace, "/music?month=12")
+    assert not may(squarespace, "/music?format=json")                  # the Squarespace reader's own address
+    assert not may(squarespace, "/music?month=12&format=json")
+    no_questions = "User-agent: *\nDisallow: /*?\n"                    # Warner Parks'
+    assert may(no_questions, "/upcoming-events/")
+    assert not may(no_questions, "/upcoming-events/?ical=1")
+    assert not may(no_questions, "/wp-json/tribe/events/v1/events?per_page=50&start_date=2026-12-18")
+    pdfs = "User-agent: *\nDisallow: /*.pdf$\nDisallow: /exactly$\n"
+    assert not may(pdfs, "/menus/dinner.pdf") and may(pdfs, "/menus/dinner.pdf?v=2") and may(pdfs, "/menus/dinner.pdfs")
+    assert not may(pdfs, "/exactly") and may(pdfs, "/exactly/") and may(pdfs, "/exactly?x=1")
+    assert not may("User-agent: *\nDisallow: *?lightbox=\n", "/events?lightbox=dataItem-1")   # Wix's, with no slash
+    assert may("User-agent: *\nDisallow: *?lightbox=\n", "/events")
+    assert not may("User-agent: *\nDisallow: /a*b*c\n", "/a-b-c") and may("User-agent: *\nDisallow: /a*b*c\n", "/a-c-b")
+    assert not may("User-agent: *\nDisallow: private\n", "/private/x")  # no slash at its head: taken as it was meant
+
+
+# Two robots.txt files as their sites served them to the tool on 18 Dec 2026, whole. The first is Squarespace's
+# own, the same at six rooms' sites but for the Sitemap line (Zuma's, Acme Feed & Seed, Anzie Blue, the MVAN,
+# Old Marshall Jail, Leveller): 29 names and "*" stand over one set of rules, some written with no space.
+# The second is Warner Parks'.
+SQUARESPACE_ROBOTS = """# Squarespace Robots Txt
+
+User-agent: AI2Bot
+User-agent: Ai2Bot-Dolma
+User-agent: aiHitBot
+User-agent: Amazonbot
+User-agent: anthropic-ai
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: CCBot
+User-agent: ClaudeBot
+User-agent: cohere-ai
+User-agent: cohere-training-data-crawler
+User-agent: DuckAssistBot
+User-agent: FacebookBot
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: GoogleOther-Image
+User-agent: GoogleOther-Video
+User-agent: GPTBot
+User-agent: img2dataset
+User-agent: Meta-ExternalAgent
+User-agent: MyCentralAIScraperBot
+User-agent: omgili
+User-agent: omgilibot
+User-agent: Quora-Bot
+User-agent: TikTokSpider
+User-agent: YouBot
+User-agent: AdsBot-Google
+User-agent: AdsBot-Google-Mobile
+User-agent: AdsBot-Google-Mobile-Apps
+User-agent: *
+Disallow: /config
+Disallow: /search
+Disallow: /account$
+Disallow: /account/
+Disallow: /commerce/digital-download/
+Disallow: /api/
+Allow: /api/ui-extensions/
+Disallow: /static/
+Disallow:/*?author=*
+Disallow:/*&author=*
+Disallow:/*?tag=*
+Disallow:/*&tag=*
+Disallow:/*?month=*
+Disallow:/*&month=*
+Disallow:/*?view=*
+Disallow:/*&view=*
+Disallow:/*?format=json
+Disallow:/*&format=json
+Disallow:/*?format=page-context
+Disallow:/*&format=page-context
+Disallow:/*?format=main-content
+Disallow:/*&format=main-content
+Disallow:/*?format=json-pretty
+Disallow:/*&format=json-pretty
+Disallow:/*?format=ical
+Disallow:/*&format=ical
+Disallow:/*?reversePaginate=*
+Disallow:/*&reversePaginate=*
+
+Sitemap: https://room.example/sitemap.xml
+"""
+WARNER_PARKS_ROBOTS = """# Default Flywheel robots file
+User-agent: *
+Disallow: /calendar/action*
+Disallow: /events/action*
+Allow: /*.css
+Allow: /*.js
+Disallow: /*?
+Crawl-delay: 3
+"""
+
+
+def test_two_robots_files_as_their_sites_wrote_them():
+    assert may(SQUARESPACE_ROBOTS, "/music") and may(SQUARESPACE_ROBOTS, "/events/2026/12/19/old-time-jam")
+    assert not may(SQUARESPACE_ROBOTS, "/music?format=json")           # what the Squarespace reader asks for
+    assert not may(SQUARESPACE_ROBOTS, "/calendar?view=list&format=json") and not may(SQUARESPACE_ROBOTS, "/calendar?format=ical")
+    assert not may(SQUARESPACE_ROBOTS, "/calendar?month=12-2026")      # and a month of its calendar, which nothing here asks for
+    assert not may(SQUARESPACE_ROBOTS, "/api/census/RecordHit") and may(SQUARESPACE_ROBOTS, "/api/ui-extensions/x")
+    assert not may(SQUARESPACE_ROBOTS, "/account") and not may(SQUARESPACE_ROBOTS, "/account/orders") and may(SQUARESPACE_ROBOTS, "/accounting")
+    squarespace = sd.Robots(SQUARESPACE_ROBOTS)
+    assert not squarespace.named and squarespace.delay == 0 and len(squarespace.rules) == 28
+    assert may(WARNER_PARKS_ROBOTS, "/upcoming-events/")
+    assert not may(WARNER_PARKS_ROBOTS, "/upcoming-events/?ical=1")
+    assert not may(WARNER_PARKS_ROBOTS, "/wp-json/tribe/events/v1/events?per_page=50&start_date=2026-12-18")
+    assert not may(WARNER_PARKS_ROBOTS, "/events/action~agenda/") and may(WARNER_PARKS_ROBOTS, "/events/")
+    assert may(WARNER_PARKS_ROBOTS, "/wp-content/themes/circa/style.css?ver=6")     # "Allow: /*.css" is longer than "Disallow: /*?"
+    assert sd.Robots(WARNER_PARKS_ROBOTS).delay == 3
+
+
+def test_the_longest_rule_decides_and_allow_wins_a_tie():
+    rules = "User-agent: *\nDisallow: /events\nAllow: /events/list\nDisallow: /events/list/private\n"
+    assert not may(rules, "/events") and not may(rules, "/events/2026")
+    assert may(rules, "/events/list") and may(rules, "/events/list/week")
+    assert not may(rules, "/events/list/private/x")
+    assert may("User-agent: *\nDisallow: /shows\nAllow: /shows\n", "/shows")              # a tie
+    assert may("User-agent: *\nDisallow: /\nAllow: /$\n", "/") and not may("User-agent: *\nDisallow: /\nAllow: /$\n", "/x")
+    assert may("User-agent: *\nDisallow:\n", "/anything")                                 # an empty rule is none
+    assert may("User-agent: *\nDisallow: /\n", "/robots.txt")                             # always (2.2.2)
+    assert not may("User-agent: *\nDisallow: /a   # and a word after it\n", "/a")
+
+
+def test_every_group_for_one_name_is_one_group():
+    """Five of the 55 hosts write two groups for everyone, and Python's parser keeps the first alone."""
+    twice = "User-agent: *\nDisallow: /a\n\nSitemap: https://room.example/sitemap.xml\n\nUser-agent: *\nDisallow: /b\n"
+    assert not may(twice, "/a") and not may(twice, "/b") and may(twice, "/c")
+    # A blank line does not end a group, and neither does a line of another kind.
+    assert not may("User-agent: *\n\nDisallow: /private\n", "/private")
+    assert not may("User-agent: slowbot\nCrawl-delay: 5\nUser-agent: *\nDisallow: /private\n", "/private")
+    assert not may("User-agent: a\nUser-agent: *\nUser-agent: b\nDisallow: /private\n", "/private")
+    # A rule in no group is no rule, and a file that begins with a byte-order mark is still read from its first line.
+    assert may("Disallow: /\n", "/shows")
+    assert not may("﻿User-agent: *\nDisallow: /private\n", "/private")
+    assert not may("user-agent : *\r\ndisallow : /private\r\n", "/private") and not may("USER-AGENT:*\rDISALLOW:/private\r", "/private")
+
+
+def test_rules_written_for_us_by_name_stand_in_place_of_everyones():
+    for name in ("PickiPedia", "pickipedia", "Scene_Dumb", "PickiPedia Scene Dumb", "PickiPedia-Scene-Dumb", "PickiPedia Scene Dumb/1.0"):
+        named = "User-agent: *\nDisallow: /\n\nUser-agent: %s\nDisallow: /private\n" % name
+        assert sd.Robots(named).named and may(named, "/shows") and not may(named, "/private"), name
+        shut_out = "User-agent: *\nAllow: /\n\nUser-agent: %s\nDisallow: /\n" % name
+        assert not may(shut_out, "/shows"), name
+    for name in ("PickiPediaBot", "Scene", "Dumb", "Googlebot"):                         # somebody else
+        other = "User-agent: *\nDisallow: /private\n\nUser-agent: %s\nDisallow: /\n" % name
+        assert not sd.Robots(other).named and may(other, "/shows") and not may(other, "/private"), name
+    both = "User-agent: PickiPedia\nDisallow: /a\n\nUser-agent: *\nDisallow: /c\n\nUser-agent: Scene_Dumb\nDisallow: /b\n"
+    assert not may(both, "/a") and not may(both, "/b") and may(both, "/c")                # ours are one group; everyone's is not ours
+    # Every part of the name the tool sends that a site may write is in what it sends (RFC 9309, 2.2.1).
+    assert "PickiPedia" in sd.USER_AGENT and "Scene_Dumb" in sd.USER_AGENT
+
+
+def test_paths_are_compared_as_the_standard_says():
+    cafe = "User-agent: *\nDisallow: /caf%C3%A9\nDisallow: /b%61r\nDisallow: /star-%2A\nDisallow: /cash-%24\n"
+    assert not may(cafe, "/café") and not may(cafe, "/caf%c3%a9/menu")             # outside ASCII, either way it is written
+    assert not may(cafe, "/bar") and not may(cafe, "/%62ar")                             # a plain letter written %XX is that letter
+    assert not may(cafe, "/star-*") and may(cafe, "/star-x")                             # %2A is a star that stands for itself
+    assert not may(cafe, "/cash-$") and may(cafe, "/cash-")
+    assert may("User-agent: *\nDisallow: /a%2Fb\n", "/a/b")                               # a written slash is not a slash
+    assert sd.robots_path("https://room.example") == "/" and sd.robots_path("https://room.example?x=1") == "/?x=1"
+    assert sd.robots_path("https://room.example/a b?q=1#top") == "/a%20b?q=1"
+
+
+def test_a_rule_of_many_stars_cannot_stall_the_build():
+    import time
+    rule = "User-agent: *\nDisallow: /" + "*a" * 60 + "$\n"
+    began = time.time()
+    assert may(rule, "/" + "a" * 5000 + "b")                                             # never ends in "a": no match
+    assert not may(rule, "/" + "a" * 5000)
+    assert time.time() - began < 1
+
+
+def test_a_crawl_delay_is_kept_for_us_however_the_file_writes_it():
     """Seven of the 59 hosts read on 18 Dec 2026 begin their robots.txt as the first of these does."""
-    assert sd.delay_for_all("Crawl-delay: 10\nUser-agent: *\nDisallow:\nSitemap: https://a.example/sitemap.xml\n") == 10
-    # a later group for everyone: the parser keeps only the file's first
-    assert sd.delay_for_all("User-agent: *\nDisallow:\n\nUser-agent: *\nCrawl-delay: 10\n") == 10
-    assert sd.delay_for_all("User-agent: *\nCrawl-delay: 2.5   # be gentle\n") == 2.5
-    assert sd.delay_for_all("User-agent: slowbot\nUser-agent: *\nCrawl-delay: 4\n") == 4
+    def delay(text):
+        return sd.Robots(text).delay
+
+    assert delay("Crawl-delay: 10\nUser-agent: *\nDisallow:\nSitemap: https://a.example/sitemap.xml\n") == 10
+    # a later group for everyone: Python's parser keeps only the file's first
+    assert delay("User-agent: *\nDisallow:\n\nUser-agent: *\nCrawl-delay: 10\n") == 10
+    assert delay("User-agent: *\nCrawl-delay: 2.5   # be gentle\n") == 2.5
+    assert delay("User-agent: slowbot\nUser-agent: *\nCrawl-delay: 4\n") == 4
     # written for somebody else by name: not ours (Wix writes these for dotbot and AhrefsBot)
-    assert sd.delay_for_all("User-agent: *\nAllow: /\n\nUser-agent: dotbot\nCrawl-delay: 10\n\n"
-                            "User-agent: AhrefsBot\nCrawl-delay: 10\n") == 0
-    # the longest, where it says more than one; and nonsense is no delay at all
-    assert sd.delay_for_all("Crawl-delay: 5\nUser-agent: *\nCrawl-delay: 20\n") == 20
+    assert delay("User-agent: *\nAllow: /\n\nUser-agent: dotbot\nCrawl-delay: 10\nUser-agent: AhrefsBot\nCrawl-delay: 10\n") == 0
+    assert delay("User-agent: dotbot\nCrawl-delay: 10\nUser-agent: *\nDisallow: /private\n") == 0
+    # the longest, where it says more than one; one for us by name stands over everyone's, and over one above them all
+    assert delay("User-agent: *\nCrawl-delay: 5\nDisallow: /a\nCrawl-delay: 20\n") == 20
+    assert delay("Crawl-delay: 30\nUser-agent: PickiPedia\nCrawl-delay: 2\n\nUser-agent: *\nCrawl-delay: 9\n") == 2
+    assert delay("Crawl-delay: 30\nUser-agent: Scene_Dumb\nDisallow: /private\n\nUser-agent: *\nCrawl-delay: 9\n") == 30
     for nonsense in ("Crawl-delay: soon\n", "Crawl-delay: -3\n", "Crawl-delay: inf\n", "Crawl-delay: nan\n", ""):
-        assert sd.delay_for_all(nonsense) == 0
+        assert delay(nonsense) == 0
 
 
 def test_a_delay_above_every_user_agent_line_is_kept_between_requests_and_builds(tmp_path, open_door):
@@ -877,6 +1063,130 @@ def test_a_delay_written_for_us_stands_over_one_written_for_everyone(tmp_path, o
     net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
     assert net.get("https://kind.example/a").text == "a" and net.delay["kind.example"] == 2
     assert clock.slept == [2.0]
+
+
+def test_the_squarespace_reader_is_refused_where_the_site_disallows_its_address(tmp_path, open_door):
+    """Squarespace's own robots.txt: the page may be read, and its ?format=json may not. Never asked for."""
+    page = b'<html><!-- This is Squarespace. --><body><p>Music every Friday</p></body></html>'
+    opener = FakeOpener({"https://sq.example/robots.txt": b"User-agent: *\nDisallow: /config\nDisallow: /*?format=json\n",
+                         "https://sq.example/music": page,
+                         "https://sq.example/music?format=json": b'{"upcoming": [{"title": "Never read", "startDate": 1797700000000}]}'})
+    clock = Clock()
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    got = sd.read_calendar(net, "https://sq.example/music", "America/New_York", D(2026, 12, 18), D(2026, 12, 31))
+    assert got["reader"] == "" and got["entries"] == []
+    assert opener.asked == ["https://sq.example/robots.txt", "https://sq.example/music"]
+    assert net.problems == [("https://sq.example/music?format=json", "robots.txt says no")]
+    assert net.settled("https://sq.example/music?format=json")      # a no is an answer: no scene waits on it
+
+
+class Redirects(FakeOpener):
+    """An opener that follows a redirect as urllib does: it asks the guard (Net._hop) before each hop."""
+
+    def __init__(self, pages, moves):
+        super().__init__(pages)
+        self.moves, self.hop = moves, None
+
+    def open(self, request, timeout=None):
+        url = request.full_url
+        hops = 0
+        while url in self.moves and hops < 5:
+            self.asked.append(url)
+            self.hop(url, self.moves[url])
+            url, hops = self.moves[url], hops + 1
+        self.asked.append(url)
+        if url not in self.pages:
+            raise sd.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return FakeResponse(url, self.pages[url])
+
+
+def redirecting(tmp_path, clock, pages, moves):
+    opener = Redirects(pages, moves)
+    net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    opener.hop = net._hop
+    return net, opener
+
+
+def test_a_redirect_is_asked_of_robots_txt_before_it_is_followed(tmp_path, open_door):
+    """The Outpost's events page leads to a search on The Grey Eagle's site: another host, with its own rules."""
+    pages = {"https://small.example/robots.txt": b"User-agent: *\nDisallow:\n",
+             "https://big.example/robots.txt": b"User-agent: *\nDisallow: /*?\n",
+             "https://big.example/calendar/?search=SMALL": b"<p>never read</p>", "https://big.example/calendar/": b"<p>shows</p>"}
+    clock = Clock()
+    moves = {"https://small.example/events/": "https://big.example/calendar/?search=SMALL"}
+    net, opener = redirecting(tmp_path, clock, pages, moves)
+    # The first time, the new host's robots.txt is not kept: it is read, outside the request, and the address waits.
+    assert net.get("https://small.example/events/") is None
+    assert net.waited == ["https://small.example/events/"] and net.problems == []
+    assert opener.asked == ["https://small.example/robots.txt", "https://small.example/events/", "https://big.example/robots.txt"]
+    assert not net.settled("https://small.example/events/")
+    # The next build: its robots.txt says no to an address with a question in it. That is an answer.
+    clock.now += 300
+    net, opener = redirecting(tmp_path, clock, pages, moves)
+    assert net.get("https://small.example/events/") is None
+    assert opener.asked == ["https://small.example/events/"]                    # the address it leads to was never asked for
+    assert net.problems == [("https://small.example/events/",
+                             "it leads to https://big.example/calendar/?search=SMALL, where robots.txt says no")]
+    assert net.settled("https://small.example/events/")
+
+
+def test_a_redirect_that_may_be_followed_is_and_its_host_keeps_its_own_pace(tmp_path, open_door):
+    pages = {"https://small.example/robots.txt": b"", "https://big.example/robots.txt": b"User-agent: *\nCrawl-delay: 10\nDisallow: /private\n",
+             "https://big.example/calendar/": b"<p>shows</p>", "https://small.example/shows/": b"<p>its own</p>"}
+    clock = Clock()
+    moves = {"https://small.example/events/": "https://big.example/calendar/", "https://small.example/shows": "https://small.example/shows/"}
+    net, opener = redirecting(tmp_path, clock, pages, moves)
+    # A redirect on the room's own host is followed as it comes, once robots.txt has been asked about where it leads.
+    assert net.get("https://small.example/shows").text == "<p>its own</p>"
+    assert net.cached("https://small.example/shows").final == "https://small.example/shows/"
+    # One to another host waits for that host's robots.txt, and then for the ten seconds that file asks for.
+    assert net.get("https://small.example/events/") is None and net.waited == ["https://small.example/events/"]
+    clock.now += 5                                                             # big.example was asked five seconds ago
+    net, opener = redirecting(tmp_path, clock, pages, moves)
+    assert net.get("https://small.example/events/") is None and net.waited == ["https://small.example/events/"]
+    assert opener.asked == ["https://small.example/events/"] and clock.slept[-1:] != [5.0]
+    clock.now += 300
+    net, opener = redirecting(tmp_path, clock, pages, moves)
+    got = net.get("https://small.example/events/")
+    assert got.text == "<p>shows</p>" and got.final == "https://big.example/calendar/"
+    assert opener.asked == ["https://small.example/events/", "https://big.example/calendar/"]
+    assert net.hosts["big.example"]["asked"] == clock.now                       # and the next address there waits its ten seconds
+
+
+def test_a_redirect_to_a_host_whose_robots_txt_cannot_be_read_is_a_failure_that_settles(tmp_path, open_door):
+    class Down(Redirects):
+        def open(self, request, timeout=None):
+            if request.full_url == "https://down.example/robots.txt":
+                self.asked.append(request.full_url)
+                raise sd.urllib.error.HTTPError(request.full_url, 503, "Service Unavailable", {}, None)
+            return super().open(request, timeout)
+
+    clock = Clock()
+    moves = {"https://small.example/events/": "https://down.example/list"}
+    seen = []
+    for _ in range(4):
+        opener = Down({"https://small.example/robots.txt": b"", "https://down.example/list": b"<p>never read</p>"}, moves)
+        net = sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+        opener.hop = net._hop
+        assert net.get("https://small.example/events/") is None
+        seen.append((net.settled("https://small.example/events/"), "https://down.example/list" in opener.asked))
+        clock.now += 7 * 3600
+    assert seen[-1] == (True, False) and not any(asked for _, asked in seen)   # settled in the end; never fetched
+
+
+def test_the_guard_asks_about_each_hop_and_a_robots_txt_may_lead_where_it_likes(tmp_path, open_door):
+    asked = []
+    guard = sd._Guarded(lambda old, new: asked.append((old, new)))
+    request = sd.urllib.request.Request("https://small.example/events/")
+    assert guard.redirect_request(request, None, 302, "Found", {}, "https://big.example/calendar/").full_url == "https://big.example/calendar/"
+    assert asked == [("https://small.example/events/", "https://big.example/calendar/")]
+    # A robots.txt that is itself moved is followed and read for the host that was asked (RFC 9309, 2.3.1.2).
+    pages = {"https://www.moved.example/robots.txt": b"User-agent: *\nDisallow: /private\n", "https://moved.example/private": b"x",
+             "https://moved.example/shows": b"<p>shows</p>"}
+    clock = Clock()
+    net, opener = redirecting(tmp_path, clock, pages, {"https://moved.example/robots.txt": "https://www.moved.example/robots.txt"})
+    assert net.get("https://moved.example/private") is None and net.get("https://moved.example/shows").text == "<p>shows</p>"
+    assert net.problems == [("https://moved.example/private", "robots.txt says no")]
 
 
 def test_no_robots_file_is_a_yes_and_a_kept_copy_is_not_fetched_twice(tmp_path, open_door):
