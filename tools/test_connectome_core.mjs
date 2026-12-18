@@ -2626,3 +2626,15 @@ test( 'a band as an address names it, its lineups by their spans, and who is a s
 	assert.deepEqual( K.beyond( G, null, [ 0, 2 ], 1 ).map( ( l ) => l.map( ( f ) => f.id ) ), [ [ 3 ], [ 5 ] ] );   // one each
 	assert.ok( out.flat().every( ( f ) => f.tie.played && ( f.by === 0 || f.by === 2 ) ) );
 } );
+
+test( '⭐ keep: a kept graph as a {{Trophy}} line on a shelf', () => {
+	assert.equal( K.graphTrophyLine( { by: 'SkymanJenkins', link: '/bacon/c4f9qk2mzx7', title: 'Me to Monroe', from: 'Skyler Golden',
+		to: 'Bill Monroe', saved: '2026-12-18' } ),
+	'{{Trophy|kind=graph|title=Me to Monroe|by=SkymanJenkins|saved=2026-12-18|from=Skyler Golden|to=Bill Monroe|link=/bacon/c4f9qk2mzx7}}' );
+	// nothing that would end the card early, or be read as markup; a link that isn't a kept graph's isn't written
+	const line = K.graphTrophyLine( { by: 'x', link: 'https://elsewhere.example/', note: 'a }} b | [[c]] <d>' } );
+	assert.equal( line, '{{Trophy|kind=graph|by=x|note=a b c d}}' );
+	assert.equal( K.trophyClean( 'x'.repeat( 99 ), 10 ).length, 10 );
+	assert.equal( K.shelfOf( 'JMyles' ), 'User:JMyles/Rabbitholes' );
+	assert.equal( K.shelfFace( K.shelfOf( 'JMyles' ) ), '{{Trophy case|from=User:JMyles/Rabbitholes/shelf}}\n' );
+} );

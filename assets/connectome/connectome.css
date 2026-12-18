@@ -1355,6 +1355,45 @@ body.mini #g { cursor: pointer; }
 	white-space: nowrap;
 	cursor: pointer;
 }
+#keepg {
+	flex: none;
+	min-width: 28px;
+	height: 26px;
+	padding: 0 6px;
+	border: 1px solid var( --axis );
+	border-radius: 6px;
+	background: var( --surface );
+	font: 14px/1 var( --ui );
+	cursor: pointer;
+}
+#keepg:hover { background: var( --hover ); }
+#keepg[hidden] { display: none; }
+#qrbox.tight:not( .big ) #keepg { min-width: 24px; height: 24px; padding: 0 4px; font-size: 12px; opacity: .8; }
+/* ⭐'s box, over the corner it was asked from. */
+#keepbox {
+	position: absolute;
+	right: 8px;
+	bottom: calc( var( --path, 0px ) + 40px );
+	z-index: 8;
+	width: min( 280px, calc( 100% - 16px ) );
+	box-sizing: border-box;
+	padding: 10px 12px;
+	border: 1px solid var( --axis );
+	border-radius: 8px;
+	background: var( --surface );
+	color: var( --ink );
+	font: 13px/1.4 var( --ui );
+	box-shadow: 0 6px 18px rgba( 0, 0, 0, .18 );
+}
+#keepbox[hidden] { display: none; }
+#keepbox .keep-top { font-weight: 600; margin-bottom: 6px; }
+#keepbox label { display: block; margin-bottom: 6px; }
+#keepbox input:not( [type=checkbox] ) { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font: inherit; padding: 3px 5px; }
+#keepbox .keep-act { display: flex; justify-content: flex-end; gap: 8px; }
+#keepbox button { font: inherit; cursor: pointer; }
+#keepbox .keep-err { margin-top: 6px; color: #b03a2e; }
+#keepbox .keep-err:empty { display: none; }
+#keepbox a { color: var( --link ); }
 #share:hover { background: var( --hover ); }
 #share:disabled { opacity: .5; cursor: progress; }
 #share[hidden] { display: none; }

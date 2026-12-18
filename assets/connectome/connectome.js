@@ -7280,6 +7280,90 @@ function onShare() {
 }
 
 /**
+ * ⭐ keep (Skyler, #general, 18 Dec 2026): this graph onto your shelf on PickiPedia, and into the Trophy case if you
+ * post it. It is kept as 🔗 keeps it (share: Bacon:<id>), then one {{Trophy}} line naming /bacon/<id> goes onto
+ * User:<you>/Rabbitholes/shelf, and onto Trophy case/shelf; each shelf's front page is made the first time. All of
+ * it as you, signed in: nobody's bot keeps it for you (connectome-core.js: graphTrophyLine).
+ */
+async function keepGraph( { title, note, post } ) {
+	const who = await wiki( { action: 'query', meta: 'userinfo|tokens', type: 'csrf' } );
+	if ( who.query.userinfo.anon ) {
+		return { how: 'login' };
+	}
+	const user = who.query.userinfo.name, token = who.query.tokens.csrftoken;
+	const kept = await share();
+	const link = new URL( kept.url ).pathname.replace( /\/$/, '' );
+	const kind = K.kindOf( view );
+	const line = K.graphTrophyLine( { by: user, link, title, note, saved: new Date().toISOString().slice( 0, 10 ),
+		from: kind === 'r' || kind === 'c' ? first( view.a ) : '', to: kind === 'r' ? first( view.b ) : '' } );
+	const edit = ( fields ) => wiki( Object.assign( { action: 'edit', assert: 'user', token }, fields ), true );
+	const face = ( page ) => edit( { title: page, text: K.shelfFace( page ), createonly: 1, summary: 'A shelf for kept rabbitholes and graphs, from the bacon graph' } )
+		.catch( () => null );
+	const mine = K.shelfOf( user );
+	const put = await edit( { title: mine + '/shelf', appendtext: '\n' + line, summary: 'Kept a bacon graph' } );
+	if ( !( put.edit && put.edit.result === 'Success' ) ) {
+		throw new Error( put.error ? put.error.info || put.error.code : 'the wiki kept nothing' );
+	}
+	await face( mine );
+	let posted = false;
+	if ( post ) {
+		const shared = await edit( { title: K.TROPHY_CASE + '/shelf', appendtext: '\n' + line, summary: 'Posted a kept bacon graph to the Trophy case' } );
+		posted = !!( shared.edit && shared.edit.result === 'Success' );
+		if ( posted ) {
+			await face( K.TROPHY_CASE );
+		}
+	}
+	return { how: 'kept', user, posted };
+}
+
+const wikiHref = ( title ) => '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ).replace( /%2F/g, '/' ).replace( /%3A/g, ':' );
+
+/** ⭐: the box, to name it and keep it. */
+function onKeep() {
+	const box = $( 'keepbox' );
+	if ( !box.hidden ) {
+		box.hidden = true;
+		return;
+	}
+	const said = ( document.querySelector( '#say h1' ) || {} ).textContent || '';
+	const title = h( 'input', { maxlength: 80, placeholder: K.trophyClean( said, 80 ) } );
+	const note = h( 'input', { maxlength: 280, placeholder: 'optional' } );
+	const post = h( 'input', { type: 'checkbox' } );
+	post.checked = true;
+	const go = h( 'button', { type: 'submit' }, 'Keep it' );
+	const err = h( 'div', { class: 'keep-err', role: 'status' } );
+	const form = h( 'form', { onsubmit: async ( e ) => {
+		e.preventDefault();
+		go.disabled = true;
+		go.textContent = 'Keeping…';
+		err.textContent = '';
+		try {
+			const r = await keepGraph( { title: title.value || title.placeholder, note: note.value, post: post.checked } );
+			if ( r.how === 'login' ) {
+				box.replaceChildren( h( 'a', { href: '/index.php?title=Special:UserLogin', target: '_blank', rel: 'noopener' }, 'Sign in to PickiPedia' ),
+					' to keep it, then ⭐ again.' );
+				return;
+			}
+			box.replaceChildren( h( 'b', null, 'Kept.' ), ' On ', h( 'a', { href: wikiHref( K.shelfOf( r.user ) ), target: '_blank', rel: 'noopener' }, 'your shelf' ),
+				r.posted ? [ ' and in the ', h( 'a', { href: wikiHref( K.TROPHY_CASE ), target: '_blank', rel: 'noopener' }, 'Trophy case' ) ] : '', '.' );
+		} catch ( e2 ) {
+			console.error( e2 );
+			err.textContent = "PickiPedia didn't keep it: " + ( ( e2 && e2.message ) || e2 ) + '.';
+			go.disabled = false;
+			go.textContent = 'Keep it';
+		}
+	} },
+	h( 'label', null, 'Call it', title ),
+	h( 'label', null, 'A line of your own', note ),
+	h( 'label', { class: 'keep-post' }, post, ' Post it in the Trophy case too' ),
+	h( 'div', { class: 'keep-act' }, h( 'button', { type: 'button', onclick: () => ( box.hidden = true ) }, 'Not now' ), go ),
+	err );
+	box.replaceChildren( h( 'div', { class: 'keep-top' }, '⭐ Keep this graph' ), form );
+	box.hidden = false;
+	title.focus();
+}
+
+/**
  * The note that says the link, shown for a quarter of a minute: just above the QR code's corner, where the 🔗 is
  * (Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area - to the left at first, and then
  * in the QR code area if you click."), whether the code is small or opened. Where no code is in sight (the Oracle's
@@ -8169,6 +8253,7 @@ function keptSay() {
 	const box = $( 'kept' );
 	box.hidden = !KEPT;
 	$( 'share' ).hidden = MINI || !K.kindOf( view );
+	$( 'keepg' ).hidden = $( 'share' ).hidden;
 	for ( const it of live.line.values() ) {
 		const d = it.d, st = KEPT && d && d.stands === 'tie' ? KEPT.since.state.get( K.pairName( first( d.u ), first( d.v ) ) ) : '';
 		it.el.classList.toggle( 'kept-changed', st === 'changed' );
@@ -9295,6 +9380,7 @@ $( 'pathx' ).firstElementChild.addEventListener( 'click', () => {
 	stamp( false );
 } );
 $( 'share' ).addEventListener( 'click', onShare );
+$( 'keepg' ).addEventListener( 'click', onKeep );
 $( 'qr' ).addEventListener( 'click', () => {
 	$( 'qrbox' ).classList.toggle( 'big' );
 	$( 'shared' ).hidden = true;                                     // the note stood by the corner as it was

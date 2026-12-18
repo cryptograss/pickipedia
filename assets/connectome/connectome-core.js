@@ -4252,3 +4252,53 @@ export function qrPath( code ) {
 	} ) );
 	return { d, side: code.size + 8 };
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+ * ⭐ keep a graph (Skyler, #general, 18 Dec 2026: a "trophy page" for rabbitholes and bacon graphs, "displayed
+ * in a nice way that would make users proud to 'post'", with "a public spot"). The graph is kept as 🔗 keeps it
+ * (Bacon:<id>), and one {{Trophy}} line naming it goes onto the person's shelf, User:<them>/Rabbitholes/shelf,
+ * and onto Trophy case/shelf if they post it. Module:Trophy (lua/pickipedia/trophy.lua) draws the cards. Rabbithole's
+ * ⭐ writes the same lines for a rabbithole (rabbithole's src/trophy.js).
+ * --------------------------------------------------------------------------------------------------------- */
+
+export const TROPHY_CASE = 'Trophy case';
+
+/** Whose shelf: the page in front, whose lines are on its /shelf. */
+export function shelfOf( user ) {
+	return 'User:' + user + '/Rabbitholes';
+}
+
+/** What's in front of a shelf: the module's board and cards, read from the shelf's lines. */
+export function shelfFace( shelf ) {
+	return '{{Trophy case|from=' + shelf + '/shelf}}\n';
+}
+
+/** A value as a card can hold it: one line, none of |, braces, brackets or angle brackets (each would end the
+ * card early, or be read as markup), at most `most` long. */
+export function trophyClean( value, most = 80 ) {
+	const s = String( value === null || value === undefined ? '' : value ).replace( /[|{}[\]<>]/g, ' ' ).replace( /\s+/g, ' ' ).trim();
+	return s.length > most ? s.slice( 0, most - 1 ).trimEnd() + '…' : s;
+}
+
+/** The {{Trophy}} line for a kept graph: its link (/bacon/<id>), and the one or two pickers it is about. */
+export function graphTrophyLine( { by, link, title = '', note = '', from = '', to = '', saved = '' } ) {
+	const parts = [ 'kind=graph' ];
+	const add = ( name, value, most ) => {
+		const v = trophyClean( value, most );
+		if ( v ) {
+			parts.push( name + '=' + v );
+		}
+	};
+	add( 'title', title );
+	add( 'by', by );
+	if ( /^\d{4}-\d\d-\d\d$/.test( saved ) ) {
+		parts.push( 'saved=' + saved );
+	}
+	add( 'from', from );
+	add( 'to', to );
+	add( 'note', note, 280 );
+	if ( /^\/bacon\/[0-9a-z]+$/.test( link ) ) {
+		parts.push( 'link=' + link );
+	}
+	return '{{Trophy|' + parts.join( '|' ) + '}}';
+}

@@ -194,9 +194,13 @@ local function cardText( args )
 			table.insert( chain, '<span class="pp-trophy-song">' .. songLink( s.song ) .. '</span>' )
 		end
 		table.insert( out, '<div class="pp-trophy-chain">' .. table.concat( chain, ' ' ) .. '</div>' )
-	elseif kind == 'graph' then
-		table.insert( out, '<div class="pp-trophy-chain"><span class="pp-trophy-song">' .. linked( args.from )
-			.. '</span><span class="pp-trophy-via">↔</span><span class="pp-trophy-song">' .. linked( args.to ) .. '</span></div>' )
+	elseif kind == 'graph' and trim( args.from ) ~= '' then
+		-- Between two pickers, or one picker's company (no |to=).
+		local chain = '<span class="pp-trophy-song">' .. linked( args.from ) .. '</span>'
+		if trim( args.to ) ~= '' then
+			chain = chain .. ' <span class="pp-trophy-via">↔</span> <span class="pp-trophy-song">' .. linked( args.to ) .. '</span>'
+		end
+		table.insert( out, '<div class="pp-trophy-chain">' .. chain .. '</div>' )
 	end
 	if args.note and args.note ~= '' then
 		table.insert( out, '<div class="pp-trophy-note">' .. plain( args.note ) .. '</div>' )
