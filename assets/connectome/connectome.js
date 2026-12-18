@@ -5368,7 +5368,7 @@ const draw = {
 			g.appendChild( rabbit( 0.95 ) );
 		} else if ( inst ) {
 			const size = R * 1.42;
-			const img = s( 'image', { href: ICON + encodeURIComponent( inst.replace( / /g, '_' ) ) + '.png', x: -size / 2, y: -size / 2,
+			const img = s( 'image', { href: ICON + encodeURIComponent( inst.replace( / /g, '_' ) ) + '.png&width=120', x: -size / 2, y: -size / 2,
 				width: size, height: size, 'aria-hidden': 'true' } );
 			img.addEventListener( 'error', () => {
 				img.replaceWith( s( 'circle', { class: 'dot', r: 4 } ) );
