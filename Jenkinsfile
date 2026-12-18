@@ -555,6 +555,50 @@ REQS
             }
         }
 
+        stage('Scenes') {
+            // The Scene Dumb (Justin, VersionControl:Contemplations/Scene metadata ingestion, 18 Dec 2026):
+            // what's on in each scene, read from the calendars its rooms already keep (tools/scene_dumb.py).
+            // The wiki says what to read: a page in Category:Scenes with a timezone=, its rooms' calendar=
+            // lines, its own listings. Each build surveys those pages, fetches the calendars whose kept copy
+            // is six hours old, for 25 seconds at most (robots.txt asked first, one request a second a host,
+            // nothing inside our own network), and builds one file a scene from what is kept: so a calendar
+            // that is slow or down leaves the last copy standing, and no deploy waits on somebody's site.
+            // The files are published at assets/scenes/, for anything that wants them, and written to
+            // Module:Scene/<Scene>.json, where the scene's own page draws them, only when their nights
+            // changed. That write needs a bot login in Jenkins' environment (SCENE_DUMB_BOT_USER,
+            // SCENE_DUMB_BOT_PASSWORD); until it has one of its own it uses the walk's (as album_art.py
+            // does), and with neither it says how many files wait and writes nothing.
+            // A failure marks the build unstable and leaves the pages as they were: the wiki still deploys.
+            steps {
+                catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+                    sh '''#!/bin/bash
+                        set -e
+                        CACHE="/var/jenkins_home/shared/scenes"
+                        OUT="${MW_DIR}/assets/scenes"
+                        mkdir -p "${CACHE}" "${OUT}"
+                        cd "${WORKSPACE}/tools"
+
+                        python3 scene_dumb.py survey --cache "${CACHE}"
+
+                        FETCHED=0
+                        timeout 120 python3 scene_dumb.py fetch --cache "${CACHE}" --budget 25 || FETCHED=$?
+                        if [ "${FETCHED}" -eq 124 ]; then
+                            echo "Scene Dumb: the fetch ran past 120 seconds and was stopped; building from what is kept"
+                        elif [ "${FETCHED}" -ne 0 ]; then
+                            echo "Scene Dumb: the fetch failed (${FETCHED}); building from what is kept"
+                        fi
+
+                        python3 scene_dumb.py build --cache "${CACHE}" --out "${OUT}"
+
+                        export SCENE_DUMB_BOT_USER="${SCENE_DUMB_BOT_USER:-${CONNECTOME_WALK_BOT_USER:-}}"
+                        export SCENE_DUMB_BOT_PASSWORD="${SCENE_DUMB_BOT_PASSWORD:-${CONNECTOME_WALK_BOT_PASSWORD:-}}"
+                        timeout 120 python3 scene_dumb.py publish --out "${OUT}" \\
+                            || echo "Scene Dumb: the wiki's pages were not written; the build goes on"
+                    '''
+                }
+            }
+        }
+
         stage('Copy Chain Data') {
             steps {
                 sh '''#!/bin/bash
