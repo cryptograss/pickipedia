@@ -1223,7 +1223,8 @@ function endsNamed( a, b, en ) {
  * What a hop of a lit way is, said on it: where a pill is clear of the pickers, names and pills already set down, a
  * briefer one where the full one finds nowhere, and then the least it can say (a show its night alone). A hop with
  * no room even for that says nothing here: the line is still the tie, and a click on it opens its two pickers.
- * opts, for a hop of another way across (farScene): plain, one line only; o, how strongly it is drawn; delay.
+ * opts, for a hop of another way across (farScene): plain, one line only; o, how strongly it is drawn; delay;
+ * within, [ x1, x2 ] that the pill and its margin must lie between.
  *
  * It used to end by lapping a show's pill 17px onto the hop's own two pickers, so a show kept its night however
  * short the hop: on the running site that put a label's body into a face on 3 of 60 pairs (21 Nov 2026), up to
@@ -1231,7 +1232,10 @@ function endsNamed( a, b, en ) {
  * rim of a picker's ground and no more.
  */
 function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
-	const free = ( box ) => !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+	// (within: the stretch across the frame that the pill must keep to, where the line it is on runs on this arc
+	// for only part of the hop: a branch of a trunk, which leaves the trunk across its fellows' rows)
+	const free = ( box ) => ( !opts.within || ( box.x1 >= opts.within[ 0 ] && box.x2 <= opts.within[ 1 ] ) ) &&
+		!lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
 	const pad = opts.plain ? 6 : 3;                                  // another way's pill keeps further off: its hop is not the one being read
 	const boxAt = ( p, w, half ) => ( { x1: p.x - w / 2 - pad, y1: p.y - half - ( pad - 3 ), x2: p.x + w / 2 + pad, y2: p.y + half + ( pad - 3 ) } );
 	const put = ( p, part, box, bare, by ) => {
@@ -1465,6 +1469,7 @@ function pairScene( a, b, rec, plain ) {
 
 	addEnds( sc, a, b, lay, en, W );
 	const bow = ( st, t1, t2 ) => K.arcBow( lay.A, lay.B, st.h, t1, t2 );
+	const branchSays = [];                                           // what the branches of a trunk say at an end where the trunk says nothing: set down last
 	is.forEach( ( x, i ) => {
 		const st = lay.strands[ i ];
 		if ( !st ) {
@@ -1496,7 +1501,28 @@ function pairScene( a, b, rec, plain ) {
 							e: say, u: id, v: x.members[ 0 ].id, o: picked ? 0.4 : 1, delay: 150 + i * 30, play: fit.play, song: fit.song } );
 					}
 				} else {
-					sc.lines.set( 'tk' + end + i, Object.assign( { tie: { ev: [], played: ties.every( ( t ) => t.played ), tier: Math.min( ...ties.map( ( t ) => t.tier ) ) }, stands: 'tie', quiet: true }, more ) );
+					// Nothing joins all of them to this end: the stretch is their several ties run as one line, and no
+					// connection of its own. It is drawn as the least of them is (K.bundleShade: it was gold whatever
+					// they were), a pointer on it is told who they are and what each is by (aBundle: it answered as
+					// the end itself), and each branch says its own tie where its level run has the room (Justin,
+					// #connectome, 18 Dec 2026, 23:25Z: "why is the leftmost part of it orange? And for forks like
+					// this, how can one tell what the connection is which is being depicted?").
+					sc.lines.set( 'tk' + end + i, Object.assign( { tie: { ev: [], played: ties.every( ( t ) => t.played ), tier: Math.min( ...ties.map( ( t ) => t.tier ) ) }, stands: 'tie', quiet: true,
+						hue: K.bundleShade( ties, G.music ), bundle: x.members.map( ( m, k ) => ( { id: m.id, tie: ties[ k ] } ) ) }, more ) );
+					if ( !small ) {
+						x.members.forEach( ( m, k ) => {
+							// A branch keeps to its picker's own arc for all but the TURN of it nearest the fork (K.run),
+							// where it crosses the rows of the branches between: what it says goes on that level run and
+							// nowhere else, short of its picker's circle. One line, as another way's hop says (farScene),
+							// and after the lit way's rainbows have their places.
+							const row = gr.rows[ k ], t1 = end === 'a' ? gr.tF + ( gr.tM - gr.tF ) * TURN : gr.tM, t2 = end === 'a' ? gr.tM : gr.tJ - ( gr.tJ - gr.tM ) * TURN;
+							const x1 = K.onArc( lay.A, lay.B, row.h, t1 ).x + ( end === 'a' ? 0 : R_OF( m.id ) + 4 ), x2 = K.onArc( lay.A, lay.B, row.h, t2 ).x - ( end === 'a' ? R_OF( m.id ) + 4 : 0 );
+							const level = x2 - x1 - 12;                               // less a pill's margin at each end (sayHop)
+							if ( level >= 64 ) {
+								branchSays.push( () => sayHop( sc, lay, row.h, t1, t2, id, m.id, ties[ k ], Math.min( 270 * Math.max( 1, T / TEXT ), level ), { plain: true, within: [ x1, x2 ], o: picked ? 0.4 : 1, delay: 190 + i * 30 + k * 20 } ) );
+							}
+						} );
+					}
 				}
 			}
 			return;
@@ -1549,6 +1575,7 @@ function pairScene( a, b, rec, plain ) {
 	// another turn: each hop's rainbow begun further into its list, as farScene's
 	const lens = ( scene, into, skips ) => hopLenses( scene, into, litChain, between, W, H, TOP, BOTTOM, skips );
 	const over = hopsLit && lay.strands[ 0 ] ? lens( sc, lay, turnSkips( ( skips ) => lens( newScene(), Object.assign( {}, lay, { taken: lay.taken.slice() } ), skips ).per ) ) : { round: 0, per: [] };
+	branchSays.forEach( ( say ) => say() );
 	sc.pool = everyone;
 	sc.tie = whole;
 	sc.lit = lit;
@@ -8750,7 +8777,25 @@ function aSpoke( d ) {
 			showView( view ) ? ( end.stands === 'act' ? 'on the bill that night' : end.stands === 'venue' ? 'where it was' : 'on stage that night' ) : '';
 	return Object.assign( {}, w, { lines: [ why, ...w.lines ] } );
 }
+/**
+ * Several ties run as one line: a trunk's stretch at the end where nothing joins all of its pickers to that end
+ * (pairScene; Justin, #connectome, 18 Dec 2026, 23:25Z: "for forks like this, how can one tell what the connection
+ * is which is being depicted?"). It is no connection of its own, and says so: who the ties are with, and the first
+ * thing each stands on. A click opens the end and the first of them; the rest are ways on, as with several pickers
+ * on one line (aPickerBetween).
+ */
+function aBundle( d ) {
+	const end = first( d.u ), n = d.bundle.length;
+	const of = ( x ) => first( x.id ) + ( x.tie.ev.length ? ': ' + K.clip( K.naming( G, x.tie.ev[ 0 ] ).short, 40 ) + ( x.tie.ev.length > 1 ? `, and ${ x.tie.ev.length - 1 } more` : '' ) : '' );
+	return { kind: K.plural( n, 'line' ) + ' run as one', title: `${ end } and ${ K.plural( n, 'picker' ) }`,
+		lines: [ 'no one show or record joins them all', ...d.bundle.map( of ) ],
+		hint: `click: open ${ end } & ${ first( d.bundle[ 0 ].id ) }`, choice: n > 1,
+		acts: d.bundle.map( ( x ) => act( `${ end } & ${ first( x.id ) }`, () => go( { a: d.u, b: x.id } ) ) ) };
+}
 function aLine( d ) {
+	if ( d.bundle ) {
+		return aBundle( d );
+	}
 	// a step further out from the one in the middle; round a song or a page nobody is in the middle, and it is the two's own tie
 	if ( d.role === 'far' && view.a !== undefined && !view.x && view.m === undefined && view.cut === undefined && view.pg === undefined ) {
 		return aFarLine( d );

@@ -696,6 +696,19 @@ export function tieShade( tie, music ) {
 }
 
 /**
+ * The colour of several ties run as one line: a trunk's stretch at the end where no one show or record joins all of
+ * its pickers to that end, so that it says nothing (pairScene). It is the colour of the tie among them that comes
+ * last, so the line claims no more than every one of them has. Until 18 Dec 2026 such a line was handed to tieShade
+ * with a tier and nothing in it, and was "drawn as a track was": gold from Billy Strings to three pickers he has
+ * shared stages with and no studio track, whose own lines on from the fork are green (Justin, #connectome,
+ * 23:25Z: "why is the leftmost part of it orange?").
+ */
+export function bundleShade( ties, music ) {
+	const of = ties.map( ( t ) => tieShade( t, music ) );
+	return [ 't0', 'pd', 'fr', 'pr', 'fs', 'ft', 'ps', 'pt' ].find( ( x ) => of.includes( x ) ) || 't0';
+}
+
+/**
  * Seats kept out of a name's row (Justin, #connectome, 28 Nov 2026, 00:51Z: "Dee's and Geoff are kinda smushed
  * together"): a point standing in the row a name is written on, nearer the name's middle than its end and `off`
  * more, is moved out past that end on its own side; where the frame has no room there, up over the row or down
