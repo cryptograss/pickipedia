@@ -111,13 +111,23 @@ session details and not players is read from `lua/pickipedia/studio.lua` in
 the checkout, so a wiki still running an older module fails. It only reads.
 Run it against a preview before a deploy and against the wiki after one.
 
+One of its checks is of the bacon graphs, not the modules: `graph.json`, as
+the wiki serves it, has each pair of pickers in one row of its ties, and no
+row ties a picker to themselves. The viewer files a row under both of its
+pickers, so a pair's second row takes the first one's place. On 17 Dec 2026
+that hid what 18 pairs of bandmates had played together, and the tools' tests
+passed. It runs only without `--page`.
+
 **Where they run.** `ci/test`, at the repository's root, runs the first kind
 on every branch pushed to githouse, with the Lua interpreter Scribunto ships,
 and the result is the branch's badge on the ramp. GitHub's `checks` workflow
 runs them too. The Jenkinsfile's gate runs every `tests/check-*.lua` only if
 the build host has a `lua`, and maybelle's has none: the build's console says
-"no lua interpreter; skipping the module checks". Nothing runs `smoke.py` by
-itself yet.
+"no lua interpreter; skipping the module checks". `smoke.py` runs after a
+wiki deploy, against the live wiki (maybelle-config's `smoke-pickipedia.sh`):
+once for each commit it hasn't checked, and hourly otherwise. Its tally is a
+SMOKE line in the deploy log, which cron-health's "pickipedia smoke" stage
+reads, and #ops is told when that turns red or green.
 
 One more needs docker, and is a local tool rather than a CI step:
 

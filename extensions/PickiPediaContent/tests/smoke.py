@@ -18,10 +18,15 @@ ones tests/check-classes.php holds to the stylesheet), and three things of
 MediaWiki's: a link's title names its page, a page says its wgPageName and wgAction,
 and api.php.
 
+One check isn't of the modules: the bacon graphs' graph.json, as the wiki serves it,
+holds each pair of pickers in one row of its ties, and no row ties a picker to
+themselves. The viewer files a row under its two pickers, so a second row for a pair
+takes the first one's place (see graph(), below).
+
     tests/smoke.py                              the live wiki
     tests/smoke.py --wiki http://host:4010      a preview
     tests/smoke.py -v                           every check, not only each page's tally
-    tests/smoke.py --page "Song:August"         one page (repeatable)
+    tests/smoke.py --page "Song:August"         one page (repeatable); no graph.json
 
 It only reads: GET requests, no sign-in, nothing saved. Sources that no page has
 (a cut nobody can identify, a lineup with nobody in it) go through the parser with
@@ -529,6 +534,54 @@ def unwritten(wiki, tally, session):
     tally.page('unwritten sources', '7 sources')
 
 
+GRAPH = '/assets/connectome/graph.json'
+
+
+def graph(wiki, tally):
+    """graph.json as served: each pair of pickers in one row of its ties, and nobody tied to themselves.
+
+    The viewer files each row under both of its pickers (connectome-core.js: adj[a].set(b, tie), and the same for b),
+    so when a pair has two rows, the one read last takes the other's place. pickipedia:blu/band-eras did that on
+    17 Dec 2026: 18 pairs of bandmates had one row for what they played together and one for their lineup, and the
+    graph showed only the lineup. Ronnie and Rob McCoury had 3 entries where they should have had 67. The tools'
+    tests had no pair given in both orders, so they passed. This check counts what was actually built and served.
+    """
+    print('\nThe bacon graphs: ' + GRAPH + ' as served')
+    status, body = wiki.opens(GRAPH)
+    tally.check('graph.json is served', status == 200, f'HTTP {status}')
+    if status != 200:
+        tally.page('graph.json', f'HTTP {status}')
+        return
+    try:
+        built = json.loads(body)
+        people, ties = [p[0] for p in built['people']], [(t[0], t[1]) for t in built['ties']]
+    except (ValueError, KeyError, TypeError, IndexError) as e:
+        tally.check('graph.json has its pickers and their ties', False, repr(e)[:200])
+        tally.page('graph.json', 'not a graph')
+        return
+    name = lambda i: people[i] if isinstance(i, int) and 0 <= i < len(people) else f'#{i}'
+    pairs = lambda n: f'{n} pair' + ('' if n == 1 else 's')
+    rows = {}
+    for a, b in ties:
+        if a != b:
+            pair = (min(a, b), max(a, b))
+            rows[pair] = rows.get(pair, 0) + 1
+    twice = sorted((pair, n) for pair, n in rows.items() if n > 1)
+    tally.check('each pair of pickers is one row', not twice,
+                f'{pairs(len(twice))} in more than one row: '
+                + '; '.join(f'{name(a)} and {name(b)} ({n} rows)' for (a, b), n in twice[:5])
+                + ('; …' if len(twice) > 5 else ''))
+    alone = sorted({a for a, b in ties if a == b})
+    tally.check('no row ties a picker to themselves', not alone,
+                f'{len(alone)} tied to themselves: ' + '; '.join(name(a) for a in alone[:5]) + ('; …' if len(alone) > 5 else ''))
+    said = [f'{len(ties)} ties among {len(people)} pickers']
+    if twice:
+        said.append(f'{pairs(len(twice))} in more than one row, as {name(twice[0][0][0])} and {name(twice[0][0][1])}')
+    if alone:
+        said.append(f'{len(alone)} tied to themselves, as {name(alone[0])}')
+    tally.page('graph.json', ', '.join(said))
+
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
@@ -545,6 +598,7 @@ def main():
     lineups(wiki, tally, args.page)
     if not args.page:
         unwritten(wiki, tally, session)
+        graph(wiki, tally)
     print(f'\n{tally.ran} checks: ' + ('all passed.' if not tally.failed else f'{tally.failed} FAILED'))
     sys.exit(1 if tally.failed else 0)
 
