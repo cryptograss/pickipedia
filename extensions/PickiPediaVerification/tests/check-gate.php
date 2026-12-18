@@ -268,6 +268,52 @@ namespace {
 	check( 'creating a page of marked prose is accepted',
 		gate( null, "{{Bot_proposes|He plays a 1923 Loar.|by=Magent}}" ) === null );
 
+	echo "\nVersionControl: gated, but for the pages a machine rewrites, by title:\n";
+
+	// Read from LocalSettings.php itself, so what is checked is what deploys.
+	$settings = file_get_contents( __DIR__ . '/../../../LocalSettings.php' );
+	preg_match( '/^\$wgPickiPediaVerificationNamespaces = \[([^\]]*)\];/m', $settings, $gated );
+	preg_match( '/^\$wgPickiPediaVerificationStrictNamespaces = \[([^\]]*)\];/m', $settings, $strictNs );
+	preg_match( '/^\$wgPickiPediaVerificationExemptTitles = \[(.*?)^\];/ms', $settings, $exemptBlock );
+	preg_match_all( "/'([^']+)'/", $exemptBlock[1] ?? '', $found );
+	$exemptTitles = $found[1];
+	$exempt = static fn ( string $t ): bool =>
+		\MediaWiki\Extension\PickiPediaVerification\Hooks::isExemptTitle( $t, $exemptTitles );
+
+	check( 'VersionControl is a gated namespace',
+		strpos( $gated[1] ?? '', 'NS_VERSIONCONTROL' ) !== false, $gated[0] ?? 'no line' );
+	check( 'and not a strict one: a working document may lose a line, as in the main namespace',
+		strpos( $strictNs[1] ?? '', 'NS_VERSIONCONTROL' ) === false, $strictNs[0] ?? 'no line' );
+	foreach ( [
+		'VersionControl:PRs/magenta/436',            // pr_cards.py's own title
+		'VersionControl:PRs/justinholmes.com/298',
+		'VersionControl:Branches/magenta/re/foo',
+		'VersionControl:Issues/arthel/12',
+		'VersionControl:Deploys/hunter/26633245',
+		'VersionControl:Todo/ramp',
+		'VersionControl:Todo/interfaces.usage',      // a thread's list
+	] as $t ) {
+		check( "$t is exempt", $exempt( $t ) );
+	}
+	foreach ( [
+		'VersionControl:Contemplations/Deep search',
+		'VersionControl:Deep search',
+		'VersionControl:PRs',                        // an index a person writes
+		'VersionControl:Todo/ramp/notes',            // beneath a list is not the list
+		'VersionControl:Notes on PRs/magenta',
+		'Cryptograss:PRs/magenta/436',               // another namespace's look-alike
+		'Main Page',
+	] as $t ) {
+		check( "$t is not", !$exempt( $t ) );
+	}
+	check( "so a contemplation's unmarked prose is REJECTED",
+		!$exempt( 'VersionControl:Contemplations/Deep search' )
+			&& gate( null, "Deep search reads the wiki, the graphs and the record at once." ) !== null );
+	check( 'and marked, accepted',
+		gate( null, "{{Bot_proposes|Deep search reads the wiki, the graphs and the record at once.|by=Re}}" ) === null );
+	check( 'a pattern that is not a pattern matches nothing, and says nothing',
+		!\MediaWiki\Extension\PickiPediaVerification\Hooks::isExemptTitle( 'VersionControl:PRs/x/1', [ 'not a regex' ] ) );
+
 	echo "\nThe rejection says which line:\n";
 
 	$offender = gate( $pending, $pending . "\nHe was convicted of grand larceny in 1998." );

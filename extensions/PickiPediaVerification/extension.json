@@ -69,6 +69,10 @@
 			"value": [],
 			"description": "Namespaces where a bot edit may not remove or move an existing line either, unless the removal is proposed (<proposed action=\"remove\">); a subset of PickiPediaVerificationNamespaces"
 		},
+		"PickiPediaVerificationExemptTitles": {
+			"value": [],
+			"description": "Pages exempt by title inside the gated namespaces: PCRE patterns, with delimiters, matched against the prefixed title (spaces, not underscores). For pages a machine rewrites whole (VersionControl's copies) and the Moods' to-do lists."
+		},
 		"PickiPediaVerificationTemplate": {
 			"value": "Bot_proposes",
 			"description": "Template to wrap bot edits with"

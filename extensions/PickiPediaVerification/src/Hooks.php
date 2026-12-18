@@ -65,6 +65,16 @@ class Hooks implements EditFilterMergedContentHook {
 			return true;
 		}
 
+		// Pages a machine writes inside a gated namespace: copies of what lives
+		// elsewhere, rewritten whole at every sync, where a verify would be wiped
+		// at the next copy (VersionControl's PRs, Branches, Issues, Deploys), and
+		// the Moods' to-do lists. Exempt by title, not by namespace, so prose
+		// beside them (a contemplation) is gated (Justin, #ramp, 15 Dec 2026).
+		if ( self::isExemptTitle( $title->getPrefixedText(),
+			$config->get( 'PickiPediaVerificationExemptTitles' ) ) ) {
+			return true;
+		}
+
 		// Check if user is in a bot group
 		if ( !$this->isVerificationRequired( $user, $config ) ) {
 			return true;
@@ -131,6 +141,25 @@ class Hooks implements EditFilterMergedContentHook {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether a page is exempt by its title: any of the patterns (PCRE, with
+	 * delimiters) matches its prefixed text, as MediaWiki writes it (the
+	 * namespace's canonical name, spaces not underscores). Public and static so
+	 * tests/check-gate.php can ask it without a wiki.
+	 *
+	 * @param string $prefixedText e.g. "VersionControl:PRs/magenta/436"
+	 * @param array $patterns $wgPickiPediaVerificationExemptTitles
+	 * @return bool
+	 */
+	public static function isExemptTitle( string $prefixedText, array $patterns ): bool {
+		foreach ( $patterns as $pattern ) {
+			if ( @preg_match( $pattern, $prefixedText ) === 1 ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
