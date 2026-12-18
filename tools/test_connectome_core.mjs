@@ -425,6 +425,48 @@ test( 'another turn of the ways across: the first stays while the rest come roun
 	assert.equal( K.routes( g, 0, 1 ).turns, 1, 'one hop apart: nothing to turn' );
 } );
 
+// Ways longer than the shortest (Justin, #connectome, 18 Dec 2026, 17:59Z: "If two pickers have a single one-hop, I
+// don't want to only see that (at least not most of the time), I also want to see the 2-hops and 3-hops"). A to B by
+// M alone; by X and Y; by E and G; by P, Q and R; and by E, F and G, which is the way by E and G with a detour.
+test( 'longer ways across: where the shortest are few, or asked for outright; none with a shortcut inside it', () => {
+	const names = [ 'A', 'M', 'B', 'X', 'Y', 'P', 'Q', 'R', 'E', 'F', 'G', 'M2', 'M3' ], m = [ 'lma:t', 'show', 'Band', '2020-01-01', 'A tape', 2, 'https://archive.org/details/t', '' ];
+	const t = ( u, v, w ) => [ u, v, [ [ 0, 2, w, [] ] ] ];
+	const ties = [ t( 0, 1, 9 ), t( 1, 2, 9 ), t( 0, 3, 5 ), t( 3, 4, 5 ), t( 4, 2, 5 ), t( 0, 5, 3 ), t( 5, 6, 3 ), t( 6, 7, 3 ), t( 7, 2, 3 ),
+		t( 0, 8, 2 ), t( 8, 9, 2 ), t( 9, 10, 2 ), t( 10, 2, 2 ), t( 8, 10, 2 ) ];
+	const build = ( more ) => K.build( { v: 1, built: '2026-12-18', month: '2026-12', featured: [], people: names.map( ( n ) => [ n, 0, '' ] ), music: [ m ], cast: [ [] ],
+		ties: ties.concat( more ), songs: {}, plays: {} } );
+	const one = build( [] ), three = build( [ t( 0, 11, 8 ), t( 11, 2, 8 ), t( 0, 12, 7 ), t( 12, 2, 7 ) ] );
+	const says = ( r ) => r.chains.map( ( c ) => c.slice( 1, -1 ).map( ( id ) => names[ id ] ).join( '>' ) );
+	assert.deepEqual( says( K.routes( one, 0, 2 ) ), [ 'M' ], 'with nothing asked, as it always was' );
+	const r = K.routes( one, 0, 2, 3, 0, { longer: 2 } );
+	assert.deepEqual( says( r ), [ 'M', 'X>Y', 'P>Q>R' ], 'one shortest way: a way of each longer length beside it, the loudest of each' );
+	assert.equal( r.hops, 2 );
+	assert.equal( r.longer, 2 );
+	assert.deepEqual( says( K.routes( one, 0, 2, 4, 0, { longer: 2 } ) ), [ 'M', 'X>Y', 'E>G', 'P>Q>R' ], 'a second of a length after one of each, and the shorter first' );
+	assert.deepEqual( says( K.routes( one, 0, 2, 3, 0, { longer: 1 } ) ), [ 'M', 'X>Y', 'E>G' ] );
+	assert.ok( !says( K.routes( one, 0, 2, 9, 0, { longer: 2 } ) ).includes( 'E>F>G' ), 'E, F and G is E and G with a detour: E has played with G' );
+	// three shortest ways: not few
+	assert.deepEqual( says( K.routes( three, 0, 2, 3, 0, { longer: 2 } ) ), [ 'M', 'M2', 'M3' ], 'as it comes, the longer stand only where the shortest are few' );
+	const sure = K.routes( three, 0, 2, 3, 0, { longer: 2, sure: true } );
+	assert.deepEqual( says( sure ), [ 'M', 'X>Y', 'P>Q>R' ], 'asked for outright, each longer length has a place' );
+	assert.deepEqual( sure.others, [ [ 11, 12 ] ], 'and the shortest ways that gave theirs up are beads' );
+	assert.deepEqual( says( K.routes( three, 0, 2, 3, 0, { longer: 1, sure: true } ) ), [ 'M', 'M2', 'X>Y' ] );
+	// they come round with the turns
+	const turn = ( i ) => says( K.routes( one, 0, 2, 2, i, { longer: 1 } ) );
+	assert.deepEqual( [ turn( 0 ), turn( 1 ), turn( 2 ) ], [ [ 'M', 'X>Y' ], [ 'M', 'E>G' ], [ 'M', 'X>Y' ] ] );
+	assert.equal( K.routes( one, 0, 2, 2, 0, { longer: 1 } ).turns, 2 );
+	// the ways of one length alone, for two a hop or two apart
+	const ways = ( g, n, want, skip, i ) => K.stretches( g, 0, 2, n, want, skip, i ).map( ( c ) => c.slice( 1, -1 ).map( ( id ) => names[ id ] ).join( '>' ) );
+	assert.deepEqual( ways( one, 3, 2 ), [ 'X>Y', 'E>G' ] );
+	assert.deepEqual( ways( one, 4, 2 ), [ 'P>Q>R' ] );
+	assert.deepEqual( ways( one, 3, 2, [ 3 ] ), [ 'E>G' ], 'nobody of `skip` is on one' );
+	assert.deepEqual( [ ways( one, 3, 1, [], 0 ), ways( one, 3, 1, [], 1 ), ways( one, 3, 1, [], 2 ) ], [ [ 'X>Y' ], [ 'E>G' ], [ 'X>Y' ] ] );
+	assert.equal( K.stretches( one, 0, 2, 3, 1 ).turns, 2 );
+	assert.deepEqual( ways( three, 3, 2 ), [ 'X>Y', 'E>G' ], 'one tied to both ends is on no longer way' );
+	assert.deepEqual( ways( build( [ t( 0, 2, 9 ) ] ), 3, 1 ), [ 'X>Y' ], 'two with something of their own together have ways round it' );
+	assert.deepEqual( ways( one, 9, 2 ), [], 'no way that long is looked for' );
+} );
+
 test( 'names are found whatever their case, and not found when they are not there', () => {
 	assert.equal( K.find( G, ' kyle ' ), KYLE );
 	assert.equal( K.find( G, 'Nobody' ), null );
