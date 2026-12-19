@@ -964,7 +964,9 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		if ( artist && n.glyph === 'track' && n.by && sameWho( n.by, artist ) ) {
 			n = Object.assign( {}, n, { short: n.brief, by: '', sur: '' } );          // written by the one whose record it is: said once, under it
 		}
-		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : '';   // a track of ours, or a tape (K.tapePlay)
+		// a track of ours, or a tape (K.tapePlay); a record of ours, whole, from the top (wholePlay; Justin, #connectome,
+		// 19 Dec 2026, 22:43Z, of the records on a fork's stem: "how come the records don't have play buttons?")
+		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : ( ( wholePlay( e.m ) || {} ).to || '' );
 		const watch = videoOf( G.music[ e.m ] );                     // a video of it: a ▶ to watch it, in the graph
 		// A show's set stones ride inside its pill, at its right end (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's
 		// put the set stones _inside_ the show pill"): their room is the pill's too.
@@ -5969,7 +5971,7 @@ const draw = {
 			g.appendChild( s( 'text', { class: d.wrap ? 'by wrap' : 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
-			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song ) );
+			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song, d.glyph === 'record' ? 'Play this record from the top in Rabbithole' : undefined ) );
 		} else if ( d.watch ) {                                      // a video of it: watched here, over the graph
 			g.appendChild( watchChip( d.w / 2 - 37, 0, d.watch, K.called( G, M( K.pieceFor( G, d.e ) ) ).name ) );
 		}
