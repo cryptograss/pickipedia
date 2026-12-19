@@ -7,6 +7,8 @@ import re
 import sys
 from datetime import date
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(__file__))
 import connectome_card as cc  # noqa: E402
 
@@ -1340,3 +1342,35 @@ def test_an_eras_members_are_a_step_apart_below_everything_played_and_the_band_l
     (a, b, ev), = g['ties']
     assert [(music[e[0]], e[1]) for e in ev] == [('lma:x', 2), (era, 0)]        # the show first; the era at how 0
     assert {g['people'][p][0]: r for p, r in g['cast'][music.index(era)]} == {'Picker One': 'fiddle', 'Picker Two': 'banjo'}
+
+
+def test_arthel_titles_name_a_song_by_its_own_name_where_its_file_differs(tmp_path):
+    songs = tmp_path / 'songs_and_tunes'
+    songs.mkdir()
+    (songs / 'hohw.yaml').write_text('primary_display_name: "Hell or High Water (A Policeman and a Fortune Teller)"\n')
+    (songs / 'bank-run.yaml').write_text('primary_display_name: "The Morning of The Bank Run"\n')
+    (songs / 'gm.yaml').write_text('primary_display_name: "Gm☕"\n')                    # the same letters: left
+    (songs / 'swords-to-ploughshares.yaml').write_text('primary_display_name: "Swords to Ploughshares"\n')
+    (songs / 'broken.yaml').write_text('primary_display_name: [\n')
+    (songs / 'nameless.yaml').write_text('by_artist_id: 0\n')
+    assert cc.arthel_titles(str(songs)) == {'hohw': 'Hell or High Water (A Policeman and a Fortune Teller)',
+                                            'bank-run': 'The Morning of The Bank Run'}
+    assert cc.arthel_titles(str(tmp_path / 'none')) == {}
+
+
+def test_main_names_arthel_songs_before_it_builds(tmp_path, monkeypatch):
+    songs = tmp_path / 'data' / 'songs_and_tunes'
+    songs.mkdir(parents=True)
+    (songs / 'hohw.yaml').write_text('primary_display_name: "Hell or High Water"\n')
+    (songs / 'victory-ff7.yaml').write_text('primary_display_name: "Victory (Final Fantasy VII)"\n')
+    seen = {}
+
+    def stop(*a, **k):
+        seen['hohw'] = cc.song('arthel:x', ('u', '', 'hohw'))
+        seen['victory'] = cc.song('arthel:x', ('u', '', 'victory-ff7'))
+        raise SystemExit(0)
+    monkeypatch.setattr(cc, 'ARTHEL_TITLES', dict(cc.ARTHEL_TITLES))
+    monkeypatch.setattr(cc, 'load_store', stop)
+    with pytest.raises(SystemExit):
+        cc.main(['--db', 'x', '--pairs', 'y', '--out', str(tmp_path / 'o'), '--arthel', str(tmp_path / 'data')])
+    assert seen == {'hohw': 'Hell or High Water', 'victory': 'Victory'}             # a name set by hand stays

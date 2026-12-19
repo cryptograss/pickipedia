@@ -111,6 +111,30 @@ C = (320.0, 220.0)                      # the centre
 ARTHEL_TITLES = {'victory-ff7': 'Victory'}
 
 
+def arthel_titles(songs_dir):
+    """arthel's own name for each song whose file is called something else: its primary_display_name, where
+    that is not the file's name in other letters. Vowel Sounds' track 2 is hohw.yaml and track 8 bank-run.yaml:
+    called "Hohw" and "Bank Run", neither found its Song page, so neither played (19 Dec 2026)."""
+    try:
+        import yaml
+    except ImportError:
+        return {}
+    out = {}
+    for fn in sorted(os.listdir(songs_dir)) if os.path.isdir(songs_dir) else []:
+        if not fn.endswith('.yaml'):
+            continue
+        slug = fn[:-len('.yaml')]
+        try:
+            with open(os.path.join(songs_dir, fn), encoding='utf-8') as f:
+                name = ((yaml.safe_load(f) or {}).get('primary_display_name') or '')
+        except (OSError, yaml.YAMLError, AttributeError):
+            continue
+        name = name.strip() if isinstance(name, str) else ''
+        if name and song_letters(name) != song_letters(slug.replace('-', ' ')):
+            out[slug] = name
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The wiki
 # ---------------------------------------------------------------------------
@@ -2081,6 +2105,9 @@ def main(argv):
     ap.add_argument('--arthel', help="arthel's src/data: the shows whose set stones graph.json carries (set_stones.py)")
     a = ap.parse_args(argv)
     today = date.fromisoformat(a.today) if a.today else date.today()
+    if a.arthel:
+        ARTHEL_TITLES.update({k: v for k, v in arthel_titles(os.path.join(a.arthel, 'songs_and_tunes')).items()
+                              if k not in ARTHEL_TITLES})
     pairs, targets, groups = load_store(a.db, a.pairs)
     whole, credits = load_whole(a.db)
     result = build(pairs, targets, groups, Wiki(a.wiki), today, a.only, whole, credits, load_bands(a.db))
