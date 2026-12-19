@@ -494,6 +494,91 @@ def test_the_same_pages_and_calendars_give_the_same_bytes():
     assert all(line.startswith("[") for line in one.split('"events":[\n')[1].split("\n],")[0].split("\n"))
 
 
+def test_two_names_are_one_nights_only_when_they_say_so():
+    assert sd.alike("Sunday jam at The Station Inn", "Sunday Bluegrass Jam", "The Station Inn")       # its room and its weekday aside
+    assert sd.alike("Witchgrass Wednesday", "Witchgrass Wednesday Weekly Live Bluegrass Jam w/ Host Fil Pate")
+    assert sd.alike("Coors Country Banquet", "COORS COUNTRY BANQUET WITH GOWA GIBBS & THE COUNTRY BANQUET BAND")
+    assert sd.alike("Sit a Spell - Traditional Music Sessions with Warren Wilson College", "Sit A Spell | Old Time Session")   # they share two
+    assert sd.alike("Tim Carroll's Rock'n Roll Happy Hour", "Tim Carroll Rock’n Roll Happy Hour")
+    # The Station Inn's Monday residency and what its calendar had on in its place, 28 Dec 2026.
+    assert not sd.alike("Val Storey, Larry Cordle, Carl Jackson & New Monday", "Songteller Sessions with Dani Flowers & Friends", "The Station Inn")
+    assert not sd.alike("Old Time Jam", "Traditional Irish Session") and not sd.alike("Old Time Jam", "Bluegrass Jam")
+    assert not sd.alike("Thursday dance at American Legion Post 82 Inglewood", "The Cowpokes", "American Legion Post 82 Inglewood")
+    assert sd.alike("Live Music", "LIVE MUSIC") and not sd.alike("Live Music", "Sunday Night")   # nothing telling in them: only the same name will do
+
+
+def residency_wiki(calendar_events, rules=()):
+    wiki = a_wiki()
+    wiki["scenes"]["Nashville"]["sources"] = []
+    wiki["shows"] = {}
+    wiki["venues"]["The Station Inn"]["params"]["calendar"] = "https://inn.example/events"
+    wiki["venues"]["The Station Inn"]["rules"] = [list(rule) for rule in rules]
+    wiki["recurring"] = {"Monday residency at The Station Inn": {"params": {
+        "type": "Residency", "name": "Val Storey, Larry Cordle, Carl Jackson & New Monday", "venue": "The Station Inn",
+        "scene": "Nashville", "weekday": "Monday", "start": "8 pm"}}}
+    net = FakeNet({"https://dees.example/shows": {"event_groups": []},
+                   "https://inn.example/events": {"event_groups": [{"events": calendar_events}]}})
+    return wiki, net
+
+
+def test_a_standing_night_does_not_take_another_nights_line_at_its_hour():
+    """The Station Inn, 28 Dec 2026: the residency's row wore the link of the night the room had on in its place."""
+    wiki, net = residency_wiki([
+        {"title": "New Monday with Val Storey, Larry Cordle & Carl Jackson", "begin_time": "2026-12-21T20:00:00-06:00", "permalink": "/event/new-monday/"},
+        {"title": "Songteller Sessions with Dani Flowers & Friends", "begin_time": "2026-12-28T20:00:00-06:00", "permalink": "/event/songteller/"}])
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    got = [(row["date"], row["start"], row["title"], row["page"], row["url"]) for row in rows(data)]
+    assert got == [
+        # the same night, named a little differently: one row, the page's, with the calendar's link
+        ("2026-12-21", "20:00", "Val Storey, Larry Cordle, Carl Jackson & New Monday", "Monday residency at The Station Inn", "https://inn.example/event/new-monday/"),
+        # another night at the same hour: a row of its own, under its own name and link
+        ("2026-12-28", "20:00", "Songteller Sessions with Dani Flowers & Friends", "", "/event/songteller/"),
+        ("2026-12-28", "20:00", "Val Storey, Larry Cordle, Carl Jackson & New Monday", "Monday residency at The Station Inn", "")]
+
+
+def test_a_calendars_line_with_no_hour_is_its_standing_nights_line_when_named_alike():
+    """Ginger's Revenge lists its Friday session with no hour; the session's own page knows the hour."""
+    wiki, net = residency_wiki([{"title": "New Monday | Val Storey & friends", "begin_time": "2026-12-21", "permalink": "/event/round/"},
+                                {"title": "Trivia", "begin_time": "2026-12-21", "permalink": "/event/trivia/"}])
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    got = [(row["date"], row["start"], row["title"], row["url"]) for row in rows(data) if row["date"] == "2026-12-21"]
+    assert got == [("2026-12-21", "20:00", "Val Storey, Larry Cordle, Carl Jackson & New Monday", "https://inn.example/event/round/"),
+                   ("2026-12-21", "", "Trivia", "/event/trivia/")]
+
+
+def test_a_standing_night_is_left_off_a_day_its_own_room_says_it_is_closed():
+    """Ginger's Revenge, Christmas Day 2026: a rule hid the room's CLOSED line and its Friday session stood there alone."""
+    closed = [{"title": "CLOSED | Christmas Week", "begin_time": "2026-12-21", "permalink": "/event/closed/"},
+              {"title": "Closed Captioned Film Night", "begin_time": "2026-12-28T18:00:00-06:00", "permalink": "/event/film/"}]
+    for rules in ((), (("skip", "title", "closed"),)):
+        wiki, net = residency_wiki(closed, rules)
+        data, log = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+        got = [(row["date"], row["title"]) for row in rows(data)]
+        assert ("2026-12-21", "Val Storey, Larry Cordle, Carl Jackson & New Monday") not in got
+        assert "Monday residency at The Station Inn is left off 2026-12-21: The Station Inn's own calendar says \"CLOSED | Christmas Week\"" in log
+        assert (("2026-12-21", "CLOSED | Christmas Week") in got) == (not rules)      # the room's line shows unless its rules hide it
+    # The word is the room's own, whatever it meant by it: a film with captions closes the room to its residency too, and the log says so.
+    assert ("2026-12-28", "Val Storey, Larry Cordle, Carl Jackson & New Monday") not in got
+    # A listing's word that a room is closed is not the room's own, and closes nothing.
+    wiki, net = residency_wiki([])
+    wiki["venues"]["The Station Inn"]["params"].pop("calendar")
+    wiki["scenes"]["Nashville"]["sources"] = ["https://assoc.example/calendar"]
+    net = FakeNet({"https://dees.example/shows": {"event_groups": []},
+                   "https://assoc.example/calendar": {"event_groups": [{"events": [
+                       {"title": "Closed for a wedding", "begin_time": "2026-12-21", "venue": {"title": "The Station Inn"}}]}]}})
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    assert ("2026-12-21", "Val Storey, Larry Cordle, Carl Jackson & New Monday") in [(row["date"], row["title"]) for row in rows(data)]
+
+
+def test_an_end_that_is_its_own_start_is_no_end_and_an_empty_calendar_says_so():
+    wiki, net = residency_wiki([{"title": "A Band", "begin_time": "2026-12-19T21:00:00-06:00", "end_time": "2026-12-19T21:00:00-06:00"},
+                                {"title": "B Band", "begin_time": "2026-12-20T19:00:00-06:00", "end_time": "2026-12-20T22:00:00-06:00"}])
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    assert [(row["title"], row["start"], row["end"]) for row in rows(data) if "Band" in row["title"]] == [("A Band", "21:00", ""), ("B Band", "19:00", "22:00")]
+    notes = {source["page"]: source["notes"] for source in data["sources"]}
+    assert notes["Dee's Country Cocktail Lounge"] == "it was read, and lists nothing" and notes["The Station Inn"] == ""
+
+
 def test_a_room_with_two_stages_keeps_both_of_its_eight_oclocks():
     wiki = a_wiki()
     wiki["recurring"] = {}
