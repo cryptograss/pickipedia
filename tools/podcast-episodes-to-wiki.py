@@ -188,6 +188,15 @@ def decide_text(wiki, title, wanted, bot_name):
     return current, text, kept
 
 
+def only_art_changed(current, wanted):
+    """Do two texts of an episode's page differ only in their |image= lines? The show's cover is every episode's
+    picture, so a show that puts up a new cover changes every page it has (Bluegrass Jam Along, Dec 2026: 150 pages,
+    and the limit held every podcast's new episodes back for days)."""
+    def rest(text):
+        return [line for line in text.strip().splitlines() if not line.lstrip().startswith("|image=")]
+    return current.strip() != wanted.strip() and rest(current) == rest(wanted)
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Import podcast episode pages into PickiPedia")
@@ -285,7 +294,7 @@ def main():
 
     print(f"{len(episodes)} episodes", file=sys.stderr)
 
-    tally = {"created": 0, "updated": 0, "unchanged": 0, "failed": 0}
+    tally = {"created": 0, "updated": 0, "art": 0, "unchanged": 0, "failed": 0}
     failures = []
 
     # Survey everything before writing anything. A budget that stops a run
@@ -331,7 +340,7 @@ def main():
                 if current is None:
                     outcome = "created"
                 elif current.strip() != wanted_text.strip():
-                    outcome = "updated"
+                    outcome = "art" if only_art_changed(current, wanted_text) else "updated"
                 else:
                     outcome = "unchanged"
             plan.append((title, wanted_text, outcome, episode["podcast"]))
@@ -355,23 +364,26 @@ def main():
             print(f"  … and {len(kept_human) - 25} more", file=sys.stderr)
 
     changes = [row for row in plan if row[2] != "unchanged"]
+    # A show's new cover touches every one of its episodes and says nothing about the patterns, which is what the
+    # limit is there to catch: those pages are written, and don't count.
+    counted = [row for row in changes if row[2] != "art"]
     print(f"\n{len(changes)} pages would change "
-          f"({tally['created']} created, {tally['updated']} updated)",
+          f"({tally['created']} created, {tally['updated']} updated, {tally['art']} with only a new cover)",
           file=sys.stderr)
 
-    if args.max_changes and len(changes) > args.max_changes:
-        by_show = Counter(show for _, _, _, show in changes)
+    if args.max_changes and len(counted) > args.max_changes:
+        by_show = Counter(show for _, _, _, show in counted)
         detail = "\n".join(f"      {count:>4}  {show}"
                             for show, count in by_show.most_common())
         raise SystemExit(
-            f"refusing to write: {len(changes)} pages would change, over the "
+            f"refusing to write: {len(counted)} pages would change, over the "
             f"limit of {args.max_changes}.\n\n"
             f"  by show:\n{detail}\n\n"
             f"  A run normally changes a handful — the episodes published since\n"
             f"  the last one. A number like this means a pattern changed, which\n"
             f"  is often intended and occasionally a mistake nobody has noticed\n"
             f"  yet. Look at the list above; if it is what you meant, re-run\n"
-            f"  with --max-changes {len(changes)} (or 0 for no limit)."
+            f"  with --max-changes {len(counted)} (or 0 for no limit)."
         )
 
     if writing:

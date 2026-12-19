@@ -445,3 +445,21 @@ class TestStraySpaces:
         feed = "his work with Carlton Haney and the Muleskinner News ."
         theirs = "an entirely different blurb about something else."
         assert not is_annotation(theirs, feed)
+
+
+class TestOnlyArtChanged:
+    """A show's new cover changes every episode's |image=, and nothing else: written, not counted against the limit."""
+
+    def test_a_new_cover_alone(self):
+        assert to_wiki.only_art_changed(page("Sierra Hull", extra="|image=https://a/old.jpg"),
+                                        page("Sierra Hull", extra="|image=https://a/new.jpg"))
+
+    def test_a_new_cover_and_a_new_name_is_a_change(self):
+        assert not to_wiki.only_art_changed(page("Sierra Hull", extra="|image=https://a/old.jpg"),
+                                            page("Molly Tuttle", extra="|image=https://a/new.jpg"))
+
+    def test_a_cover_where_there_was_none_is_art_too(self):
+        assert to_wiki.only_art_changed(page("Sierra Hull"), page("Sierra Hull", extra="|image=https://a/new.jpg"))
+
+    def test_the_same_text_is_no_change(self):
+        assert not to_wiki.only_art_changed(page("Sierra Hull"), page("Sierra Hull") + "\n")
