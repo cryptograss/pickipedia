@@ -35,9 +35,14 @@ What this reading takes from RFC 9309, section by section:
   2.2.3  In a rule, "*" is any run of characters and a "$" at its end is the end of the address. In an
          address, a "*" or a "$" is itself, written "%2A" or "%24".
          Of the rules that meet an address, the one with the most octets decides, and Allow wins a tie.
-  2.3.1  A robots.txt that is there is read. One that is not (a 4xx) allows everything, but for 401 and 403,
-         which are taken as a no to everything, and 408 and 429, which are taken with the 5xx and an
-         unreachable host as "not read": nothing of that host is allowed, as 2.3.1.4 says.
+  2.3.1  A robots.txt that is there is read (2.3.1.1). After a 5xx, or no answer at all, nothing of that host
+         is allowed (2.3.1.4). After any 4xx, RFC 9309 lets a crawler read everything (2.3.1.3).
+
+Where this reading is stricter than RFC 9309, as the Scene Dumb is (magent caught the credit, 19 Dec 2026):
+  - A 401 or a 403 for robots.txt is a no to everything. That is the 1996 draft's rule (draft-koster-robots-00,
+    3.1: "a robot should regard access to the site completely restricted"), not the RFC's.
+  - A 408 or a 429 is a temporary failure, and is taken as a 5xx is until the file can be had. The same
+    draft's 3.1 says to "defer visits" after one; the RFC counts both among the 4xx that allow everything.
 
 The matching makes each rule a regular expression whose stars are atomic, so a rule of sixty stars cannot
 stall it. Python 3.11 or later, for the atomic groups. Standard library only, like the rest of this directory.
@@ -152,7 +157,8 @@ class Reading:
 
     @classmethod
     def of_status(cls, status, text, names):
-        """A reading of what a host answered for its robots.txt (2.3.1)."""
+        """A reading of what a host answered for its robots.txt: RFC 9309 2.3.1, stricter for 401, 403, 408
+        and 429 (the module's docstring says how, and where that comes from)."""
         reading = cls(text if status is not None and 200 <= status < 300 else "", names)
         if status is None or status in (408, 429) or status >= 500 or status in (401, 403):
             reading.everything = False
