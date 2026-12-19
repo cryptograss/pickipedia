@@ -964,7 +964,9 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		if ( artist && n.glyph === 'track' && n.by && sameWho( n.by, artist ) ) {
 			n = Object.assign( {}, n, { short: n.brief, by: '', sur: '' } );          // written by the one whose record it is: said once, under it
 		}
-		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : '';   // a track of ours, or a tape (K.tapePlay)
+		// a track of ours, or a tape (K.tapePlay); a record of ours, whole, from the top (wholePlay; Justin, #connectome,
+		// 19 Dec 2026, 22:43Z, of the records on a fork's stem: "how come the records don't have play buttons?")
+		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : ( ( wholePlay( e.m ) || {} ).to || '' );
 		const watch = videoOf( G.music[ e.m ] );                     // a video of it: a ▶ to watch it, in the graph
 		// A show's set stones ride inside its pill, at its right end (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's
 		// put the set stones _inside_ the show pill"): their room is the pill's too.
@@ -2881,6 +2883,139 @@ function further( v, lay, mine, seats, seatOf, web, W, H, given ) {
 /** Where along the line come down its label may lie, from the middle (0) to the far end (1): a little past halfway first, then out and in by turns. */
 const WAY = [ 0.56, 0.6, 0.52, 0.64, 0.48, 0.68, 0.44, 0.72, 0.4, 0.76, 0.36, 0.8, 0.32, 0.84, 0.28, 0.88 ];
 
+/** ?forks=0: a picker's view draws a spoke to everyone, as it did before forks. */
+const NO_FORKS = /[?&]forks=0(&|$)/.test( location.search );
+
+/**
+ * How many pickers a picker's view names round the middle (options, "density"; &dense=0..4 asks for one): 0 fewer
+ * than it would, 1 as before forks, 2 (as it comes) as many more as its forks free room for, 3 and 4 more again.
+ */
+const DENSE_KEY = 'bacon-density';
+let NAMED_DENSITY = ( () => {
+	const asked = new URLSearchParams( location.search ).get( 'dense' ), said = asked !== null ? asked : remembered( DENSE_KEY );
+	return /^[0-4]$/.test( said || '' ) ? Number( said ) : 2;
+} )();
+
+/**
+ * What a picker's line may lead with, of all they share with the middle: the best of it, by what plays first, then
+ * the higher tier (Permanent over Full), then a track over a stage over a record; every entry that ties for best.
+ * So a fork never takes someone off a copyleft studio track for a show (Justin, #connectome, 19 Dec 2026, 21:32Z,
+ * of Skyler Golden and himself: "we're already connected by some copyleft studio recordings - why aren't those
+ * getting priority?").
+ */
+function leadsOf( tie ) {
+	const on = tie.ev.filter( ( e ) => e.how >= K.STAGE ), pool = on.length ? on : tie.ev;
+	const rank = ( e ) => {
+		const m = G.music[ e.m ] || {};
+		return ( K.plays( m ) ? 100 : 0 ) + ( m.tier || 0 ) * 10 + e.how;
+	};
+	const top = Math.max( ...pool.map( rank ) );
+	return pool.filter( ( e ) => rank( e ) === top );
+}
+
+/**
+ * The forks of a picker's view: those named on the ring whose lines lead with the same show or record (leadsOf),
+ * two or more of them; where a line could lead with any of several, the one most others share. The one the
+ * reader came by, and a challenge's goal, are in none (their line says itself, onTheWay). [{ piece, e, members }],
+ * the most members first.
+ */
+function forksOf( mine, came, goal ) {
+	const left = mine.filter( ( c ) => !c.apart && c.tie && ( c.tie.ev || [] ).length && !came.has( c.id ) && c.id !== goal )
+		.map( ( c ) => ( { c, leads: leadsOf( c.tie ) } ) );
+	const forks = [];
+	for ( ;; ) {
+		const by = new Map();
+		for ( const x of left ) {
+			for ( const e of x.leads ) {
+				if ( !by.has( e.m ) ) {
+					by.set( e.m, { piece: K.pieceFor( G, e ), e, members: [] } );
+				}
+				if ( !by.get( e.m ).members.includes( x.c ) ) {
+					by.get( e.m ).members.push( x.c );
+				}
+			}
+		}
+		const best = [ ...by.values() ].reduce( ( b, f ) => ( f.members.length >= 2 && ( !b || f.members.length > b.members.length ) ? f : b ), null );
+		if ( !best ) {
+			return forks;
+		}
+		forks.push( best );
+		best.members.forEach( ( c ) => left.splice( left.findIndex( ( x ) => x.c === c ), 1 ) );
+	}
+}
+
+/**
+ * Seats again, so each fork's pickers sit side by side round the ring: the forks and the rest in the order their
+ * seats already had them, turned to where they move least.
+ */
+function forkSeats( lay, mine, seats, forks ) {
+	const ang = ( p ) => Math.atan2( p.y - lay.C.y, p.x - lay.C.x );
+	const order = lay.named.map( ( _, j ) => j ).sort( ( x, y ) => ang( lay.named[ x ] ) - ang( lay.named[ y ] ) );
+	const rank = new Map( order.map( ( j, k ) => [ j, k ] ) ), nn = order.length;
+	const blocks = [], blockOf = new Map();
+	mine.forEach( ( c, i ) => {
+		const k = forks.findIndex( ( f ) => f.members.includes( c ) ), key = k < 0 ? 's' + i : 'f' + k;
+		if ( !blockOf.has( key ) ) {
+			blockOf.set( key, blocks.length );
+			blocks.push( [] );
+		}
+		blocks[ blockOf.get( key ) ].push( i );
+	} );
+	const at = ( b ) => {
+		let sx = 0, sy = 0;
+		b.forEach( ( i ) => {
+			const t = 2 * Math.PI * rank.get( seats[ i ] ) / nn;
+			sx += Math.cos( t );
+			sy += Math.sin( t );
+		} );
+		return ( Math.atan2( sy, sx ) + 2 * Math.PI ) % ( 2 * Math.PI );
+	};
+	blocks.sort( ( x, y ) => at( x ) - at( y ) );
+	const seq = blocks.flat();
+	let bestOff = 0, bestCost = Infinity;
+	for ( let off = 0; off < nn; off++ ) {
+		let cost = 0;
+		seq.forEach( ( i, k ) => {
+			const d = Math.abs( ( k + off ) % nn - rank.get( seats[ i ] ) );
+			cost += Math.min( d, nn - d );
+		} );
+		if ( cost < bestCost ) {
+			bestCost = cost;
+			bestOff = off;
+		}
+	}
+	const out = seats.slice();
+	seq.forEach( ( i, k ) => {
+		out[ i ] = order[ ( k + bestOff ) % nn ];
+	} );
+	return out;
+}
+
+/** Where a fork splits: toward its pickers, a little short of halfway to the nearest of them. Sets f.at, f.dir. */
+function forkAt( C, f, ps ) {
+	let sx = 0, sy = 0;
+	ps.forEach( ( p ) => {
+		const d = Math.hypot( p.x - C.x, p.y - C.y ) || 1;
+		sx += ( p.x - C.x ) / d;
+		sy += ( p.y - C.y ) / d;
+	} );
+	const len = Math.hypot( sx, sy ) || 1, near = Math.min( ...ps.map( ( p ) => Math.hypot( p.x - C.x, p.y - C.y ) ) );
+	f.dir = { x: sx / len, y: sy / len };
+	f.at = { x: C.x + f.dir.x * near * 0.45, y: C.y + f.dir.y * near * 0.45 };
+}
+
+/** A run of points from p to q: straight, or (dir given) leaving p along dir and bending round to q. */
+function K_branch( p, dir, q ) {
+	const n = 14, d = Math.hypot( q.x - p.x, q.y - p.y );
+	const c = dir ? { x: p.x + dir.x * d * 0.4, y: p.y + dir.y * d * 0.4 } : { x: ( p.x + q.x ) / 2, y: ( p.y + q.y ) / 2 };
+	const pts = [];
+	for ( let i = 0; i <= n; i++ ) {
+		const t = i / n;
+		pts.push( { x: ( 1 - t ) * ( 1 - t ) * p.x + 2 * t * ( 1 - t ) * c.x + t * t * q.x, y: ( 1 - t ) * ( 1 - t ) * p.y + 2 * t * ( 1 - t ) * c.y + t * t * q.y } );
+	}
+	return pts;
+}
+
 function egoScene( v ) {
 	const a = v.a;
 	const { W, H } = frame();
@@ -2925,7 +3060,12 @@ function egoScene( v ) {
 	// The places round the middle: as many as the frame names, and while a song plays as many as its band takes
 	// (K.bandSeats: with the song's own and the card's empty one), where the frame holds them.
 	const usual = H > 560 && W > 700 ? 8 : ( W > 460 || H > 500 ? 6 : 4 );
-	const want = playing ? K.bandSeats( others.length, usual, carded, W, H ) : Math.min( kept.length, usual );
+	// The room forks free on the ring holds more pickers, as many more as the forks take in, by the density knob
+	// (NAMED_DENSITY, in options; Justin, #connectome, 19 Dec 2026, 22:04Z: yes to more named pickers, "maybe it's time to
+	// bring the density slider into the options panel, in case it feels overwhelming").
+	const freed = playing || NO_FORKS ? 0 : Math.min( 6, forksOf( kept.slice( 0, usual + 6 ), came, goal ).reduce( ( sum, f ) => sum + f.members.length - 1, 0 ) );
+	const extra = [ -2, 0, freed, freed + 3, freed + 7 ][ NAMED_DENSITY ], more = usual < 8 ? Math.round( extra / 2 ) : extra;
+	const want = playing ? K.bandSeats( others.length, usual, carded, W, H ) : Math.min( kept.length, Math.max( 3, usual + more ) );
 	// another turn of the company, where there are more than one view names; those the reader came by stay, and the goal
 	const stay = kept.filter( pinned ).length + apart.length;
 	const ring = K.turned( kept, stay - apart.length, Math.max( 1, want - stay ), v.turn || 0 );
@@ -3027,10 +3167,20 @@ function egoScene( v ) {
 		const w = before ? squeeze( was.get( is ) ) : wanted( is, pan );
 		return w && left && Math.hypot( w.x - lay.C.x, w.y - lay.C.y ) < 24 ? left : w;
 	};
-	const seats = ( before ? K.seatClose : K.seat )( lay.named, mine.map( ( c ) => wantOf( 'p' + c.id ) ) );
+	let seats = ( before ? K.seatClose : K.seat )( lay.named, mine.map( ( c ) => wantOf( 'p' + c.id ) ) );
+	// Ways that are one connection, drawn as one: those on the ring who are there by the same show or record
+	// sit side by side, and one stem goes out from the middle to them, saying what it is, and forks to each
+	// (Justin, #connectome, 19 Dec 2026, 19:17Z: "when a node is reusing a connection, for it to appear more like
+	// a fork"). The one the reader came by keeps a spoke of their own. ?forks=0 draws spokes, as before.
+	const forks = playing || NO_FORKS ? [] : forksOf( mine, came, goal );
+	if ( forks.length ) {
+		seats = forkSeats( lay, mine, seats, forks );
+	}
+	const forkOf = new Map( forks.flatMap( ( f, k ) => f.members.map( ( c ) => [ c.id, k ] ) ) );
 	const seatOf = new Map( mine.map( ( c, i ) => [ c.id, lay.named[ seats[ i ] ] ] ) );
+	forks.forEach( ( f ) => forkAt( lay.C, f, f.members.map( ( c ) => seatOf.get( c.id ) ) ) );
 	// The web: who of the company have played with each other.
-	const web = K.among( G, [ ...seatOf.keys() ], looseOnly ).map( ( t ) => Object.assign( t, { bow: K.arc( lay, seatOf.get( t.u ), seatOf.get( t.v ) ) } ) );
+	const web = K.among( G, [ ...seatOf.keys() ], looseOnly ).filter( ( t ) => forkOf.get( t.u ) === undefined || forkOf.get( t.u ) !== forkOf.get( t.v ) ).map( ( t ) => Object.assign( t, { bow: K.arc( lay, seatOf.get( t.u ), seatOf.get( t.v ) ) } ) );
 	// A step further, where there's room: then it says where the names and the beads go, since there are lines out as well as in.
 	const out = lay.far ? further( v, lay, mine, seats, seatOf, web, W, H ) : null;
 	// Each name as it will be written, so no bead is set down under one, however long it is or far it leans.
@@ -3075,6 +3225,27 @@ function egoScene( v ) {
 		return { x1: lay.C.x - half - 4, y1: base - tx( 16 ), x2: lay.C.x + half + 4 + ( play ? 40 : 0 ), y2: base + 6 };
 	} )();
 	// The one in the middle is named there too, as on the cards, though the headline says who it is (Justin, #connectome, 15 Nov 2026).
+	forks.forEach( ( f ) => {                                        // the stem's pill clear of the middle and its name: split further out
+		// A fork by a record says the record, and each tine the track that picker is on (Justin, #connectome, 19 Dec
+		// 2026, 22:04Z: "it makes sense for it to just be Vowel Sounds ... and for the tines to be tracks ... in the same
+		// way it's more coherent for people to see show names instead of songs names from shows, this is also true of
+		// records").
+		if ( f.e.how === K.TRACK && ( f.e.songs || [] ).length ) {
+			f.e = Object.assign( {}, f.e, { songs: [] } );
+			f.piece = K.pieceFor( G, f.e );
+		}
+		f.tie = { ev: [ f.e ], played: f.e.how >= K.STAGE, tier: G.music[ f.e.m ].tier, w: 1 };
+		const fit = pillsFor( f.tie, Math.min( 190, W * 0.3 ), 1, f.piece, f.e ), w = fit.shown.length ? fit.shown[ 0 ].w : 120;
+		const near = Math.min( ...f.members.map( ( c ) => Math.hypot( seatOf.get( c.id ).x - lay.C.x, seatOf.get( c.id ).y - lay.C.y ) ) );
+		const hits = ( p ) => [ { x1: midBox.x1 - 4, y1: midBox.y1 - 2, x2: midBox.x2 + 16, y2: midBox.y2 + 2 }, { x1: lay.C.x - 28, y1: lay.C.y - 28, x2: lay.C.x + 28, y2: lay.C.y + 28 } ]
+			.some( ( b ) => p.x - w / 2 < b.x2 + 4 && b.x1 < p.x + w / 2 + 4 && p.y - 13 < b.y2 + 4 && b.y1 < p.y + 13 + 4 );
+		const ts = [ 0.45, 0.52, 0.6, 0.68, 0.76, 0.84 ], split = ( t ) => ( { x: lay.C.x + f.dir.x * near * t, y: lay.C.y + f.dir.y * near * t } );
+		// on the stem where it splits; else just over or under it, where a stem that runs level meets the middle's name
+		const tries = ts.map( ( t ) => [ t, 0 ] ).concat( ts.flatMap( ( t ) => [ [ t, -28 ], [ t, 28 ] ] ) );
+		const got = tries.find( ( [ t, dy ] ) => !hits( { x: split( t ).x, y: split( t ).y + dy } ) ) || [ 0.6, 0 ];
+		f.at = split( got[ 0 ] );
+		f.pill = { x: f.at.x, y: f.at.y + got[ 1 ] };
+	} );
 	addNode( sc, a, lay.C, 'subject', { rabbit: true, label: midName, play, playSay: play ? 'Play ' + first( a ) + '’s music in Rabbithole, the rabbit on ' + first( a ) : '' } );
 	// The song's name, over it: between whatever is named to either side of it in its own row, the card's corner
 	// among them, and cut short where that leaves it less room than it takes.
@@ -3182,6 +3353,12 @@ function egoScene( v ) {
 		}
 		// With a step further in sight, the rest of the company are on thin lines from the middle, as on the cards:
 		// then every dot says how it is reached. Without, their lines wait for a pointer.
+		const fk = named ? forkOf.get( c.id ) : undefined;
+		if ( fk !== undefined ) {                                    // a branch of a fork: from where the stem splits, out to them
+			addLine( sc, a, c.id, c.tie, { pts: K_branch( forks[ fk ].at, forks[ fk ].dir, pos ), pin: [ false, true ], o: 0.9, role: 'spoke', c: c.id,
+				delay: 160 + i * 40 } );
+			return;
+		}
 		addLine( sc, a, c.id, c.tie, { o: named ? ( by ? 1 : 0.9 ) : ( out ? FAINT : 0 ), quiet: !named, fine: !named && !!out, emph: by,
 			delay: named ? 120 + i * 40 : 300, role: 'spoke', c: c.id } );
 	} );
@@ -3206,6 +3383,18 @@ function egoScene( v ) {
 	// label lines"): the first thing the two share, by what comes first (K.standing). Where there isn't room, and
 	// on the lines to those further off, it's said when the far end is pointed at or touched.
 	const said = new Set( [ ...sc.pills.values() ].map( ( p ) => lineKey( p.u, p.v ) ) );
+	forks.forEach( ( f, k ) => {                                     // each fork's stem, and what it is, where it splits
+		const tie = f.tie;
+		sc.lines.set( 'fk' + k, { a: 'p' + a, b: undefined, u: a, v: f.members[ 0 ].id, pts: K_branch( lay.C, null, f.at ), pin: [ true, false ], role: 'trunk',
+			tie, e: f.e, piece: f.piece, stands: 'piece', strand: true, w: Math.min( 5.5, 2.4 + 0.55 * f.members.length ), o: 1, delay: 110 + k * 30 } );
+		const room = Math.min( 190, W * 0.3 );
+		const had = new Set( sc.pills.keys() );
+		placePills( sc, a, f.members[ 0 ].id, tie, f.pill.x - room / 2, f.pill.x + room / 2, f.pill.y, 1, 1, 180 + k * 30, f.piece, undefined, f.e );
+		for ( const key of [ ...sc.pills.keys() ].filter( ( x ) => !had.has( x ) ) ) {   // keyed by the fork, so a tine's own pill on the same record doesn't take its place
+			sc.pills.set( 'fk' + k + key, sc.pills.get( key ) );
+			sc.pills.delete( key );
+		}
+	} );
 	const taken = labelled().concat( settled );
 	const onLine = ( from, to, f, room ) => ( { x1: from.x + ( to.x - from.x ) * f - room / 2, x2: from.x + ( to.x - from.x ) * f + room / 2, y: from.y + ( to.y - from.y ) * f } );
 	// Who is named in sight: a line that says a song ends at its artist or its writer, or at another of its ensemble
@@ -3239,6 +3428,35 @@ function egoScene( v ) {
 	ring.slice( 0, shown ).forEach( ( c, i ) => {
 		const pos = i < n ? seatOf.get( c.id ) : spots[ beads[ i - n ] ], len = Math.hypot( pos.x - lay.C.x, pos.y - lay.C.y );
 		if ( c.apart || said.has( lineKey( a, c.id ) ) ) {
+			return;
+		}
+		const fk = i < n ? forkOf.get( c.id ) : undefined;
+		if ( fk !== undefined ) {
+			// A branch of a fork: the stem has said what they share; the branch says what else of theirs plays, where
+			// there's room on it, so a fork shows more music to listen to, not less (Justin, #connectome, 19 Dec 2026,
+			// 21:32Z: "let's make sure we're actually using it to increase the number of listenable connections").
+			const run = K_branch( forks[ fk ].at, forks[ fk ].dir, pos ), room = Math.min( 170, W * 0.26 );
+			let say;
+			const all = [ ...K.sayings( G, c.tie, c.by ) ], tine = forks[ fk ].e.how === K.TRACK;
+			// on a record's fork, their track of it first; then whatever else of theirs plays
+			for ( const x of ( tine ? all.filter( ( y ) => y.e.m === forks[ fk ].e.m ) : [] ).concat( all ) ) {
+				if ( !heard.has( x.piece ) && ( K.plays( G.music[ x.e.m ] ) || ( tine && x.e.m === forks[ fk ].e.m ) ) && K.mayEnd( G, x.piece, c.id, seen ) ) {
+					say = x;
+					break;
+				}
+			}
+			const fit = say ? pillsFor( c.tie, room, 1, say.piece, say.e ) : { shown: [] }, w = fit.shown.length ? fit.shown[ 0 ].w : 0;
+			const k = w && W >= 560 ? [ 9, 8, 10, 7, 11 ].find( ( j ) => {
+				const { x, y } = run[ j ];
+				return x - w / 2 > 3 && x + w / 2 < W - 3 && !taken.some( ( b ) => x - w / 2 < b.x2 + 2 && b.x1 < x + w / 2 + 2 && y - 12 < b.y2 + 2 && b.y1 < y + 12 + 2 );
+			} ) : undefined;
+			if ( k === undefined ) {
+				return;
+			}
+			const at = run[ k ];
+			placePills( sc, a, c.id, c.tie, at.x - room / 2, at.x + room / 2, at.y, 1, 1, 220 + i * 40, say.piece, undefined, say.e );
+			heard.add( say.piece );
+			taken.push( { x1: at.x - w / 2, y1: at.y - 12, x2: at.x + w / 2, y2: at.y + 12 } );
 			return;
 		}
 		// A label lies across its line, not along it: it may be wider than the line is long, if nothing else is there.
@@ -5753,7 +5971,7 @@ const draw = {
 			g.appendChild( s( 'text', { class: d.wrap ? 'by wrap' : 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
-			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song ) );
+			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song, d.glyph === 'record' ? 'Play this record from the top in Rabbithole' : undefined ) );
 		} else if ( d.watch ) {                                      // a video of it: watched here, over the graph
 			g.appendChild( watchChip( d.w / 2 - 37, 0, d.watch, K.called( G, M( K.pieceFor( G, d.e ) ) ).name ) );
 		}
@@ -10231,6 +10449,24 @@ if ( $( 'turn' ) ) {
 			stamp( false );                                          // the same step, its address saying how it is drawn now
 		}
 		optsSay();
+	} );
+}
+
+// The density knob: a picker's view laid out again, with as many named round it as it now asks.
+if ( $( 'dense' ) ) {
+	const range = $( 'dense' ).querySelector( 'input' );
+	range.value = String( NAMED_DENSITY );
+	range.addEventListener( 'input', ( e ) => {
+		NAMED_DENSITY = Number( e.target.value );
+		try {
+			window.localStorage.setItem( DENSE_KEY, String( NAMED_DENSITY ) );
+		} catch ( err ) {
+			// a browser that keeps nothing still draws it so, for this visit
+		}
+		if ( view ) {
+			sel = { picker: null };
+			show( false, true );
+		}
 	} );
 }
 
