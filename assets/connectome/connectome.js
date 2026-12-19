@@ -2885,6 +2885,16 @@ const WAY = [ 0.56, 0.6, 0.52, 0.64, 0.48, 0.68, 0.44, 0.72, 0.4, 0.76, 0.36, 0.
 const NO_FORKS = /[?&]forks=0(&|$)/.test( location.search );
 
 /**
+ * How many pickers a picker's view names round the middle (options, "density"; &dense=0..4 asks for one): 0 fewer
+ * than it would, 1 as before forks, 2 (as it comes) as many more as its forks free room for, 3 and 4 more again.
+ */
+const DENSE_KEY = 'bacon-density';
+let NAMED_DENSITY = ( () => {
+	const asked = new URLSearchParams( location.search ).get( 'dense' ), said = asked !== null ? asked : remembered( DENSE_KEY );
+	return /^[0-4]$/.test( said || '' ) ? Number( said ) : 2;
+} )();
+
+/**
  * What a picker's line may lead with, of all they share with the middle: the best of it, by what plays first, then
  * the higher tier (Permanent over Full), then a track over a stage over a record; every entry that ties for best.
  * So a fork never takes someone off a copyleft studio track for a show (Justin, #connectome, 19 Dec 2026, 21:32Z,
@@ -3048,7 +3058,12 @@ function egoScene( v ) {
 	// The places round the middle: as many as the frame names, and while a song plays as many as its band takes
 	// (K.bandSeats: with the song's own and the card's empty one), where the frame holds them.
 	const usual = H > 560 && W > 700 ? 8 : ( W > 460 || H > 500 ? 6 : 4 );
-	const want = playing ? K.bandSeats( others.length, usual, carded, W, H ) : Math.min( kept.length, usual );
+	// The room forks free on the ring holds more pickers, as many more as the forks take in, by the density knob
+	// (NAMED_DENSITY, in options; Justin, #connectome, 19 Dec 2026, 22:04Z: yes to more named pickers, "maybe it's time to
+	// bring the density slider into the options panel, in case it feels overwhelming").
+	const freed = playing || NO_FORKS ? 0 : Math.min( 6, forksOf( kept.slice( 0, usual + 6 ), came, goal ).reduce( ( sum, f ) => sum + f.members.length - 1, 0 ) );
+	const extra = [ -2, 0, freed, freed + 3, freed + 7 ][ NAMED_DENSITY ], more = usual < 8 ? Math.round( extra / 2 ) : extra;
+	const want = playing ? K.bandSeats( others.length, usual, carded, W, H ) : Math.min( kept.length, Math.max( 3, usual + more ) );
 	// another turn of the company, where there are more than one view names; those the reader came by stay, and the goal
 	const stay = kept.filter( pinned ).length + apart.length;
 	const ring = K.turned( kept, stay - apart.length, Math.max( 1, want - stay ), v.turn || 0 );
@@ -3209,6 +3224,14 @@ function egoScene( v ) {
 	} )();
 	// The one in the middle is named there too, as on the cards, though the headline says who it is (Justin, #connectome, 15 Nov 2026).
 	forks.forEach( ( f ) => {                                        // the stem's pill clear of the middle and its name: split further out
+		// A fork by a record says the record, and each tine the track that picker is on (Justin, #connectome, 19 Dec
+		// 2026, 22:04Z: "it makes sense for it to just be Vowel Sounds ... and for the tines to be tracks ... in the same
+		// way it's more coherent for people to see show names instead of songs names from shows, this is also true of
+		// records").
+		if ( f.e.how === K.TRACK && ( f.e.songs || [] ).length ) {
+			f.e = Object.assign( {}, f.e, { songs: [] } );
+			f.piece = K.pieceFor( G, f.e );
+		}
 		f.tie = { ev: [ f.e ], played: f.e.how >= K.STAGE, tier: G.music[ f.e.m ].tier, w: 1 };
 		const fit = pillsFor( f.tie, Math.min( 190, W * 0.3 ), 1, f.piece, f.e ), w = fit.shown.length ? fit.shown[ 0 ].w : 120;
 		const near = Math.min( ...f.members.map( ( c ) => Math.hypot( seatOf.get( c.id ).x - lay.C.x, seatOf.get( c.id ).y - lay.C.y ) ) );
@@ -3363,7 +3386,12 @@ function egoScene( v ) {
 		sc.lines.set( 'fk' + k, { a: 'p' + a, b: undefined, u: a, v: f.members[ 0 ].id, pts: K_branch( lay.C, null, f.at ), pin: [ true, false ], role: 'trunk',
 			tie, e: f.e, piece: f.piece, stands: 'piece', strand: true, w: Math.min( 5.5, 2.4 + 0.55 * f.members.length ), o: 1, delay: 110 + k * 30 } );
 		const room = Math.min( 190, W * 0.3 );
+		const had = new Set( sc.pills.keys() );
 		placePills( sc, a, f.members[ 0 ].id, tie, f.pill.x - room / 2, f.pill.x + room / 2, f.pill.y, 1, 1, 180 + k * 30, f.piece, undefined, f.e );
+		for ( const key of [ ...sc.pills.keys() ].filter( ( x ) => !had.has( x ) ) ) {   // keyed by the fork, so a tine's own pill on the same record doesn't take its place
+			sc.pills.set( 'fk' + k + key, sc.pills.get( key ) );
+			sc.pills.delete( key );
+		}
 	} );
 	const taken = labelled().concat( settled );
 	const onLine = ( from, to, f, room ) => ( { x1: from.x + ( to.x - from.x ) * f - room / 2, x2: from.x + ( to.x - from.x ) * f + room / 2, y: from.y + ( to.y - from.y ) * f } );
@@ -3407,8 +3435,10 @@ function egoScene( v ) {
 			// 21:32Z: "let's make sure we're actually using it to increase the number of listenable connections").
 			const run = K_branch( forks[ fk ].at, forks[ fk ].dir, pos ), room = Math.min( 170, W * 0.26 );
 			let say;
-			for ( const x of K.sayings( G, c.tie, c.by ) ) {
-				if ( !heard.has( x.piece ) && K.plays( G.music[ x.e.m ] ) && K.mayEnd( G, x.piece, c.id, seen ) ) {
+			const all = [ ...K.sayings( G, c.tie, c.by ) ], tine = forks[ fk ].e.how === K.TRACK;
+			// on a record's fork, their track of it first; then whatever else of theirs plays
+			for ( const x of ( tine ? all.filter( ( y ) => y.e.m === forks[ fk ].e.m ) : [] ).concat( all ) ) {
+				if ( !heard.has( x.piece ) && ( K.plays( G.music[ x.e.m ] ) || ( tine && x.e.m === forks[ fk ].e.m ) ) && K.mayEnd( G, x.piece, c.id, seen ) ) {
 					say = x;
 					break;
 				}
@@ -10417,6 +10447,24 @@ if ( $( 'turn' ) ) {
 			stamp( false );                                          // the same step, its address saying how it is drawn now
 		}
 		optsSay();
+	} );
+}
+
+// The density knob: a picker's view laid out again, with as many named round it as it now asks.
+if ( $( 'dense' ) ) {
+	const range = $( 'dense' ).querySelector( 'input' );
+	range.value = String( NAMED_DENSITY );
+	range.addEventListener( 'input', ( e ) => {
+		NAMED_DENSITY = Number( e.target.value );
+		try {
+			window.localStorage.setItem( DENSE_KEY, String( NAMED_DENSITY ) );
+		} catch ( err ) {
+			// a browser that keeps nothing still draws it so, for this visit
+		}
+		if ( view ) {
+			sel = { picker: null };
+			show( false, true );
+		}
 	} );
 }
 
