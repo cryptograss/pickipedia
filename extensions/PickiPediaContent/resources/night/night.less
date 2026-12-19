@@ -284,6 +284,66 @@
 	}
 	.oo-ui-selectFileInputWidget-dropLabel { color: var( --night-muted ); }
 
+	/* Special:Preferences (Justin, 19 Dec 2026): its tabs are OOUI's, a grey bar with the chosen tab white,
+	   and night's pale words on both; the Save bar stuck to the bottom of the window is white; a search
+	   match, a linked-to section and the e-mail notices are day's tints; Echo's grid of what notifies you by
+	   web and by e-mail is day's grey rows. */
+	.oo-ui-tabSelectWidget-framed,
+	.mw-prefs-tabs .oo-ui-tabSelectWidget {
+		background-color: var( --night-wash );
+		border-color: var( --night-line );
+	}
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget { color: var( --night-muted ); }
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget.oo-ui-widget-enabled:hover,
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget.oo-ui-widget-enabled:active {
+		background-color: var( --night-panel );
+		color: var( --night-ink );
+	}
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget.oo-ui-optionWidget-selected,
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget.oo-ui-widget-enabled.oo-ui-optionWidget-selected:hover {
+		border-color: var( --night-line );
+		background-color: var( --night-panel );
+		color: var( --night-ink );
+	}
+	.oo-ui-tabSelectWidget-framed .oo-ui-tabOptionWidget.oo-ui-optionWidget-selected .oo-ui-labelElement-label {
+		border-bottom-color: var( --night-panel );
+	}
+	.oo-ui-tabSelectWidget-frameless .oo-ui-tabOptionWidget.oo-ui-optionWidget-selected {
+		color: var( --night-link );
+		box-shadow: inset 0 -2px 0 0 var( --night-link );
+	}
+	.oo-ui-tabSelectWidget-mobile.oo-ui-tabSelectWidget-framed::after {
+		background-image: linear-gradient( to right, transparent 0, var( --night-wash ) 100% );
+	}
+	.mw-prefs-tabs-wrapper.oo-ui-panelLayout-framed { border-color: var( --night-line ); }
+	#preferences .mw-htmlform-submit-buttons,
+	.mw-htmlform-submit-buttons {
+		border-top-color: var( --night-line );
+		background-color: var( --night-panel );
+	}
+	.mw-prefs-tabs.mw-prefs-tabs-searching .oo-ui-tabPanelLayout.mw-prefs-search-matched > fieldset > legend { background: var( --night-wash ); }
+	.mw-prefs-search-highlight {
+		background: #1e2a40 !important;
+		outline-color: #1e2a40 !important;
+	}
+	.mw-prefs-tabs:not( .mw-prefs-tabs-searching ) .oo-ui-fieldsetLayout:target > .oo-ui-fieldsetLayout-header > .oo-ui-labelElement-label {
+		background-color: #1e2a40;
+	}
+	.mw-email-not-authenticated .oo-ui-labelWidget { border-color: #8a7330; background-color: var( --night-warn ); color: var( --night-ink ); }
+	.mw-email-none .oo-ui-labelWidget { border-color: var( --night-line ); background-color: var( --night-wash ); color: var( --night-ink ); }
+	table.mw-htmlform-matrix td,
+	table.mw-htmlform-matrix th,
+	.mw-widget-checkMatrixWidget-matrix td,
+	.mw-widget-checkMatrixWidget-matrix th {
+		border-color: var( --night-line );
+		background-color: transparent;
+		color: var( --night-ink );
+	}
+	table.mw-htmlform-matrix tr:nth-child( even ) td,
+	.mw-widget-checkMatrixWidget-matrix tr:nth-child( even ) td { background-color: var( --night-wash ); }
+	.mw-widget-checkMatrixWidget-matrix .oo-ui-layout,
+	.mw-widget-checkMatrixWidget-matrix .oo-ui-labelWidget { background-color: transparent; }
+
 	.mw-message-box, .cdx-message {
 		border-color: var( --night-line );
 		background-color: var( --night-wash );
