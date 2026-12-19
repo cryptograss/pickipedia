@@ -113,6 +113,7 @@ SHORT_WAIT = 3.0      # a wait this short for a host is slept through; a longer 
 RETRY = 1800          # seconds an address that failed is left alone; doubled each time it fails again
 SETTLED_AFTER = 3     # failures running after which an address that never answered is done with, for now
 KEEP_DAYS = 30        # a kept copy, or the note of a failure, older than this is thrown out
+NIGHT_ENDS = 3        # the hour of the morning a scene's day turns, here as on its page (scene.lua: now.night)
 # What is kept as a host's robots.txt when it would not show us the file at all (401, 403): a no to everything.
 SHUT = "# refused: this host answered %d when asked for its robots.txt, by our own name. That is taken as a no.\n" \
        "User-agent: *\nDisallow: /\n"
@@ -2030,13 +2031,23 @@ def clock_of(scene, wiki):
 
 
 def today_in(scene, wiki):
-    """The day it is in a scene, at the hour the wiki was read."""
+    """
+    The day it is in a scene, at the hour the wiki was read: the night it is, which lasts until three in
+    the morning. The scene's page says so of itself ("Tonight" lasts until three: a show that started at
+    ten is still tonight at one), and a file is that page's whole knowledge of the night.
+
+    Until 19 Dec 2026 this day turned at midnight. So the first file built after midnight began with the
+    new day, the nights of the day before were gone from it, and the page, still on the night before
+    until three, said nothing was on.
+    """
     zone = wiki["scenes"][scene]["params"].get("timezone", "").strip()
     now = dt.datetime.strptime(wiki["read"], "%Y-%m-%dT%H:%M:%SZ")
     try:
-        return to_local(now, zone).date() if zone else now.date()
+        if zone:
+            return (to_local(now, zone) - dt.timedelta(hours=NIGHT_ENDS)).date()
     except UnknownZone:
-        return now.date()
+        pass
+    return now.date()   # no clock, no night: nothing of such a scene's is laid on a day
 
 
 def wanted_of(scene, wiki, venues, log):

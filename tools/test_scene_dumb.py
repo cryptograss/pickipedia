@@ -8,6 +8,7 @@ Tests for scene_dumb.py. No network: calendars are strings here, and the wiki is
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -565,6 +566,50 @@ def test_the_same_pages_and_calendars_give_the_same_bytes():
     assert one == two
     assert json.loads(one)["scene"] == "Nashville"
     assert all(line.startswith("[") for line in one.split('"events":[\n')[1].split("\n],")[0].split("\n"))
+
+
+def test_a_scenes_day_turns_at_three_in_the_morning():
+    wiki = a_wiki()
+
+    def day_at(read, scene="Nashville"):
+        wiki["read"] = read
+        return sd.today_in(scene, wiki)
+    assert day_at("2026-12-19T05:59:59Z") == D(2026, 12, 18)      # a second to midnight in Nashville
+    assert day_at("2026-12-19T06:00:00Z") == D(2026, 12, 18)      # midnight: still the night of the 18th
+    assert day_at("2026-12-19T08:59:59Z") == D(2026, 12, 18)      # a second to three
+    assert day_at("2026-12-19T09:00:00Z") == D(2026, 12, 19)      # three in the morning: the 19th
+    assert day_at("2026-12-19T20:00:00Z") == D(2026, 12, 19)      # two in the afternoon
+    # In summer the clock there is an hour on, and three in the morning is 08:00 UTC.
+    assert day_at("2027-07-04T07:59:59Z") == D(2027, 7, 3) and day_at("2027-07-04T08:00:00Z") == D(2027, 7, 4)
+    # A scene with no clock has no night: its day is the day it is at Greenwich, as it was.
+    assert day_at("2026-12-19T01:00:00Z", "Nowhere") == D(2026, 12, 19)
+    wiki["scenes"]["Nowhere"]["params"]["timezone"] = "Mars/Olympus_Mons"
+    assert day_at("2026-12-19T01:00:00Z", "Nowhere") == D(2026, 12, 19)
+
+
+def test_after_midnight_the_file_still_holds_the_night_its_page_calls_tonight():
+    # The wiki's build, read at half past midnight in Nashville. The page's "Tonight" is the 18th until
+    # three (scene.lua: now.night), and East Nash Grass went on at seven on the 18th.
+    wiki = a_wiki()
+    wiki["read"] = "2026-12-19T06:30:00Z"
+    files, _, _ = sd.build(wiki, a_net())
+    assert files["Nashville"]["meta"]["from"] == "2026-12-18"
+    assert [(row["date"], row["start"]) for row in rows(files["Nashville"]) if row["title"] == "East Nash Grass"] == \
+        [("2026-12-18", "19:00")]
+    # At three the day turns, and the night before goes.
+    wiki["read"] = "2026-12-19T09:00:00Z"
+    files, _, _ = sd.build(wiki, a_net())
+    assert files["Nashville"]["meta"]["from"] == "2026-12-19"
+    assert not [row for row in rows(files["Nashville"]) if row["date"] < "2026-12-19"]
+
+
+def test_the_tool_and_the_page_end_a_night_at_the_same_hour():
+    # Two files say when a night ends, and nothing else ties them: the page reckons its own "tonight"
+    # from the clock (now.night), the tool the day a file begins with. An hour apart, "Tonight" is empty.
+    lua = (Path(__file__).resolve().parent.parent / "extensions" / "PickiPediaContent" / "lua" / "pickipedia"
+           / "scene.lua").read_text()
+    said = re.findall(r"now\.night = now\.hour < (\d+) and now\.day - 1 or now\.day", lua)
+    assert said and set(said) == {str(sd.NIGHT_ENDS)}      # the scene's page, and a room's "Coming up here"
 
 
 def test_two_names_are_one_nights_only_when_they_say_so():
