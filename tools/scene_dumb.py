@@ -244,6 +244,33 @@ def fold(text):
     return " ".join(re.findall(r"[a-z0-9]+", text))
 
 
+# Words that say nothing of which night a night is. A room's calendar and a standing night's page may differ
+# in them and still mean the same night.
+SMALL_WORDS = frozenset("the and with for from live music night nite show feat featuring presents hosted host "
+                        "weekly every monday tuesday wednesday thursday friday saturday sunday "
+                        "mondays tuesdays wednesdays thursdays fridays saturdays sundays".split())
+
+
+def telling(name, room=""):
+    """The words of a night's name that tell which night it is: not its room's name, a weekday or a small word."""
+    skip = SMALL_WORDS | set(fold(room).split())
+    return {word for word in fold(name).split() if len(word) > 2 and word not in skip}
+
+
+def alike(one, other, room=""):
+    """
+    Whether two names are names for one night at one room. A standing night's page and the room's own
+    calendar seldom write it the same way ("Sunday jam at The Station Inn", "Sunday Bluegrass Jam"). They
+    are one night's names when every telling word of one is in the other, or when they share two. "Val
+    Storey, Larry Cordle, Carl Jackson & New Monday" and "Songteller Sessions with Dani Flowers & Friends"
+    share none: the room has something else on that night.
+    """
+    a, b = telling(one, room), telling(other, room)
+    if not a or not b:
+        return fold(one) == fold(other)
+    return a <= b or b <= a or len(a & b) >= 2
+
+
 def clean(text, limit=0):
     """Text as its source wrote it, with entities read and white space closed up; cut at `limit`."""
     text = " ".join(html.unescape(str(text or "")).split())
@@ -2065,6 +2092,7 @@ def build_scene(scene, wiki, net, today, days):
 
     sources, rows, unplaced = [], [], {}
     own_read = set()   # rooms whose own calendar was read: a listing's lines for them are left out
+    shut = {}          # (room, day): what the room's own calendar says of a day it is closed
 
     def rules_of(page):
         return [tuple(rule) for rule in (venues[page].get("rules") or [])] if page in venues else []
@@ -2085,13 +2113,16 @@ def build_scene(scene, wiki, net, today, days):
                 continue  # the room keeps its own calendar, and that was read: its own word stands
             if known_only and not page:
                 continue  # a wider listing: only the scene's own rooms are taken from it
+            if own and " closed " in " %s " % fold(item["title"]):
+                shut.setdefault((own, day), item["title"])   # its own word for that day, whatever its rules keep
             if not keeps(rules + rules_of(page), item["title"], item["categories"]):
                 continue
             written = (venues[own]["params"].get("name") or own) if own else item["venue"]
             if not page and written:
                 unplaced[written] = unplaced.get(written, 0) + 1
             rows.append({"date": day.isoformat(), "start": item["start"].strftime("%H:%M") if item["timed"] else "",
-                         "end": item["end"].strftime("%H:%M") if item["end"] and item["timed"] else "",
+                         "end": item["end"].strftime("%H:%M")
+                         if item["end"] and item["timed"] and item["end"] != item["start"] else "",
                          "title": item["title"], "venue": written, "venue_page": page, "url": item["url"],
                          "price": item["price"], "kind": kind, "status": item["status"], "src": index,
                          "known": known_in(item["title"], item["artists"], wiki.get("names", {})), "page": ""})
@@ -2111,6 +2142,8 @@ def build_scene(scene, wiki, net, today, days):
             index = len(sources)
             kept = take(got["entries"], index, own, [tuple(rule) for rule in rules],
                         known_only=known_only) if got["reader"] else 0
+            if got["reader"] and not got["entries"] and not got["notes"]:
+                got["notes"].append("it was read, and lists nothing")
             sources.append({"page": name, "url": address, "feed": got["feed"], "reader": got["reader"],
                             "read": got["read"], "found": len(got["entries"]), "kept": kept,
                             "notes": "; ".join(got["notes"])})
@@ -2144,6 +2177,12 @@ def build_scene(scene, wiki, net, today, days):
                          "admission": page.get("admission", ""), "host": page.get("host", ""),
                          "placed": when is not None, "proposed": bool(wiki["recurring"][title].get("proposed"))})
         for day in when or []:
+            if (room, day) in shut:
+                # A standing night is laid on every day its page says. Its room's own calendar, read, knows
+                # better about one day: where that says the room is closed, the night is left off that day.
+                log.append("%s is left off %s: %s's own calendar says \"%s\"" % (title, day.isoformat(), room,
+                                                                                 clean(shut[(room, day)], 60)))
+                continue
             rows.append({"date": day.isoformat(), "start": parse_clock(page.get("start", "")),
                          "end": parse_clock(page.get("end", "")), "title": page.get("name") or title,
                          "venue": unlink(page.get("venue", "")) or page.get("location", ""),
@@ -2173,30 +2212,36 @@ def build_scene(scene, wiki, net, today, days):
 
     # The same night from two places is one row. A page a person wrote stands over a calendar's line, and a
     # room's own calendar over a listing's. Two lines are the same night when they share day, room, hour
-    # and title; and a standing night or a show page takes the one calendar line that shares its day, room
-    # and hour, whatever that line is called (a room with two stages keeps both of its eight o'clocks).
+    # and title. And a standing night or a show page takes one calendar line as its own: one at its room,
+    # on its day, at its hour or with no hour said, and named alike (alike). A line at its hour under
+    # another name is another night, and stays a row of its own: until 19 Dec 2026 the page's row took
+    # that line whatever it was called, and the Station Inn's Monday residency wore the link of the
+    # songwriters' night its calendar had on in its place. (A room with two stages keeps both of its eight
+    # o'clocks.)
     def rank(row):
         if row["page"]:
             return 0
         return 1 if row["src"] >= 0 and sources[row["src"]]["page"] != scene else 2
 
-    by_title, by_hour, kept = {}, {}, []
+    by_title, by_day, kept = {}, {}, []
     for row in sorted(rows, key=lambda r: (rank(r), r["date"], r["start"], fold(r["title"]), fold(r["venue"]), r["src"])):
         room = row["venue_page"] or fold(row["venue"])
         title_key = (row["date"], room, row["start"], fold(row["title"]))
-        hour_key = (row["date"], room, row["start"]) if row["start"] and row["venue_page"] else None
         same = by_title.get(title_key) if room else None
-        if same is None and hour_key in by_hour and by_hour[hour_key]["page"] and not row["page"] \
-                and not by_hour[hour_key].get("took"):
-            same = by_hour[hour_key]
-            same["took"] = True
+        if same is None and row["venue_page"] and not row["page"]:
+            for written in by_day.get((row["date"], room), []):
+                if not written.get("took") and (not row["start"] or not written["start"] or row["start"] == written["start"]) \
+                        and alike(written["title"], row["title"], "%s %s %s" % (room, row["venue"], written["venue"])):
+                    same = written
+                    same["took"] = True
+                    break
         if same is None:
             kept.append(row)
             by_title.setdefault(title_key, row)
-            if hour_key:
-                by_hour.setdefault(hour_key, row)
+            if row["page"] and row["venue_page"]:
+                by_day.setdefault((row["date"], room), []).append(row)
             continue
-        for field in ("url", "price", "end", "status"):
+        for field in ("start", "url", "price", "end", "status"):
             same[field] = same[field] or row[field]
         if same["kind"] == "show" and row["kind"] != "show":
             same["kind"] = row["kind"]
