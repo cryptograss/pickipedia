@@ -2,8 +2,8 @@
 """
 A second reading of robots.txt, and a guard that runs a Dumb behind it.
 
-A Dumb that fetches from somebody else's site asks that site's robots.txt first and takes no for an answer.
-On 18 Dec 2026 the Scene Dumb was found asking for seven addresses their sites disallow: it asked Python's
+The Scene Dumb asks a site's robots.txt before anything else there, and takes no for an answer. On 18 Dec
+2026 it was found asking for seven addresses their sites disallow all the same: it asked Python's
 own robots.txt parser, which reads "*" and "$" in a rule as plain characters and keeps only the first group
 for everyone (re, #jams-and-events). The Scene Dumb now reads robots.txt itself (scene_dumb.Robots), as
 RFC 9309 says to. This file reads it again, with none of that code, so that the two readings can be held
@@ -18,8 +18,11 @@ against each other:
     Our own wiki (pickipedia.xyz, whose robots.txt fences off api.php for crawlers) and a POST (the chain's
     RPC: a call, not a page) are let through unheld, and written down as such.
 
-A Dumb is held to the guard only where it asks through urllib.request, as every Dumb in this directory does;
-a request made some other way (curl in a subprocess) is not seen.
+Any Dumb can be rehearsed behind it, not only one that reads robots.txt itself: one that never asks shows as
+every host it touched written down as "read by the guard". Of the Dumbs in this directory on 19 Dec 2026, the
+Scene Dumb and bandcamp_harvest.py speak of robots.txt; the connectome walk, album_art.py, folkways.py and
+connectome_store.py's fetch do not (most of what they ask for is an API or a file). A Dumb is held to the guard
+only where it asks through urllib.request; a request made some other way (curl in a subprocess) is not seen.
 
 What this reading takes from RFC 9309, section by section:
   2.2.1  A group is one or more User-agent lines and the Allow and Disallow lines after them; nothing else
