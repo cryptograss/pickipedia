@@ -319,7 +319,8 @@ def narrowed(names, texts):
 #   "Jed Clark - bass", "Andy Stack: bass", "Joe Craven, fiddle", "Sam Grisman - Bass And Vocals"
 #   "Bass: Lucas Harwood", "Lead vocal and guitar-Del McCoury"
 #   "w/ Kyle Tuttle (banjo), Bronwyn Keith-Hynes (fiddle)", "Members include Jesse Dunn (acoustic guitar)"
-#   and a list of bare names under a "Lineup:" or "Personnel:" line.
+#   and a list of bare names under a "Lineup:" or "Personnel:" line, or after one on its own line:
+#   "Featuring: David “Dawg” Grisman, Samson Grisman, Sam Bush, Joe Craven", "guests:Vince Herman,Darol Anger"
 # A name is two to four capitalised words. One word ("Dawg - mandolin") is too little to know anyone by. Nothing is
 # read from the file tags, the title or the subject: those are where writers and other acts turn up.
 _MOD = (r"(?:lead|harmony|backing|background|acoustic|electric|upright|rhythm|tenor|baritone|bari|5-string|"
@@ -341,6 +342,17 @@ _LINE_NAME_INST = re.compile(rf"(?i)^\W{{0,4}}{_WITH}({_NAME})\s*(?:[-–—:=]+
 _LINE_INST_NAME = re.compile(rf"(?i)^\W{{0,4}}({_INSTS})\s*[-–—:=]+\s*({_NAME})\s*\.?$")
 _NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*({_INSTS_SHORT})\s*\)")
 _BARE = re.compile(rf"^\W{{0,4}}({_NAME})\s*$")
+# A lineup on its header's own line (Justin, #connectome, 18 Dec 2026, 23:31Z, of David Grisman's 80th birthday at
+# the Moore Theatre: "Why is The Dawg not on this graph?"). The tape says "Featuring: David “Dawg” Grisman, Samson
+# Grisman, ..., Chris Bickley", thirty names; the reader knew a header only with its names on the lines under it, so
+# of the thirty it read the twelve somebody had asked about by name. Such a line is a lineup where every item of it
+# is a person's name, and there are two at least: "Featuring: the music of Jerry Garcia and David Grisman" is not one.
+HEADER_LIST = re.compile(r"(?i)^\W{0,4}(?:the\s+)?(?:lineup|line-up|line up|personnel|band|musicians|players|"
+                         r"guests?|special guests?|featuring|feat\.?|with|the guests|sit-?ins?|also appearing)"
+                         r"\s*[:\-–—]+\s*(\S.*)$")
+_AND_MORE = re.compile(r"(?i)^(?:and\s+|&\s*)?(?:many\s+)?(?:more|others|friends|special guests?)$")
+# What a person goes by, written into their name: David “Dawg” Grisman, Matthew "Matt" Kelly
+_NICK = re.compile(r"(?<=[\w.])\s+[\"“‘'][A-Z][\w.' -]{0,18}[\"”’'](?=\s+[A-Z])")
 # Words that start a lineup's neighbours, never a name: "Source - Schoeps", "Set 1: ...", "Mics - ...".
 _NOT_A_NAME = set("set sets disc cd source lineage encore band notes mics mic recorded recording track tracks taper "
                   "transfer lineup line-up personnel the and with featuring feat guests guest special sound mix "
@@ -369,16 +381,31 @@ def lineup_names(j, acts=()):
     an instrument, a name is a person's, though an act's name is the same ("Vocals - Jason Mraz")."""
     m = j.get("metadata", {})
     out = {}
-    def found(name, where, i, bare=False):
+    def spelt(name):
         name = re.sub(r"\s+", " ", name).strip(" .")
         name = re.sub(r"^[A-Z]{1,3}\d?\s+(?=\S+\s+\S)", "", name)
         name = re.sub(r"^(?:Dr|Doctor|Prof|Rev|Mr|Mrs|Ms)\.?\s+(?=\S+\s+\S)", "", name)    # "Dr. Ralph Stanley"
         if name.isupper() and len(name) > 6:    # "WARREN HOOD - fiddle": a name, not initials
             name = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m.group(1).upper(), name.title())
+        return name
+    def found(name, where, i, bare=False):
+        name = spelt(name)
         if bare and name.casefold() in acts:
             return
         if _a_name(name) and (where, i) not in out.get(name, []):
             out.setdefault(name, []).append((where, i))
+    def listed(line):
+        """The names of a lineup written after its header on one line, or [] where the line is not one."""
+        hit = HEADER_LIST.match(line)
+        if not hit:
+            return []
+        items = [x.strip() for x in re.split(r"\s*[,;]\s*(?:(?:and|&)\s+)?|\s+(?:and|&)\s+", hit.group(1).strip(" ."))]
+        items = [re.sub(r"\s*\([^()]*\)$", "", x) for x in items if x]
+        if items and _AND_MORE.match(items[-1]):
+            items = items[:-1]
+        if len(items) < 2 or not all(_BARE.match(x) and _a_name(spelt(x)) for x in items):
+            return []
+        return items
     for where in ("description", "notes"):
         lines = lines_of(m.get(where))
         under = False
@@ -386,11 +413,17 @@ def lineup_names(j, acts=()):
             if HEADER.match(l):
                 under = True
                 continue
+            l = _NICK.sub("", l)
             bare = _BARE.match(l)
             if under and bare:
                 found(bare.group(1), where, i, bare=True)
                 continue
             under = False
+            names = listed(l)
+            if names:
+                for name in names:
+                    found(name, where, i, bare=True)
+                continue
             for part in re.split(r"\s*;\s*|\s+\|\s+", l):
                 hit = _LINE_NAME_INST.match(part)
                 if hit:

@@ -726,6 +726,26 @@ def test_everyone_a_tapes_lineup_names_is_on_its_stage_known_or_not(tmp_path):
     assert [t["title"] for r in silas for t in r["tracks"]] == ["05. Shady Grove"]
 
 
+def test_a_tapes_featuring_line_puts_everyone_it_names_on_the_stage(tmp_path):
+    # Justin, #connectome, 18 Dec 2026, 23:31Z: "Why is The Dawg not on this graph?" (Sam Grisman Project at the Moore
+    # Theatre, 25 Mar 2025.) The tape's lineup is one line, "Featuring: David “Dawg” Grisman, ...": the names on the
+    # list were read from it, and nobody else was.
+    (tmp_path / "lma" / "x").mkdir(parents=True)
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Sam Grisman Project", "date": "2025-03-25",
+        "description": "David Grisman\n02 - Dawg's Waltz (David Grisman)\n"
+                       "Featuring: David “Dawg” Grisman, Samson Grisman, Sam Bush, Jim Kerwin, Tracy Grisman"}}))
+    on_tape = lambda names: {r["person"]: (r["scope"], r["shape"]) for r in S.build(str(tmp_path), None, names)
+                             if r["target"]["id"] == "lma:tape" and r["scope"] in S.ON_STAGE}
+    assert on_tape(["Sam Bush"]) == {n: ("show", "billing") for n in
+                                     ["David Grisman", "Samson Grisman", "Sam Bush", "Jim Kerwin", "Tracy Grisman"]}
+    # with no such line he is on no stage for being the tune's writer, or for his name alone on a line
+    (tmp_path / "lma" / "x" / "tape.json").write_text(json.dumps({"metadata": {
+        "identifier": "tape", "creator": "Sam Grisman Project", "date": "2025-03-25",
+        "description": "David Grisman\n02 - Dawg's Waltz (David Grisman)\nFeaturing: the music of Jerry Garcia and David Grisman"}}))
+    assert on_tape(["Sam Bush"]) == {}
+
+
 def test_a_picker_another_source_names_is_read_in_a_name_instrument_line_and_nowhere_else(tmp_path):
     # Jed Clark was in the graph from Discogs (Justin, #connectome, 17 Dec 2026, 05:51Z: "it's probably time to revisit
     # this process"): a picker another source names is read where a line gives them an instrument, though the line is
