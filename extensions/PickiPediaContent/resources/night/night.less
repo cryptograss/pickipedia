@@ -225,6 +225,65 @@
 		color: var( --night-ink );
 	}
 
+	/* MediaUploader (Special:MediaUploader, the upload wizard): its step arrows, the file list, the
+	   thumbnails, the language boxes and the read-only fields are day's whites and pale greys in its own
+	   stylesheets, so by night the arrows were pale blocks with pale words on them (Justin, 19 Dec 2026).
+	   An arrow's point is a border drawn in its step's colour (::after) over a gap in the page's (::before),
+	   so both are set with the step. Inputs, buttons and menus are OOUI's, answered below. */
+	#mediauploader-steps { background-color: var( --night-panel ); }
+	.arrowSteps { border-color: var( --night-line ); }
+	.arrowSteps li {
+		background-color: var( --night-wash );
+		color: var( --night-muted );
+	}
+	.arrowSteps li.arrow::after { border-left-color: var( --night-wash ); }
+	.arrowSteps li.arrow::before { border-left-color: var( --night-panel ); }
+	#mediauploader-steps li.head {
+		background-color: #1e2a40;
+		color: var( --night-link );
+	}
+	#mediauploader-steps li.head::after { border-left-color: #1e2a40; }
+	.mediauploader-file.odd .mediauploader-visible-file { background: var( --night-wash ); }
+	.mediauploader-file:hover .mediauploader-visible-file { background: #1e2a40 !important; }
+	.mediauploader-file-status,
+	.mediauploader-deed-license-group-subhead,
+	.mediauploader-fieldLayout > .mediauploader-fieldLayout-indicator { color: var( --night-muted ); }
+	.mediauploader-thumbnail,
+	.mwe-readonly {
+		background-color: var( --night-panel );
+		color: var( --night-ink );
+	}
+	#mediauploader-deeds-thumbnails,
+	.mediauploader-singleLanguageInputWidget,
+	#mw-campaign-header,
+	#mw-campaign-view-all {
+		border-color: var( --night-line );
+		background-color: var( --night-wash );
+	}
+	.filled + .filled,
+	.mediauploader-copyMetadataWidget,
+	#mw-campaign-title,
+	#mediauploader-campaigns-pagination { border-color: var( --night-line ); }
+	/* OOUI's box to drop files on (MediaUploader's "Add more files", Special:Upload): white, under night's
+	   pale "Drop files here". It reads its colours from Codex's variables, day's as the fallback, so they're
+	   set here, for the box alone. */
+	.oo-ui-selectFileInputWidget-dropTarget {
+		--background-color-base: var( --night-panel );
+		--border-color-base: var( --night-line );
+		--border-color-input--hover: var( --night-muted );
+		--background-color-progressive-subtle: #1e2a40;
+		--color-progressive--active: var( --night-link );
+		--background-color-error-subtle: var( --night-del );
+		--border-color-error: var( --night-link-new );
+	}
+	/* Not every build of it reads the variables: the box itself, said outright. */
+	.oo-ui-selectFileInputWidget.oo-ui-selectFileInputWidget-dropTarget,
+	.oo-ui-selectFileInputWidget.oo-ui-widget-enabled.oo-ui-selectFileInputWidget-dropTarget {
+		border-color: var( --night-line );
+		background-color: var( --night-panel );
+	}
+	.oo-ui-selectFileInputWidget-dropLabel { color: var( --night-muted ); }
+
 	.mw-message-box, .cdx-message {
 		border-color: var( --night-line );
 		background-color: var( --night-wash );
