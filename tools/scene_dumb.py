@@ -2030,6 +2030,11 @@ def clock_of(scene, wiki):
     return zone, ""
 
 
+def night_of(when):
+    """The night a moment is in, by the clock it is given in: the day it was three hours before."""
+    return (when - dt.timedelta(hours=NIGHT_ENDS)).date()
+
+
 def today_in(scene, wiki):
     """
     The day it is in a scene, at the hour the wiki was read: the night it is, which lasts until three in
@@ -2044,7 +2049,7 @@ def today_in(scene, wiki):
     now = dt.datetime.strptime(wiki["read"], "%Y-%m-%dT%H:%M:%SZ")
     try:
         if zone:
-            return (to_local(now, zone) - dt.timedelta(hours=NIGHT_ENDS)).date()
+            return night_of(to_local(now, zone))
     except UnknownZone:
         pass
     return now.date()   # no clock, no night: nothing of such a scene's is laid on a day
@@ -2094,8 +2099,84 @@ def fetch(wiki, net, today=None, days=14, only=None):
     return len(jobs)
 
 
-def build_scene(scene, wiki, net, today, days):
-    """One scene's data, as the dict its file holds, and the lines its log wants."""
+def stays(before, scene, rows, sources, listed, zone, tonight):
+    """
+    The nights of a scene's last whole file that stay in the next one though their calendars no longer
+    list them. @return: rows, as build_scene makes them
+
+    A room's site may take a night off its calendar once it has begun (Jannus Live's, Bayboro Brewing's
+    and Skinny Dennis's did, 18 Dec 2026), and most calendars drop a day when it is over, at midnight,
+    while a scene's night runs until three. Read again then, such a calendar gives the file nothing for
+    a band that is still playing. So a night of the last file stays when all of this is so:
+
+    - it was a calendar's line with no page of the wiki's for it (a night with a page is laid from its
+      page, whatever a calendar says);
+    - that calendar is still one the scene wants, and it answered;
+    - its answer no longer lists the night: not left out by a rule, or because the room's own calendar
+      stands over a listing's, but gone;
+    - the night had begun when the calendar answered: its hour was past or, where no hour was said, its
+      day was;
+    - it began in the night it still is, so it stays until three in the morning and no longer;
+    - and no other line of this file is the same night.
+
+    A night gone from its calendar at a reading made before it began goes from the file, as it always
+    did: that is a cancellation, or a change. What this cannot tell apart is a night taken off its
+    calendar in the hours before it began, after the last reading that listed it (a calendar is read
+    every six hours): by the time it is read again the night has begun, and it stays until three.
+
+    Nothing is worked out about a night here. It is the line its calendar gave, kept a few hours longer.
+    """
+    kept = []
+    if not zone or not isinstance(before, dict) or before.get("scene") != scene:
+        return kept
+    cols, sources_then = before.get("cols") or [], before.get("sources") or []
+    now_at = {(source["page"], source["url"]): index for index, source in enumerate(sources)}
+    for event in before.get("events") or []:
+        old = dict(zip(cols, event))
+        try:
+            source = sources_then[old["src"]] if old["src"] >= 0 else None
+            day = dt.date.fromisoformat(old["date"])
+            began = dt.datetime.combine(day, dt.time(*(int(part) for part in old["start"].split(":")))) \
+                if old["start"] else None
+            title, written = old["title"], old["venue"]
+            page = written if old["venue_page"] == "=" else old["venue_page"]
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            continue
+        if old.get("page") or not isinstance(source, dict):
+            continue
+        index = now_at.get((source.get("page"), source.get("url")))
+        if index is None or not sources[index]["read"]:
+            continue
+        if (night_of(began) if began else day) != tonight:
+            continue
+        answered = to_local(dt.datetime.strptime(sources[index]["read"], "%Y-%m-%dT%H:%M:%SZ"), zone)
+        if answered < (began or dt.datetime.combine(day + dt.timedelta(days=1), dt.time())):
+            continue
+        room = page or fold(written)
+
+        def same(date, start, name, there):
+            return (date, start, there) == (old["date"], old["start"], room) \
+                and (fold(name) == fold(title) or alike(name, title, "%s %s" % (room, written)))
+
+        if any(same(*line) for line in listed.get(index, ())):
+            continue
+        if any(same(row["date"], row["start"], row["title"], row["venue_page"] or fold(row["venue"])) for row in rows):
+            continue
+        link = old.get("url") or ""
+        kept.append({"date": old["date"], "start": old["start"], "end": old.get("end") or "", "title": title,
+                     "venue": written, "venue_page": page,
+                     "url": (source.get("base") or "") + link if link.startswith("/") else link,
+                     "price": old.get("price") or "", "kind": old.get("kind") or "show",
+                     "status": old.get("status") or "", "src": index, "known": list(old.get("known") or []),
+                     "page": ""})
+    return kept
+
+
+def build_scene(scene, wiki, net, today, days, before=None):
+    """
+    One scene's data, as the dict its file holds, and the lines its log wants. `before` is the scene's
+    last whole file, where there is one: a night of it that had begun stays through that night (stays).
+    """
     zone, no_clock = clock_of(scene, wiki)
     log = []
     first, last = today, today + dt.timedelta(days=days - 1)
@@ -2115,6 +2196,7 @@ def build_scene(scene, wiki, net, today, days):
             by_name.setdefault(fold(other), title)
 
     sources, rows, unplaced = [], [], {}
+    listed = {}        # a calendar's place in sources: every line it lists in these days, kept or not (stays)
     own_read = set()   # rooms whose own calendar was read: a listing's lines for them are left out
     shut = {}          # (room, day): what the room's own calendar says of a day it is closed
 
@@ -2133,6 +2215,9 @@ def build_scene(scene, wiki, net, today, days):
             if not first <= day <= last:
                 continue
             page = place(item["venue"], own)
+            listed.setdefault(index, []).append((day.isoformat(),
+                                                 item["start"].strftime("%H:%M") if item["timed"] else "",
+                                                 item["title"], page or fold(item["venue"])))
             if not own and page in own_read:
                 continue  # the room keeps its own calendar, and that was read: its own word stands
             if known_only and not page:
@@ -2277,7 +2362,26 @@ def build_scene(scene, wiki, net, today, days):
             same["kind"] = row["kind"]
         same["page"] = same["page"] or row["page"]
         same["known"] = sorted(set(same["known"]) | set(row["known"]))
-    rows = sorted(kept, key=lambda r: (r["date"], r["start"] or "99:99", fold(r["title"]), fold(r["venue"]), r["src"]))
+
+    def order(row):
+        return (row["date"], row["start"] or "99:99", fold(row["title"]), fold(row["venue"]), row["src"])
+
+    rows = sorted(kept, key=order)
+
+    # A night that had begun when its calendar was read again, and is gone from it, stays through that night.
+    stayed = stays(before, scene, rows, sources, listed, zone, first)
+    for row in stayed:
+        if not row["venue_page"] and row["venue"]:
+            unplaced[row["venue"]] = unplaced.get(row["venue"], 0) + 1
+        log.append("%s, %s%s, stays through the night: it had begun when the calendar on %s was read again, and is "
+                   "gone from it" % (clean(row["title"], 60), row["date"], " " + row["start"] if row["start"] else "",
+                                     sources[row["src"]]["page"]))
+    for index in sorted({row["src"] for row in stayed}):
+        count = sum(1 for row in stayed if row["src"] == index)
+        note = "%d night%s that had begun %s from the reading before" % (
+            count, "" if count == 1 else "s", "stays" if count == 1 else "stay")
+        sources[index]["notes"] = "; ".join(part for part in (sources[index]["notes"], note) if part)
+    rows = sorted(rows + stayed, key=order)
 
     counts = {}
     for row in rows:
@@ -2375,9 +2479,10 @@ def dump(data):
     return "\n".join(lines) + "\n"
 
 
-def build(wiki, net, today=None, days=14, only=None):
+def build(wiki, net, today=None, days=14, only=None, last=None):
     """
     Every scene's file. @return: ({scene: data}, {scene: log lines}, {scene: addresses not yet settled})
+    `last` is {scene: its last whole file}, for the nights that had begun (stays).
 
     The third says whether a scene's file is whole. An address its calendars lead to that has neither a
     kept copy nor an answer (Net.settled) leaves its nights out, so a scene with any is not written until
@@ -2388,7 +2493,8 @@ def build(wiki, net, today=None, days=14, only=None):
         if only and scene not in only:
             continue
         before = len(net.untried)
-        files[scene], logs[scene] = build_scene(scene, wiki, net, today or today_in(scene, wiki), days)
+        files[scene], logs[scene] = build_scene(scene, wiki, net, today or today_in(scene, wiki), days,
+                                                (last or {}).get(scene))
         waiting[scene] = sorted(set(net.untried[before:]))
     return files, logs, waiting
 
@@ -2611,11 +2717,18 @@ def main(argv=None):
         return 0
 
     net = Net(cache, offline=True)
-    files, logs, waiting = build(wiki, net, today, args.days, args.scene)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     whole = cache / "built"       # each scene's last whole file
     whole.mkdir(exist_ok=True)
+    last = {}
+    for path in sorted(whole.glob("*.json")):
+        try:
+            file = json.loads(path.read_text())
+            last[file["scene"]] = file
+        except (OSError, ValueError, KeyError, TypeError):
+            pass                  # a file that will not read is no memory of a night: nothing stays from it
+    files, logs, waiting = build(wiki, net, today, args.days, args.scene, last)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
     for scene, data in files.items():
         name = slug(scene) + ".json"
         if waiting[scene]:
