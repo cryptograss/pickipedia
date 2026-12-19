@@ -228,6 +228,8 @@ def test_a_request_goes_from_the_category_to_archived_by_request(tmp_path):
     # the record's Release has its licence; the page is out of the queue; the talk page says what was done
     assert wiki.pages["Release:QmRecord"].endswith(f'license: "{CC}"\nlicense_source: "https://justinholmes.bandcamp.com/album/vowel-sounds"\n')
     assert "[[Category:Archived by request]]" in wiki.pages["Vowel Sounds"] and not A.ASKED_LINK.search(wiki.pages["Vowel Sounds"])
+    # and links its Release, as [[4masks]] does: Rabbithole knows a track's record by it
+    assert "Tracks are here: {{Record release|cid=QmRecord|version=Bandcamp|current=yes}}\n\n== Tracks ==" in wiki.pages["Vowel Sounds"]
     (title, heading, text), = wiki.talks
     assert (title, heading) == ("Vowel Sounds", "Archived on delivery-kid, 2026-12-18")
     assert "* 5. A Tune With No Page: [[Release:QmTrack5]]; no Song page carries a cut of this record for it" in text
@@ -344,3 +346,10 @@ def test_a_record_archived_before_step_nine_gets_its_ensembles_at_the_next_run(t
     assert go(tmp_path, wiki, dk, save, arthel=songs) == ["Vowel Sounds: ensembles from arthel: 2 written"]
     assert '"Harry Clark": ["mandolin"]' in wiki.pages["Release:QmTrack3/Metadata"]
     assert calls == ["harvest", "fetch", "upload", "finalize draft-1", "tracks"]          # it is not asked for, nor fetched, again
+
+
+def test_a_record_page_links_its_release_once():
+    once = A.with_release(PAGE, "QmRecord")
+    assert once.count("Record release|cid=QmRecord") == 1 and A.with_release(once, "QmRecord") == once
+    assert A.with_release("{{Record}}\n", "QmX").endswith("\n\nTracks are here: {{Record release|cid=QmX|version=Bandcamp|current=yes}}\n")
+    assert A.with_release("see [[Release:QmX]]", "QmX") == "see [[Release:QmX]]"
