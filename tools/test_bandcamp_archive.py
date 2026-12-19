@@ -291,3 +291,56 @@ def test_looking_says_what_each_request_needs_and_touches_nothing(tmp_path):
     assert lines == ["No Box: its {{Record}} box has no listen= a record's page on Bandcamp",
                      f"Vowel Sounds: Justin Holmes - Vowel Sounds, 5 tracks, {CC}; would be taken", A.NEEDS]
     assert calls == ["harvest"] and wiki.saves == [] and not os.path.exists(tmp_path / "archive")
+
+
+def arthel_dir(tmp_path):
+    songs = tmp_path / "arthel" / "src" / "data" / "songs_and_tunes"
+    songs.mkdir(parents=True)
+    (songs / "lost.yaml").write_text("primary_display_name: Lost\nstudio_versions:\n  0:\n    Vowel Sounds:\n      ensemble:\n"
+                                     "        Justin Holmes: [guitar]\n        Cory Walker: [5-string banjo]\n")
+    (songs / "gm.yaml").write_text('primary_display_name: "Gm☕"\nstudio_versions:\n  0:\n    Vowel Sounds:\n      ensemble:\n'
+                                   "        Harry Clark: [mandolin]\n")
+    (songs / "barlows-jig.yaml").write_text("primary_display_name: Barlow's Jig\nstudio_versions:\n  0:\n    4masks:\n      ensemble:\n"
+                                            "        David Grier: [guitar]\n")
+    return str(songs)
+
+
+META = "# Recording metadata for {}.\n# Edited via the timeline editor on this page.\n\ntimeline: {{}}\nensemble: {{}}\n"
+
+
+def test_each_tracks_metadata_gets_arthels_ensemble_for_that_record_and_nothing_else(tmp_path):
+    pytest.importorskip("yaml")
+    songs = arthel_dir(tmp_path)
+    wiki = Wiki(dict(SONGS, **{"Vowel Sounds": PAGE}))
+    dk, calls, save = kit(tmp_path, wiki)
+    report = go(tmp_path, wiki, dk, save, arthel=songs)
+    # no Metadata pages yet: the import job makes them, so step 9 waits and says so
+    assert report[1:] == ["Vowel Sounds: ensembles from arthel: 0 written, 2 wait for the import job"]
+    for i in range(1, 6):
+        wiki.pages[f"Release:QmTrack{i}/Metadata"] = META.format(i)
+    wiki.pages["Release:QmTrack3/Metadata"] = META.format(3).replace("ensemble: {}", 'ensemble:\n  "Someone": ["fiddle"]')
+    saves = len(wiki.saves)
+    assert go(tmp_path, wiki, dk, save, arthel=songs) == ["Vowel Sounds: ensembles from arthel: 1 written"]
+    # Lost: arthel's two, every other line as it was; gm's page had its own, left; Barlow's Jig: arthel has it on
+    # 4masks only; the tune with no song: nothing
+    assert wiki.pages["Release:QmTrack1/Metadata"] == META.format(1).replace(
+        "ensemble: {}", 'ensemble:\n  "Justin Holmes": ["guitar"]\n  "Cory Walker": ["5-string banjo"]')
+    assert '"Someone"' in wiki.pages["Release:QmTrack3/Metadata"] and "Harry Clark" not in wiki.pages["Release:QmTrack3/Metadata"]
+    assert wiki.pages["Release:QmTrack4/Metadata"] == META.format(4) and wiki.pages["Release:QmTrack5/Metadata"] == META.format(5)
+    assert [s[0] for s in wiki.saves[saves:]] == ["Release:QmTrack1/Metadata"]
+    assert calls.count("upload") == 1                                                   # nothing delivered twice
+    assert go(tmp_path, wiki, dk, save, arthel=songs) == [] and len(wiki.saves) == saves + 1    # and then done
+
+
+def test_a_record_archived_before_step_nine_gets_its_ensembles_at_the_next_run(tmp_path):
+    pytest.importorskip("yaml")
+    songs = arthel_dir(tmp_path)
+    wiki = Wiki(dict(SONGS, **{"Vowel Sounds": PAGE}))
+    dk, calls, save = kit(tmp_path, wiki)
+    go(tmp_path, wiki, dk, save)                                 # archived with no arthel: as on 19 Dec, 02:51Z
+    assert "Vowel Sounds" not in [t for t, _ in A.requests(wiki.get)]
+    for i in range(1, 6):
+        wiki.pages[f"Release:QmTrack{i}/Metadata"] = META.format(i)
+    assert go(tmp_path, wiki, dk, save, arthel=songs) == ["Vowel Sounds: ensembles from arthel: 2 written"]
+    assert '"Harry Clark": ["mandolin"]' in wiki.pages["Release:QmTrack3/Metadata"]
+    assert calls == ["harvest", "fetch", "upload", "finalize draft-1", "tracks"]          # it is not asked for, nor fetched, again

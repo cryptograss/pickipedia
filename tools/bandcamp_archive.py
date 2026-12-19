@@ -36,11 +36,19 @@ not: its ten FLACs had sat harvested for a fortnight with nothing to deliver the
                7 licence    the record's own Release page, once the import job has made it (the sole maker of Release
                             pages: blue-railroad-import), gets license and license_source, which its tracks inherit
                8 log        what was done, on the page's talk page; and the page moves to Archived by request
+               9 ensembles  each track's Release:<cid>/Metadata page, which the import job makes with `ensemble: {}`,
+                            gets the ensemble arthel gives that song on this record, where the page has none of its
+                            own (tools/arthel_ensemble.py; Justin, #rabbithole, 18 Dec 2026, 23:03Z: ensembles may be
+                            copied from arthel by a dumb tool, nothing else on a track). Asked for on 19 Dec 2026
+                            (#connectome, 02:57Z: "why is there no ensemble data for the Vowel Sounds tracks?!"); a
+                            record archived before then gets it at the next run, as one archived since
   when       each run takes every request as far as it can and keeps where it stands in the cache (archive.json), so
              a run that is stopped, or a step the wiki or delivery-kid refuses, is taken up again by the next. A
              record is uploaded once: a draft that has gone from delivery-kid is uploaded afresh.
 
-It writes nobody onto a record: who played is the Song pages', from arthel, as before. Standard library only.
+It writes nobody onto a record but whom arthel names: who played is the Song pages', from arthel, as before, and
+each track's ensemble is arthel's, copied. Standard library only, but for arthel's YAML (step 9), which waits
+without it.
 """
 import argparse
 import datetime
@@ -640,6 +648,51 @@ def take(title, w, cache, wiki_get, save, editor, dk, arthel=None, stamp=now_iso
         done("done")
 
 
+def ensembles(title, w, save, songs_dir):
+    """Step 9 for one archived record: each track's Release:<cid>/Metadata gets arthel's ensemble for that song on
+    this record, where the page's own is empty. w["tracks"][i] is w["manifest"]["tracks"][i] (step 5 zips them).
+    Marks each track with what came of it, and the record with ensembles_done once none waits; returns a line for
+    the report, or None where there was nothing to say."""
+    import arthel_ensemble as AE
+    by = harvest.arthel_songs(songs_dir)
+    docs = {slug: doc for slug, doc in by.values()}
+    record = harvest.letters(w["manifest"]["title"])
+    written, waiting = 0, 0
+    for t, mt in zip(w.get("tracks") or [], w["manifest"]["tracks"]):
+        if t.get("ensemble") in ("written", "has its own", "none in arthel", "left for a person"):
+            continue
+        slug = mt.get("arthel_song") or by.get(harvest.letters(mt.get("title") or ""), (None, None))[0]
+        ens = None
+        for versions in ((docs.get(slug) or {}).get("studio_versions") or {}).values():
+            for name, cut in (versions or {}).items():
+                if harvest.letters(str(name)) == record and isinstance(cut, dict) and isinstance(cut.get("ensemble"), dict) and cut["ensemble"]:
+                    ens = {str(who): [str(i) for i in (plays if isinstance(plays, list) else [plays]) if i] for who, plays in cut["ensemble"].items()}
+        if not ens:
+            t["ensemble"] = "none in arthel"
+            continue
+        page = "Release:" + t["cid"] + "/Metadata"
+        text, rev, ts = save.read(page)
+        if text is None:
+            waiting += 1                                        # the import job makes it: the next run
+            continue
+        if AE.page_ensemble(text):
+            t["ensemble"] = "has its own"                       # a person's, or one copied before: never overwritten
+            continue
+        new = AE.filled(text, ens)
+        if new is None:
+            t["ensemble"] = "left for a person"
+            continue
+        save(page, new, f"Archiver: ensemble copied from arthel src/data/songs_and_tunes/{slug}.yaml, {w['manifest']['title']} "
+                        f"(Artificial Dumb; nothing else on the track)", base=(rev, ts))
+        t["ensemble"] = "written"
+        written += 1
+    if not waiting:
+        w["ensembles_done"] = True
+    if not written and not waiting:
+        return None
+    return f"{title}: ensembles from arthel: {written} written" + (f", {waiting} wait for the import job" if waiting else "")
+
+
 def run(cache, asked, wiki_get, save, editor, dk, arthel=None, budget=None, clock=time.monotonic, stamp=now_iso, say=print):
     """Every request, the oldest first, each as far as it goes; none started once budget seconds have gone. Returns
     the report's lines."""
@@ -665,6 +718,19 @@ def run(cache, asked, wiki_get, save, editor, dk, arthel=None, budget=None, cloc
         except Exception as e:                                  # one record's trouble is not the next one's
             w["waits"] = str(e)[:200]
             report.append(f"{title}: at '{w.get('step', 'asked')}', stopped: {str(e)[:200]}")
+        _keep(cache, state)
+    # step 9, for every record with its tracks' cids: those archived before step 9 was, too
+    for title, w in sorted(state.items()):
+        if not arthel or w.get("ensembles_done") or STEPS.index(w.get("step", "asked")) < STEPS.index("cut"):
+            continue
+        try:
+            line = ensembles(title, w, save, arthel)
+        except ImportError:
+            line, arthel = f"{title}: ensembles wait for a Python with PyYAML", None
+        except Exception as e:                                  # one record's trouble is not the next one's
+            line = f"{title}: ensembles stopped: {str(e)[:200]}"
+        if line:
+            report.append(line)
         _keep(cache, state)
     return report
 
