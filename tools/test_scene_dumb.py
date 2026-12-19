@@ -1575,3 +1575,16 @@ def test_a_scenes_page_is_written_only_when_something_but_the_stamp_changed():
     assert said == ["Module:Scene/Nashville.json: updated", "Module:Scene/Nashville.json: unchanged",
                     "Module:Scene/Nashville.json: unchanged",
                     "Module:Scene/Nashville.json: updated", "Module:Scene/Nashville.json: updated"]
+
+
+def test_an_edits_summary_counts_the_calendars_read_and_not_the_ones_wanted():
+    # The first file the build wrote said "98 nights from 26 calendars" of a file read from 11 of 26.
+    data, _ = sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)
+    data = json.loads(json.dumps(data))
+    one = data["sources"][0]
+    data["sources"] = [dict(one, reader="ical"), dict(one, reader=""), dict(one, reader="pattern")]
+    assert sd.calendars_read(data) == 2
+    wiki = FakeWiki()
+    assert sd.publish({"Nashville": data}, wiki, lambda line: None) == 1
+    assert wiki.saved == [("Module:Scene/Nashville.json", "Scene Dumb: %d nights from 2 of 3 calendars, "
+                           "read at block 26659500" % len(data["events"]))]
