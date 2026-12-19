@@ -177,6 +177,21 @@ def test_a_sit_in_on_one_song_of_a_tape_is_a_show_not_a_studio_track():
     assert cc.standing('track', 2, show=True) == cc.standing('show', 2) == 4 and cc.standing('track', 2) == 5
 
 
+def test_a_side_that_plays_comes_before_a_cd_a_source_only_lists():
+    # Justin, #connectome, 19 Dec 2026, 23:25Z: what has "a Great78 release" is "still listenable", and comes first
+    # of what is not copyleft; as connectome-core.js's standing()
+    assert cc.standing('track', 1, plays=True) > cc.standing('track', 1) > cc.standing('show', 1)
+    assert cc.standing('show', 2) > cc.standing('track', 1, plays=True)
+    assert cc.standing('track', 0, plays=True) == cc.standing('track', 0) == 1 and cc.standing('record', 1, plays=True) == 0
+    assert cc.plays_here('78:78_gone-home') and cc.plays_here('release:QmX') and cc.plays_here('lma:x', show=True)
+    assert not cc.plays_here('discogs:1182568') and not cc.plays_here('folkways:siris_arc_330505') and not cc.plays_here('arthel:x', show=True)
+    targets = {'cd': ('A CD', '1983', 'K'), '78:side': ('A Side', '1951', 'K')}
+    # "Aaron" would come first by his name alone, the two being alike in everything else a card counts
+    pairs = [pair('K', 'Aaron Listed', 'track', 'cd', [('u', '1', 'Song')]), pair('K', 'Zeke Heard', 'track', '78:side', [('u', '', 'Side')])]
+    store = cc.Store(pairs, targets, {t: t for t in targets}, {}, {'cd': 1, '78:side': 1})
+    assert cc.closest(store, 'K', store.evidence('K')) == ['Zeke Heard', 'Aaron Listed']
+
+
 def test_a_card_names_a_songs_artist_before_its_sidemen_then_its_writer():
     # Justin, #connectome, 15 Nov 2026, 07:29Z, and 20:15Z: Maddie Denton's card named Harry and Gaven by 4masks,
     # and Justin, whose record it is, nowhere. Of those by one record, the one who made it first; then the writer.

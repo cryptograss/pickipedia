@@ -68,6 +68,7 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
           marked copy-protected, vinyl, tape) or as a lossless file (FLAC, WAV, AIFF), and
           doesn't mark that pressing a promo, a test pressing or an unofficial release; a
+          "phonograph record", the Smithsonian's Folklife catalog's words for one (PRESSED); a
           record its artist sells on Bandcamp, which sells files with no DRM; or
           a tape archive.org holds outside etree (taperssection, audio_music,
           opensource_audio): free to download, but no policy we've read says it stays so
@@ -144,6 +145,16 @@ OPEN_FILES = {'flac', 'wav', 'aiff', 'aifc', 'ape', 'shn'}
 # message, to "take promos out": "I agree".
 NOT_PUT_OUT = {'promo', 'test pressing', 'unofficial release'}
 
+# How the Smithsonian's Folklife catalog writes a record pressed and sold: "1 phonograph record : analog, 33 1/3 rpm ;
+# 12 in", "3 phonograph records : ...", a library's words for vinyl or shellac, which no DRM can be put on. They are the
+# LPs Moses Asch and Ralph Rinzler kept, each with its label and number ("MCA.8002", "Monitor 354"). Not its tapes:
+# "1 sound-tape reel" is a master or a field recording nobody put out, "1 sound cassette" may be either, and "1 sound
+# disc" is among them a CD-R made to sequence a record; those stay not known. Until 19 Dec 2026 the tier knew none
+# of these words, and 100 LPs, eleven of Earl Scruggs' thirteen records among them, were drawn as not known to be
+# free (Justin, #connectome, 19 Dec 2026, 23:25Z: "Releases prior to the DRM period which have a physical release -
+# we still call these DRM-free").
+PRESSED = re.compile(r'^\d+ phonograph records?\b', re.I)
+
 SOURCE = {'discogs': 'https://www.discogs.com/release/', 'mb': 'https://musicbrainz.org/release/',
           'lma': 'https://archive.org/details/', '78': 'https://archive.org/details/'}
 
@@ -189,7 +200,7 @@ def tier(target_id, formats=()):
         # can be kept (connectome_store.night_query, which asks; Justin, #ramp, 11 Dec 2026, 20:09Z)
         return 1 if STREAM_ONLY in said and not any(f.startswith(KEEPABLE) for f in said) else 2
     for f in formats or ():
-        if f.startswith(BANDCAMP):
+        if f.startswith(BANDCAMP) or PRESSED.match(f.strip()):
             return 1
         name, _, said = f.partition(' (')
         name = name.strip().lower()

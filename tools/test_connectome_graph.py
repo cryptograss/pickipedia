@@ -52,6 +52,17 @@ def test_a_tape_outside_etree_is_full():
     assert cg.tier('lma:x') == 1
 
 
+def test_a_phonograph_record_is_the_smithsonians_word_for_one_pressed_and_sold():
+    # Earl Scruggs' records in the Folklife catalog, 19 Dec 2026: LPs, drawn as not known to be free
+    assert cg.tier('folkways:siris_arc_330505', ['1 phonograph record : analog, 33 1/3 rpm ; 12 in']) == 1
+    assert cg.tier('folkways:siris_arc_331152', ['3 phonograph records : analog, 33 1/3 rpm ; 12 in']) == 1
+    # a master, a field tape, a festival's cassette and a disc cut to sequence a record were never put out
+    for kept in ('1 sound-tape reel : analog ; 7 in', '1 sound cassette : analog', '1 sound disc : digital ; 4 3/4 in',
+                 '10 phonograph needles', 'photograph of 1 phonograph record'):
+        assert cg.tier('folkways:x', [kept]) == 0, kept
+    assert cg.tier('folkways:x', []) == 0
+
+
 def test_a_record_is_full_only_when_its_source_lists_a_carrier_with_no_drm():
     assert cg.tier('discogs:1', ['CD (Album)']) == 1
     assert cg.tier('discogs:1', ['Vinyl (LP, Album, Limited Edition)']) == 1
