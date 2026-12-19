@@ -437,6 +437,19 @@ def turn_category(text):
     return text[:m.start()] + "[[Category:Archived by request" + (m.group(1) or "") + "]]" + text[m.end():], None
 
 
+def with_release(text, cid):
+    """A record page's wikitext with {{Record release}} naming its delivered Release, as [[4masks]] has it, where the
+    page links no Release of that cid yet: just above its Tracks heading, or at its foot. Rabbithole finds a track's
+    record by the page that links the record's Release (wiki/api.js recordPagesOf); with none, a chase passed over
+    every Vowel Sounds song as on some other record (Justin, #connectome, 19 Dec 2026, 07:28Z: "it surprisingly ran
+    out of material")."""
+    if not cid or re.search(r"(?i)Release:\s*" + re.escape(cid) + r"|\|\s*cid\s*=\s*" + re.escape(cid), text):
+        return text
+    line = "Tracks are here: {{Record release|cid=" + cid + "|version=Bandcamp|current=yes}}\n\n"
+    m = re.search(r"(?m)^==\s*Tracks\s*==\s*$", text)
+    return text[:m.start()] + line + text[m.start():] if m else text.rstrip("\n") + "\n\n" + line.rstrip("\n") + "\n"
+
+
 def with_licence(text, licence, source):
     """A Release page's YAML with license and license_source added at its foot, where it has neither."""
     if re.search(r"(?m)^license\s*:", text) or not licence:
@@ -635,11 +648,11 @@ def take(title, w, cache, wiki_get, save, editor, dk, arthel=None, stamp=now_iso
             w["logged"] = editor.talk(title, heading, text, "Archiver (Artificial Dumb): what was delivered to delivery-kid")
             keep()
         text, rev, ts = save.read(title)
-        new, why = turn_category(text or "")
+        new, why = turn_category(with_release(text or "", w["cid"]))
         if new is None:
             w["category"] = "left: " + why
         elif new != text:
-            save(title, new, "Archiver (Artificial Dumb): archived, so out of Archival on delivery-kid requested and into Archived by request",
+            save(title, new, "Archiver (Artificial Dumb): archived: its Release linked, and out of Archival on delivery-kid requested into Archived by request",
                  base=(rev, ts))
             w["category"] = "moved"
         for p in paths:                                         # delivery-kid has them now
