@@ -411,8 +411,9 @@ def test_the_events_manager_plugins_own_feed_is_tried_where_it_draws_the_page():
 # -- one calendar address, read the one way it can be -------------------------------------------------------
 
 class FakeNet:
-    def __init__(self, pages):
+    def __init__(self, pages, fetched="2026-12-18T20:00:00Z"):
         self.pages, self.asked, self.problems, self.untried = pages, [], [], []
+        self.fetched = fetched      # when every page here was read: two in the afternoon in Nashville
 
     def get(self, url):
         self.asked.append(url)
@@ -421,7 +422,7 @@ class FakeNet:
         body, ctype = self.pages[url] if isinstance(self.pages[url], tuple) else (self.pages[url], "text/html")
         if not isinstance(body, str):
             body = json.dumps(body)
-        return sd.Fetched(url, url, 200, ctype, body.encode(), "2026-12-18T20:00:00Z")
+        return sd.Fetched(url, url, 200, ctype, body.encode(), self.fetched)
 
 
 WINDOW = ("America/Chicago", D(2026, 12, 18), D(2026, 12, 31))
@@ -610,6 +611,202 @@ def test_the_tool_and_the_page_end_a_night_at_the_same_hour():
            / "scene.lua").read_text()
     said = re.findall(r"now\.night = now\.hour < (\d+) and now\.day - 1 or now\.day", lua)
     assert said and set(said) == {str(sd.NIGHT_ENDS)}      # the scene's page, and a room's "Coming up here"
+
+
+# -- a night that had begun -------------------------------------------------------------------------------
+
+EIGHT = {"title": "A Band at Eight", "begin_time": "2026-12-18T20:00:00-06:00", "permalink": "/event/eight/",
+         "ticket_info": "$20"}
+LATE = {"title": "A Late Set", "begin_time": "2026-12-19T00:30:00-06:00", "permalink": "/event/late/"}
+NO_HOUR = {"title": "Pickin' on the Porch", "begin_time": "2026-12-18", "permalink": "/event/porch/"}
+TOMORROW = {"title": "Tomorrow's Band", "begin_time": "2026-12-19T20:00:00-06:00", "permalink": "/event/tomorrow/"}
+INN = "https://inn.example/events"
+HALF_PAST_NINE, ONE_IN_THE_MORNING = "2026-12-19T03:30:00Z", "2026-12-19T07:00:00Z"      # in Nashville
+
+
+def inn_wiki():
+    """Nashville with one calendar read: The Station Inn's own. No listing, and no page for any night."""
+    wiki = a_wiki()
+    wiki["scenes"]["Nashville"]["sources"] = []
+    wiki["shows"], wiki["recurring"] = {}, {}
+    wiki["venues"]["The Station Inn"]["params"]["calendar"] = INN
+    return wiki
+
+
+def inn_net(events, fetched="2026-12-18T20:00:00Z"):
+    return FakeNet({"https://dees.example/shows": {"event_groups": []}, INN: {"event_groups": [{"events": events}]}},
+                   fetched)
+
+
+def as_kept(data):
+    """A scene's file as the build reads its last whole one back: from the file's own bytes."""
+    return json.loads(sd.dump(data))
+
+
+def nights(data):
+    return [(row["date"], row["start"], row["title"]) for row in rows(data)]
+
+
+def inn_of(data):
+    return next(source for source in data["sources"] if source["page"] == "The Station Inn")
+
+
+def test_a_night_that_had_begun_stays_through_the_night_when_its_calendar_drops_it():
+    """
+    St. Pete, 18 Dec 2026: Jannus Live's and Bayboro Brewing's sites took the night's bands off their
+    calendars once they were on, and "Tonight" went from three nights to one at the half past nine reading.
+    """
+    wiki = inn_wiki()
+    first, _ = sd.build_scene("Nashville", wiki, inn_net([EIGHT, LATE, TOMORROW]), D(2026, 12, 18), 14)
+    assert nights(first) == [("2026-12-18", "20:00", "A Band at Eight"), ("2026-12-19", "00:30", "A Late Set"),
+                             ("2026-12-19", "20:00", "Tomorrow's Band")]
+    assert inn_of(first)["notes"] == ""
+
+    # Read again at half past nine. The site has dropped the band that is on: it stays, the line it was.
+    gone = inn_net([LATE, TOMORROW], HALF_PAST_NINE)
+    second, log = sd.build_scene("Nashville", wiki, gone, D(2026, 12, 18), 14, as_kept(first))
+    assert second["events"] == first["events"]
+    assert (inn_of(second)["found"], inn_of(second)["kept"]) == (2, 2)      # what this reading found, and kept of it
+    assert inn_of(second)["notes"] == "1 night that had begun stays from the reading before"
+    assert log == ["A Band at Eight, 2026-12-18 20:00, stays through the night: it had begun when the calendar on "
+                   "The Station Inn was read again, and is gone from it"]
+
+    # The build after it reads that file back, and makes the same bytes.
+    third, _ = sd.build_scene("Nashville", wiki, gone, D(2026, 12, 18), 14, as_kept(second))
+    assert sd.dump(third) == sd.dump(second)
+
+    # Read again at one in the morning: the calendar has dropped the day before, and the late set that is on.
+    # It is still the night of the 18th (today_in), and both stay.
+    small_hours = inn_net([TOMORROW], ONE_IN_THE_MORNING)
+    fourth, _ = sd.build_scene("Nashville", wiki, small_hours, D(2026, 12, 18), 14, as_kept(third))
+    assert fourth["events"] == first["events"]
+    assert inn_of(fourth)["notes"] == "2 nights that had begun stay from the reading before"
+
+    # At three the night is over. Neither is in the file, and nothing says they were.
+    fifth, log = sd.build_scene("Nashville", wiki, small_hours, D(2026, 12, 19), 14, as_kept(fourth))
+    assert nights(fifth) == [("2026-12-19", "20:00", "Tomorrow's Band")]
+    assert inn_of(fifth)["notes"] == "" and log == []
+
+
+def test_a_night_taken_off_its_calendar_before_it_began_goes():
+    wiki = inn_wiki()
+    first, _ = sd.build_scene("Nashville", wiki, inn_net([EIGHT, TOMORROW]), D(2026, 12, 18), 14)
+    # Read again at six, two hours before the band, and it is not there: a cancellation, or a change.
+    at_six, log = sd.build_scene("Nashville", wiki, inn_net([TOMORROW], "2026-12-19T00:00:00Z"), D(2026, 12, 18), 14,
+                                 as_kept(first))
+    assert nights(at_six) == [("2026-12-19", "20:00", "Tomorrow's Band")] and log == []
+    # And the build after that has no memory of it, however late it is read.
+    later, _ = sd.build_scene("Nashville", wiki, inn_net([TOMORROW], HALF_PAST_NINE), D(2026, 12, 18), 14, as_kept(at_six))
+    assert nights(later) == [("2026-12-19", "20:00", "Tomorrow's Band")]
+    # What cannot be told apart: the same calendar not read again until half past nine. It was taken off at
+    # five, or at a quarter past eight; all that is known is that it was listed, has begun, and is gone.
+    # It stays.
+    at_nine, _ = sd.build_scene("Nashville", wiki, inn_net([TOMORROW], HALF_PAST_NINE), D(2026, 12, 18), 14,
+                                as_kept(first))
+    assert ("2026-12-18", "20:00", "A Band at Eight") in nights(at_nine)
+
+
+def test_a_night_with_no_hour_said_stays_only_once_its_day_is_over():
+    wiki = inn_wiki()
+    first, _ = sd.build_scene("Nashville", wiki, inn_net([NO_HOUR, TOMORROW]), D(2026, 12, 18), 14)
+    assert ("2026-12-18", "", "Pickin' on the Porch") in nights(first)
+    # Gone at half past nine: nothing says it had begun.
+    evening, _ = sd.build_scene("Nashville", wiki, inn_net([TOMORROW], HALF_PAST_NINE), D(2026, 12, 18), 14, as_kept(first))
+    assert nights(evening) == [("2026-12-19", "20:00", "Tomorrow's Band")]
+    # Gone at one in the morning, with the rest of its day: it stays until three.
+    small_hours, _ = sd.build_scene("Nashville", wiki, inn_net([TOMORROW], ONE_IN_THE_MORNING), D(2026, 12, 18), 14,
+                                    as_kept(first))
+    assert nights(small_hours) == nights(first)
+
+
+def test_only_a_night_gone_from_its_own_calendar_stays():
+    late = inn_net([TOMORROW], HALF_PAST_NINE)
+    first, _ = sd.build_scene("Nashville", inn_wiki(), inn_net([EIGHT, TOMORROW]), D(2026, 12, 18), 14)
+    eight = ("2026-12-18", "20:00", "A Band at Eight")
+
+    def after(wiki, net=late, before=first):
+        return nights(sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14, as_kept(before))[0])
+    assert eight in after(inn_wiki())                                     # (it does stay, left alone)
+
+    # Still on its calendar, and left out by a rule a person wrote since: a person's word stands.
+    wiki = inn_wiki()
+    wiki["venues"]["The Station Inn"]["rules"] = [["skip", "title", "eight"]]
+    assert eight not in after(wiki, inn_net([EIGHT, TOMORROW], HALF_PAST_NINE))
+
+    # Its room's page gives no calendar any more: nothing is kept from a calendar nobody asks for.
+    wiki = inn_wiki()
+    wiki["venues"]["The Station Inn"]["params"].pop("calendar")
+    assert eight not in after(wiki)
+
+    # Its room's calendar is another address now: that one never listed it.
+    wiki = inn_wiki()
+    wiki["venues"]["The Station Inn"]["params"]["calendar"] = "https://inn.example/shows"
+    assert eight not in after(wiki, FakeNet({"https://inn.example/shows": {"event_groups": []}}, HALF_PAST_NINE))
+
+    # The calendar gave no answer at all: there is no reading for it to be gone from.
+    assert eight not in after(inn_wiki(), FakeNet({}, HALF_PAST_NINE))
+
+    # Another scene's file, or something that is no file, is no memory of this one's night.
+    for other in (dict(as_kept(first), scene="Asheville"), ["not", "a", "file"], {"scene": "Nashville", "events": [[1, 2]]},
+                  {"scene": "Nashville", "cols": first["cols"], "events": [["2026-12-18", "8 pm"] + [None] * 11],
+                   "sources": first["sources"]}):
+        assert eight not in nights(sd.build_scene("Nashville", inn_wiki(), late, D(2026, 12, 18), 14, other)[0])
+
+    # A line the file gives a page of the wiki's is that page's to lay, whatever calendar it also names.
+    with_page = as_kept(first)
+    with_page["events"][0][with_page["cols"].index("page")] = "Show:A band at eight"
+    assert eight not in after(inn_wiki(), late, with_page)
+
+    # A night with a page of the wiki's is laid from its page, begun or not: take the page away, and it goes.
+    wiki = a_wiki()
+    paged, _ = sd.build_scene("Nashville", wiki, a_net(), D(2026, 12, 18), 14)
+    assert ("2026-12-18", "21:00", "Sierra Hull") in nights(paged)
+    wiki["shows"] = {}
+    assert ("2026-12-18", "21:00", "Sierra Hull") not in after(wiki, FakeNet(a_net().pages, "2026-12-19T04:00:00Z"), paged)
+
+
+def test_a_night_that_stays_is_not_doubled_by_the_same_night_from_another_place():
+    # Dee's own calendar listed East Nash Grass at seven, and so does the alliance's listing, whose line was
+    # left out while the room's own calendar was read. Dee's drops it once it is on; the listing has it still.
+    wiki = a_wiki()
+    first, _ = sd.build_scene("Nashville", wiki, a_net(), D(2026, 12, 18), 14)
+    pages = dict(a_net().pages, **{"https://dees.example/shows": {"event_groups": []}})
+    second, log = sd.build_scene("Nashville", wiki, FakeNet(pages, HALF_PAST_NINE), D(2026, 12, 18), 14, as_kept(first))
+    grass = [row for row in rows(second) if row["title"] == "East Nash Grass"]
+    assert len(grass) == 1
+    assert second["sources"][grass[0]["src"]]["page"] == "Nashville" and grass[0]["status"] == "sold out"
+    assert not [line for line in log if "stays through the night" in line]
+
+
+def test_the_build_reads_a_night_back_from_its_own_last_whole_file(tmp_path, open_door):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    wiki = inn_wiki()
+    wiki["read"] = "2026-12-19T03:35:00Z"            # no --today below: the night is reckoned from this
+    (cache / "wiki.json").write_text(json.dumps(wiki))
+    clock = Clock()                                  # two in the afternoon in Nashville, 18 Dec 2026
+
+    def read(events):
+        pages = as_bytes({"https://dees.example/shows": {"event_groups": []}, INN: {"event_groups": [{"events": events}]}})
+        net = sd.Net(cache, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
+        assert sd.fetch(wiki, net) == 2
+
+    def build(name):
+        assert sd.main(["build", "--cache", str(cache), "--out", str(tmp_path / name)]) == 0
+        return (tmp_path / name / "nashville.json").read_text(), json.loads((tmp_path / name / "log.json").read_text())
+
+    read([EIGHT, TOMORROW])
+    first, _ = build("one")
+    assert ("2026-12-18", "20:00", "A Band at Eight") in nights(json.loads(first))
+    clock.now += 7.5 * 3600                          # half past nine: both copies are stale, and the band is on
+    read([TOMORROW])
+    second, log = build("two")
+    assert nights(json.loads(second)) == nights(json.loads(first))
+    assert inn_of(json.loads(second))["notes"] == "1 night that had begun stays from the reading before"
+    assert [line for line in log["Nashville"] if "A Band at Eight" in line]
+    third, _ = build("three")
+    assert third == second                           # read back from built/, and the same bytes again
+    assert (cache / "built" / "nashville.json").read_text() == second
 
 
 def test_two_names_are_one_nights_only_when_they_say_so():
