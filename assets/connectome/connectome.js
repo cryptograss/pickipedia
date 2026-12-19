@@ -2885,38 +2885,50 @@ const WAY = [ 0.56, 0.6, 0.52, 0.64, 0.48, 0.68, 0.44, 0.72, 0.4, 0.76, 0.36, 0.
 const NO_FORKS = /[?&]forks=0(&|$)/.test( location.search );
 
 /**
- * The forks of a picker's view: among those named on the ring (mine), the show or record that most of them are
- * there by, those it holds, and again among the rest, while two or more share one. A picker is in one fork at
- * most; the one the reader came by, and a challenge's goal, are in none (their line says itself, onTheWay).
- * [{ piece, e, members }]
+ * What a picker's line may lead with, of all they share with the middle: the best of it, by what plays first, then
+ * the higher tier (Permanent over Full), then a track over a stage over a record; every entry that ties for best.
+ * So a fork never takes someone off a copyleft studio track for a show (Justin, #connectome, 19 Dec 2026, 21:32Z,
+ * of Skyler Golden and himself: "we're already connected by some copyleft studio recordings - why aren't those
+ * getting priority?").
+ */
+function leadsOf( tie ) {
+	const on = tie.ev.filter( ( e ) => e.how >= K.STAGE ), pool = on.length ? on : tie.ev;
+	const rank = ( e ) => {
+		const m = G.music[ e.m ] || {};
+		return ( K.plays( m ) ? 100 : 0 ) + ( m.tier || 0 ) * 10 + e.how;
+	};
+	const top = Math.max( ...pool.map( rank ) );
+	return pool.filter( ( e ) => rank( e ) === top );
+}
+
+/**
+ * The forks of a picker's view: those named on the ring whose lines lead with the same show or record (leadsOf),
+ * two or more of them; where a line could lead with any of several, the one most others share. The one the
+ * reader came by, and a challenge's goal, are in none (their line says itself, onTheWay). [{ piece, e, members }],
+ * the most members first.
  */
 function forksOf( mine, came, goal ) {
-	const left = mine.filter( ( c ) => !c.apart && c.tie && ( c.tie.ev || [] ).length && !came.has( c.id ) && c.id !== goal );
+	const left = mine.filter( ( c ) => !c.apart && c.tie && ( c.tie.ev || [] ).length && !came.has( c.id ) && c.id !== goal )
+		.map( ( c ) => ( { c, leads: leadsOf( c.tie ) } ) );
 	const forks = [];
 	for ( ;; ) {
 		const by = new Map();
-		for ( const c of left ) {
-			for ( const e of c.tie.ev ) {
-				const p = K.pieceFor( G, e );
-				if ( !by.has( p ) ) {
-					by.set( p, { piece: p, e, members: [] } );
+		for ( const x of left ) {
+			for ( const e of x.leads ) {
+				if ( !by.has( e.m ) ) {
+					by.set( e.m, { piece: K.pieceFor( G, e ), e, members: [] } );
 				}
-				if ( !by.get( p ).members.includes( c ) ) {
-					by.get( p ).members.push( c );
+				if ( !by.get( e.m ).members.includes( x.c ) ) {
+					by.get( e.m ).members.push( x.c );
 				}
 			}
 		}
-		let best = null;
-		for ( const f of by.values() ) {
-			if ( f.members.length >= 2 && ( !best || f.members.length > best.members.length ) ) {
-				best = f;
-			}
-		}
+		const best = [ ...by.values() ].reduce( ( b, f ) => ( f.members.length >= 2 && ( !b || f.members.length > b.members.length ) ? f : b ), null );
 		if ( !best ) {
 			return forks;
 		}
 		forks.push( best );
-		best.members.forEach( ( c ) => left.splice( left.indexOf( c ), 1 ) );
+		best.members.forEach( ( c ) => left.splice( left.findIndex( ( x ) => x.c === c ), 1 ) );
 	}
 }
 
@@ -3345,6 +3357,7 @@ function egoScene( v ) {
 	// A line says what it is wherever there's room for it to (Justin, #connectome, 15 Nov 2026: "almost always
 	// label lines"): the first thing the two share, by what comes first (K.standing). Where there isn't room, and
 	// on the lines to those further off, it's said when the far end is pointed at or touched.
+	const said = new Set( [ ...sc.pills.values() ].map( ( p ) => lineKey( p.u, p.v ) ) );
 	forks.forEach( ( f, k ) => {                                     // each fork's stem, and what it is, where it splits
 		const tie = f.tie;
 		sc.lines.set( 'fk' + k, { a: 'p' + a, b: undefined, u: a, v: f.members[ 0 ].id, pts: K_branch( lay.C, null, f.at ), pin: [ true, false ], role: 'trunk',
@@ -3352,7 +3365,6 @@ function egoScene( v ) {
 		const room = Math.min( 190, W * 0.3 );
 		placePills( sc, a, f.members[ 0 ].id, tie, f.pill.x - room / 2, f.pill.x + room / 2, f.pill.y, 1, 1, 180 + k * 30, f.piece, undefined, f.e );
 	} );
-	const said = new Set( [ ...sc.pills.values() ].map( ( p ) => lineKey( p.u, p.v ) ).concat( forks.flatMap( ( f ) => f.members.map( ( c ) => lineKey( a, c.id ) ) ) ) );
 	const taken = labelled().concat( settled );
 	const onLine = ( from, to, f, room ) => ( { x1: from.x + ( to.x - from.x ) * f - room / 2, x2: from.x + ( to.x - from.x ) * f + room / 2, y: from.y + ( to.y - from.y ) * f } );
 	// Who is named in sight: a line that says a song ends at its artist or its writer, or at another of its ensemble
@@ -3386,6 +3398,33 @@ function egoScene( v ) {
 	ring.slice( 0, shown ).forEach( ( c, i ) => {
 		const pos = i < n ? seatOf.get( c.id ) : spots[ beads[ i - n ] ], len = Math.hypot( pos.x - lay.C.x, pos.y - lay.C.y );
 		if ( c.apart || said.has( lineKey( a, c.id ) ) ) {
+			return;
+		}
+		const fk = i < n ? forkOf.get( c.id ) : undefined;
+		if ( fk !== undefined ) {
+			// A branch of a fork: the stem has said what they share; the branch says what else of theirs plays, where
+			// there's room on it, so a fork shows more music to listen to, not less (Justin, #connectome, 19 Dec 2026,
+			// 21:32Z: "let's make sure we're actually using it to increase the number of listenable connections").
+			const run = K_branch( forks[ fk ].at, forks[ fk ].dir, pos ), room = Math.min( 170, W * 0.26 );
+			let say;
+			for ( const x of K.sayings( G, c.tie, c.by ) ) {
+				if ( !heard.has( x.piece ) && K.plays( G.music[ x.e.m ] ) && K.mayEnd( G, x.piece, c.id, seen ) ) {
+					say = x;
+					break;
+				}
+			}
+			const fit = say ? pillsFor( c.tie, room, 1, say.piece, say.e ) : { shown: [] }, w = fit.shown.length ? fit.shown[ 0 ].w : 0;
+			const k = w && W >= 560 ? [ 9, 8, 10, 7, 11 ].find( ( j ) => {
+				const { x, y } = run[ j ];
+				return x - w / 2 > 3 && x + w / 2 < W - 3 && !taken.some( ( b ) => x - w / 2 < b.x2 + 2 && b.x1 < x + w / 2 + 2 && y - 12 < b.y2 + 2 && b.y1 < y + 12 + 2 );
+			} ) : undefined;
+			if ( k === undefined ) {
+				return;
+			}
+			const at = run[ k ];
+			placePills( sc, a, c.id, c.tie, at.x - room / 2, at.x + room / 2, at.y, 1, 1, 220 + i * 40, say.piece, undefined, say.e );
+			heard.add( say.piece );
+			taken.push( { x1: at.x - w / 2, y1: at.y - 12, x2: at.x + w / 2, y2: at.y + 12 } );
 			return;
 		}
 		// A label lies across its line, not along it: it may be wider than the line is long, if nothing else is there.
