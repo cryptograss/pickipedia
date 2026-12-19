@@ -367,6 +367,37 @@
 	background: #000;
 }
 
+/* Kept rabbithole and bacon graph cards, a person's shelf and the Trophy case (lua/pickipedia/trophy.lua).
+ * Colours are the page's own (inherit, and translucent lines), so night mode needs nothing of its own. */
+.pp-trophy-case { max-width: 62em; }
+.pp-trophy-shelf { display: flex; flex-wrap: wrap; gap: 0.9em; margin-top: 1em; }
+.pp-trophy-case > .pp-trophy-empty { opacity: 0.75; font-style: italic; }
+.pp-trophy {
+	display: inline-flex; flex-direction: column; gap: 0.35em; box-sizing: border-box; vertical-align: top;
+	width: 19em; max-width: 100%; margin: 0 0.9em 0.9em 0; padding: 0.8em 1em 0.9em;
+	border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 10px; border-top: 4px solid #4a7c59;
+}
+.pp-trophy-shelf > .pp-trophy { margin: 0; }
+.pp-trophy-rabbithole { border-top-color: #4a7c59; }
+.pp-trophy-graph { border-top-color: #b5651d; }
+.pp-trophy-kind { font-size: 0.78em; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.7; }
+.pp-trophy-title { font-size: 1.25em; font-weight: 700; line-height: 1.2; }
+.pp-trophy-said { font-size: 0.85em; opacity: 0.8; }
+.pp-trophy-chain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15em 0.4em; line-height: 1.6; }
+.pp-trophy-song { font-weight: 600; }
+.pp-trophy-via { font-size: 0.85em; opacity: 0.8; }
+.pp-trophy-note { font-style: italic; }
+.pp-trophy-go { margin-top: auto; padding-top: 0.3em; }
+.pp-trophy-go a.external { display: inline-block; padding: 0.2em 0.7em; border: 1px solid currentColor; border-radius: 8px;
+	text-decoration: none; background-image: none; padding-right: 0.7em; }
+.pp-trophy-board { display: flex; flex-wrap: wrap; gap: 1em 2.5em; padding: 0.8em 1em;
+	border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 10px; }
+.pp-trophy-board-col { flex: 1 1 16em; min-width: 0; }
+.pp-trophy-board-head { font-weight: 700; margin-bottom: 0.3em; }
+.pp-trophy-board-row { line-height: 1.8; }
+.pp-trophy-rank { display: inline-block; min-width: 1.4em; font-weight: 700; opacity: 0.7; }
+.pp-trophy-score { opacity: 0.75; font-size: 0.9em; }
+
 /* The sidebar's mark: one of six drawings of the circle, with women among the players, as the server chose
    for the page (src/Logo.php). By night, night/night.less has the same six with the name in night's ink. */
 body.pp-logo-1 #p-logo a.mw-wiki-logo { background-image: url( /assets/logos/day-1.png ); background-size: 135px 135px; }
