@@ -2613,18 +2613,29 @@ def differs(old_text, data):
     return (old.get("meta") or {}).get("from") != data["meta"]["from"]
 
 
+def calendars_read(data):
+    """How many of a scene's calendars a reader met: the count the build's line and an edit's summary give."""
+    return sum(1 for source in data["sources"] if source["reader"])
+
+
 def publish(files, wiki_client, say=print):
-    """Save each scene's file as Module:Scene/<Scene>.json, where it changed."""
+    """
+    Save each scene's file as Module:Scene/<Scene>.json, where it changed. The edit's summary counts the
+    calendars that were read, of those the scene has, as the build's own line does. An edit summary cannot
+    be put right afterwards, and the first three (19 Dec 2026) counted every calendar the scene has, read
+    or not: "98 nights from 26 calendars" of a file read from 11 of 26.
+    """
     written = 0
     for scene in sorted(files):
         title = DATA_PREFIX + scene + ".json"
-        if not differs(wiki_client.get_text(title), files[scene]):
+        data = files[scene]
+        if not differs(wiki_client.get_text(title), data):
             say("%s: unchanged" % title)
             continue
-        outcome = wiki_client.save(title, dump(files[scene]),
-                                   "Scene Dumb: %d nights from %d calendars, read at block %s"
-                                   % (len(files[scene]["events"]), len(files[scene]["sources"]),
-                                      files[scene]["meta"]["block"]))
+        outcome = wiki_client.save(title, dump(data),
+                                   "Scene Dumb: %d nights from %d of %d calendars, read at block %s"
+                                   % (len(data["events"]), calendars_read(data), len(data["sources"]),
+                                      data["meta"]["block"]))
         say("%s: %s" % (title, outcome))
         written += 1
     return written
@@ -2746,8 +2757,7 @@ def main(argv=None):
         (whole / name).write_text(text)
         (out / name).write_text(text)
         print("Scene Dumb: %s: %d nights, %d calendars read of %d, %d rooms"
-              % (scene, len(data["events"]), sum(1 for s in data["sources"] if s["reader"]),
-                 len(data["sources"]), len(data["venues"])))
+              % (scene, len(data["events"]), calendars_read(data), len(data["sources"]), len(data["venues"])))
     (out / "log.json").write_text(json.dumps(logs, ensure_ascii=False, sort_keys=True, indent=1) + "\n")
     return 0
 

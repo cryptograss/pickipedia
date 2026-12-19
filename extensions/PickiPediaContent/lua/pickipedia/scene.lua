@@ -12,8 +12,8 @@
 -- "Tonight" lasts until three in the morning: a show that started at ten is still tonight at one.
 --
 -- This file is the module. Module:Scene on the wiki is a shim that requires it, so that what runs is what
--- was reviewed (as lua/pickipedia/studio.lua). It becomes one once this file and its stylesheet are
--- deployed; until then it holds a copy of the first drawing, with its styles written out.
+-- was reviewed (as lua/pickipedia/studio.lua). It has been one since 19 Dec 2026, when this file and its
+-- stylesheet were deployed; before that it held a copy of the first drawing, with its styles written out.
 --
 -- No look is stated here. Every part of the page has a class, each written whole and in double quotes, and
 -- each has its rule in resources/ext.pickipediaContent.css ("a scene's page"); night's colours for them are
