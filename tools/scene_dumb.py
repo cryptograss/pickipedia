@@ -2131,6 +2131,10 @@ def build_scene(scene, wiki, net, today, days):
     for title in sorted(wiki["recurring"]):
         page = wiki["recurring"][title]["params"]
         room = leads_to.get(unlink(page.get("venue", "")), unlink(page.get("venue", "")))
+        if room not in venues:
+            # A standing night's page may write its room as a listing would ("Asheville Music Hall (The One
+            # Stop)"): the name leads to the room the same way, by a page, a redirect or an also-called line.
+            room = by_name.get(fold(room), room)
         if scene_of(page.get("scene", "")) != scene and room not in venues:
             continue
         number = WEEKDAYS.index(fold(page.get("weekday", "")).rstrip("s")) \
@@ -2166,6 +2170,8 @@ def build_scene(scene, wiki, net, today, days):
     for title in sorted(wiki["shows"]):
         page = wiki["shows"][title]["params"]
         room = leads_to.get(unlink(page.get("venue", "")), unlink(page.get("venue", "")))
+        if room not in venues:
+            room = by_name.get(fold(room), room)
         if room not in venues or not zone:
             continue
         if not head or not str(page.get("blockheight", "")).strip().isdigit():
