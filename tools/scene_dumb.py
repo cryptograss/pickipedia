@@ -40,6 +40,8 @@ What it does with a calendar address, in this order and no other (read_calendar)
 It says who it is (USER_AGENT names PickiPedia and the page that explains it) and never another name: a
 site that serves a browser and refuses this is a site that said no. It asks robots.txt first and takes no
 for an answer; a robots.txt that is itself refused (401, 403) is a no, and one that is not there is a yes.
+After a 401, a 403, a 408 or a 429 for that file it is stricter than RFC 9309, which lets a reader take
+everything after any answer in the 400s (Net.robots says whose rules it keeps there).
 It reads that file as RFC 9309 says to, not as Python's own parser does (class Robots): every group
 written for one name is one group, a "*" in a rule is any run of characters and a "$" its end, the longest
 rule that meets an address decides, and Allow wins a tie. A redirect is a new address, and is asked of
@@ -1025,8 +1027,19 @@ class Net:
         host would not show us the file at all, 401 or 403: a no to everything), "unread" (it could not be
         read: not this run) or "wait" (it has to be read first, and its host was asked too lately). A
         robots.txt that is not there is a yes; one the host is too busy to give (429, 408, the 500s) is
-        unread, which is a no for now (2.3.1.4). It is read again when its copy is four times as old as a
+        unread, which is a no for now. It is read again when its copy is four times as old as a
         calendar's may be: a day, which is as long as RFC 9309 (2.4) lets a copy stand.
+
+        Whose rules those are. RFC 9309 has a 500, or no answer at all, as a no to everything (2.3.1.4),
+        and any answer in the 400s as leave to read everything (2.3.1.3: the crawler "MAY access any
+        resources on the server"). Four of the 400s are not taken as leave here, so in two places this
+        tool is stricter than the RFC:
+          - 401 and 403 are a no to everything. That is the 1996 draft's rule (draft-koster-robots-00,
+            3.1: "a robot should regard access to the site completely restricted"), not the RFC's.
+          - 408 and 429 are taken as a 500 is. The same draft's 3.1 says to "defer visits" after a
+            temporary failure. Google's crawlers take a 429 with the 500s too, and every other answer in
+            the 400s as no file at all ("How Google Interprets the robots.txt Specification", read 19
+            Dec 2026).
 
         With fetch=False nothing is asked of the network: the answer is from a copy that is kept and not
         yet due, or it is "unread". That is for a redirect, met in the middle of a request (_hop).
