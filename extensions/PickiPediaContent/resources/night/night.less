@@ -361,6 +361,25 @@
 	.pp-chip { color: var( --night-green ); border-color: #4f7a5e; }
 	.pp-row { border-bottom-color: var( --night-line ); }
 	.pp-todo-item { border-color: var( --night-line ); }
+	/* A scene's page (lua/pickipedia/scene.lua) is drawn in five inks, a line and a tint, named once on the element
+	   round it by day's sheet (ext.pickipediaContent.css, "a scene's page"): here are night's, and every part of
+	   the page follows. Its chips keep day's grounds, with white on them. */
+	.pp-scene {
+		--scene-ink: var( --night-ink );
+		--scene-soft: var( --night-soft );
+		--scene-muted: var( --night-muted );
+		--scene-rust: var( --night-rust );
+		--scene-green: var( --night-green );
+		--scene-line: var( --night-line );
+		--scene-tint: rgba( 224, 138, 91, .1 );
+	}
+	/* Its masthead carries bot-proposal while nobody has verified the scene's box. There that is a mark the verify
+	   button counts, with no pale ground under it, so its ink and its links are night's and not the pale boxes'
+	   ("A box of ours that stays pale by night", below): day's ink there was dark words on the dark page. */
+	.pp-scene-masthead .bot-proposal { color: var( --night-ink ); }
+	.pp-scene-masthead .bot-proposal a:not( .new ) { color: var( --night-link ); }
+	.pp-scene-masthead .bot-proposal a:not( .new ):visited { color: var( --night-link-seen ); }
+	.pp-scene-masthead .bot-proposal a.new { color: var( --night-link-new ); }
 	.noarticletext, .mw-search-form-wrapper, .mw-search-results li, #mw-search-top-table,
 	.mw-htmlform, .mw-htmlform-ooui, .oo-ui-fieldLayout, .oo-ui-layout.oo-ui-labelElement,
 	.oo-ui-panelLayout, .oo-ui-panelLayout-padded, #userloginForm, .mw-userlogin-content, #mw-createaccount-join,

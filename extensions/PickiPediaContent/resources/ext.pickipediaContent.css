@@ -451,3 +451,394 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 .pp-epk-settings th { text-align: left; padding: 1px 14px 1px 0; font-weight: normal; color: inherit; opacity: 0.7; vertical-align: top;
 	background: none; white-space: nowrap; }
 .pp-epk-settings td { padding: 1px 0; word-break: break-word; }
+
+/* --- a scene's page ------------------------------------------------------- *
+ *
+ * St. Pete, Nashville, Asheville: what's on tonight and in the days ahead, the
+ * nights that stand every week, the rooms (lua/pickipedia/scene.lua, drawing
+ * the file tools/scene_dumb.py keeps). The page is drawn in five inks, a line
+ * and a tint, named once on the element round it, so that night answers the
+ * whole page with one rule (night/night.less). A chip keeps its ground by
+ * night, with white on it.
+ */
+
+.pp-scene {
+	--scene-ink: #2b1d12;
+	--scene-soft: #555;
+	--scene-muted: #777;
+	--scene-rust: #9a3b1b;
+	--scene-green: #4a7c59;
+	--scene-line: rgba( 120, 100, 80, .28 );
+	--scene-tint: rgba( 154, 59, 27, .07 );
+	--scene-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* The top of the page: what it is, a sentence, what it takes in, the count, the day there. */
+.pp-scene-masthead {
+	border-top: 4px solid var( --scene-rust );
+	border-bottom: 1px solid var( --scene-line );
+	padding: .55em 0 .65em;
+	margin: 0 0 .4em;
+}
+
+.pp-scene-blurb {
+	font-size: 1.12em;
+	line-height: 1.45;
+	margin: .25em 0 .2em;
+	max-width: 46em;
+	color: var( --scene-ink );
+}
+
+.pp-scene-aside {
+	font-size: .94em;
+	color: var( --scene-soft );
+}
+
+.pp-scene-stats {
+	margin-top: .45em;
+}
+
+.pp-scene-now {
+	margin-top: .15em;
+}
+
+/* A small label in capitals: grey where it only says, rust where it heads something. */
+.pp-scene-kicker {
+	font: 600 .7em/1.4 var( --scene-mono );
+	letter-spacing: .14em;
+	text-transform: uppercase;
+	color: var( --scene-muted );
+}
+
+.pp-scene-kicker--rust {
+	color: var( --scene-rust );
+}
+
+/* JAM, CIRCLE, OPEN MIC on a night's line; and, in grey, what became of it: SOLD OUT, CANCELLED. */
+.pp-scene-chip {
+	display: inline-block;
+	font: 700 .66em/1.5 var( --scene-mono );
+	letter-spacing: .08em;
+	padding: 0 .45em;
+	border-radius: 2px;
+	vertical-align: .12em;
+	white-space: nowrap;
+	background: #9a3b1b;
+	color: #fff;
+}
+
+.pp-scene-chip--status {
+	background: #777;
+}
+
+/* The days ahead at a glance: a box a day, with a bar for how much is on. */
+.pp-scene-glance {
+	margin: .5em 0 .2em;
+	line-height: 1;
+}
+
+.pp-scene-day {
+	display: inline-block;
+	vertical-align: top;
+	width: 3.1em;
+	text-align: center;
+	padding: .25em 0 .1em;
+	margin: 0 .12em .3em 0;
+	border: 1px solid var( --scene-line );
+	border-top: 3px solid var( --scene-line );
+}
+
+.pp-scene-day--tonight {
+	border-top-color: var( --scene-rust );
+}
+
+.pp-scene-day-name {
+	display: block;
+	font: 600 .62em/1.5 var( --scene-mono );
+	letter-spacing: .1em;
+	color: var( --scene-muted );
+}
+
+.pp-scene-day-date {
+	display: block;
+	font-size: 1.15em;
+	font-weight: 700;
+	line-height: 1.1;
+	color: var( --scene-ink );
+}
+
+.pp-scene-day-bar {
+	display: block;
+	height: 30px;
+	position: relative;
+}
+
+/* The bar stands on the floor of its box. Its height is tenths of the busiest day, a class each: the
+   module writes no style of its own, so it cannot write a height. */
+.pp-scene-bar {
+	display: block;
+	position: absolute;
+	left: 18%;
+	right: 18%;
+	bottom: 0;
+	background: var( --scene-rust );
+}
+
+.pp-scene-bar-1 { height: 3px; }
+.pp-scene-bar-2 { height: 6px; }
+.pp-scene-bar-3 { height: 9px; }
+.pp-scene-bar-4 { height: 12px; }
+.pp-scene-bar-5 { height: 15px; }
+.pp-scene-bar-6 { height: 18px; }
+.pp-scene-bar-7 { height: 21px; }
+.pp-scene-bar-8 { height: 24px; }
+.pp-scene-bar-9 { height: 27px; }
+.pp-scene-bar-10 { height: 30px; }
+
+.pp-scene-day-count {
+	display: block;
+	font: 600 .66em/1.5 var( --scene-mono );
+	color: var( --scene-soft );
+}
+
+.pp-scene-day-marks {
+	display: block;
+	font-size: .7em;
+	line-height: 1.2;
+	height: 1.2em;
+	color: var( --scene-rust );
+}
+
+.pp-scene-legend {
+	margin: 0 0 .6em;
+}
+
+/* The line under a heading: which day, how many. */
+.pp-scene-subhead {
+	margin: -.2em 0 .35em;
+}
+
+/* Where there is nothing to draw, the reason, in words. */
+.pp-scene-note {
+	padding: .6em 0;
+	color: var( --scene-soft );
+	font-style: italic;
+}
+
+/* One night, as a line: its hour in a column of its own, then what and where. */
+.pp-scene-nights {
+	border-bottom: 1px solid var( --scene-line );
+}
+
+.pp-scene-night {
+	display: flex;
+	gap: 0 .7em;
+	align-items: baseline;
+	padding: .16em 0;
+	border-top: 1px solid var( --scene-line );
+}
+
+/* Tonight's are set larger than the days ahead. */
+.pp-scene-night--big {
+	padding: .3em 0;
+	font-size: 1.06em;
+}
+
+/* A jam or a session, or a picker with a page here: the nights this wiki is for. */
+.pp-scene-night--ours {
+	background: var( --scene-tint );
+	color: var( --scene-ink );
+}
+
+.pp-scene-time {
+	font: 600 .8em/1.5 var( --scene-mono );
+	color: var( --scene-rust );
+	white-space: nowrap;
+}
+
+.pp-scene-night-time {
+	flex: 0 0 4.7em;
+	text-align: right;
+}
+
+.pp-scene-night--big .pp-scene-night-time {
+	flex-basis: 5em;
+}
+
+.pp-scene-night-what {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.pp-scene-name {
+	font-weight: 600;
+}
+
+.pp-scene-star {
+	color: var( --scene-rust );
+}
+
+.pp-scene-where {
+	font-size: .92em;
+	color: var( --scene-soft );
+}
+
+.pp-scene-free {
+	color: var( --scene-green );
+	font-weight: 600;
+}
+
+/* The days ahead, a card a day, in as many columns as the page is wide. */
+.pp-scene-days {
+	column-width: 23em;
+	column-gap: 2em;
+}
+
+.pp-scene-card {
+	break-inside: avoid;
+	display: inline-block;
+	width: 100%;
+	margin: 0 0 1.1em;
+}
+
+.pp-scene-card-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	border-bottom: 2px solid var( --scene-rust );
+	padding-bottom: .15em;
+}
+
+.pp-scene-card-day {
+	font-size: 1.08em;
+	font-weight: 700;
+}
+
+/* Every week: a column a weekday, Monday first, today's marked. */
+.pp-scene-week {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .2em 1em;
+}
+
+.pp-scene-weekday {
+	flex: 1 1 9.5em;
+	min-width: 0;
+	border-top: 3px solid var( --scene-line );
+	padding-top: .2em;
+}
+
+.pp-scene-weekday--tonight {
+	border-top-color: var( --scene-rust );
+}
+
+.pp-scene-standing {
+	padding: .2em 0;
+	border-top: 1px solid var( --scene-line );
+}
+
+.pp-scene-detail {
+	font-size: .88em;
+	color: var( --scene-soft );
+}
+
+.pp-scene-none {
+	padding: .2em 0;
+	color: var( --scene-muted );
+}
+
+.pp-scene-loose {
+	margin-top: .6em;
+}
+
+/* The rooms, a card each. */
+.pp-scene-rooms {
+	column-width: 17em;
+	column-gap: 1.6em;
+}
+
+.pp-scene-room {
+	break-inside: avoid;
+	display: inline-block;
+	width: 100%;
+	margin: 0 0 .55em;
+	padding: .3em 0 .1em;
+	border-top: 1px solid var( --scene-line );
+}
+
+.pp-scene-room-name {
+	font-size: 1.05em;
+	font-weight: 700;
+}
+
+.pp-scene-room-links {
+	font-size: .9em;
+}
+
+.pp-scene-ahead {
+	color: var( --scene-rust );
+	font-weight: 600;
+}
+
+.pp-scene-muted {
+	color: var( --scene-muted );
+}
+
+.pp-scene-fest {
+	padding: .25em 0;
+	border-top: 1px solid var( --scene-line );
+}
+
+.pp-scene-fest-name {
+	font-weight: 700;
+}
+
+/* Names in a run: the pickers, and the rooms a listing names that have no page yet. */
+.pp-scene-names {
+	line-height: 1.9;
+}
+
+.pp-scene-tally {
+	font-size: .88em;
+	color: var( --scene-muted );
+}
+
+.pp-scene-hint {
+	font-size: .9em;
+	color: var( --scene-soft );
+}
+
+.pp-scene-learn {
+	margin-top: .3em;
+}
+
+/* "Tell us about a room, a jam or a show": the way in to Form:Scene tip. */
+.pp-scene-tip {
+	margin: .7em 0 .2em;
+}
+
+.pp-scene-tip-pill {
+	display: inline-block;
+	border: 1px solid var( --scene-rust );
+	border-radius: 999px;
+	padding: .3em .9em;
+	font: 600 .74em/1.4 var( --scene-mono );
+	letter-spacing: .1em;
+	text-transform: uppercase;
+}
+
+/* "Coming up here", on a room's own page ({{#invoke:Scene|room}}). */
+.pp-scene-here {
+	margin: .6em 0;
+	max-width: 34em;
+}
+
+.pp-scene-here-day {
+	margin-top: .35em;
+}
+
+.pp-scene-here-foot {
+	font-size: .82em;
+	color: var( --scene-muted );
+	margin-top: .25em;
+}
