@@ -643,6 +643,19 @@ def test_a_standing_night_is_left_off_a_day_its_own_room_says_it_is_closed():
     assert ("2026-12-21", "Val Storey, Larry Cordle, Carl Jackson & New Monday") in [(row["date"], row["title"]) for row in rows(data)]
 
 
+def test_a_standing_nights_room_is_found_by_its_other_names_as_a_listings_is():
+    """Shakedown Sunday's page writes "Asheville Music Hall (The One Stop)", and the night was listed twice."""
+    wiki, net = residency_wiki([{"title": "New Monday", "begin_time": "2026-12-21T20:00:00-06:00", "permalink": "/event/new-monday/"}])
+    wiki["recurring"]["Monday residency at The Station Inn"]["params"].update(venue="The Station Inn (the back room)", name="New Monday")
+    twice, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    assert len([row for row in rows(twice) if row["date"] == "2026-12-21"]) == 2      # the room's name on the page leads nowhere
+    wiki["venues"]["The Station Inn"]["also"] = ["The Station Inn (the back room)"]
+    once, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    got = [(row["title"], row["venue"], row["venue_page"], row["page"], row["url"]) for row in rows(once) if row["date"] == "2026-12-21"]
+    assert got == [("New Monday", "The Station Inn (the back room)", "The Station Inn", "Monday residency at The Station Inn",
+                    "https://inn.example/event/new-monday/")]
+
+
 def test_an_end_that_is_its_own_start_is_no_end_and_an_empty_calendar_says_so():
     wiki, net = residency_wiki([{"title": "A Band", "begin_time": "2026-12-19T21:00:00-06:00", "end_time": "2026-12-19T21:00:00-06:00"},
                                 {"title": "B Band", "begin_time": "2026-12-20T19:00:00-06:00", "end_time": "2026-12-20T22:00:00-06:00"}])
