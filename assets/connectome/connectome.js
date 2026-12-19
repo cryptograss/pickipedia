@@ -1285,7 +1285,7 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	}
 }
 
-function pairScene( a, b, rec, plain ) {
+function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 	const { W, H } = frame();
 	const sc = newScene();
 	const whole = G.adj[ a ].get( b ) || null;
@@ -1370,7 +1370,10 @@ function pairScene( a, b, rec, plain ) {
 			seat( 34, true );                                          // a lit way on the straight line
 		}
 		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
-		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: 6 } ).groups ) {
+		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: strong } ).groups ) {
+			if ( trunked.length >= most ) {
+				break;
+			}
 			const says = ( e, room ) => pillsFor( { ev: [ e ] }, room, 1, undefined, e, true ).shown[ 0 ];
 			const each = Math.max( 92, Math.min( 240, ( across - 24 ) / 2 ) );
 			const key = says( g.say, g.far ? each : Math.min( 240, across - 34 ) );
@@ -1464,7 +1467,12 @@ function pairScene( a, b, rec, plain ) {
 	}
 	const lay = K.rainbow( { W, H, la: en.la, lb: en.lb, strands, top: TOP, bottom: BOTTOM, fill: 3, names: endsNamed( a, b, en ) } );
 	if ( is.some( ( x, i ) => x.g && !lay.strands[ i ] ) ) {      // a trunk the frame turned out to have no room for: none of its pickers is left out for it
-		return pairScene( a, b, rec, true );
+		// One trunk fewer, not none: the last planned goes back to ways of their own and the rest keep their forks;
+		// a lone trunk the frame has no room for is tried with fewer on it, down to two. Before, one trunk with no
+		// room took every fork with it (Justin, #connectome, 19 Dec 2026, 02:59Z: Harry Clark and Jake Stargel,
+		// "a huge football of interesting connections ... I'd rather see more forks").
+		return trunked.length > 1 ? pairScene( a, b, rec, false, trunked.length - 1, strong ) :
+			( trunked[ 0 ].members.length > 2 ? pairScene( a, b, rec, false, 1, trunked[ 0 ].members.length - 1 ) : pairScene( a, b, rec, true ) );
 	}
 
 	addEnds( sc, a, b, lay, en, W );
