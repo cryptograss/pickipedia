@@ -460,14 +460,21 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
  * and a tint, named once on the element round it, so that night answers the
  * whole page with one rule (night/night.less). A chip keeps its ground by
  * night, with white on it.
+ *
+ * Most of the page is small type, so every ink is held to 4.5 to 1 against
+ * the page and against the tint, and white against each chip's ground, by
+ * day and by night: tests/check-scene-inks.php reads this rule and night's
+ * and reckons each. The muted ink is the one the to-do lists and the Mood
+ * links are written in; the green is a step darker than the wiki's own
+ * (#4a7c59, which is 4.37 to 1 on the tint).
  */
 
 .pp-scene {
 	--scene-ink: #2b1d12;
 	--scene-soft: #555;
-	--scene-muted: #777;
+	--scene-muted: #6b6560;
 	--scene-rust: #9a3b1b;
-	--scene-green: #4a7c59;
+	--scene-green: #3c6749;
 	--scene-line: rgba( 120, 100, 80, .28 );
 	--scene-tint: rgba( 154, 59, 27, .07 );
 	--scene-mono: ui-monospace, Menlo, Consolas, monospace;
@@ -528,7 +535,7 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 }
 
 .pp-scene-chip--status {
-	background: #777;
+	background: #6b6560;
 }
 
 /* The days ahead at a glance: a box a day, with a bar for how much is on. */
