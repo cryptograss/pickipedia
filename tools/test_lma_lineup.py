@@ -361,6 +361,35 @@ def test_lineup_names_finds_whom_nobody_asked_about():
     assert "Kyle Tuttle" not in read and read["Jed Clark"] == [("description", "name-instrument", "show", "Jed Clark - bass")]
 
 
+def test_a_lineup_on_its_headers_own_line_is_read_and_a_nickname_in_a_name_is_dropped():
+    # Justin, #connectome, 18 Dec 2026, 23:31Z, of David Grisman's 80th birthday at the Moore Theatre: "Why is The Dawg
+    # not on this graph?" The tape's lineup is one line after "Featuring:", and names him David “Dawg” Grisman.
+    j = {"metadata": {"creator": "Sam Grisman Project", "description": "\n".join([
+        "Dawg at 80! feat. David Grisman & Friends + the Sam Grisman Project",
+        "11 - Pneumonia (w Dawg, Darol Anger)",
+        "Featuring: David “Dawg” Grisman, Samson Grisman, Sam Bush, Joe Craven, Dom Leslie, Leftover Salmon",
+        'Chris "Hollywood" English - Percussion And Vocals', "Ron 'Pigpen' McKernan: organ"])}}
+    got = L.read_lineup(j, acts={"leftover salmon"})
+    assert sorted(got) == ["Chris English", "David Grisman", "Dom Leslie", "Joe Craven", "Ron McKernan", "Sam Bush", "Samson Grisman"]
+    assert got["David Grisman"] == [("description", "billing", "show", j["metadata"]["description"].split("\n")[2])]
+    assert got["Chris English"][0][1:3] == ("name-instrument", "show")
+    # every item a person's name, and two of them at the least: else the line is not a lineup, and nobody is read from it
+    for line in ["Featuring: the music of Jerry Garcia and David Grisman", "Featuring: Sam Bush", "Special Guests: (Young Guns)",
+                 "Guests: *with Chris Thile on mandolin, Noam Pikelny on banjo", "Source: Schoeps MK4, Sound Devices",
+                 "Band: Yonder Mountain, String Band", "feat. David Grisman & Friends"]:
+        assert L.lineup_names({"metadata": {"description": line}}) == {}, line
+    assert sorted(L.lineup_names({"metadata": {"description": "guests:Vince Herman,Darol Anger,Robert Bowlin"}})) == \
+        ["Darol Anger", "Robert Bowlin", "Vince Herman"]
+    assert sorted(L.lineup_names({"metadata": {"description": "With: Sam Bush (mandolin) & Jerry Douglas, and many more."}})) == \
+        ["Jerry Douglas", "Sam Bush"]
+    # a festival day's lineup is still a bill, whoever is harvested from it (classify)
+    day = L.read_lineup({"metadata": {"description": "Lineup: Greensky Bluegrass, Railroad Earth, Billy Strings"}})
+    assert {r[0][2] for r in day.values()} == {"festival"}
+    # quotes that are no nickname inside a name leave the line as it was
+    assert L.lineup_names({"metadata": {"description": 'Tim O\'Brien - fiddle\n05 "Shady Grove" Medley - banjo'}}) == \
+        {"Tim O'Brien": [("description", 0)]}
+
+
 def test_lineup_lines_with_short_parts_typos_and_a_footnotes_with():
     # Water Tower at Redwood Ramble, 16 Jul 2026: the band named, and nobody read (Justin, #connectome, 17 Dec 2026,
     # 08:03Z: "still nothing for Water Tower")
