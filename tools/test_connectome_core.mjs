@@ -1728,6 +1728,26 @@ test( 'each kind of connection has its colour, and a tie wears that of the frees
 	assert.deepEqual( [ { played: false, tier: 1 }, { played: false, tier: 0 }, { played: false }, null ].map( ( t ) => K.tieShade( t, music ) ), [ 'fr', 't0', 't0', 't0' ] );
 } );
 
+test( 'several ties run as one line are drawn as the least of them: a trunk that says nothing claims no more than each branch has', () => {
+	const rec = ( tier ) => ( { kind: 'record', tier } ), show = ( tier ) => ( { kind: 'show', tier } );
+	const music = [ rec( 2 ), show( 2 ), rec( 1 ), show( 0 ), show( 1 ) ].map( ( m, id ) => Object.assign( m, { id, date: '', key: 'k' + id } ) );
+	const tieOf = ( ...ev ) => K.summarize( 0, 1, ev.map( ( [ m, how, w ] ) => ( { m, how, w, songs: how === K.TRACK ? [ 'A Song' ] : [] } ) ), music );
+	const cut = tieOf( [ 0, K.TRACK, 1 ] ), night = tieOf( [ 1, K.STAGE, 3 ] ), fullCut = tieOf( [ 2, K.TRACK, 1 ] ), fullNight = tieOf( [ 4, K.STAGE, 1 ] );
+	// Justin, 18 Dec 2026: Billy Strings to three he has shared stages with, and no cut. It was gold, whatever they were
+	assert.equal( K.bundleShade( [ night, night, night ], music ), 'ps' );
+	assert.equal( K.tieShade( { ev: [], played: true, tier: 2 }, music ), 'pt' );           // what the same stretch was handed to before: "as a track was"
+	assert.equal( K.bundleShade( [ cut, cut ], music ), 'pt' );                             // gold where every one of them is
+	// one of each: each step down the order takes the line with it
+	assert.equal( K.bundleShade( [ cut, night ], music ), 'ps' );
+	assert.equal( K.bundleShade( [ night, cut, fullCut ], music ), 'ft' );
+	assert.equal( K.bundleShade( [ fullNight, cut, night, fullCut ], music ), 'fs' );
+	assert.equal( K.bundleShade( [ cut, tieOf( [ 0, K.RECORD, 9 ] ) ], music ), 'pr' );     // a record shared and no more comes after any playing together
+	assert.equal( K.bundleShade( [ tieOf( [ 0, K.RECORD, 9 ] ), tieOf( [ 2, K.RECORD, 9 ] ) ], music ), 'fr' );
+	assert.equal( K.bundleShade( [ cut, tieOf( [ 3, K.STAGE, 9 ] ) ], music ), 't0' );      // and one nothing vouches for, after all
+	assert.equal( K.bundleShade( [ cut ], music ), K.tieShade( cut, music ) );              // one tie alone: its own
+	assert.equal( K.bundleShade( [], music ), 't0' );
+} );
+
 test( 'a piece stands as its kind does; a record whole, where no source says who is on which track, after them', () => {
 	assert.equal( K.pieceStanding( G, G.pieces[ SILVER ] ), 5 );
 	assert.equal( K.pieceStanding( G, G.pieces[ 1 ] ), 4 );                                       // a taper's tape
