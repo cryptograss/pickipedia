@@ -1110,3 +1110,25 @@ def test_a_side_is_the_walked_names_only_where_its_label_says_they_perform():
              "description": "<p><b>Performer:</b> Vivien Garry Quartet<br /><b>Writer:</b> Roy Hall</p>"}
     bare = {"identifier": "78_x", "creator": ["Roy Hall and his Boys", "Somebody"]}           # no Performer: the first creator
     assert [walk.performs("Roy Hall", d) for d in (own, wrote, bare)] == [True, False, True]
+
+
+def test_a_side_is_read_as_the_search_hands_it_back_with_its_markup_gone():
+    # archive.org's search, 19 Dec 2026, creator:"Earl Scruggs" AND collection:78rpm: the description comes back as
+    # plain words. Read only with its markup, every side fell to its first creator, and Earl Scruggs had none.
+    side = {"identifier": "78_im-gonna-sleep-with-one-eye-open_lester-flatt-earl-scruggs-the-foggy-mountain-boys-_gbia3025594a",
+            "creator": ["LESTER FLATT", "EARL SCRUGGS", "THE FOGGY MOUNTAIN BOYS", "Flatt"],
+            "description": "Performer: LESTER FLATT; EARL SCRUGGS; THE FOGGY MOUNTAIN BOYS Writer: Flatt Digitized at 78 "
+                           "revolutions per minute. Four stylii were used to transfer this record."}
+    assert walk.performs("Earl Scruggs", side) and walk.performs("Lester Flatt", side)
+    # its writer is no performer, though the search lists him as a creator and the words run on after the names
+    wrote = {"identifier": "78_kentucky-waltz", "creator": ["Eddy Arnold", "Bill Monroe"],
+             "description": "Performer: Eddy Arnold; The Tennessee Plowboy and his Guitar Writer: Bill Monroe Digitized at 78 revolutions per minute."}
+    assert walk.performs("Eddy Arnold", wrote) and not walk.performs("Bill Monroe", wrote)
+    # no Writer line: the names end where the transfer's own notes begin
+    notes = {"identifier": "78_x", "creator": ["Woody Woodward"],
+             "description": "Performer: Woody Woodward; Wade Holmes; Pete Pike Digitized at 78 revolutions per minute by George Blood, L.P."}
+    assert walk.performs("Pete Pike", notes) and not walk.performs("George Blood", notes)
+    # a side somebody else put up says who made it in its own words: the first creator, as before
+    theirs = {"identifier": "earls-breakdown", "creator": ["Lester Flatt", "Earl Scruggs"],
+              "description": '"Earl\'s Breakdown", by Earl Scruggs Lester Flatt, Earl Scruggs & the Foggy Mountain Boys Columbia 20886'}
+    assert walk.performs("Lester Flatt", theirs) and not walk.performs("Earl Scruggs", theirs)

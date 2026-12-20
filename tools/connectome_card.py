@@ -665,16 +665,26 @@ RABBIT = ('<circle r="21" fill="%s" stroke="%s" stroke-width="1.5"/>' % (PAPER, 
           '<circle cx="-7.6" cy="-3" r="1" fill="%s"/></g>' % PAPER)
 
 
-def standing(kind, tier, show=False):
+def plays_here(target, show=False):
+    """Is there something of this to play here, as connectome-core.js's plays(): a track of ours off the wiki, a
+    video, a record of cryptograss's own, a tape on archive.org, a side of a 78 there."""
+    t = str(target or '')
+    return (t.startswith(('release:', 'video:')) or (t.startswith('arthel:') and not show)
+            or (t.startswith('lma:') and show) or (t.startswith('78:') and not show))
+
+
+def standing(kind, tier, show=False, plays=False):
     """Justin's order (#connectome, 15 Nov 2026), as connectome-core.js's standing(): 1 Creative Commons
     studio tracks, 2 Creative Commons shows, 3 DRM-free studio tracks, 4 other shows; then a track not known
     to be free, then a record two are only both on. show: the thing is a show, though the two may be on one
-    song of it (a sit-in on a tape is a show, not a studio track)."""
+    song of it (a sit-in on a tape is a show, not a studio track). plays: there is something of it to play here
+    (plays_here); among the DRM-free studio tracks such a one comes first (Justin, 19 Dec 2026, 23:25Z: what has
+    "a Great78 release" is "still listenable", and comes before what only has "a physical release")."""
     if kind not in ('track', 'show'):
         return 0
     if show or kind == 'show':
         return 4 if tier == 2 else 2
-    return 5 if tier == 2 else (3 if tier == 1 else 1)
+    return 5 if tier == 2 else ((3.5 if plays else 3) if tier == 1 else 1)
 
 
 def song_key(name):
@@ -717,7 +727,8 @@ def closest(store, center, nb, want=NAMED, cap=2, made=None, wrote=None):
         return 1 if any(o in wrote.get((e['target'], song_key(s)), ()) for s in e.get('songs', ())) else 2
 
     def ways(o):
-        return [(standing(e['kind'], e['tier'], e.get('show', False)), store.groups.get(e['target'], e['target']), claim(o, e))
+        return [(standing(e['kind'], e['tier'], e.get('show', False), plays_here(e['target'], e.get('show', False))),
+                 store.groups.get(e['target'], e['target']), claim(o, e))
                 for e in nb[o]['list']]
     order = sorted(nb, key=lambda o: (-max(w[0] for w in ways(o)), -len(nb[o]['list']), o))
     used, out, left = defaultdict(int), [], list(order)

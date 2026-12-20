@@ -624,6 +624,13 @@ export function roughly( date ) {
  * that are; then the studio tracks that are Full Releases (DRM-free); then the other shows. After those, what he
  * didn't name: a studio track not known to be DRM-free, and last a record two only share, never a track of it.
  *
+ * Among the Full studio tracks, one that plays here comes before one a source only lists (Justin, #connectome, 19 Dec
+ * 2026, 23:25Z, of what is left where nothing is copyleft: first the releases "which have a Great78 release. These
+ * are still listenable", then those with "a physical release - we still call these DRM-free, and also releases
+ * which are direct-to-DRM-free but which we don't have a way to play yet (eg, bandcamp)"; "these are also in order of
+ * priority"). So a side of a 78 off archive.org, or a track of ours with no licence stated, stands a half step over
+ * a CD on Discogs: over every other show still, and under every Permanent thing.
+ *
  * m: a record or a show; how: TRACK, STAGE or RECORD. The higher, the sooner.
  */
 export function standing( m, how ) {
@@ -634,7 +641,7 @@ export function standing( m, how ) {
 	if ( m.tier === PERMANENT ) {
 		return show ? 4 : 5;
 	}
-	return show ? 2 : ( m.tier === FULL ? 3 : 1 );
+	return show ? 2 : ( m.tier === FULL ? ( plays( m ) ? 3.5 : 3 ) : 1 );
 }
 
 /**

@@ -1688,6 +1688,30 @@ test( 'what comes first: a Permanent studio track, a Permanent show, a Full stud
 	assert.deepEqual( tieOf( [ 3, K.STAGE, 1 ], [ 2, K.TRACK, 1 ], [ 1, K.STAGE, 1 ], [ 0, K.TRACK, 1 ] ).ev.map( ( e ) => e.m ), [ 0, 1, 2, 3 ] );
 } );
 
+test( 'what comes first among Full studio tracks: one that plays here, then one a source only lists', () => {
+	// Justin, #connectome, 19 Dec 2026, 23:25Z: a release with a Great 78 side is "still listenable", and comes before
+	// one with "a physical release" or one "we don't have a way to play yet (eg, bandcamp)".
+	const side = { kind: 'record', tier: 1, key: '78:78_gone-home_lester-flatt-earl-scruggs', date: '', id: 0 };
+	const ours = { kind: 'record', tier: 1, key: 'release:QmNogiUdf4xR98WZ3beGCUHJJ9RK9gkd91dsBKereUNVBd', date: '', id: 1 };
+	const cd = { kind: 'record', tier: 1, key: 'discogs:1182568', date: '1983', id: 2 };
+	const tape = { kind: 'show', tier: 1, key: 'lma:slocanramblers-2025-06-22', date: '', id: 3 };
+	const gold = { kind: 'record', tier: 2, key: '78:a-side-in-the-public-domain', date: '1925', id: 4 };
+	const unknown = { kind: 'record', tier: 0, key: 'folkways:siris_arc_340363', date: '', id: 5 };
+	assert.ok( K.standing( side, K.TRACK ) > K.standing( cd, K.TRACK ) );
+	assert.equal( K.standing( side, K.TRACK ), K.standing( ours, K.TRACK ) );
+	assert.ok( K.standing( cd, K.TRACK ) > K.standing( tape, K.STAGE ) );                       // the order of 15 Nov holds below it
+	assert.ok( K.standing( gold, K.TRACK ) > K.standing( { kind: 'show', tier: 2, key: 'lma:x' }, K.STAGE ) && K.standing( { kind: 'show', tier: 2, key: 'lma:x' }, K.STAGE ) > K.standing( side, K.TRACK ) );
+	assert.equal( K.standing( unknown, K.TRACK ), 1 );                                         // what is known of no release gains nothing by this
+	assert.equal( K.standing( side, K.RECORD ), 0 );                                           // a record only shared is still last
+	// A tie is as loud as the best thing in it: one side that plays outdoes any number of CDs, and no number of stones on them undoes that.
+	const music = [ side, ours, cd, tape, gold, unknown ];
+	const tieOf = ( ...ev ) => K.summarize( 0, 1, ev.map( ( [ m, w ] ) => ( { m, how: music[ m ].kind === 'show' ? K.STAGE : K.TRACK, w, songs: [ 'A Song' ] } ) ), music );
+	const plays = tieOf( [ 0, 0.2 ] ), listed = Object.assign( tieOf( [ 2, 60 ] ), { stones: 9 } );
+	assert.ok( K.loudness( plays ) > K.loudness( listed ) );
+	assert.ok( K.loudness( tieOf( [ 3, 1 ] ) ) < K.loudness( tieOf( [ 2, 0.1 ] ) ) );
+	assert.deepEqual( tieOf( [ 2, 1 ], [ 0, 1 ], [ 4, 1 ] ).ev.map( ( e ) => e.m ), [ 4, 0, 2 ] );  // and within a tie they are listed so
+} );
+
 test( 'nobody sits in the row of a name closer than its ends', () => {
 	const row = { x: 500, half: 200, y1: 300, y2: 340 }, frame = { W: 1000, H: 700 };
 	const seats = [ { x: 330, y: 320 }, { x: 690, y: 310 }, { x: 500, y: 200 }, { x: 760, y: 320 }, { x: 320, y: 352 } ];

@@ -278,11 +278,21 @@ def ia_78(name, rows):
     return [d["identifier"] for d in docs if performs(name, d)]
 
 
+# A 78's "Performer:" line, as George Blood's transfers write it: in an item's own metadata with its markup
+# ("<b>Performer:</b> LESTER FLATT; EARL SCRUGGS<br /><b>Writer:</b> Flatt"), and as archive.org's search hands the
+# same description back, the markup taken out and the lines run together ("Performer: LESTER FLATT; EARL SCRUGGS;
+# THE FOGGY MOUNTAIN BOYS Writer: Flatt Digitized at 78 revolutions per minute. ..."). A walk asks the search, so
+# it is the second a walk meets: reading only the first, every side fell to its first creator, and a walk of Earl
+# Scruggs, second on the label of each of his six sides, found none of them (19 Dec 2026).
+PERFORMER_MARKED = re.compile(r"<b>\s*Performer\s*:?\s*</b>\s*:?\s*(.*?)(?=<br\s*/?>|</p>|<b>|$)", re.I | re.S)
+PERFORMER_PLAIN = re.compile(r"(?:^|\s)Performer:\s*(.*?)(?=\s+Writer:|\s+Digitized at\b|$)", re.S)
+
+
 def performs(name, doc):
     """Does an archive.org search answer for a 78's side name `name` among its performers?"""
     desc = doc.get("description")
     desc = html.unescape(" ".join(desc) if isinstance(desc, list) else str(desc or ""))
-    said = re.search(r"<b>\s*Performer\s*:?\s*</b>\s*:?\s*(.*?)(?=<br\s*/?>|</p>|<b>|$)", desc, re.I | re.S)
+    said = PERFORMER_MARKED.search(desc) or PERFORMER_PLAIN.search(desc)
     creator = doc.get("creator")
     who = said.group(1) if said else (creator[0] if isinstance(creator, list) and creator else str(creator or ""))
     return name.casefold() in re.sub(r"<[^>]+>", "", who).casefold()
