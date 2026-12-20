@@ -477,7 +477,9 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( q );
 	}
 	// the two, and the record whose tracks the reader asked to see spread out between them (its "+n")
-	return '?' + new URLSearchParams( Object.assign( { a: first( v.a ), b: first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null,
+	// (a band at an end by its name: its picker nearest the other end is worked out again from it, in the graph of the day)
+	const ends = v.bands || [];
+	return '?' + new URLSearchParams( Object.assign( { a: ends[ 0 ] || first( v.a ), b: ends[ 1 ] || first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null,
 		v.turn ? { turn: v.turn } : null ) );                        // another turn of those between them (othersButton)
 }
 
@@ -612,6 +614,18 @@ function parse0( q ) {
 		}
 	}
 	const a = K.find( G, q.get( 'a' ) || q.get( 'from' ) || q.get( 'p' ) ), b = K.find( G, q.get( 'b' ) || q.get( 'to' ) );
+	// a band at either end, by its name (bandWay): where no picker has that name
+	const an = q.get( 'a' ) || q.get( 'from' ) || q.get( 'p' ), bn = q.get( 'b' ) || q.get( 'to' );
+	const ex = a !== null ? { ids: [ a ], band: '' } : bandEnd( an ), ey = b !== null ? { ids: [ b ], band: '' } : bandEnd( bn );
+	if ( ex && ey && ( ex.band || ey.band ) && ex.band !== ey.band ) {
+		const way = bandWay( ex, ey ), round = parseInt( q.get( 'turn' ) || '', 10 );
+		if ( way ) {
+			return Object.assign( way, round > 0 ? { turn: round } : null );
+		}
+	}
+	if ( a === null && ex && ex.band ) {
+		return { pg: ex.band, band: true };                          // a band alone, by its name: its own graph
+	}
 	if ( a === null ) {
 		return null;
 	}
@@ -869,7 +883,10 @@ function nameBeads( sc, C, pts, boxes, W, H, all ) {
 
 /** Room for the two ends' names: beside each picker when the frame is wide, under it when it isn't. */
 function endNames( a, b, W ) {
-	const wa = wide( K.clip( first( a ), NAME_MOST ), FONT.subject ), wb = wide( K.clip( first( b ), NAME_MOST ), FONT.subject );
+	// an end that stands for a band says it on a second line (bandsSay): the wider of the two lines is the end's
+	const band = ( k ) => ( view && view.bands && view.bands[ k ] && view.a === a && view.b === b ? bandLine( view.bands[ k ] ) : '' );
+	const wa = Math.max( wide( K.clip( first( a ), NAME_MOST ), FONT.subject ), wide( band( 0 ), FONT.subject ) );
+	const wb = Math.max( wide( K.clip( first( b ), NAME_MOST ), FONT.subject ), wide( band( 1 ), FONT.subject ) );
 	const beside = W >= 700 && wa + wb + 2 * 46 < W * 0.5;
 	return beside ? { la: wa + 34, lb: wb + 34, sa: 'left', sb: 'right' } :
 		{ la: Math.min( wa / 2, 64 ), lb: Math.min( wb / 2, 64 ), sa: null, sb: null };
@@ -6890,6 +6907,9 @@ function show( quick, again ) {
 		turnNow = ( view.b !== undefined || view.x || twoView( view ) ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
 		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? ( view.band ? bandScene( view ) : pageScene( view ) ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
+		if ( view.bands && view.b !== undefined ) {
+			bandsSay( scene, view );
+		}
 		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
@@ -6917,11 +6937,41 @@ function show( quick, again ) {
 	if ( !kept ) {
 		pathSay();
 	}
-	document.title = K.pageTitle( { challenge: !!GAME, a: view.way || view.walk || view.a === undefined || view.a === null ? '' : first( view.a ),
-		b: view.way || view.walk || view.b === undefined ? '' : first( view.b ), of: label( view ) } );
+	document.title = K.pageTitle( { challenge: !!GAME, a: view.way || view.walk || view.a === undefined || view.a === null ? '' : ( view.bands && view.bands[ 0 ] ) || first( view.a ),
+		b: view.way || view.walk || view.b === undefined ? '' : ( view.bands && view.bands[ 1 ] ) || first( view.b ), of: label( view ) } );
 	closeSheet();
 	closeDrop();
 	hush();
+}
+
+/**
+ * A way with a band at an end (bandWay), said: in the headline the band, with its picker the way starts from in
+ * brackets ("Uncle John's Band (…) and Jerry Garcia"); under that picker's own name, the band in brackets, where the
+ * name is on one line; and first under the headline, that this is the nearest of the band's members.
+ */
+const bandLine = ( name ) => '(' + K.clip( name, 28 ) + ')';
+function bandsSay( sc, v ) {
+	const link = ( name ) => h( 'a', { class: 'who', href: address( { pg: name, band: true } ), title: 'Go to ' + name,
+		onclick: ( ev ) => inApp( ev, () => go( { pg: name, band: true } ) ) }, name );
+	const said = [];
+	[ v.a, v.b ].forEach( ( id, k ) => {
+		const name = v.bands[ k ];
+		if ( !name ) {
+			return;
+		}
+		if ( sc.head && sc.head[ 1 ] === ' and ' && sc.head[ 2 * k ] ) {
+			sc.head[ 2 * k ] = h( 'span', null, link( name ), ' (', sc.head[ 2 * k ], ')' );
+		}
+		const d = sc.nodes && sc.nodes.get( 'p' + id );
+		if ( d && !d.label2 ) {
+			d.label2 = bandLine( name );
+		}
+		const bd = K.bandPage( G, name ), n = bd ? K.bandMembers( G, bd ).length : 0;
+		said.push( `${ first( id ) }, nearest of the ${ K.plural( n, 'member' ) } of ${ name }` );
+	} );
+	if ( said.length ) {
+		sc.sub = [ said.join( '; ' ), ' · ', ...( sc.sub || [] ) ];
+	}
 }
 
 /**
@@ -6930,6 +6980,9 @@ function show( quick, again ) {
  * of the line it was on, and the other pieces named in sight; from one piece to the next, the one left behind.
  */
 function carry( v ) {
+	if ( view && view.bands && v.bands === undefined && v.b !== undefined && v.a === view.a && v.b === view.b ) {
+		return Object.assign( {}, v, { bands: view.bands } );         // another turn of a way with a band at an end: still the band's (bandWay)
+	}
 	if ( view && v.m !== undefined && v.m === view.m && v.mb === undefined && ( v.hold || view.hold ) && v.hold !== view.hold ) {
 		return v;                                                    // the same show, with a holder's card out or put away (holderCard)
 	}
@@ -9871,7 +9924,7 @@ function raise( all ) {
 	plainly = K.foldedNames( offered.map( ( x ) => [ x.label, x ] ) );
 	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
 	// offer it for "bela", and fill in its own spelling (Firefox shows the plain one in the list; Chromium both).
-	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
+	$( 'names' ).replaceChildren( ...offered.filter( ( x ) => !x.quiet ).map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
 	modeSay();
 	lensBox();
 }
@@ -10726,6 +10779,32 @@ function found( box ) {
 }
 
 /**
+ * Who one end of a way stands for (K.nearestEnds): a picker, themselves; a band, everyone its page names, and its
+ * name. null for anything else: a song, a show, a record, the holder of a set stone who picks nowhere.
+ */
+function endOf( hit ) {
+	if ( hit && hit.a !== undefined && hit.b === undefined && hit.pg === undefined ) {
+		return { ids: [ hit.a ], band: '' };
+	}
+	const bd = hit && hit.band && hit.pg !== undefined ? K.bandPage( G, hit.pg ) : null;
+	return bd ? { ids: K.bandMembers( G, bd ).map( ( mb ) => mb.id ), band: bd.name } : null;
+}
+/** A band's end by a name an address gives: its page's name, or one it is billed as (K.bandPage). */
+function bandEnd( name ) {
+	return name ? endOf( { pg: ( K.bandPage( G, name ) || {} ).name, band: true } ) : null;
+}
+/**
+ * The way between two ends, a band at one of them or both (Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to
+ * be able to connect a group vector, such as a band, to another node"): the two pickers of theirs nearest each other,
+ * drawn as any two pickers are, each band named at its end (bandsSay). null where none of the one has a way to any of
+ * the other.
+ */
+function bandWay( ex, ey ) {
+	const got = K.nearestEnds( G, ex.ids, ey.ids );
+	return got ? { a: got.a, b: got.b, bands: [ ex.band, ey.band ] } : null;
+}
+
+/**
  * The two boxes, on the front page (Justin, #connectome, 21 Nov 2026, 01:56Z: "Let's get rid of the two text inputs
  * to find pickers at the top. Instead, under "explore", above the four pickers, let's have those boxes, but change
  * their default help text to "start with" and "find a path to (optional)""). They are filled in and then sent
@@ -10748,7 +10827,15 @@ function typed( ev ) {
 		return;
 	}
 	const one = x || y, other = x && y && y !== x ? y : null;
-	const next = one.a === undefined ? one : ( other && other.a !== undefined && other.a !== one.a ? { a: one.a, b: other.a } : { a: one.a } );
+	let next = one.a === undefined ? one : ( other && other.a !== undefined && other.a !== one.a ? { a: one.a, b: other.a } : { a: one.a } );
+	const ex = endOf( x ), ey = endOf( y );
+	if ( ex && ey && ( ex.band || ey.band ) && ex.band !== ey.band ) {
+		next = bandWay( ex, ey );
+		if ( !next ) {
+			note.textContent = `The connectome knows no way from ${ ex.band || first( ex.ids[ 0 ] ) } to ${ ey.band || first( ey.ids[ 0 ] ) } yet.`;
+			return;
+		}
+	}
 	note.textContent = '';
 	fromOracle = true;
 	document.body.classList.remove( 'challenge' );

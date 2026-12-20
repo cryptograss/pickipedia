@@ -2758,6 +2758,49 @@ test( 'a band\'s eras: vectors below everything played, its own words, and the b
 	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
 } );
 
+test( 'a band at one end of a way, or both: the two of theirs nearest each other, and the band found by the boxes', () => {
+	// Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to be able to connect a group vector, such as a band, to
+	// another node. I just tried to do Uncle John's Band to Jerry Garcia, for example, and it just brings me to Uncle John's Band."
+	const g = {
+		people: [ [ 'Ann', 1, '' ], [ 'Bo', 1, '' ], [ 'Cy', 1, '' ], [ 'Jerry', 1, '' ], [ 'Dee', 1, '' ], [ 'Lone', 1, '' ] ],
+		music: [ [ 'era:The Xs|', 'era', 'The Xs', '', 'The Xs (current)', 0, '', '', '' ],
+			[ 'lma:night', 'show', 'Cy', '2016-01-01', 'A night', 2, '', '', '' ],
+			[ 'discogs:1', 'record', 'Cy', '2010', 'A CD', 0, '', '', '' ],
+			[ 'lma:two', 'show', 'Jerry', '2017-01-01', 'Another night', 2, '', '', '' ],
+			[ 'era:The Ys|', 'era', 'The Ys', '', 'The Ys (current)', 0, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 1, '' ], [ 2, '' ] ], [ [ 2, '' ], [ 3, '' ] ], [ [ 3, '' ], [ 4, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 2, 1, [] ] ] ], [ 1, 2, [ [ 2, 1, 1, [] ] ] ], [ 2, 3, [ [ 3, 2, 1, [] ] ] ], [ 3, 4, [ [ 4, 0, 1, [] ] ] ] ],
+		bands: [ [ 'The Xs', '', -1, '', [ 'Xs' ], [ [ 1, 'bass', '', '' ], [ 0, 'guitar', '', '' ] ], [], [ 0 ] ],
+			[ 'The Ys', '', -1, '', [], [ [ 3, 'guitar', '', '' ], [ 4, 'banjo', '', '' ] ], [], [ 4 ] ] ]
+	};
+	const G = K.build( g ), xs = K.bandMembers( G, K.bandPage( G, 'The Xs' ) ).map( ( x ) => x.id );
+	assert.deepEqual( xs, [ 1, 0 ], 'in its page\'s order: Bo first' );
+	// both two hops from Jerry; Ann's way is on a stage all along, Bo's by a CD at its quietest: Ann's way, though Bo comes first
+	assert.deepEqual( K.nearestEnds( G, xs, [ 3 ] ), { a: 0, b: 3, hops: 2 } );
+	assert.deepEqual( K.nearestEnds( G, [ 3 ], xs ), { a: 3, b: 0, hops: 2 } );
+	// nearer beats louder: from Cy, one hop to either; then the louder, Ann's stage
+	assert.deepEqual( K.nearestEnds( G, xs, [ 2 ] ), { a: 0, b: 2, hops: 1 } );
+	// band to band: the two of theirs nearest each other
+	assert.deepEqual( K.nearestEnds( G, xs, K.bandMembers( G, K.bandPage( G, 'The Ys' ) ).map( ( x ) => x.id ) ), { a: 0, b: 3, hops: 2 } );
+	// never one picker at both ends: a band to one of its own is the way from a bandmate
+	assert.deepEqual( K.nearestEnds( G, xs, [ 0 ] ), { a: 1, b: 0, hops: 1 } );
+	// nobody of the one with a way to any of the other: no way
+	assert.equal( K.nearestEnds( G, xs, [ 5 ] ), null );
+	assert.equal( K.nearestEnds( G, [], [ 3 ] ), null );
+	// the boxes: the band as itself, offered; by its own name and the names it is billed as, found when typed but not
+	// offered; its lineups never found as records
+	const all = K.catalogue( G ), by = new Map( all.map( ( x ) => [ x.label, x ] ) );
+	assert.deepEqual( by.get( 'The Xs · band' ), { label: 'The Xs · band', view: { pg: 'The Xs', band: true } } );
+	assert.deepEqual( by.get( 'The Xs' ), { label: 'The Xs', view: { pg: 'The Xs', band: true }, quiet: true } );
+	assert.deepEqual( by.get( 'Xs' ).view, { pg: 'The Xs', band: true } );
+	assert.equal( all.some( ( x ) => /^The Xs \(current\)/.test( x.label ) ), false );
+	assert.deepEqual( by.get( 'Cy · live · 1 Jan 2016' ).view, { m: 1 }, 'a show is found as ever' );
+	// a picker of a band's name keeps it: the band is found as "· band"
+	const same = K.catalogue( K.build( Object.assign( {}, g, { people: g.people.map( ( p, i ) => ( i === 5 ? [ 'The Xs', 1, '' ] : p ) ) } ) ) );
+	assert.deepEqual( same.find( ( x ) => x.label === 'The Xs' ).view, { a: 5 } );
+	assert.deepEqual( same.find( ( x ) => x.label === 'The Xs · band' ).view, { pg: 'The Xs', band: true } );
+} );
+
 test( 'a band as an address names it, its lineups by their spans, and who is a step out from a lineup', () => {
 	// Justin, #connectome, 17 Dec 2026, 19:33Z, of /bacon?m=era%3AWater+tower%7C: "The URL can use some improvement - this
 	// is a URL that bands are likely to share", and "the nodes need to be the members ... with their second-hops surrounding them"

@@ -256,6 +256,46 @@ export function bandMembers( G, band ) {
 }
 
 /**
+ * A band as one end of a way (Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to be able to connect a group
+ * vector, such as a band, to another node. I just tried to do Uncle John's Band to Jerry Garcia, for example, and it
+ * just brings me to Uncle John's Band"). Each end is everyone it stands for: a picker alone, or everyone a band's
+ * page names (bandMembers), in its page's order. Of a picker from each, never one picker at both ends, the two with
+ * the shortest way between them; of those as near, the two whose way is loudest at its quietest hop (loudness, as
+ * routes chooses one: what plays, then what is Permanent, before what is only listed); then the first of each, as
+ * their lists have them. Returns { a, b, hops }, or null where no two of them have a way between them. Pure.
+ */
+export function nearestEnds( G, from, to ) {
+	const known = ( id ) => Number.isInteger( id ) && id >= 0 && !!G.adj[ id ];
+	const xs = [ ...new Set( from ) ].filter( known ), ys = [ ...new Set( to ) ].filter( known );
+	let near = [], least = Infinity;
+	ys.forEach( ( b, j ) => {
+		const d = distances( G, b );
+		xs.forEach( ( a, i ) => {
+			const n = d[ a ];                                // 0: the one picker at both ends, which is no way
+			if ( n > 0 && n < least ) {
+				least = n;
+				near = [];
+			}
+			if ( n > 0 && n === least ) {
+				near.push( { a, b, i, j } );
+			}
+		} );
+	} );
+	if ( !near.length ) {
+		return null;
+	}
+	const quietest = ( p ) => {
+		const r = near.length > 1 ? routes( G, p.a, p.b, 1 ) : null, c = r && r.chains[ 0 ];
+		return c ? Math.min( ...c.slice( 1 ).map( ( v, k ) => loudness( G.adj[ c[ k ] ].get( v ) ) ) ) : 0;
+	};
+	near.forEach( ( p ) => {
+		p.s = quietest( p );
+	} );
+	near.sort( ( p, q ) => ( q.s - p.s ) || ( p.i - q.i ) || ( p.j - q.j ) );
+	return { a: near[ 0 ].a, b: near[ 0 ].b, hops: least };
+}
+
+/**
  * graph.json with only what is shown first (shownFirst) left in it: every tie's entries on anything else are gone, a
  * tie left with none is gone, and nobody is on what went. Each list keeps its length and its order, so a number means
  * what it meant. `away`: the pickers this leaves with no tie at all, who had one: they are not offered by name
@@ -2959,16 +2999,19 @@ export function recordBy( m ) {
  * a show dated by block that finds its name taken says its block as well. Whoever holds a set stone is found by the
  * address that holds it and by their ENS name (stoneHolders): a picker's own graph, or the show their stone is of,
  * with their card; by their name too where the wiki names them and no picker has it.
- * Returns [{ label, view }]: view, what go() takes ({ a }, { s, cut }, { m } or { m, hold, card }).
+ * A band with a verified page is found as itself, "<name> · band", and by its page's name and the names it is billed
+ * as alone, quietly (offered in no list: typed, they find it); its lineups are found as the band, never as records.
+ * Returns [{ label, view, quiet }]: view, what go() takes ({ a }, { s, cut }, { m }, { m, hold, card } or { pg, band }); quiet,
+ * found when typed, and offered in no list.
  */
 export function catalogue( G ) {
 	const out = [], taken = new Set();
-	const put = ( label, view ) => {
+	const put = ( label, view, quiet ) => {
 		if ( !label || taken.has( label.toLowerCase() ) ) {
 			return false;
 		}
 		taken.add( label.toLowerCase() );
-		out.push( { label, view } );
+		out.push( quiet ? { label, view, quiet: true } : { label, view } );
 		return true;
 	};
 	// everyone, someone with nothing in sight among them: picked, they are drawn as a last resort (lastResort; Justin,
@@ -2976,6 +3019,11 @@ export function catalogue( G ) {
 	G.people.forEach( ( p ) => put( p.name, { a: p.id } ) );
 	for ( const x of stoneHolders( G ) ) {
 		[ x.ens, x.holder, x.name === shortAddress( x.holder ) ? '' : x.name ].forEach( ( label ) => put( label, x.view ) );
+	}
+	for ( const bd of ( G.bands || [] ).filter( ( b ) => ( b.eras || [] ).length || ( b.stints || [] ).length ) ) {
+		const view = { pg: bd.name, band: true };
+		put( bd.name + ' · band', view );
+		[ bd.name, ...( bd.billed || [] ) ].forEach( ( n ) => put( n, view, true ) );
 	}
 	const cut = new Set();
 	for ( const [ key, c ] of Object.entries( G.songcast || {} ) ) {
@@ -2985,8 +3033,8 @@ export function catalogue( G ) {
 	}
 	for ( const pc of G.pieces ) {
 		const c = called( G, pc );
-		if ( !pc.cast.length || ( pc.kind === 'track' && cut.has( pc.song ) ) ) {
-			continue;                                        // folded into another tape of its night; or found as its cut
+		if ( !pc.cast.length || ( pc.kind === 'track' && cut.has( pc.song ) ) || isEra( G.music[ pc.m ] ) ) {
+			continue;                                        // folded into another tape of its night; or found as its cut; or a lineup, found as its band
 		}
 		if ( pc.kind === 'show' ) {
 			// A show dated by block is said by its year (night). Two of one name in one year would be one name here,
