@@ -442,6 +442,40 @@ local function whoseWeather( file )
 	return div( "pp-scene-hint", table.concat( said ) .. '.' )
 end
 
+-- One day's box, from its day's period and its night's (either may be missing): its signs, its words, and
+-- its chance of rain, each the day's then the night's, as its high and its low are. A box that took the
+-- day's words and the higher of the two chances said "Sunny ☂ 100%" of Asheville's 22 December 2026, a
+-- sunny day before a night of rain. A chance is said of the half it belongs to: "100% at night", "40% by
+-- day", "40%, 60% at night"; one the two share, or the only half's, as it is. Plain text: the caller
+-- escapes it. @return: signs, { words, the night's words where they differ }, rain or nil
+local function skyOf( d )
+	local halves = {}
+	if d.day then halves[#halves + 1] = d.day end
+	if d.night then halves[#halves + 1] = d.night end
+	local signs = {}
+	for _, half in ipairs( halves ) do
+		for name in tostring( half.icon or '' ):gmatch( '[%a_]+' ) do
+			local s = name ~= 'then' and oneSign( name, half.daytime ) or ''
+			if s ~= '' and s ~= signs[#signs] then signs[#signs + 1] = s end
+		end
+	end
+	local words = { ( d.day or d.night ).words }
+	if d.day and d.night and d.night.words ~= '' and d.night.words ~= d.day.words then words[2] = d.night.words end
+	local dayPop = d.day and d.day.pop and d.day.pop > 0 and d.day.pop or nil
+	local nightPop = d.night and d.night.pop and d.night.pop > 0 and d.night.pop or nil
+	local rain
+	if not ( d.day and d.night ) or dayPop == nightPop then
+		rain = ( dayPop or nightPop ) and ( dayPop or nightPop ) .. '%' or nil
+	elseif dayPop and nightPop then
+		rain = dayPop .. '%, ' .. nightPop .. '% at night'
+	elseif nightPop then
+		rain = nightPop .. '% at night'
+	else
+		rain = dayPop .. '% by day'
+	end
+	return table.concat( signs, ' ' ), words, rain
+end
+
 -- The week's weather: a box a day, its high and low and its weather in the NWS's few words.
 local function week( file, now )
 	local periods = forecast( file, now )
@@ -458,18 +492,18 @@ local function week( file, now )
 	local boxes = {}
 	for _, day in ipairs( order ) do
 		local d = days[day]
-		local main = d.day or d.night
 		local temps = {}
 		if d.day and d.day.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-high", esc( d.day.temp ) .. '°' ) end
 		if d.night and d.night.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-low", esc( d.night.temp ) .. '°' ) end
-		local pop = math.max( d.day and d.day.pop or 0, d.night and d.night.pop or 0 )
-		local s = sign( main.icon, main.daytime )
+		local s, words, rain = skyOf( d )
+		local said = {}
+		for _, w in ipairs( words ) do said[#said + 1] = span( "pp-scene-sky-words", esc( w ) ) end
 		boxes[#boxes + 1] = div( classes( "pp-scene-sky", day == now.night and "pp-scene-sky--tonight" ),
 			span( "pp-scene-sky-day", day == now.night and 'TONIGHT' or DAYS[weekday( day )]:sub( 1, 3 ):upper() .. ' ' .. select( 3, civilFromDays( day ) ) )
 			.. span( "pp-scene-sky-sign", s ~= '' and s or '·' )
 			.. span( "pp-scene-sky-temps", table.concat( temps, ' ' ) )
-			.. span( "pp-scene-sky-words", esc( main.words ) )
-			.. ( pop > 0 and span( "pp-scene-sky-pop", '☂ ' .. pop .. '%' ) or '' ) )
+			.. table.concat( said )
+			.. ( rain and span( "pp-scene-sky-pop", '☂ ' .. rain ) or '' ) )
 	end
 	return '\n== The week\'s weather ==\n' .. div( "pp-scene-skies", table.concat( boxes ) ) .. hazards( file ) .. whoseWeather( file )
 end
@@ -925,6 +959,7 @@ end
 
 -- For the tests, and for anything that wants the arithmetic.
 p._tally = tally
+p._skyOf = skyOf
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,
 	weekday, offsetAt, nowIn, clock
 
