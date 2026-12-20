@@ -472,10 +472,10 @@ export function actRest( title, leader ) {
 function stonesFrom( g ) {
 	const out = {};
 	for ( const [ m, list ] of Object.entries( g.stones || {} ) ) {
-		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder, bearer, minted ] ) =>
+		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder, bearer, minted, ens ] ) =>
 			( { token, set, color: color || [], message: message || '', favorite: favorite || '', paid: paid || '', holder: holder || '',
 				bearer: bearer || '', minted: Array.isArray( minted ) && minted.length >= 3 ?
-					{ arb: minted[ 0 ], eth: minted[ 1 ] || 0, at: minted[ 2 ], tx: minted[ 3 ] || '' } : null } ) );
+					{ arb: minted[ 0 ], eth: minted[ 1 ] || 0, at: minted[ 2 ], tx: minted[ 3 ] || '' } : null, ens: ens || '' } ) );
 	}
 	return out;
 }
@@ -558,6 +558,37 @@ export function holdersOf( G, piece ) {
 		out.get( key ).stones.push( st );
 	}
 	return [ ...out.values() ];
+}
+
+/**
+ * Everyone who holds a set stone, each once, and where the boxes up top take them (Justin, #connectome, 20 Dec 2026,
+ * 19:54Z: "I'd like for the search boxes on the front page to also capture ENS names and addresses of merch
+ * holders"; the set stones are the merch the graph carries). [{ holder, name, ens, view }]: holder, the address in
+ * small letters; name, as bearerOf says; ens, the ENS name the build found them by (set_stones.py named), '' where it
+ * found none; view, their own graph where their name is a picker's, else the show of their newest stone with their
+ * card open (holderCard). A stone with no address, or whose show the graph hasn't got, takes nobody anywhere. Pure.
+ */
+export function stoneHolders( G ) {
+	const out = new Map();
+	for ( const [ m, list ] of Object.entries( G.stones || {} ) ) {
+		for ( const st of list ) {
+			const key = String( st.holder || '' ).toLowerCase(), at = st.minted ? Number( st.minted.at ) || 0 : 0;
+			if ( !/^0x[0-9a-f]{40}$/.test( key ) ) {
+				continue;
+			}
+			const was = out.get( key ) || { holder: key, ens: '', at: -1, token: -1 };
+			was.ens = was.ens || String( st.ens || '' ).toLowerCase();
+			if ( at > was.at || ( at === was.at && st.token > was.token ) ) {
+				Object.assign( was, { name: bearerOf( st ), m: Number( m ), at, token: st.token } );   // their newest stone
+			}
+			out.set( key, was );
+		}
+	}
+	return [ ...out.values() ].map( ( x ) => {
+		const id = G.byName.get( String( x.name ).toLowerCase() ), piece = G.whole && G.whole[ x.m ] !== undefined ? G.whole[ x.m ] : x.m;
+		const view = id !== undefined ? { a: id } : ( G.pieces[ piece ] ? { m: piece, hold: x.holder, card: true } : null );
+		return { holder: x.holder, name: x.name, ens: x.ens, view };
+	} ).filter( ( x ) => x.view );
 }
 
 /** Every stone one holder holds, at every show the graph has: [{ m, stone }], m the music's number. Pure. */
@@ -2925,8 +2956,10 @@ export function recordBy( m ) {
  * name; every cut of a song the pages state; and every show, record and track that has pickers on it. A name
  * here says what kind of thing it is unless it is a picker, since a band, its record and a night of theirs can
  * all be called the same. A track with a cut of its own is found as the cut. The first to take a name keeps it;
- * a show dated by block that finds its name taken says its block as well.
- * Returns [{ label, view }]: view, what go() takes ({ a }, { s, cut } or { m }).
+ * a show dated by block that finds its name taken says its block as well. Whoever holds a set stone is found by the
+ * address that holds it and by their ENS name (stoneHolders): a picker's own graph, or the show their stone is of,
+ * with their card; by their name too where the wiki names them and no picker has it.
+ * Returns [{ label, view }]: view, what go() takes ({ a }, { s, cut }, { m } or { m, hold, card }).
  */
 export function catalogue( G ) {
 	const out = [], taken = new Set();
@@ -2941,6 +2974,9 @@ export function catalogue( G ) {
 	// everyone, someone with nothing in sight among them: picked, they are drawn as a last resort (lastResort; Justin,
 	// #connectome, 19 Dec 2026, 23:08Z, of Earl Scruggs with the Defective Releases hidden: "the only Earl I'm seeing is Earl Walker")
 	G.people.forEach( ( p ) => put( p.name, { a: p.id } ) );
+	for ( const x of stoneHolders( G ) ) {
+		[ x.ens, x.holder, x.name === shortAddress( x.holder ) ? '' : x.name ].forEach( ( label ) => put( label, x.view ) );
+	}
 	const cut = new Set();
 	for ( const [ key, c ] of Object.entries( G.songcast || {} ) ) {
 		const on = c.on && c.on.length ? recordBy( G.music[ c.on[ 0 ] ] ) : '';

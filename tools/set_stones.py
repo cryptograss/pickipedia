@@ -7,14 +7,18 @@ Justin, #connectome, 21 Nov 2026, 19:41Z: "let's definitely display them anywher
 including connecting lines." So graph.json carries, beside each show that has stones:
 
   stones       music index -> [[token, set, [c1, c2, c3], message, favourite song, paid (ETH), holder, bearer,
-               minted], ...]
+               minted, ens], ...]
                c1..c3 index the NES palette, as arthel's stones do (setstone_color_palette.js). The favourite
                song is the set's songplay at the stone's index, as arthel's YAML writes it ("" where the set
                has none there). The holder is the address that owns it on chain. The bearer is the holder by
                name: the wiki's name for whoever's Primary ENS name is theirs (as arthel names holders), else
                their own ENS name, read back to the same address; "" where neither says, and the address
                stands for them. minted is [Arbitrum block, Ethereum block, unix time, transaction] of the
-               stone's Transfer from nobody; [] where it wasn't found.
+               stone's Transfer from nobody; [] where it wasn't found. ens is the ENS name the bearer is known by:
+               the Primary ENS name the wiki names them by, else their own; "" where neither points at the holder.
+               The front page's boxes find a holder by it and by the address (Justin, #connectome, 20 Dec 2026,
+               19:54Z: "I'd like for the search boxes on the front page to also capture ENS names and addresses of
+               merch holders").
   stones_read  {chain, contract, block, total}: the Arbitrum block every read was pinned to, and how many
                stones the contract says there are, so a reader can tell a stone the graph missed
 
@@ -262,9 +266,10 @@ def mainnet(method, params):
     return rpc(method, params, MAINNET_RPC)
 
 
-def bearers(holders, known, call=mainnet):
-    """{holder: name}: whom the wiki knows by an ENS name that points at the holder; else the holder's own ENS name;
-    nobody where neither says. One name that can't be looked up is skipped, not the rest."""
+def named(holders, known, call=mainnet):
+    """{holder: (bearer, ens)}: whom the wiki knows by an ENS name that points at the holder, by that name; else the
+    holder's own ENS name, twice; nobody where neither says. One name that can't be looked up is skipped, not the
+    rest."""
     by_address = {}
     for ens, shown in sorted(known.items()):
         try:
@@ -272,7 +277,7 @@ def bearers(holders, known, call=mainnet):
         except Exception:
             continue
         if at:
-            by_address.setdefault(at.lower(), shown)
+            by_address.setdefault(at.lower(), (shown, ens))
     out = {}
     for h in sorted(set(holders)):
         if h.lower() in by_address:
@@ -283,8 +288,14 @@ def bearers(holders, known, call=mainnet):
         except Exception:
             name = ''
         if name:
-            out[h] = name
+            out[h] = (name, name)
     return out
+
+
+def bearers(holders, known, call=mainnet):
+    """{holder: name}: whom the wiki knows by an ENS name that points at the holder; else the holder's own ENS name;
+    nobody where neither says (named)."""
+    return {h: shown for h, (shown, _) in named(holders, known, call).items()}
 
 
 def load_shows(arthel_data):
@@ -309,7 +320,8 @@ def attach(graph, got):
             continue
         placed.setdefault(str(i), []).append([s['token'], s['set'], s['color'], s['message'], s['favorite'], s['paid'],
                                               s['holder'], (got.get('bearers') or {}).get(s['holder'], ''),
-                                              (got.get('minted') or {}).get(s['token'], [])])
+                                              (got.get('minted') or {}).get(s['token'], []),
+                                              (got.get('ens') or {}).get(s['holder'], '')])
         n += 1
     graph['stones'] = placed
     graph['stones_read'] = got['read']
@@ -331,7 +343,9 @@ def into(graph, arthel_data, call=rpc, wiki=None, eth=mainnet, get=None):
         print(f'Set stones: when they were minted, not found ({err})', file=sys.stderr)
     if wiki:
         try:
-            got['bearers'] = bearers([s['holder'] for s in got['stones']], wiki_ens(wiki, get), eth)
+            who = named([s['holder'] for s in got['stones']], wiki_ens(wiki, get), eth)
+            got['bearers'] = {h: shown for h, (shown, _) in who.items()}
+            got['ens'] = {h: ens for h, (_, ens) in who.items()}
         except Exception as err:
             print(f'Set stones: their bearers, not named ({err})', file=sys.stderr)
     n = attach(graph, got)

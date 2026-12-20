@@ -2155,6 +2155,44 @@ test( 'who holds a show\'s stones, each once, and every stone one of them holds'
 	assert.deepEqual( K.holdersOf( K.build( Object.assign( {}, g, { stones: undefined } ) ), 0 ), [] );
 } );
 
+test( 'the boxes up top find whoever holds a set stone, by address and by ENS name', () => {
+	// Justin, #connectome, 20 Dec 2026, 19:54Z: "I'd like for the search boxes on the front page to also capture ENS
+	// names and addresses of merch holders."
+	const justin = '0x4f84b3650dbf651732a41647618e7ff94a633f09', griff = '0x839395e20bbb182fa440d08f850e6c7a8f6f0780';
+	const nobody = '0x6c9897f062cf821d759767c72d94e18e08320128', named = '0x' + '12'.repeat( 20 );
+	const g = {
+		people: [ [ 'Justin Myles Holmes', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night' ], [ 'lma:x', 'show', 'Band', 'block 1', 'Tape' ],
+			[ 'arthel:show:0-2', 'show', 'Band', 'block 2', 'Other' ] ],
+		cast: [ [ [ 0, 'guitar' ] ], [ [ 1, 'bass' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 2, 2, 1, [] ] ] ] ],
+		stones: {
+			0: [ [ 4, 0, [ 1, 2, 3 ], '', '', '0.1', justin.toUpperCase().replace( '0X', '0x' ), 'Justin Myles Holmes', [ 1, 1, 100, '0xt' ], 'JustinHolmes.eth' ] ],
+			1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', griff, 'griff.eth', [ 1, 1, 100, '0xt' ], 'griff.eth' ] ],
+			2: [ [ 11, 0, [ 4, 5, 6 ], '', '', '0.1', griff, 'griff.eth', [ 2, 2, 200, '0xu' ], 'griff.eth' ], [ 12, 0, [ 4, 5, 6 ], '', '', '0.1', nobody, '', [] ],
+				[ 13, 0, [ 4, 5, 6 ], '', '', '0.1', named, 'Somebody', [], '' ], [ 14, 0, [ 4, 5, 6 ], '', '', '0.1', '', '', [] ] ] }
+	};
+	const G = K.build( g ), by = new Map( K.catalogue( G ).map( ( x ) => [ x.label, x.view ] ) );
+	// a holder who picks is their own graph, by the wiki's ENS name for them and by the address, in any case
+	assert.deepEqual( by.get( 'justinholmes.eth' ), { a: 0 } );
+	assert.deepEqual( by.get( justin ), { a: 0 } );
+	// one who doesn't is the show of their newest stone, their card open; the tape folded into its night is the night
+	assert.deepEqual( by.get( 'griff.eth' ), { m: 2, hold: griff, card: true } );
+	assert.deepEqual( by.get( griff ), { m: 2, hold: griff, card: true } );
+	assert.deepEqual( K.stoneHolders( G ).find( ( x ) => x.holder === griff ).ens, 'griff.eth' );
+	// nobody's name but an address: by the address alone; a name the wiki gives, by that too; a stone with no address, nowhere
+	assert.deepEqual( by.get( nobody ), { m: 2, hold: nobody, card: true } );
+	assert.equal( by.has( '0x6c98…0128' ), false );
+	assert.deepEqual( by.get( 'Somebody' ), { m: 2, hold: named, card: true } );
+	assert.equal( K.stoneHolders( G ).length, 4 );
+	// a picker keeps their own name: a holder the wiki names the same is found by it as the picker
+	assert.deepEqual( by.get( 'Justin Myles Holmes' ), { a: 0 } );
+	// a graph with no stones, and one read before the build carried ENS names, find holders as before or not at all
+	assert.deepEqual( K.stoneHolders( K.build( Object.assign( {}, g, { stones: undefined } ) ) ), [] );
+	const old = K.build( Object.assign( {}, g, { stones: { 1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', griff, 'griff.eth', [ 1, 1, 100, '0xt' ] ] ] } } ) );
+	assert.deepEqual( new Map( K.catalogue( old ).map( ( x ) => [ x.label, x.view ] ) ).get( 'griff.eth' ), { m: 0, hold: griff, card: true } );
+} );
+
 test( 'a show carries its set stones, and the other tapes of its night theirs; a record none', () => {
 	const g = {
 		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
