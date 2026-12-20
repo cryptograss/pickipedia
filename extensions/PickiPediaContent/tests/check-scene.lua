@@ -79,6 +79,32 @@ check( "one is said as one", scene._tally( { fs = 1 } ):find( '"1 Full show"', 1
 check( "nothing, or not a table, is nothing", scene._tally( {} ) .. scene._tally( nil ), '' )
 check( "no Full record where there are none", t:find( 'pp-scene-mark--fr', 1, true ), nil )
 
+print( "\nA day's weather box says its night too, and whose the chance of rain is:" )
+-- Asheville, 22 December 2026, as the NWS gave it on the 20th: a sunny day, then a night of rain.
+local sunny = { words = 'Sunny', icon = 'few', daytime = true }
+local wet = { words = 'Rain Likely then Rain', icon = 'nra then nra', daytime = false, pop = 100 }
+local s, w, rain = scene._skyOf( { day = sunny, night = wet } )
+check( "the sun, then the rain", s, '☀ 🌧' )
+check( "the day's words", w[1], 'Sunny' )
+check( "then the night's", w[2], 'Rain Likely then Rain' )
+check( "and its rain is the night's", rain, '100% at night' )
+local _, _, both = scene._skyOf( { day = { words = 'Showers', icon = 'shra', daytime = true, pop = 40 },
+	night = { words = 'Showers Likely', icon = 'nshra', daytime = false, pop = 60 } } )
+check( "a chance by day and a greater one by night", both, '40%, 60% at night' )
+local _, _, dry = scene._skyOf( { day = { words = 'Showers', icon = 'shra', daytime = true, pop = 80 },
+	night = { words = 'Clear', icon = 'nskc', daytime = false } } )
+check( "rain by day only", dry, '80% by day' )
+local same, one, shared = scene._skyOf( { day = { words = 'Rain', icon = 'ra', daytime = true, pop = 100 },
+	night = { words = 'Rain', icon = 'nra', daytime = false, pop = 100 } } )
+check( "one sign where day and night share it", same, '🌧' )
+check( "the words once where they are the same", #one, 1 )
+check( "one chance where they share it", shared, '100%' )
+local moon, _, none = scene._skyOf( { night = { words = 'Clear', icon = 'nskc', daytime = false } } )
+check( "a night alone: the moon", moon, '☾' )
+check( "and no rain is no rain", none, nil )
+local _, _, alone = scene._skyOf( { night = { words = 'Showers', icon = 'nshra', daytime = false, pop = 30 } } )
+check( "a night alone's chance, as it is", alone, '30%' )
+
 if failures > 0 then
 	print( "\n" .. failures .. " failed" )
 	os.exit( 1 )
