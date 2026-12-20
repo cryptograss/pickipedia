@@ -379,6 +379,83 @@ def test_a_pattern_stands_before_the_ladder_and_its_silence_is_said():
     assert changed["reader"] == "jsonld" and changed["notes"] == ["the room's own pattern met nothing on its page", "1 blocks of markup were not JSON"]
 
 
+# The North End Taphouse's schedule, as its Apps Script draws it (20 Dec 2026), cut short.
+SHEET = """<!DOCTYPE html><html><head><style>.event-title { font-weight: 800; }</style></head><body>
+<div class="month-card"><h2 class="month-title">December</h2><div class="month-subtitle">Live Music Schedule</div>
+<div class="event-tile"><div class="event-day-name">SUN</div><div class="event-day-number">20</div>
+<div class="event-title">T&#39;was – By Matt Hobbs and Travis Sharp</div><div class="event-time">7:00 PM - 9:00 PM</div>
+<div class="event-description">Interactive Xmas Fun</div></div>
+<div class="event-tile"><div class="event-day-name">MON</div><div class="event-day-number">21</div>
+<div class="event-title">Open Jam</div><div class="event-time">5:30 PM - 7:30 PM</div></div></div>
+<div class="month-card"><h2 class="month-title">January</h2>
+<div class="event-tile"><div class="event-day-name">SAT</div><div class="event-day-number">2</div>
+<div class="event-title">Hot Tonic</div><div class="event-time">6:30 PM - 9:30 PM</div></div></div></body></html>"""
+SHEET_PATTERN = (r"^(?P<mon>January|February|March|April|May|June|July|August|September|October|November|December)$"
+                 r"|^(?:SUN|MON|TUE|WED|THU|FRI|SAT)\n(?P<day>\d{1,2})\n(?P<title>[^\n]+)\n"
+                 r"(?P<start>\d{1,2}:\d\d) (?P<starthalf>[AP]M) - (?P<end>\d{1,2}:\d\d) (?P<half>[AP]M)$")
+EXEC = "https://script.google.com/macros/s/AKfyc-Example_1/exec"
+
+
+def as_js_string(text):
+    """A string as Apps Script writes it into its page: every character that could close a tag or a string, escaped."""
+    out = []
+    for ch in text:
+        if ch in '<>="\'&\\/' or ord(ch) < 32:
+            out.append("\\x%02x" % ord(ch) if ch != "\n" else "\\n")
+        elif ord(ch) > 126:
+            out.append("\\u%04x" % ord(ch))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def apps_script_page(user_html):
+    init = json.dumps({"functionNames": [], "userHtml": user_html, "ncc": "x"})
+    return ('<!doctype html><html><head><script nonce="n">var a = 1;</script></head><body><script nonce="n">'
+            'goog.script.init("%s", "", undefined, true, false);</script></body></html>' % as_js_string(init))
+
+
+def test_a_pattern_takes_a_months_heading_for_the_days_under_it():
+    entries, note = sd.read_pattern(SHEET, SHEET_PATTERN, D(2026, 12, 20), "https://tap.example/schedule")
+    assert note == ""
+    assert [(e["start"], e["end"], e["title"]) for e in entries] == [
+        (dt.datetime(2026, 12, 20, 19, 0), dt.datetime(2026, 12, 20, 21, 0), "T'was – By Matt Hobbs and Travis Sharp"),
+        (dt.datetime(2026, 12, 21, 17, 30), dt.datetime(2026, 12, 21, 19, 30), "Open Jam"),
+        (dt.datetime(2027, 1, 2, 18, 30), dt.datetime(2027, 1, 2, 21, 30), "Hot Tonic")]
+    # A night that names its day before any month's line is left out: its month is not guessed.
+    headless = SHEET.replace("<h2 class=\"month-title\">December</h2>", "")
+    assert [e["title"] for e in sd.read_pattern(headless, SHEET_PATTERN, D(2026, 12, 20), "x")[0]] == ["Hot Tonic"]
+
+
+def test_an_apps_script_page_gives_up_the_page_it_draws_and_nothing_else_does():
+    assert sd.apps_script_html(apps_script_page(SHEET)) == SHEET
+    assert sd.apps_script_html("<html>no script here</html>") == ""
+    assert sd.apps_script_html('goog.script.init("\\x7bnot json", "");') == ""
+    assert sd.apps_script_html('goog.script.init("\\x7b\\x22userHtml\\x22:3\\x7d", "");') == ""
+
+
+def test_a_schedule_framed_from_an_apps_script_is_read_by_the_rooms_pattern():
+    # GoDaddy's builder writes the room's embed into the iframe's srcDoc, escaped, and draws it in the browser.
+    outer = ('<html><body><h1>Events &amp; Music Schedule</h1><iframe src="javascript: window.frameElement.getAttribute('
+             '&quot;srcdoc&quot;);" srcDoc="&lt;body&gt;&lt;iframe\nsrc=&quot;%s&quot;\nwidth=&quot;100%%&quot;&gt;'
+             '&lt;/iframe&gt;&lt;/body&gt;"></iframe></body></html>' % EXEC)
+    net = FakeNet({"https://tap.example/schedule": outer, EXEC: apps_script_page(SHEET)})
+    got = sd.read_calendar(net, "https://tap.example/schedule", "America/New_York", D(2026, 12, 20), D(2027, 1, 2),
+                           SHEET_PATTERN)
+    assert got["reader"] == "pattern" and got["feed"] == EXEC and got["notes"] == []
+    assert [e["title"] for e in got["entries"]] == ["T'was – By Matt Hobbs and Travis Sharp", "Open Jam", "Hot Tonic"]
+    assert all(e["url"] == "https://tap.example/schedule" for e in got["entries"])  # a night links the room's page
+    # Without a pattern, and with nothing else to read in it, the frame is said to have been looked in.
+    plain = sd.read_calendar(net, "https://tap.example/schedule", "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
+    assert plain["reader"] == "" and plain["notes"] == ["nothing here a machine can read"]
+    # A frame whose address gives nothing to read is said so.
+    gone = FakeNet({"https://tap.example/schedule": outer})
+    missed = sd.read_calendar(gone, "https://tap.example/schedule", "America/New_York", D(2026, 12, 20), D(2027, 1, 2),
+                              SHEET_PATTERN)
+    assert missed["reader"] == "" and missed["notes"][:2] == [
+        "an Apps Script schedule is framed in the page but did not read", "the room's own pattern met nothing on its page"]
+
+
 RHP = """<div class = "row"><div class = "col-12 eventWrapper rhpSingleEvent rhp-event__single-event--grid h-100 p-0">
 <div id="eventDate" class = "mb-0 eventMonth singleEventDate text-uppercase "> Fri, Dec 18</div>
 <a id = "eventTitle" class="url" href="https://hall.example/event/honeycutters/" title="Amanda Anne Platt &#038; The Honeycutters" rel="bookmark"><h2> Amanda Anne Platt &#038; The Honeycutters </h2></a>

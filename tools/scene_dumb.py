@@ -1479,6 +1479,12 @@ def read_pattern(page, pattern, today, base, seconds=2):
     fall under the day before. And a set after midnight, written under the night it belongs to ("1:00
     AM" below "11:00 PM"), ends its day too and is left out.
 
+    Some say the month once, as a heading, and give each night only its weekday and its day's number
+    under it: "December", then "SUN / 20 / Open Jam / 5:30 PM - 7:30 PM" (The North End Taphouse's,
+    20 Dec 2026). Where the expression meets a month and no day and no title, that is the month of every
+    night it meets after that names a day and no month, until the next month's line. A night with a day
+    and no month met before any month's line is left out: a month is never guessed.
+
     The expression came off a wiki page, so it runs against the clock: one that will not finish in
     `seconds` is given up on, and says so. @return: (entries, a note or '')
     """
@@ -1490,12 +1496,18 @@ def read_pattern(page, pattern, today, base, seconds=2):
     out = []
     under = None          # the day of the last line met that named a day and no night
     hour = None           # ...and the hour of the last night met under it
+    heading = 0           # the month of the last line met that named a month and no day and no night
     try:
         with podcast_budget.budget(seconds, "a room's calendar pattern"):
             for match in regex.finditer(text):
                 found = {key: (value or "").strip() for key, value in match.groupdict().items()}
                 month = int(found["month"]) if found.get("month", "").isdigit() else month_number(found.get("mon"))
                 carried = False
+                if 1 <= month <= 12 and not found.get("day") and not found.get("title"):
+                    heading = month                    # a month's own line: the month of the days under it
+                    continue
+                if not found.get("month") and not found.get("mon") and found.get("day", "").isdigit():
+                    month = heading                    # a night that names its day and not its month
                 if 1 <= month <= 12 and found.get("day", "").isdigit():
                     year = int(found["year"]) if found.get("year", "").isdigit() and len(found["year"]) == 4 else None
                     day = nearest_day(month, int(found["day"]), today, year)
@@ -1815,6 +1827,35 @@ def read_ical(text, zone, first, last):
 
 GCAL = re.compile(r"https?://calendar\.google\.com/calendar/(?:u/\d+/)?embed\?[^\"'\s<>]+", re.I)
 
+# A Google Apps Script web app, framed in a room's page: a schedule its owner keeps in a sheet and draws with a
+# script (The North End Taphouse's, in an iframe GoDaddy's builder writes into srcdoc, 20 Dec 2026). The
+# address answers with a page whose words are in goog.script.init's userHtml, a JavaScript string.
+APPS_SCRIPT = re.compile(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec\b", re.I)
+JS_ESCAPE = re.compile(r"\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\s\S])")
+JS_SIMPLE = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+
+
+def apps_script_html(page):
+    """
+    The page an Apps Script web app draws, from the page its address answers with: the userHtml of its
+    goog.script.init call, a JavaScript string holding JSON. @return: the HTML, or '' where there is none.
+    """
+    match = re.search(r'goog\.script\.init\("((?:[^"\\]|\\.)*)"', page or "")
+    if not match:
+        return ""
+
+    def unescape(escape):
+        code = escape.group(1)
+        if code[0] in "xu" and len(code) > 1:
+            return chr(int(code[1:], 16))
+        return JS_SIMPLE.get(code, code)
+    try:
+        data = json.loads(JS_ESCAPE.sub(unescape, match.group(1)))
+    except ValueError:
+        return ""
+    html_text = data.get("userHtml") if isinstance(data, dict) else None
+    return html_text if isinstance(html_text, str) else ""
+
 
 def as_json(fetched):
     try:
@@ -1869,8 +1910,26 @@ def read_calendar(net, url, zone, first, last, pattern=""):
         result["notes"].append("JSON of no kind this reads")
         return result
 
+    # A schedule framed in the page from an Apps Script web app is read as the page's own words: by the room's
+    # pattern, and for its markup, where the page itself gave neither. It is asked for only then, and once.
+    frame = APPS_SCRIPT.search(html.unescape(text))
+    asked = {}
+
+    def framed():
+        if frame and "html" not in asked:
+            got = net.get(frame.group(0))
+            asked["html"] = apps_script_html(got.text) if got is not None else ""
+            asked["read"] = got.fetched if got is not None else ""
+            if not asked["html"]:
+                result["notes"].append("an Apps Script schedule is framed in the page but did not read")
+        return asked.get("html", "")
+
     if pattern:
         entries, note = read_pattern(text, pattern, first, page.final)
+        if not entries and framed():
+            entries, note = read_pattern(framed(), pattern, first, page.final)
+            if entries:
+                result.update(feed=frame.group(0), read=asked["read"])
         if entries:
             result.update(reader="pattern", entries=entries)
             return result
@@ -1937,6 +1996,11 @@ def read_calendar(net, url, zone, first, last, pattern=""):
                 return result
 
     entries, bad = read_jsonld(text, zone, page.final)
+    if not entries and framed():
+        entries, bad_framed = read_jsonld(framed(), zone, page.final)
+        bad += bad_framed
+        if entries:
+            result.update(feed=frame.group(0), read=asked["read"])
     if bad:
         result["notes"].append("%d blocks of markup were not JSON" % bad)
     if entries:
