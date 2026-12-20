@@ -3040,7 +3040,8 @@ def publish(files, wiki_client, say=print):
     Save each scene's file as Module:Scene/<Scene>.json, where it changed. The edit's summary counts the
     calendars that were read, of those the scene has, as the build's own line does. An edit summary cannot
     be put right afterwards, and the first three (19 Dec 2026) counted every calendar the scene has, read
-    or not: "98 nights from 26 calendars" of a file read from 11 of 26.
+    or not: "98 nights from 26 calendars" of a file read from 11 of 26. It says events, the page's word for
+    them, where it said nights until 20 Dec 2026.
     """
     written = 0
     for scene in sorted(files):
@@ -3051,7 +3052,7 @@ def publish(files, wiki_client, say=print):
             continue
         weather = data.get("weather") or {}
         outcome = wiki_client.save(title, dump(data),
-                                   "Scene Dumb: %d nights from %d of %d calendars, read at block %s%s"
+                                   "Scene Dumb: %d events from %d of %d calendars, read at block %s%s"
                                    % (len(data["events"]), calendars_read(data), len(data["sources"]),
                                       data["meta"]["block"],
                                       "; the NWS forecast issued %s" % weather["issued"]
