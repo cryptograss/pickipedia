@@ -21,6 +21,7 @@ namespace MediaWiki\Extension\PickiPediaContent;
 use MediaWiki\Extension\PickiPediaContent\Posts\Post;
 use MediaWiki\Extension\PickiPediaContent\Posts\PostData;
 use MediaWiki\Hook\BeforePageDisplayHook;
+use MediaWiki\Hook\EditFilterMergedContentHook;
 use MediaWiki\Html\Html;
 use MediaWiki\Hook\GetDoubleUnderscoreIDsHook;
 use MediaWiki\Hook\InternalParseBeforeLinksHook;
@@ -51,7 +52,8 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	ChangesListSpecialPageStructuredFiltersHook, SkinAfterContentHook, GetPreferencesHook, SaveUserOptionsHook,
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
 	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
-	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook, SidebarBeforeOutputHook {
+	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook, SidebarBeforeOutputHook,
+	EditFilterMergedContentHook {
 
 	/**
 	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
@@ -415,7 +417,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 				->joinConds( $info['joins'] )
 				->join( 'page', null, 'page_id = pl_from' )
 				->where( $links->getLinksConditions( 'pagelinks', $target ) )
-				->andWhere( [ 'pl_from_namespace' => Todo::NAMESPACE ] )
+				->andWhere( [ 'pl_from_namespace' => MoodLinks::NAMESPACE ] )
 				->andWhere( $dbr->expr( 'page_title', IExpression::LIKE,
 					new LikeValue( MoodLinks::PREFIX, $dbr->anyString(), MoodLinks::INFIX, $dbr->anyString() ) ) )
 				->orderBy( 'page_title', 'DESC' )
@@ -429,7 +431,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		$rows = [];
 		$revisions = $services->getRevisionLookup();
 		foreach ( $ledgers as $ledger ) {
-			$mood = MoodLinks::moodOf( Todo::NAMESPACE, $ledger->page_title );
+			$mood = MoodLinks::moodOf( MoodLinks::NAMESPACE, $ledger->page_title );
 			$revision = $mood !== null ? $revisions->getRevisionByPageId( (int)$ledger->page_id ) : null;
 			$content = $revision ? $revision->getContent( SlotRecord::MAIN ) : null;
 			if ( !$content instanceof \TextContent ) {
@@ -682,6 +684,38 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	}
 
 	/**
+	 * A save of a Mood's to-do list that adds a verify item naming more than one page,
+	 * or linking none, is refused; so is one that leaves the list unreadable
+	 * (Todo::refusals says which and why). For everyone: people and emergents alike.
+	 *
+	 * @param \IContextSource $context
+	 * @param \Content $content
+	 * @param \Status $status
+	 * @param string $summary
+	 * @param \User $user
+	 * @param bool $minoredit
+	 * @return bool
+	 */
+	public function onEditFilterMergedContent( $context, $content, $status, $summary, $user, $minoredit ) {
+		$title = $context->getTitle();
+		if ( !$title || !Todo::isMoodList( $title->getNamespace(), $title->getDBkey() )
+			|| !$content instanceof \TextContent ) {
+			return true;
+		}
+		$services = MediaWikiServices::getInstance();
+		$old = $services->getWikiPageFactory()->newFromTitle( $title )->getContent();
+		$problems = Todo::refusals( $old instanceof \TextContent ? $old->getText() : null, $content->getText(),
+			(string)$services->getMainConfig()->get( 'CanonicalServer' ) );
+		if ( !$problems ) {
+			return true;
+		}
+		// A fatal on $status and true back: EditPage reads it as an expected hook error and shows the
+		// message above the edit box, the text kept. False back means the hook showed its own page instead.
+		$status->fatal( 'pickipediacontent-todo-refused', implode( '; ', $problems ) );
+		return true;
+	}
+
+	/**
 	 * Mood to-do lists, hidden from Recent Changes (and the watchlist, and related
 	 * changes) unless asked for (Justin, 18 Oct 2026: of a day's 115 changes, 74 were to-do
 	 * edits, most of them not bot edits, so hiding bots didn't help). The lists stay on
@@ -696,7 +730,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	public function onChangesListSpecialPageStructuredFilters( $special ) {
 		$notTodo = static function ( IReadableDatabase $dbr ): IExpression {
 			return $dbr->expr( 'rc_namespace', '!=', Todo::NAMESPACE )->or( 'rc_title', IExpression::NOT_LIKE,
-				new LikeValue( Todo::PREFIX, $dbr->anyString(), Todo::SUFFIX ) );
+				new LikeValue( Todo::PREFIX, $dbr->anyString() ) );
 		};
 		$special->registerFilterGroup( new \ChangesListBooleanFilterGroup( [
 			'name' => 'pickipediatodo',
@@ -728,7 +762,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 						&$tables, &$fields, &$conds, &$query_options, &$join_conds
 					) use ( $notTodo ) {
 						$conds[] = $dbr->expr( 'rc_namespace', '=', Todo::NAMESPACE )->and( 'rc_title', IExpression::LIKE,
-							new LikeValue( Todo::PREFIX, $dbr->anyString(), Todo::SUFFIX ) );
+							new LikeValue( Todo::PREFIX, $dbr->anyString() ) );
 					},
 					'isRowApplicableCallable' => static function ( $ctx, $rc ) {
 						return !Todo::isMoodList( (int)$rc->getAttribute( 'rc_namespace' ),
