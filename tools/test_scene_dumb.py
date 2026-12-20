@@ -2254,3 +2254,71 @@ def test_a_scenes_file_ranks_its_pickers_and_tallies_those_the_graph_has_pieces_
     assert json.loads(sd.dump(data))["tallies"] == data["tallies"]
     # With no graph, by name, and no tallies.
     assert sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0]["tallies"] == {}
+
+# -- a ticket seller's listing a room's own page draws: TuneHatch's frame, Shotgun's script -------------------
+
+# What TuneHatch's frame asked for for One World Brewing West on 20 Dec 2026, cut to its fields that are read
+# and to four shows: one private, one taken down; and a second page, as its pagination says there is.
+TUNEHATCH_ID = "fb7fddc6-b4bd-43cb-ac1f-ff3d759241ce"
+TUNEHATCH_FIRST = sd.TUNEHATCH_FEED % (TUNEHATCH_ID, TUNEHATCH_ID, "2026-12-20")
+TUNEHATCH_PAGE = {"success": True, "pagination": {"limit": 50, "offset": 0, "total": 51}, "data": [
+    {"name": "Bluegrass Solstice Sunday", "startsAt": "2026-12-20T19:00:00Z", "endsAt": "2026-12-20T22:00:00Z",
+     "status": "published", "published": True, "private": False, "deletedAt": None, "genre": None,
+     "performerNames": [], "venueName": "One World Brewing West", "slug": "bluegrass-solstice-sunday"},
+    {"name": "Quack Shack", "startsAt": "2026-12-21T00:00:00Z", "endsAt": None, "status": "published",
+     "published": True, "private": False, "deletedAt": None, "genre": "Rock", "performerNames": ["Quack Shack"]},
+    {"name": "A private party", "startsAt": "2026-12-22T00:00:00Z", "status": "published", "published": True,
+     "private": True, "deletedAt": None},
+    {"name": "Called off", "startsAt": "2026-12-23T00:00:00Z", "status": "published", "published": True,
+     "private": False, "deletedAt": "2026-12-19T12:00:00Z"}]}
+TUNEHATCH_SECOND = {"success": True, "pagination": {"limit": 50, "offset": 50, "total": 51}, "data": [
+    {"name": "Mashup Mondays", "startsAt": "2026-12-22T01:00:00Z", "status": "published", "published": True,
+     "private": False, "deletedAt": None}]}
+
+
+def test_a_tunehatch_frame_is_read_from_the_json_it_asks_for_page_by_page_before_an_empty_events_calendar():
+    entries = sd.read_tunehatch(TUNEHATCH_PAGE, "America/New_York")
+    assert [(e["start"], e["timed"], e["end"], e["title"], e["artists"], e["categories"]) for e in entries] == [
+        (dt.datetime(2026, 12, 20, 14, 0), True, dt.datetime(2026, 12, 20, 17, 0), "Bluegrass Solstice Sunday", [], []),
+        (dt.datetime(2026, 12, 20, 19, 0), True, None, "Quack Shack", ["Quack Shack"], ["Rock"])]
+    # Dee's page draws its frame, escaped as WordPress writes it, beside The Events Calendar's markup.
+    page = ('<div class="tribe-events"></div><iframe src="https://tunehatch.com/embed/venue/%s?view=flyer&#038;hidePast=false">'
+            '</iframe>' % TUNEHATCH_ID.upper())
+    second = TUNEHATCH_FIRST.replace("offset=0", "offset=50")
+    net = FakeNet({"https://room.example/shows/": page, TUNEHATCH_FIRST: TUNEHATCH_PAGE, second: TUNEHATCH_SECOND})
+    got = sd.read_calendar(net, "https://room.example/shows/", "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
+    assert got["reader"] == "tunehatch" and got["feed"] == TUNEHATCH_FIRST
+    assert [e["title"] for e in got["entries"]] == ["Bluegrass Solstice Sunday", "Quack Shack", "Mashup Mondays"]
+    assert got["notes"] == ["2 pages of the feed"]
+    assert not any("tribe" in url for url in net.asked)      # the frame is what the page shows: asked first
+    assert "starts_after=2026-12-20T00%3A00%3A00.000Z" in TUNEHATCH_FIRST and "venue_id=" + TUNEHATCH_ID in TUNEHATCH_FIRST
+    broken = FakeNet({"https://room.example/shows/": page})
+    gone = sd.read_calendar(broken, "https://room.example/shows/", "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
+    assert "a TuneHatch calendar is framed in the page but did not read" in gone["notes"]
+
+
+# What Shotgun's listing script asked for for Night We Met on 20 Dec 2026, cut to two events.
+SHOTGUN_JSON = {"events": [
+    {"id": "632107", "name": "Selecta Sessions",
+     "permalink": "https://shotgun.live/events/selecta-sessions12-26?utm_medium=widget&utm_term=html_widget",
+     "startTime": 1798340400, "endTime": 1798362000, "timezone": "America/Chicago", "tags": [], "isSoldOut": False},
+    {"id": "617245", "name": "Neil Frances", "permalink": "https://shotgun.live/events/neil-frances?utm_medium=widget",
+     "startTime": 1798772400, "endTime": 1798794000, "timezone": "America/Chicago",
+     "tags": [{"id": "6", "name": "House"}, {"id": "28", "name": "Electro"}], "isSoldOut": True}]}
+
+
+def test_a_shotgun_listing_is_read_from_the_organizer_its_page_names():
+    entries = sd.read_shotgun(SHOTGUN_JSON, "America/Chicago")
+    assert [(e["start"], e["end"], e["title"], e["url"], e["status"], e["categories"]) for e in entries] == [
+        (dt.datetime(2026, 12, 26, 21, 0), dt.datetime(2026, 12, 27, 3, 0), "Selecta Sessions",
+         "https://shotgun.live/events/selecta-sessions12-26", "", []),
+        (dt.datetime(2026, 12, 31, 21, 0), dt.datetime(2027, 1, 1, 3, 0), "Neil Frances",
+         "https://shotgun.live/events/neil-frances", "sold out", ["House", "Electro"])]
+    page = ('<div id="diceeventcalendar"><script> window.__shotgun = { "events-listing": { organizerId: 235887, '
+            'layout: "shotgun", showEventTags: true } }; </script></div>')
+    feed = "https://shotgun.live/api/data/organizers/235887/events-listing-widget"
+    net = FakeNet({"https://club.example/calendar/": page, feed: SHOTGUN_JSON})
+    got = sd.read_calendar(net, "https://club.example/calendar/", *WINDOW)
+    assert got["reader"] == "shotgun" and got["feed"] == feed and len(got["entries"]) == 2 and got["notes"] == []
+    bad = sd.read_shotgun({"events": [{"name": "No time", "startTime": "soon"}, "not an event"]}, "America/Chicago")
+    assert bad == []

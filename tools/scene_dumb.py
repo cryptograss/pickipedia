@@ -1668,6 +1668,69 @@ def month_number(name):
                  if full == name or (3 <= len(name) <= len(full) and full.startswith(name[:3]) and full.startswith(name))), 0)
 
 
+# TuneHatch, where a room books and sells its shows, draws the room's calendar in a frame on the room's own
+# site (tunehatch.com/embed/venue/<id>), from JSON the frame asks for as it loads: the room's published,
+# public shows from a day on, soonest first. That JSON is asked for here as the frame asks for it, and no
+# other of TuneHatch's. Its site keeps no robots.txt (the address answers its app's page, which holds no
+# rules): a yes, by RFC 9309. Read on 20 Dec 2026 for One World Brewing West in Asheville and Dee's in Madison.
+TUNEHATCH = re.compile(r"https://tunehatch\.com/embed/venue/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+                       re.I)
+TUNEHATCH_FEED = ("https://tunehatch.com/api/v1/shows?limit=50&offset=0&created_by_key=venue%%3A%s&venue_id=%s"
+                  "&published=true&private=false&lineup_or_creator_only=true&starts_after=%sT00%%3A00%%3A00.000Z"
+                  "&sort_direction=asc")
+
+
+def read_tunehatch(data, zone):
+    """A room's shows, as its TuneHatch frame's JSON gives them: each start an instant, in UTC."""
+    out = []
+    for show in data.get("data") or []:
+        if not isinstance(show, dict) or show.get("deletedAt") or show.get("private") \
+                or show.get("published") is False or (show.get("status") or "published") != "published":
+            continue
+        start, timed = parse_iso(show.get("startsAt") or "", zone)
+        if start is None:
+            continue
+        end, _ = parse_iso(show.get("endsAt") or "", zone)
+        out.append(entry(show.get("name"), start, timed, end,
+                         artists=[name for name in show.get("performerNames") or [] if isinstance(name, str)],
+                         categories=[show["genre"]] if isinstance(show.get("genre"), str) else []))
+    return out
+
+
+# Shotgun, a ticket seller, draws a room's listing in its page from a script the page configures with the
+# room's organizer number (window.__shotgun = {"events-listing": {organizerId: ...}}), and the script asks
+# Shotgun for that listing's JSON. That one address is asked here, and no other of Shotgun's. shotgun.live's
+# robots.txt says "Allow: /" to everyone (read 20 Dec 2026). Read then for Night We Met in Nashville.
+SHOTGUN = re.compile(r"window\.__shotgun\s*=\s*\{.{0,400}?\borganizerId\s*:\s*[\"']?(\d+)", re.S)
+SHOTGUN_FEED = "https://shotgun.live/api/data/organizers/%s/events-listing-widget"
+
+
+def _instant(seconds, zone):
+    """A moment in seconds from 1970, as the scene's own clock has it; None where it is no number."""
+    try:
+        utc = dt.datetime.fromtimestamp(int(seconds), dt.timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return to_local(utc, zone)
+
+
+def read_shotgun(data, zone):
+    """A room's listing, as Shotgun's listing JSON gives it: each start a moment in seconds from 1970."""
+    out = []
+    for event in data.get("events") or []:
+        if not isinstance(event, dict):
+            continue
+        start = _instant(event.get("startTime"), zone)
+        if start is None:
+            continue
+        link = (event.get("permalink") or "").split("?")[0]
+        out.append(entry(event.get("name"), start, True, _instant(event.get("endTime"), zone),
+                         url=link if link.startswith("https://shotgun.live/") else "",
+                         status="sold out" if event.get("isSoldOut") else "",
+                         categories=[tag.get("name") for tag in event.get("tags") or [] if isinstance(tag, dict)]))
+    return out
+
+
 def read_rhp(page, today, base):
     """
     The show list the Rockhouse Partners events plugin draws (The Grey Eagle, The Orange Peel, The End):
@@ -2046,6 +2109,29 @@ def read_calendar(net, url, zone, first, last, pattern=""):
         result["notes"].append(note or "the room's own pattern met nothing on its page")
 
     # A page for people. Look in it for the feed it is drawn from, in the order the docstring gives.
+    # First a ticket seller's listing the page draws itself, TuneHatch's frame or Shotgun's script: what the
+    # room's own page shows. Before The Events Calendar, which a room may keep beside it, empty (Dee's).
+    unescaped = html.unescape(text)
+    hatch = TUNEHATCH.search(unescaped)
+    if hatch:
+        venue = hatch.group(1).lower()
+        endpoint = TUNEHATCH_FEED % (venue, venue, first.isoformat())
+        feed = net.get(endpoint)
+        data = as_json(feed) if feed is not None else None
+        if isinstance(data, dict) and isinstance(data.get("data"), list):
+            result["read"] = feed.fetched
+            return _tunehatch(net, endpoint, data, zone, last, result)
+        result["notes"].append("a TuneHatch calendar is framed in the page but did not read")
+    shotgun = SHOTGUN.search(unescaped)
+    if shotgun:
+        endpoint = SHOTGUN_FEED % shotgun.group(1)
+        feed = net.get(endpoint)
+        data = as_json(feed) if feed is not None else None
+        if isinstance(data, dict) and isinstance(data.get("events"), list):
+            result.update(reader="shotgun", feed=endpoint, read=feed.fetched, entries=read_shotgun(data, zone))
+            return result
+        result["notes"].append("a Shotgun listing is drawn in the page but did not read")
+
     match = re.search(r"<dostuff-calendar[^>]*\bendpoint\s*=\s*[\"']([^\"']+)[\"']", text, re.I)
     if match:
         endpoint = html.unescape(match.group(1))
@@ -2169,6 +2255,21 @@ def _tribe(net, endpoint, data, zone, last, result):
                   lambda d: read_tribe(d, zone),
                   lambda entries: bool(entries) and entries[-1]["start"].date() > last, result, "tribe")
 
+
+
+def _tunehatch(net, endpoint, data, zone, last, result):
+    def next_url(data, pages):
+        paging = data.get("pagination") or {}
+        try:
+            limit, offset, total = int(paging.get("limit") or 0), int(paging.get("offset") or 0), int(paging.get("total") or 0)
+        except (TypeError, ValueError):
+            return ""
+        if not limit or offset + limit >= total:
+            return ""
+        return re.sub(r"([?&])offset=\d+", lambda m: "%soffset=%d" % (m.group(1), offset + limit), endpoint, count=1)
+
+    return _paged(net, endpoint, data, next_url, lambda d: read_tunehatch(d, zone),
+                  lambda entries: bool(entries) and entries[-1]["start"].date() > last, result, "tunehatch")
 
 # ---------------------------------------------------------------------------------------------------------
 # What the wiki itself says: standing nights, and the shows people wrote down.
