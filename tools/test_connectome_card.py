@@ -41,8 +41,9 @@ GROUPS = {t: t for t in TARGETS}
 
 class FakeWiki:
     def __init__(self, redirects=None, pages=(), musicians=(), inst=None, featured=FEATURED, listens=None, cuts=None,
-                 record_artists=None):
+                 record_artists=None, epoch=''):
         self.redirects, self.pages, self.heard = redirects or {}, set(pages), listens or {}
+        self._epoch = epoch
         self.musicians, self.inst, self.featured = list(musicians), inst or {}, featured
         self.cuts = cuts or {}
         self._ra = record_artists or {}
@@ -57,6 +58,9 @@ class FakeWiki:
     def raw(self, title):
         assert title == cc.FEATURED_PAGE
         return self.featured
+
+    def epoch(self):
+        return self._epoch
 
     def listens(self, titles):
         return {t: self.heard[t] for t in titles if t in self.heard}
@@ -177,15 +181,55 @@ def test_a_sit_in_on_one_song_of_a_tape_is_a_show_not_a_studio_track():
     assert cc.standing('track', 2, show=True) == cc.standing('show', 2) == 4 and cc.standing('track', 2) == 5
 
 
-def test_the_cards_tiers_go_by_each_records_own_date():
-    # a pressing counts from before the DRM period (Justin, #connectome, 20 Dec 2026: the FLAC epoch), on the cards as on the graph
+def test_the_cards_tiers_go_by_each_records_own_date_and_the_wikis_epoch():
+    # a pressing counts from before the DRM period (Justin, #connectome, 20 Dec 2026: the FLAC epoch), on the cards as
+    # on the graph; and the day is the wiki's to say (02:24Z: "the date defined there, rather than hard-coded")
     whole = {'discogs:1': {'kind': 'record', 'formats': ['CD (Album)'], 'date': '1996'},
              'discogs:2': {'kind': 'record', 'formats': ['CD (Album)'], 'date': '2019'},
              'discogs:3': {'kind': 'record', 'formats': ['CD (Album)']},
              'lma:tape': {'kind': 'show', 'formats': ['archive.org collection: etree'], 'date': '2025-07-05'}}
-    assert cc.tiers_of(whole) == {'discogs:1': 1, 'discogs:2': 0, 'discogs:3': 1, 'lma:tape': 2}
-    assert cc.tiers_of(None) == {}
-    assert cc.song_cut(whole, {}, {}, 'discogs:2')['tier'] == 0 and cc.song_cut(whole, {}, {}, 'discogs:1')['tier'] == 1
+    assert cc.tiers_of(whole, '2001-07-20') == {'discogs:1': 1, 'discogs:2': 0, 'discogs:3': 1, 'lma:tape': 2}
+    assert cc.tiers_of(whole, '2020-01-01') == {'discogs:1': 1, 'discogs:2': 1, 'discogs:3': 1, 'lma:tape': 2}   # the wiki moves the day: the records follow
+    assert cc.tiers_of(whole) == cc.tiers_of(whole, '') == {'discogs:1': 1, 'discogs:2': 1, 'discogs:3': 1, 'lma:tape': 2}   # no day defined: no period
+    assert cc.tiers_of(None, '2001-07-20') == {}
+
+
+def test_the_build_asks_the_wiki_for_the_epoch_and_the_graph_says_it_back():
+    pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'track', 'discogs:2', [('u', '1', 'Tune')])]
+    whole = {'discogs:2': {'kind': 'record', 'title': 'A CD', 'date': '2019', 'artist': 'X', 'grp': 'discogs:2', 'formats': ['CD (Album)']}}
+    targets = {'discogs:2': ('A CD', '2019', 'X')}
+
+    def built(epoch):
+        wiki = FakeWiki(pages={'Kyle Tuttle', 'Molly Tuttle'}, musicians=['Kyle Tuttle'], epoch=epoch)
+        return cc.build(pairs, targets, {'discogs:2': 'discogs:2'}, wiki, date(2026, 12, 20), None, whole, [])
+    some, none = built('2001-07-20'), built('')
+    assert some['epoch'] == some['graph']['epoch'] == '2001-07-20'
+    assert {m[0]: m[5] for m in some['graph']['music']} == {'discogs:2': 0}          # a CD of 2019: of the period the wiki defines
+    assert none['epoch'] == '' and 'epoch' not in none['graph']
+    assert {m[0]: m[5] for m in none['graph']['music']} == {'discogs:2': 1}          # the page gives no day: it counts, as before
+
+
+def test_the_epoch_is_read_off_its_page_as_far_as_a_person_has_verified_it():
+    class Raw(cc.Wiki):
+        def __init__(self, text=None, code=None):
+            self.text, self.code = text, code
+
+        def raw(self, title):
+            assert title == 'PickiPedia:FLAC epoch'
+            if self.code:
+                raise cc.urllib.error.HTTPError('u', self.code, 'no', {}, None)
+            return self.text
+    page = "The FLAC epoch is the day the DRM period begins.\n\n; The FLAC epoch : 2001-07-20\n\nFLAC 1.0 came out that day."
+    assert Raw(page).epoch() == '2001-07-20'
+    assert Raw('<proposed by="Blu">\n; The FLAC epoch : 2001-07-20\n</proposed>\nProse.').epoch() == ''      # a bot's day waits for a person
+    assert Raw('{{Bot_proposes|\n; The FLAC epoch : 2001-07-20\n|by=Blu}}').epoch() == ''
+    assert Raw('; The FLAC epoch : 1998-10-28\n<proposed by="Blu">\n; The FLAC epoch : 2001-07-20\n</proposed>').epoch() == '1998-10-28'   # the verified day stands
+    assert Raw(code=404).epoch() == ''                                             # no such page yet: no period
+    try:
+        Raw(code=503).epoch()
+        assert False, 'a wiki that cannot be reached is no answer'
+    except cc.urllib.error.HTTPError:
+        pass
 
 
 def test_a_side_that_plays_comes_before_a_cd_a_source_only_lists():

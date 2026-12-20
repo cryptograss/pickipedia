@@ -48,6 +48,7 @@ import re
 import sqlite3
 import sys
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -157,6 +158,19 @@ class Wiki:
             {'title': title, 'action': 'raw'}), headers={'User-Agent': UA})
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.read().decode('utf-8')
+
+    def epoch(self):
+        """The day the DRM period begins, "2001-07-20": what the epoch's own page defines (connectome_graph.EPOCH_PAGE,
+        epoch_from), as far as a person has verified it, so a day a bot proposed waits for one (Justin, #connectome,
+        20 Dec 2026, 02:24Z: "a page about the FLAC epoch, with the date defined there, rather than hard-coded").
+        '' while the page isn't there or gives none; a wiki that can't be reached fails the build as for any page."""
+        try:
+            text = self.raw(connectome_graph.EPOCH_PAGE)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return ''
+            raise
+        return connectome_graph.epoch_from(connectome_store.verified_text(text))
 
     def resolve(self, names):
         """name -> (the title the wiki shows for it, whether that page exists)."""
@@ -921,7 +935,7 @@ HOME = 'Justin Myles Holmes'            # whose way each picker on a page's grap
 def song_cut(whole, tiers, pages, target):
     """What a song's card says about the cut it draws: its record, when, its page, its release kind."""
     d = whole.get(target, {})
-    return {'target': target, 'tier': tiers.get(target, connectome_graph.tier(target, d.get('formats'), d.get('date'))),
+    return {'target': target, 'tier': tiers.get(target, connectome_graph.tier(target, d.get('formats'))),
             'title': d.get('title') or target, 'date': d.get('date') or '', 'artist': d.get('artist') or '',
             'page': pages.get(d.get('title', '')) or ''}
 
@@ -1785,10 +1799,10 @@ def eras(bands, alias):
     return credits, pairs, whole, of
 
 
-def tiers_of(whole):
-    """Each record's and show's tier, by what its source says it came out on and its own date (connectome_graph.tier:
-    a pressing counts from before the DRM period)."""
-    return {t: connectome_graph.tier(t, d.get('formats'), d.get('date')) for t, d in (whole or {}).items()}
+def tiers_of(whole, epoch=''):
+    """Each record's and show's tier, by what its source says it came out on, its own date and the day the DRM
+    period begins (connectome_graph.tier: a pressing counts from before that period)."""
+    return {t: connectome_graph.tier(t, d.get('formats'), d.get('date'), epoch) for t, d in (whole or {}).items()}
 
 
 def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=(), bands=()):
@@ -1800,7 +1814,8 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     resolved = wiki.resolve(names)
     alias = {n: (t if ok else n) for n, (t, ok) in resolved.items()}
     exists = {t for t, ok in resolved.values() if ok}
-    tiers = tiers_of(whole)
+    epoch = wiki.epoch()
+    tiers = tiers_of(whole, epoch)
     shows = {t for t, d in (whole or {}).items() if d.get('kind') == 'show'} if whole else None
     # A band is never a picker (Cryptograss:Bacon graphs/Bands; decided 27 Nov 2026): a name a source wrote down
     # that is a band's page, or one of the names that page says it is billed as, comes out of the pickers, and
@@ -1941,7 +1956,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             store.pairs + era_pairs, dict(whole, **era_whole),
             [(alias.get(c[0], c[0]),) + tuple(c[1:]) for c in credits] + era_credits,
             has_page, inst, featured, month, song, pages, today.isoformat(), plays, cutmap, icons,
-            pics=pics, shorts=shorts, presumed=presumed,
+            pics=pics, shorts=shorts, presumed=presumed, epoch=epoch,
             bands=[dict(b, leader=alias.get(b.get('leader'), b.get('leader') or ''),
                         stints=[dict(s, name=alias.get(s['name'], s['name'])) for s in b.get('stints', [])],
                         on=sorted(named_on.get(b['band'], ())), eras=era_of.get(b['band'], [])) for b in bands])
@@ -2048,7 +2063,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         if only:
             words = {n: h for n, h in words.items() if n == only}
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
-            'words': words,
+            'words': words, 'epoch': epoch,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
             'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
 
@@ -2131,6 +2146,8 @@ def main(argv):
     if a.arthel and result.get('graph') is not None:
         set_stones.into(result['graph'], a.arthel, wiki=a.wiki)        # and who bears each, by the wiki's names (set_stones.py)
     write(result, a.out, {'db': os.path.basename(a.db), 'wiki': a.wiki, 'today': today.isoformat()})
+    print(f"The DRM period begins {result['epoch']}, as {connectome_graph.EPOCH_PAGE} defines it" if result.get('epoch') else
+          f"No day on {connectome_graph.EPOCH_PAGE} that a person has verified: no DRM period, and a pressing of any year counts")
     print(f"{len(result['cards'])} cards; "
           f"{len(result.get('song_cards', {}))} song cards; "
           f"{len(result.get('page_cards', {}))} page cards; "

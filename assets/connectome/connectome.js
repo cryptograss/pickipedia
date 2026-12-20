@@ -9790,6 +9790,21 @@ function raise( all ) {
 	modeSay();
 	lensBox();
 }
+/**
+ * The key says the day the DRM period begins as graph.json gives it (`epoch`: the day PickiPedia:FLAC epoch defines,
+ * which the build told the records apart by), and nothing of a period while it gives none. No day is written in
+ * this page or this script (Justin, #connectome, 20 Dec 2026, 02:24Z: "the date defined there, rather than
+ * hard-coded"): each .by-epoch says its data-some with the day in it, or its data-none.
+ */
+function epochSay( day ) {
+	const said = /^\d{4}-\d{2}-\d{2}$/.test( String( day || '' ) ) ? K.when( day ) : '';
+	document.querySelectorAll( '.by-epoch' ).forEach( ( el ) => {
+		el.textContent = said ? ( el.dataset.some || '' ).replace( '{day}', said ) : ( el.dataset.none || '' );
+	} );
+	document.querySelectorAll( '.epoch-why' ).forEach( ( el ) => {
+		el.hidden = !said;
+	} );
+}
 /** The box says what the reader asked for; the page, what is drawn: all of it, and whether only as a last resort. */
 function modeSay() {
 	document.body.classList.toggle( 'all', ALL );
@@ -10871,6 +10886,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 	WHOLE = g;
 	const q0 = new URLSearchParams( location.search );
 	RESORT = K.resortInfo( g );
+	epochSay( g.epoch );
 	// The address's own word on it first (&defective=0, &defective=1), then what the browser remembers. All of it too
 	// for a kept graph, and for a view that is a last resort (K.lastResort), whatever was asked.
 	ASKED = allAsked( q0 ) === null ? ( allKept() || q0.get( 'all' ) === '1' ) : allAsked( q0 );

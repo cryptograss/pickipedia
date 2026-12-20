@@ -52,36 +52,55 @@ def test_a_tape_outside_etree_is_full():
     assert cg.tier('lma:x') == 1
 
 
-def test_the_drm_period_begins_at_the_flac_epoch_as_far_as_a_date_is_written():
+E = '2001-07-20'        # the day PickiPedia:FLAC epoch defines, as the build hands it down
+
+
+def test_the_drm_period_begins_at_the_epoch_the_wiki_defines_as_far_as_a_date_is_written():
     # Justin, #connectome, 20 Dec 2026, 01:19Z: "let's call it the FLAC epoch and make that the cutoff"
-    assert cg.FLAC_EPOCH == (2001, 7, 20)
     for date, of_it in (('2001-07-19', False), ('2001-07-20', True), ('2001-07-21', True), ('2001-06-30', False),
                         ('2001-08-01', True), ('2002', True), ('2000', False), ('1983', False), ('2019-05-00', True),
                         ('2001', False), ('2001-07', False), ('2001-07-00', False), ('2001-08', True), ('2001-06', False),
                         ('2001-00-00', False), ('2002-00-00', True), ('', False), (None, False), ('196x', False), ('n.d.', False)):
-        assert cg.in_drm_period(date) is of_it, date
+        assert cg.in_drm_period(date, E) is of_it, date
+        assert cg.in_drm_period(date) is False and cg.in_drm_period(date, '') is False, date     # no epoch: no period
+    assert cg.in_drm_period('2019', '1998-10-28') and not cg.in_drm_period('1998-10-27', '1998-10-28')   # whatever day the wiki defines
+    assert not cg.in_drm_period('2019', '2001') and not cg.in_drm_period('2019', 'soon')              # an epoch is a whole day, or none
+
+
+def test_the_epochs_day_is_the_one_line_of_its_page_that_defines_it():
+    # Justin, #connectome, 20 Dec 2026, 02:24Z: "a page about the FLAC epoch, with the date defined there, rather than hard-coded"
+    assert cg.EPOCH_PAGE == 'PickiPedia:FLAC epoch'
+    assert cg.epoch_from("Words about it.\n\n; The FLAC epoch : 2001-07-20\n\nFLAC 1.0 came out on 20 July 2001.") == '2001-07-20'
+    assert cg.epoch_from(';The FLAC epoch:1998-10-28') == '1998-10-28' and cg.epoch_from('; the flac epoch :  2003-04-28  \n') == '2003-04-28'
+    for none in ('', None, 'The FLAC epoch is 2001-07-20.', '; The FLAC epoch : 20 July 2001', '; The FLAC epoch : 2001-07', '; The FLAC epoch : 2001-07-32',
+                 '; The FLAC epoch : 2001-13-01', ': The FLAC epoch : 2001-07-20', '; The FLAC epoch : 2001-07-20 or so',
+                 '; The FLAC epoch : 2001-07-20\n; The FLAC epoch : 1998-10-28'):
+        assert cg.epoch_from(none) == '', none
+    assert cg.epoch_from('; The FLAC epoch : 2001-07-20\n; The FLAC epoch : 2001-07-20') == '2001-07-20'      # said twice alike: said
 
 
 def test_a_pressing_counts_from_before_the_drm_period_and_a_file_of_any_year():
     cd, lp = ['CD (Album)'], ['Vinyl (LP, Album)']
-    assert cg.tier('discogs:1182568', lp, '1983') == 1                      # Dawg Jazz / Dawg Grass
-    assert cg.tier('discogs:1', cd, '2001-07-19') == 1 and cg.tier('discogs:1', cd, '2001-07-20') == 0
-    assert cg.tier('discogs:2', cd, '2019') == 0 and cg.tier('discogs:2', lp, '2019') == 0   # the merch table's CD, and its LP
-    assert cg.tier('discogs:3', cd, '') == 1 and cg.tier('discogs:3', cd) == 1             # no date: nothing says it is of the period
+    assert cg.tier('discogs:1182568', lp, '1983', E) == 1                   # Dawg Jazz / Dawg Grass
+    assert cg.tier('discogs:1', cd, '2001-07-19', E) == 1 and cg.tier('discogs:1', cd, '2001-07-20', E) == 0
+    assert cg.tier('discogs:2', cd, '2019', E) == 0 and cg.tier('discogs:2', lp, '2019', E) == 0   # the merch table's CD, and its LP
+    assert cg.tier('discogs:2', cd, '2019') == 1 and cg.tier('discogs:2', cd, '2019', '') == 1    # no day defined: no period, as before
+    assert cg.tier('discogs:2', cd, '2019', '2020-01-01') == 1                                    # the wiki moves the day: the record follows
+    assert cg.tier('discogs:3', cd, '', E) == 1 and cg.tier('discogs:3', cd, None, E) == 1        # no date: nothing says it is of the period
     # straight to DRM-free: its artist's Bandcamp page, a lossless file, a stated licence, of any year
-    assert cg.tier('discogs:4', cd + ['Bandcamp: https://thesteelwheels.bandcamp.com/album/wild-as-we-came-here'], '2017') == 1
-    assert cg.tier('discogs:5', cd + ['File (FLAC, Album)'], '2022') == 1 and cg.tier('discogs:5', ['File (FLAC, Album)'] + cd, '2022') == 1
-    assert cg.tier('discogs:6', cd + ['File (MP3, Album)'], '2022') == 0
-    assert cg.tier('discogs:7', cd + ['Bandcamp: https://x.bandcamp.com/album/y', 'licence: https://creativecommons.org/licenses/by-sa/4.0/'], '2024') == 2
+    assert cg.tier('discogs:4', cd + ['Bandcamp: https://thesteelwheels.bandcamp.com/album/wild-as-we-came-here'], '2017', E) == 1
+    assert cg.tier('discogs:5', cd + ['File (FLAC, Album)'], '2022', E) == 1 and cg.tier('discogs:5', ['File (FLAC, Album)'] + cd, '2022', E) == 1
+    assert cg.tier('discogs:6', cd + ['File (MP3, Album)'], '2022', E) == 0
+    assert cg.tier('discogs:7', cd + ['Bandcamp: https://x.bandcamp.com/album/y', 'licence: https://creativecommons.org/licenses/by-sa/4.0/'], '2024', E) == 2
     # a copy-protected or promo pressing is none, before the period as in it
-    assert cg.tier('discogs:8', ['CD (Album, Copy Protected)'], '1999') == 0 and cg.tier('discogs:8', ['CDr (Promo)'], '1999') == 0
+    assert cg.tier('discogs:8', ['CD (Album, Copy Protected)'], '1999', E) == 0 and cg.tier('discogs:8', ['CDr (Promo)'], '1999', E) == 0
     # the Smithsonian's LPs carry their own dates where they have them
-    assert cg.tier('folkways:siris_arc_334228', ['1 phonograph record : analog, 33 1/3 rpm ; 12 in'], '1959') == 1
-    assert cg.tier('folkways:x', ['1 phonograph record : analog, 33 1/3 rpm ; 12 in'], '2005') == 0
+    assert cg.tier('folkways:siris_arc_334228', ['1 phonograph record : analog, 33 1/3 rpm ; 12 in'], '1959', E) == 1
+    assert cg.tier('folkways:x', ['1 phonograph record : analog, 33 1/3 rpm ; 12 in'], '2005', E) == 0
     # what plays is of no period: a tape, a side of a 78, a track of ours
-    assert cg.tier('lma:SGP2025-07-05', ['archive.org collection: etree'], '2025-07-05') == 2
-    assert cg.tier('78:x', ['archive.org collection: 78rpm'], '1951') == 1
-    assert cg.tier('release:QmNogiUdf4xR98WZ3beGCUHJJ9RK9gkd91dsBKereUNVBd', [], '2026-11-01') == 1
+    assert cg.tier('lma:SGP2025-07-05', ['archive.org collection: etree'], '2025-07-05', E) == 2
+    assert cg.tier('78:x', ['archive.org collection: 78rpm'], '1951', E) == 1
+    assert cg.tier('release:QmNogiUdf4xR98WZ3beGCUHJJ9RK9gkd91dsBKereUNVBd', [], '2026-11-01', E) == 1
 
 
 def test_a_phonograph_record_is_the_smithsonians_word_for_one_pressed_and_sold():
@@ -232,12 +251,15 @@ def test_export_says_each_records_tier_and_where_to_check_it():
                ('Somebody Else', 'Bass', 'discogs:7', 'release', 'https://www.discogs.com/release/7')]
     g = _export(pairs, credits, pages={'4masks': '/wiki/4masks', 'Song:Silver 44': '/wiki/Song:Silver_44'})
     music = {m[0]: m for m in g['music']}
-    # a CD of 2025 with no DRM-free release of its artist's on the internet: of the DRM period (Justin, 20 Dec 2026)
-    assert music['discogs:7'][5] == 0 and music['discogs:7'][6] == 'https://www.discogs.com/release/7'
-    early = cg.export(pairs, dict(TARGETS, **{'discogs:7': dict(TARGETS['discogs:7'], date='1999')}), credits,
-                      lambda n: n in ('Kyle Tuttle', 'Molly Tuttle'), {'Kyle Tuttle': 'banjo'}, ['Kyle Tuttle'], '2026-11', cc.song,
-                      {}, '2026-11-13', None)
-    assert {m[0]: m[5] for m in early['music']}['discogs:7'] == 1               # the same CD from before it: a Full Release
+    assert music['discogs:7'][5] == 1 and music['discogs:7'][6] == 'https://www.discogs.com/release/7'
+    assert 'epoch' not in g                                                     # no day handed down: no DRM period, and the graph says none
+    # With the day the wiki defines: a CD of 2025 with no DRM-free release of its artist's on the internet is of the
+    # DRM period (Justin, 20 Dec 2026), the same CD dated before it is not, and the graph says which day that was
+    args = (credits, lambda n: n in ('Kyle Tuttle', 'Molly Tuttle'), {'Kyle Tuttle': 'banjo'}, ['Kyle Tuttle'], '2026-11', cc.song, {}, '2026-11-13', None)
+    late = cg.export(pairs, TARGETS, *args, epoch=E)
+    early = cg.export(pairs, dict(TARGETS, **{'discogs:7': dict(TARGETS['discogs:7'], date='1999')}), *args, epoch=E)
+    assert {m[0]: m[5] for m in late['music']}['discogs:7'] == 0 and {m[0]: m[5] for m in early['music']}['discogs:7'] == 1
+    assert late['epoch'] == early['epoch'] == E
     assert music['discogs:8'][5] == 0                                           # a file, of a kind nobody says
     assert music['arthel:4masks'][5:] == [2, 'gh/silver-44.yaml', '/wiki/4masks', '']        # no art said
     assert g['songs'] == {'Silver 44': '/wiki/Song:Silver_44'}
