@@ -1807,3 +1807,12 @@ bandcamp https://justinholmes.bandcamp.com/album/nanny-state-fiddler-single arth
 # Discogs lists as a promo CD-R box and nothing else, so it is no Full Release by that line. MusicBrainz has the four CDs Blue Circle
 # Records sold, with who played on what (blu, 2 Dec 2026).
 mb 020cac30-bd77-4ca6-bfbd-b015cb2a4f66
+# Flatt & Scruggs at the Great 78 Project (Justin, #connectome, 20 Dec 2026, 01:19Z: "we'll still get the Flatt &
+# Scruggs records, right?" and "I'm excited to see Great78 records show up"): the four sides whose labels name both
+# Lester Flatt and Earl Scruggs as performers, Coronet KW-006 and KW-028. Nobody has walked either picker: a walk of a
+# picker so much covered reads his tunes on other people's tapes as him on their stage (blu, 20 Dec 2026), so these
+# come in by hand. Two more sides there are a listener's uploads whose labels are not written out, and stay out.
+lma 78_gone-home_lester-flatt-earl-scruggs-the-foggy-mountain-carlisle_gbia3025594b
+lma 78_im-gonna-sleep-with-one-eye-open_lester-flatt-earl-scruggs-the-foggy-mountain-boys-_gbia3025594a
+lma 78_till-the-end-of-the-world-rolls-round_lester-flatt-earl-scruggs-the-foggy-mountain-_gbia3025567b
+lma 78_give-me-flowers-while-im-living_lester-flatt-earl-scruggs-the-foggy-mountain-boys-b_gbia3025567a

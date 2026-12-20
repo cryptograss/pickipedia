@@ -46,6 +46,7 @@ const BOOST = [ 0.35, 0.7, 1 ];                     // how much music counts tow
 const LOOSE = 0.1;                                  // a same-record tie, beside a played-with one
 
 export const TIER_NAME = [ 'not known to be DRM-free', 'Full Release', 'Permanent Release' ];
+export const DEFECTIVE_NAME = 'Defective Release';    // a record of neither kind (defective()): PickiPedia:Defective_Releases
 
 /**
  * A Creative Commons licence by the name people know it by, from its own address: "CC BY-NC-ND 4.0" for
@@ -82,7 +83,7 @@ function licenceFrom( g, id ) {
 }
 
 export function tierSays( m ) {
-	return TIER_NAME[ m.tier ] + ( m.licence ? ', ' + licenceName( m.licence.url ) : '' );
+	return ( defective( m ) ? DEFECTIVE_NAME : TIER_NAME[ m.tier ] ) + ( m.licence ? ', ' + licenceName( m.licence.url ) : '' );
 }
 
 /* ------------------------------------------------------------------------------------------------------------
@@ -149,12 +150,27 @@ export function plays( m ) {
 
 /**
  * Is this in the graph before a reader asks for all of it, which is to say, is it no Defective Release: what plays;
- * cryptograss's own shows, which are ours to say happened whether or not a recording of the night is up yet; and a
+ * cryptograss's own shows, which are ours to say happened whether or not a recording of the night is up yet; a
  * Permanent Release, whose licence lets anyone host it, played here yet or not (Justin, #connectome, 4 Dec 2026,
- * 07:06Z, of a track of Vowel Sounds called a Defective Release: "it's not - it's straight-to-copyleft!").
+ * 07:06Z, of a track of Vowel Sounds called a Defective Release: "it's not - it's straight-to-copyleft!"); and a
+ * Full Release, whether or not anything here plays it: a pressing from before the DRM period, a record its artist
+ * put straight on the internet with no DRM (Justin, 19 Dec 2026, 23:25Z: "we still call these DRM-free"; 20 Dec,
+ * 01:19Z, to the box hiding the Defective alone: "Agreed on the box state"). What is left out is what the build
+ * could call neither (tools/connectome_graph.py tier 0): a pressing of the DRM period with no first-party DRM-free
+ * release, a record nothing is known of, a show with no tape.
  */
 export function shownFirst( m ) {
-	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= PERMANENT ) || isEra( m );
+	return plays( m ) || /^arthel:/.test( ( m && m.key ) || '' ) || ( !!m && m.tier >= FULL ) || isEra( m );
+}
+
+/**
+ * Is this record a Defective Release: one a source lists that is neither a Permanent nor a Full Release, and that
+ * nothing here plays. Its line is dotted and its pill says so (Justin, 19 Dec 2026, 23:25Z: "totally defective
+ * releases - make sense to show only as a last resort, and to clearly mark as defective"). A show with no tape is
+ * left out of the graph the same way, and is called no release at all.
+ */
+export function defective( m ) {
+	return !!m && m.kind === 'record' && !( m.tier >= FULL ) && !plays( m ) && !/^arthel:/.test( m.key || '' );
 }
 
 /**
@@ -253,6 +269,56 @@ export function shownPart( g ) {
 	g.ties.forEach( ( [ a, b ] ) => was.add( a ).add( b ) );
 	return Object.assign( {}, g, { ties, cast: ( g.cast || [] ).map( ( c, id ) => ( stays[ id ] ? c : [] ) ),
 		away: [ ...was ].filter( ( id ) => !tied.has( id ) ).sort( ( x, y ) => x - y ) } );
+}
+
+/**
+ * What the part shown first can't show, for telling when a view is a last resort (lastResort): from graph.json as
+ * read, { away, part, whole, gone }. away: the pickers with nothing but Defective Releases to their name
+ * (shownPart's). part and whole: beside each picker, a number shared by everyone a way of lines joins them to, in
+ * the part shown first and in all of it; -1 for a picker with no line there. gone: the records and shows left out.
+ */
+export function resortInfo( g ) {
+	const part = shownPart( g ), n = ( g.people || [] ).length;
+	const joined = ( ties ) => {
+		const up = Array.from( { length: n }, ( _, i ) => i ), tied = new Array( n ).fill( false );
+		const top = ( i ) => {
+			while ( up[ i ] !== i ) {
+				up[ i ] = up[ up[ i ] ];
+				i = up[ i ];
+			}
+			return i;
+		};
+		for ( const [ a, b ] of ties ) {
+			tied[ a ] = tied[ b ] = true;
+			up[ top( a ) ] = top( b );
+		}
+		return up.map( ( _, i ) => ( tied[ i ] ? top( i ) : -1 ) );
+	};
+	const gone = new Set();
+	( g.music || [] ).forEach( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ] } ) || gone.add( id ) );
+	return { away: new Set( part.away ), part: joined( part.ties ), whole: joined( g.ties || [] ), gone };
+}
+
+/**
+ * Is a view a last resort: one that the part shown first has nothing for, and all of it has. (Justin, #connectome,
+ * 19 Dec 2026, 23:25Z, of the totally Defective Releases: they "make sense to show only as a last resort"; 20 Dec,
+ * 01:19Z, to "a level 4 line is drawn only for a picker, or between two pickers, with nothing better to show":
+ * "I agree with what you wrote on the page".) So: a picker in it whom only Defective Releases join to anybody; two
+ * pickers no way joins in the part shown first, whom a way does join in all of it; a record or a show that is left
+ * out of that part. For such a view the whole graph is drawn, and for the next one that isn't, the part again.
+ *
+ * info: resortInfo's; pickers: the view's, the one in the middle or the two at its ends; m: the record or show it
+ * is of, as graph.json numbers it, or undefined.
+ */
+export function lastResort( info, pickers, m ) {
+	const who = ( pickers || [] ).filter( ( id ) => Number.isInteger( id ) && id >= 0 );
+	if ( who.some( ( id ) => info.away.has( id ) ) ) {
+		return true;
+	}
+	if ( who.length > 1 && info.part[ who[ 0 ] ] !== info.part[ who[ 1 ] ] && info.whole[ who[ 0 ] ] === info.whole[ who[ 1 ] ] ) {   // (two with no line anywhere are alike in the part too)
+		return true;
+	}
+	return Number.isInteger( m ) && info.gone.has( m );
 }
 
 export function build( g ) {
@@ -2856,7 +2922,9 @@ export function catalogue( G ) {
 		out.push( { label, view } );
 		return true;
 	};
-	G.people.forEach( ( p ) => ( G.away && G.away.has( p.id ) ) || put( p.name, { a: p.id } ) );   // not someone with nothing in sight (shownPart)
+	// everyone, someone with nothing in sight among them: picked, they are drawn as a last resort (lastResort; Justin,
+	// #connectome, 19 Dec 2026, 23:08Z, of Earl Scruggs with the Defective Releases hidden: "the only Earl I'm seeing is Earl Walker")
+	G.people.forEach( ( p ) => put( p.name, { a: p.id } ) );
 	const cut = new Set();
 	for ( const [ key, c ] of Object.entries( G.songcast || {} ) ) {
 		const on = c.on && c.on.length ? recordBy( G.music[ c.on[ 0 ] ] ) : '';

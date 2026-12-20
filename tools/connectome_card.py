@@ -921,7 +921,7 @@ HOME = 'Justin Myles Holmes'            # whose way each picker on a page's grap
 def song_cut(whole, tiers, pages, target):
     """What a song's card says about the cut it draws: its record, when, its page, its release kind."""
     d = whole.get(target, {})
-    return {'target': target, 'tier': tiers.get(target, connectome_graph.tier(target, d.get('formats'))),
+    return {'target': target, 'tier': tiers.get(target, connectome_graph.tier(target, d.get('formats'), d.get('date'))),
             'title': d.get('title') or target, 'date': d.get('date') or '', 'artist': d.get('artist') or '',
             'page': pages.get(d.get('title', '')) or ''}
 
@@ -1785,6 +1785,12 @@ def eras(bands, alias):
     return credits, pairs, whole, of
 
 
+def tiers_of(whole):
+    """Each record's and show's tier, by what its source says it came out on and its own date (connectome_graph.tier:
+    a pressing counts from before the DRM period)."""
+    return {t: connectome_graph.tier(t, d.get('formats'), d.get('date')) for t, d in (whole or {}).items()}
+
+
 def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=(), bands=()):
     names = {p['a'] for p in pairs} | {p['b'] for p in pairs} | {c[0] for c in credits}   # a credit's spelling joins too
     # and each band's members and leader, who are pickers whether or not a source has put them on a stage yet
@@ -1794,7 +1800,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     resolved = wiki.resolve(names)
     alias = {n: (t if ok else n) for n, (t, ok) in resolved.items()}
     exists = {t for t, ok in resolved.values() if ok}
-    tiers = {t: connectome_graph.tier(t, d.get('formats')) for t, d in (whole or {}).items()}
+    tiers = tiers_of(whole)
     shows = {t for t, d in (whole or {}).items() if d.get('kind') == 'show'} if whole else None
     # A band is never a picker (Cryptograss:Bacon graphs/Bands; decided 27 Nov 2026): a name a source wrote down
     # that is a band's page, or one of the names that page says it is billed as, comes out of the pickers, and

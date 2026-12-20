@@ -66,8 +66,9 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
           Commons records, or anything a source states a Creative Commons licence for
           (a record's own Bandcamp page: connectome_store.bandcamp_says)
         1 Full Release: the source lists it on a carrier with no DRM (a CD that isn't
-          marked copy-protected, vinyl, tape) or as a lossless file (FLAC, WAV, AIFF), and
-          doesn't mark that pressing a promo, a test pressing or an unofficial release; a
+          marked copy-protected, vinyl, tape), dated before the DRM period (FLAC_EPOCH,
+          20 July 2001: in_drm_period), or as a lossless file (FLAC, WAV, AIFF) of any
+          year, and doesn't mark that pressing a promo, a test pressing or an unofficial release; a
           "phonograph record", the Smithsonian's Folklife catalog's words for one (PRESSED); a
           record its artist sells on Bandcamp, which sells files with no DRM; or
           a tape archive.org holds outside etree (taperssection, audio_music,
@@ -77,7 +78,11 @@ tier (PickiPedia:Release_Types), read from the source and never guessed:
           without DRM was put out, and not that one can be had today: no source we read
           says that (Justin asked what the blue lines stand on, #connectome, 1 Dec 2026,
           20:48Z)
-        0 not known to be either: counted, and not named up front
+        0 a Defective Release: a pressing of the DRM period with no first-party DRM-free
+          release on the internet that a source states (Justin, 19 Dec 2026, 23:25Z:
+          "totally defective releases - make sense to show only as a last resort, and to
+          clearly mark as defective"), or something no source says enough of: counted, and
+          drawn only as a last resort (connectome-core.js lastResort)
 
 weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev. E 64,
         016132, 2001): a duet ties two pickers closer than a seat in a choir of
@@ -184,8 +189,33 @@ def licence_of(formats):
     return '', ''
 
 
-def tier(target_id, formats=()):
-    """2 Permanent, 1 Full, 0 not known: see the module's notes."""
+# The FLAC epoch: the day the DRM period begins for us (Justin, #connectome, 20 Dec 2026, 01:19Z, choosing among the
+# dates of Cryptograss:Bacon graphs/Release levels: "I think we can afford a year and a half more grass - let's call
+# it the FLAC epoch and make that the cutoff"). FLAC 1.0 came out on 20 July 2001 (https://xiph.org/flac/changelog.html):
+# from that day an artist could put a record on the internet whole, lossless and with no DRM, in a format nobody owns.
+# His rule (19 Dec 2026, 23:06Z): before the date, a record "released to the public on physical media" is DRM-free;
+# after it, "only ... if a DRM-free version was released directly to the internet as a first-party release".
+FLAC_EPOCH = (2001, 7, 20)
+A_DATE = re.compile(r'\s*(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?')
+
+
+def in_drm_period(date, epoch=FLAC_EPOCH):
+    """Is a record dated `date` of the DRM period: on or after the FLAC epoch, as far as its date is written. A source
+    that gives a year alone, or a year and a month ("2001", "2001-07", Discogs' "2001-07-00"), says no more than
+    that: where what it gives doesn't settle it, the record is not said to be of the period, and neither is one with
+    no date at all. Read from the source and never guessed."""
+    m = A_DATE.match(date or '')
+    if not m:
+        return False
+    for said, at in zip((int(x) if x else 0 for x in m.groups()), epoch):
+        if said != at:
+            return said > at                # where the source stops, or writes 00, it says 0: never past the epoch's
+    return True                             # the day itself
+
+
+def tier(target_id, formats=(), date=''):
+    """2 Permanent, 1 Full, 0 a Defective Release (or nothing known of it): see the module's notes. `date`: the
+    record's own, as its source wrote it; a pressing counts only from before the DRM period (in_drm_period)."""
     if target_id.startswith(PERMANENT) or licence_of(formats)[0]:
         return 2
     if target_id.startswith(RELEASE):
@@ -199,17 +229,25 @@ def tier(target_id, formats=()):
         # a tape archive.org only streams is a step down by itself; its night is still Permanent where a tape of it
         # can be kept (connectome_store.night_query, which asks; Justin, #ramp, 11 Dec 2026, 20:09Z)
         return 1 if STREAM_ONLY in said and not any(f.startswith(KEEPABLE) for f in said) else 2
+    pressed = False
     for f in formats or ():
-        if f.startswith(BANDCAMP) or PRESSED.match(f.strip()):
-            return 1
+        if f.startswith(BANDCAMP):
+            return 1                        # its artist's own page, selling files with no DRM: of any year
+        if PRESSED.match(f.strip()):
+            pressed = True
+            continue
         name, _, said = f.partition(' (')
         name = name.strip().lower()
         said = {w.strip().lower() for w in said.rstrip(')').split(',')}
         if 'copy protected' in said or said & NOT_PUT_OUT:
             continue
-        if name in OPEN_CARRIERS or name.endswith(' vinyl') or (name == 'file' and said & OPEN_FILES):
-            return 1
-    return 0
+        if name == 'file' and said & OPEN_FILES:
+            return 1                        # a lossless file put out: straight to DRM-free, of any year
+        if name in OPEN_CARRIERS or name.endswith(' vinyl'):
+            pressed = True
+    # A pressing alone: a release from before the DRM period. In it, a CD or an LP with no DRM-free release of its
+    # artist's on the internet is a Defective Release, whatever the disc itself can or can't carry.
+    return 1 if pressed and not in_drm_period(date) else 0
 
 
 def source_url(target_id, sources=()):
@@ -373,7 +411,7 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         # pair was two ties, the later (its lineup alone) standing for both in the viewer (17 Dec 2026: the McCourys'
         # Rob and Ronnie, sixty shows and records together, drawn as bandmates and no more)
         key = (*sorted((p['a'], p['b'])), t.get('grp') or p['target'])
-        cand = (HOW[p['kind']], tier(p['target'], t.get('formats')),
+        cand = (HOW[p['kind']], tier(p['target'], t.get('formats'), t.get('date')),
                 weight(p, track, stage, record, t.get('kind') == 'show'), p['target'])
         if key not in best or cand[:3] > best[key][0][:3]:
             best[key] = (cand, p)
@@ -461,7 +499,7 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
         d = targets.get(t, {})
         page = pages.get(d.get('title', '')) if t.startswith('arthel:') and d.get('kind') == 'record' else ''
         music.append([t, d.get('kind', ''), d.get('artist', ''), d.get('date', ''), d.get('title', ''),
-                      tier(t, d.get('formats')), source_url(t, sources[t]), page or '', d.get('art', '')])
+                      tier(t, d.get('formats'), d.get('date')), source_url(t, sources[t]), page or '', d.get('art', '')])
         place = show_place(t, d)
         if place:
             music[-1].append(place)

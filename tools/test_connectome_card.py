@@ -177,6 +177,17 @@ def test_a_sit_in_on_one_song_of_a_tape_is_a_show_not_a_studio_track():
     assert cc.standing('track', 2, show=True) == cc.standing('show', 2) == 4 and cc.standing('track', 2) == 5
 
 
+def test_the_cards_tiers_go_by_each_records_own_date():
+    # a pressing counts from before the DRM period (Justin, #connectome, 20 Dec 2026: the FLAC epoch), on the cards as on the graph
+    whole = {'discogs:1': {'kind': 'record', 'formats': ['CD (Album)'], 'date': '1996'},
+             'discogs:2': {'kind': 'record', 'formats': ['CD (Album)'], 'date': '2019'},
+             'discogs:3': {'kind': 'record', 'formats': ['CD (Album)']},
+             'lma:tape': {'kind': 'show', 'formats': ['archive.org collection: etree'], 'date': '2025-07-05'}}
+    assert cc.tiers_of(whole) == {'discogs:1': 1, 'discogs:2': 0, 'discogs:3': 1, 'lma:tape': 2}
+    assert cc.tiers_of(None) == {}
+    assert cc.song_cut(whole, {}, {}, 'discogs:2')['tier'] == 0 and cc.song_cut(whole, {}, {}, 'discogs:1')['tier'] == 1
+
+
 def test_a_side_that_plays_comes_before_a_cd_a_source_only_lists():
     # Justin, #connectome, 19 Dec 2026, 23:25Z: what has "a Great78 release" is "still listenable", and comes first
     # of what is not copyleft; as connectome-core.js's standing()
