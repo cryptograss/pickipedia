@@ -375,6 +375,10 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 #legend .lg { white-space: nowrap; }
 #legend svg { vertical-align: -1px; }
 #legend a { color: inherit; }
+/* "?" beside the key's Full track: why that day, the FLAC epoch's own page (connectome.js epochSay); there only while graph.json gives a day */
+#legend a.epoch-why { display: inline-block; margin-left: 5px; width: 15px; height: 15px; line-height: 14px; text-align: center; font-size: 10px; text-decoration: none;
+	color: var( --ink2 ); border: 1px solid var( --hair ); border-radius: 50%; }
+#legend a.epoch-why[hidden] { display: none; }
 
 /* ---- lines: music between pickers ---- */
 .glow {
@@ -595,6 +599,8 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 /* whose record it is, under its name (connectome.js pillsFor: byline) */
 /* (not a show's name gone on to a second line, .wrap: the same words, written as the first line is; showLines) */
 .pill text.by:not( .wrap ) { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
+/* "Defective", inside a Defective Release's pill at its right end (connectome.js pillsFor: flaw), written as whose record it is */
+.pill text.flaw { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); }
 .pill.more text { font-weight: 400; fill: var( --ink2 ); }
 .pill.more rect { fill: var( --surface ); stroke: var( --axis ); stroke-width: 1; }
 .pill.hot rect, .pill.lit rect { stroke: var( --ink ); stroke-width: 2; }

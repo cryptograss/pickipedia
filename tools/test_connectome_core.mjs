@@ -2383,23 +2383,37 @@ test( 'a tape on archive.org plays in Rabbithole, whole or by the song a source 
 	assert.equal( K.playOf( G, G.music[ 4 ] ), '/rabbithole/?track=archive.org%2Fold' );   // with no song named: one of its songs
 } );
 
-test( 'what plays is ours and the tapes; what is shown first is that and our own shows', () => {
+test( 'what plays is ours and the tapes; what is shown first is that, our own shows and every Full Release', () => {
 	assert.deepEqual( G.music.map( K.plays ), [ true, true, false, false, true, false ] );
-	assert.deepEqual( G.music.map( K.shownFirst ), [ true, true, false, false, true, true ] );
+	assert.deepEqual( G.music.map( K.shownFirst ), [ true, true, true, false, true, true ] );
 	assert.equal( K.plays( { key: 'release:QmNogi', kind: 'record' } ), true );      // a Release off the wiki
 	assert.equal( K.plays( { key: 'video:QmRpq', kind: 'show' } ), true );           // watched here
 	assert.equal( K.plays( { key: 'folkways:siris_arc_1', kind: 'record' } ), false );
 	assert.equal( K.plays( { key: 'wiki:Show:Dees', kind: 'show' } ), false );
 	assert.equal( K.plays( null ), false );
-	// A Permanent Release is no Defective one, played here yet or not (Justin, #connectome, 4 Dec 2026, 07:06Z):
-	// a Creative Commons record a source lists is shown first; a Full Release nobody hosts is not.
+	// A Permanent Release is no Defective one, played here yet or not (Justin, #connectome, 4 Dec 2026, 07:06Z), and
+	// neither is a Full Release nobody hosts (19 Dec 2026, 23:25Z: "we still call these DRM-free"): a Creative Commons
+	// record a source lists is shown first, and so is a pressing from before the DRM period; the box hides the rest.
 	assert.equal( K.shownFirst( { key: 'discogs:29959405', kind: 'record', tier: K.PERMANENT } ), true );
 	assert.equal( K.plays( { key: 'discogs:29959405', kind: 'record', tier: K.PERMANENT } ), false );
-	assert.equal( K.shownFirst( { key: 'discogs:7', kind: 'record', tier: K.FULL } ), false );
+	assert.equal( K.shownFirst( { key: 'discogs:1182568', kind: 'record', tier: K.FULL } ), true );
+	assert.equal( K.shownFirst( { key: 'discogs:7', kind: 'record', tier: K.UNKNOWN } ), false );
+	assert.equal( K.shownFirst( { key: 'wiki:Show:Dees', kind: 'show', tier: K.UNKNOWN } ), false );
 	assert.equal( K.shownFirst( null ), false );
-	const cc = { music: [ [ 'discogs:1', 'record', 'A Band', '2024', 'Sideways', 2, '' ], [ 'discogs:2', 'record', 'A Band', '2012', 'Sold', 1, '' ] ],
-		people: [ [ 'One' ], [ 'Two' ] ], cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 1, 0.1, [] ], [ 1, 1, 0.1, [] ] ] ] ] };
-	assert.deepEqual( K.shownPart( cc ).ties, [ [ 0, 1, [ [ 0, 1, 0.1, [] ] ] ] ] );   // the licensed record stays, the sold one goes
+	const cc = { music: [ [ 'discogs:1', 'record', 'A Band', '2024', 'Sideways', 2, '' ], [ 'discogs:2', 'record', 'A Band', '1996', 'Pressed', 1, '' ],
+		[ 'discogs:3', 'record', 'A Band', '2012', 'Sold', 0, '' ] ],
+		people: [ [ 'One' ], [ 'Two' ] ], cast: [ [], [], [] ], ties: [ [ 0, 1, [ [ 0, 1, 0.1, [] ], [ 1, 1, 0.1, [] ], [ 2, 1, 0.1, [] ] ] ] ] };
+	assert.deepEqual( K.shownPart( cc ).ties, [ [ 0, 1, [ [ 0, 1, 0.1, [] ], [ 1, 1, 0.1, [] ] ] ] ] );   // the licensed and the pressed stay, the Defective goes
+	// What is called a Defective Release: a record of neither kind that nothing here plays; never a show, a tape or a lineup
+	assert.equal( K.defective( { key: 'discogs:3', kind: 'record', tier: 0 } ), true );
+	assert.equal( K.defective( { key: 'discogs:2', kind: 'record', tier: 1 } ), false );
+	assert.equal( K.defective( { key: 'wiki:Show:Dees', kind: 'show', tier: 0 } ), false );
+	assert.equal( K.defective( { key: 'era:Band:1', kind: 'era', tier: 0 } ), false );
+	assert.equal( K.defective( { key: 'release:QmX', kind: 'record', tier: 0 } ), false );
+	assert.equal( K.defective( null ), false );
+	assert.equal( K.tierSays( { key: 'discogs:3', kind: 'record', tier: 0 } ), 'Defective Release' );
+	assert.equal( K.tierSays( { key: 'discogs:2', kind: 'record', tier: 1 } ), 'Full Release' );
+	assert.equal( K.tierSays( { key: 'wiki:Show:Dees', kind: 'show', tier: 0 } ), 'not known to be DRM-free' );
 } );
 
 test( 'the part shown first: nothing a source only lists, nobody left with no line, and every number still means what it meant', () => {
@@ -2407,20 +2421,52 @@ test( 'the part shown first: nothing a source only lists, nobody left with no li
 	assert.equal( part.music, GRAPH.music );
 	assert.equal( part.people, GRAPH.people );
 	assert.deepEqual( part.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.map( ( e ) => e[ 0 ] ) ] ),
-		[ [ KYLE, JUSTIN, [ 0, 5 ] ], [ KYLE, MOLLY, [ 1, 4 ] ], [ KYLE, SAM, [ 4 ] ] ] );
-	// Vickie, Far and the choir are on Discogs records and nothing else; Lone never had a tie, and is not "away"
-	assert.deepEqual( part.away, [ VICKIE, FAR, CHOIR ] );
-	assert.deepEqual( [ ...H.away ], [ VICKIE, FAR, CHOIR ] );
-	assert.equal( H.adj[ JUSTIN ].has( MOLLY ), false );                        // their one record was a Full Release on Discogs
+		[ [ KYLE, JUSTIN, [ 0, 5 ] ], [ KYLE, MOLLY, [ 1, 4 ] ], [ JUSTIN, MOLLY, [ 2 ] ], [ KYLE, SAM, [ 4 ] ], [ KYLE, CHOIR, [ 2 ] ], [ JUSTIN, CHOIR, [ 2 ] ],
+			[ MOLLY, VICKIE, [ 2 ] ] ] );
+	// Far is on one record nothing is known of, and nothing else; Lone never had a tie, and is not "away"
+	assert.deepEqual( part.away, [ FAR ] );
+	assert.deepEqual( [ ...H.away ], [ FAR ] );
+	assert.equal( H.adj[ JUSTIN ].has( MOLLY ), true );                         // their one record is a Full Release on Discogs: in sight
+	assert.equal( H.adj[ JUSTIN ].has( SAM ), false );                          // and theirs is of neither kind: a last resort
 	assert.equal( H.adj[ JUSTIN ].get( KYLE ).ev.length, 2 );
 	const offered = K.catalogue( H ).map( ( x ) => x.label );
-	assert.equal( offered.includes( 'Vickie' ), false );
+	assert.equal( offered.includes( 'Far' ), true );                            // offered though nothing of theirs is in sight: picked, a last resort
 	assert.equal( offered.includes( 'Lone' ), true );
 	assert.equal( offered.includes( 'Kyle' ), true );
-	assert.equal( offered.some( ( l ) => /Safe, Sensible/.test( l ) ), false );     // nobody is on it, so it is not offered
 	assert.equal( K.catalogue( G ).map( ( x ) => x.label ).includes( 'Vickie' ), true );   // the whole graph offers everyone
 	assert.equal( GRAPH.ties.length, 9 );                                       // and what was read is as it was
 	assert.equal( G.away.size, 0 );
+} );
+
+test( 'a last resort: a picker with nothing but Defective Releases, two no better way joins, a record left out', () => {
+	// Justin, #connectome, 19 Dec 2026, 23:25Z: "totally defective releases - make sense to show only as a last resort"
+	const info = K.resortInfo( GRAPH );
+	assert.deepEqual( [ ...info.away ], [ FAR ] );
+	assert.deepEqual( [ ...info.gone ], [ 3 ] );
+	assert.equal( info.part[ LONE ], -1 );
+	assert.equal( info.whole[ LONE ], -1 );
+	assert.equal( info.part[ FAR ], -1 );
+	assert.ok( info.whole[ FAR ] >= 0 && info.whole[ FAR ] === info.whole[ KYLE ] );
+	assert.equal( info.part[ VICKIE ], info.part[ SAM ] );                      // Vickie - Molly - Kyle - Sam: by a Full Release and two tapes
+	assert.equal( K.lastResort( info, [ FAR ] ), true );                        // nothing better to Far's name
+	assert.equal( K.lastResort( info, [ VICKIE ] ), false );                    // Vickie has a Full Release with Molly
+	assert.equal( K.lastResort( info, [ KYLE ] ), false );
+	assert.equal( K.lastResort( info, [ LONE ] ), false );                      // nothing at all: nothing to resort to
+	assert.equal( K.lastResort( info, [ JUSTIN, SAM ] ), false );               // their own record is Defective, and a better way joins them
+	assert.equal( K.lastResort( info, [ VICKIE, FAR ] ), true );
+	assert.equal( K.lastResort( info, [ KYLE, LONE ] ), false );                // no way in all of it either
+	assert.equal( K.lastResort( info, [ KYLE ], 3 ), true );                    // the record nothing is known of, asked for by itself
+	assert.equal( K.lastResort( info, [], 2 ), false );
+	assert.equal( K.lastResort( info, [ undefined, -1 ], undefined ), false );
+	// Two islands a Defective Release alone joins: each has its own better lines, and the way between them is the last resort
+	const isles = { people: [ [ 'A' ], [ 'B' ], [ 'C' ], [ 'D' ] ], cast: [ [], [], [] ],
+		music: [ [ 'lma:one', 'show', 'X', '2024', 'One', 2, '' ], [ 'lma:two', 'show', 'Y', '2024', 'Two', 2, '' ], [ 'discogs:9', 'record', 'Z', '2019', 'A CD', 0, '' ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ] ] ], [ 2, 3, [ [ 1, 2, 1, [] ] ] ], [ 1, 2, [ [ 2, 3, 1, [ 'Song' ] ] ] ] ] };
+	const two = K.resortInfo( isles );
+	assert.equal( two.away.size, 0 );
+	assert.equal( K.lastResort( two, [ 0, 3 ] ), true );
+	assert.equal( K.lastResort( two, [ 0, 1 ] ), false );
+	assert.equal( K.lastResort( two, [ 1 ] ), false );                          // B's own view shows B's tape, and not the CD
 } );
 
 test( 'a step of a way plays the first thing its two pickers share that plays, once', () => {

@@ -74,6 +74,8 @@ let G = null;
 let RAW = null;                   // graph.json as shown: what a kept graph is cut from
 let WHOLE = null;                 // graph.json as read, all of it (showAll)
 let ALL = false;                  // is all of it shown, or only what is shown first (K.shownPart)?
+let ASKED = false;                // has the reader asked for all of it: the box, an address, what the browser remembers
+let RESORT = null;                // what the part shown first can't show (K.resortInfo): when a view is a last resort
 let KEPT = null;                  // a kept graph in sight: { id, doc, kept, live, since, edited } (keptSay, below)
 // The view: { a } one picker and their company; { a, b } two pickers and what's between; { m } one piece of music
 // and where its pickers lead. With it, what the reader came by, so it stays in sight: keep (pickers, or pieces),
@@ -353,7 +355,7 @@ function rawAddress( v ) {
 	// the middle's card: asked for by a click on the middle; a soloist's view (playing) has it unless it was put away
 	const card = v.way || v.walk ? '' : ( cardFirst( v ) ? ( v.card === false ? '&card=0' : '' ) : ( v.card ? '&card=1' : '' ) );
 	return rawAddress0( v ) + card + ( v.lens ? '&lens=' + v.lens : '' ) + ( UP && turnable( v ) ? '&up=1' : '' ) +
-		( pairView( v ) && LONGER !== null ? '&longer=' + LONGER : '' ) + ( ( pairView( v ) || ( v && v.x ) ) && !HOPS ? '&hops=0' : '' ) + ( KEPT ? '' : ( ALL ? ( allKept() ? '' : '&defective=1' ) : '&defective=0' ) );    // what is shown, where it isn't what this browser would show anyway
+		( pairView( v ) && LONGER !== null ? '&longer=' + LONGER : '' ) + ( ( pairView( v ) || ( v && v.x ) ) && !HOPS ? '&hops=0' : '' ) + ( KEPT ? '' : ( ASKED ? '&defective=1' : ( allKept() ? '&defective=0' : '' ) ) );    // what the reader asked to be shown, where it isn't what a browser shows as it comes
 }
 
 /*
@@ -945,6 +947,8 @@ function showLines( n, room ) {
  * a track's says whose it is, on a second line, and a show whose name one line would cut goes on two ('artist': the
  * first of those and not the second, where a scene has found no room for a taller show).
  */
+const FLAW = 'Defective';
+const flawWide = () => wide( FLAW, FONT.sub ) + 8;
 function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 	const shown = [];
 	let used = 0;
@@ -977,8 +981,12 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		// #connectome, 29 Nov 2026, 20:35Z: "let's put them _on the lines_ where they go"): its width is the pill's too.
 		// As with a show's stones, the words are fitted as before and the sleeve makes the pill that much longer.
 		const sleeve = sleeveOn( G.music[ M( K.pieceFor( G, e ) ).m ] );
+		// A Defective Release says so, inside its pill at the right end (Justin, #connectome, 19 Dec 2026, 23:25Z:
+		// "clearly mark as defective"). As with a show's stones, the name is fitted as before and the word makes the pill
+		// that much longer: cut to the word's room, a record was "Will Y… Defective".
+		const flaw = K.defective( G.music[ e.m ] ) ? flawWide() : 0;
 		const pad = 34 + ( play || watch ? 38 : 0 );                 // the glyph and the ends; Rabbithole's way
-		const gemW = ( stones ? gemsIn( stones ) + 4 : 0 ) + ( sleeve ? K.sleeveBox( sleeve, PILL_SLEEVE ).w - 19 : 0 );   // the stones; what a sleeve takes over a glyph
+		const gemW = ( stones ? gemsIn( stones ) + 4 : 0 ) + ( sleeve ? K.sleeveBox( sleeve, PILL_SLEEVE ).w - 19 : 0 ) + flaw;   // the stones; what a sleeve takes over a glyph; "Defective"
 		// a show's year stays whole at the end of it, however much of the rest is cut
 		const yearEnd = n.glyph === 'show' && n.year ? ' · ' + n.year : '';
 		// a song's "+n" stays whole at the end of it too: a name and its author too long for a pill give up the author
@@ -5981,6 +5989,14 @@ const draw = {
 		if ( pg ) {
 			g.appendChild( pg );
 		}
+		// A Defective Release's pill says so, where pillsFor gave the word its room (a pill sized any other way keeps to its name).
+		const said = ( sleeve ? sleeve.w + 6 : 25 ) + Math.max( wide( d.label, FONT.pill ), d.byline ? wide( d.byline, FONT.sub ) : 0 );
+		if ( d.piece !== undefined && M( d.piece ) && K.defective( G.music[ M( d.piece ).m ] ) && said + flawWide() <= d.w + 1 ) {
+			g.classList.add( 'df' );
+			const fl = s( 'text', { class: 'flaw', x: d.w / 2 - 10, y: tx( 4 ), 'text-anchor': 'end' }, FLAW );
+			fl.appendChild( s( 'title', null, 'A Defective Release: a record a source lists that nothing here plays, with no DRM-free release of its artist\'s known. Drawn as a last resort' ) );
+			g.appendChild( fl );
+		}
 	}
 };
 
@@ -6907,6 +6923,24 @@ function go( v, quiet, asWas ) {
 	if ( v.mb !== undefined && ( v.mb === v.m || !M( v.mb ) ) ) {
 		v = { m: v.m };                      // a piece and itself: the piece
 	}
+	// A last resort (K.lastResort): a view the part shown first has nothing for is drawn from all of it, and the next
+	// one that isn't, from the part again. What a piece is numbered changes with what is in the graph, so the view
+	// crosses over by its address, which names things; the way come was through a graph that is not this one.
+	let crossed = false;
+	if ( WHOLE && RESORT && !KEPT && !GAME ) {
+		const need = ASKED || resortOf( v );
+		if ( need !== ALL ) {
+			const at = address( v );
+			raise( need );
+			v = parse( new URLSearchParams( at ) ) || { a: K.landing( G ) };
+			crossed = trail.length > 0;      // a step on, though the way come is let go: Back still comes back from it
+			trail.length = 0;
+			asWas = false;
+			lost = need ? resortSay( v ) : '';
+		} else if ( need && !ASKED && !trail.length && !lost ) {
+			lost = resortSay( v );           // come to by its address
+		}
+	}
 	if ( asWas ) {
 		bringBack( v );                      // a step of the way come back to, by the strip: as it was drawn
 	} else {
@@ -6921,7 +6955,7 @@ function go( v, quiet, asWas ) {
 		trail.shift();
 	}
 	show();
-	stamp( !quiet && ( trail.length > 1 || left || fromOracle ) );
+	stamp( !quiet && ( trail.length > 1 || left || fromOracle || crossed ) );
 	fromOracle = false;
 	if ( booted && !quiet ) {
 		// The reader moved the graph, not Rabbithole's traverse: the player turns traverse off, and back on if
@@ -8555,14 +8589,23 @@ function comeTo( state ) {
 		KEPT = null;
 		forget();
 	}
-	// Back or forward onto an address that says what is shown, and it isn't what is: the graph as the address has it.
-	const asked = WHOLE ? allAsked( new URLSearchParams( location.search ) ) : null;
-	if ( asked !== null && asked !== ALL ) {
-		if ( !asked && K.lens() ) {
-			K.lens( null );
+	// Back or forward onto an address that says what is shown, or onto a view that is a last resort (K.lastResort),
+	// and it isn't what is: the graph as the address has it.
+	let crossed = false;
+	if ( WHOLE && RESORT ) {
+		const q = new URLSearchParams( location.search ), asked = allAsked( q );
+		if ( asked !== null ) {
+			ASKED = asked;
 		}
-		raise( asked );
-		trail.length = 0;
+		const need = ASKED || resortAt( q );
+		if ( need !== ALL ) {
+			raise( need );
+			trail.length = 0;
+			lost = '';
+			crossed = true;
+		} else {
+			modeSay();
+		}
 	}
 	// A step this page drew, back or forward: the view as it was drawn, and the way to it as it was then.
 	const step = G && state && state.session === SESSION ? steps.get( state.bacon ) : null;
@@ -8578,6 +8621,9 @@ function comeTo( state ) {
 		return;
 	}
 	oracleDone();
+	if ( crossed && ALL && !ASKED ) {
+		lost = resortSay( v );                                       // back onto a last resort: it says so again
+	}
 	if ( step && step.g === G ) {
 		stepAt = state.bacon;
 		trail.length = 0;
@@ -9698,28 +9744,31 @@ document.addEventListener( 'keydown', ( e ) => {
 } );
 
 /*
- * What is shown: all of it, the records and shows a source only lists as well as what plays here, unless the reader
- * unticks "Show Defective Releases"; then only what plays here, cryptograss's own shows and Permanent Releases
- * (K.shownPart; a Permanent Release is no Defective one: 4 Dec 2026, 07:06Z). (Justin,
- * #rabbithole, 1 Dec 2026, had them out "unless someone clicks"; #connectome, 3 Dec 2026, 04:20Z: "rename 'Show what
- * doesn't play here' to 'Show Defective Releases', and have it on by default".) A browser remembers the box once it
- * has been touched. The graph is built again from what was read, and the reader stays where they are, drawn with
- * the lines that are now there.
+ * What is shown: what plays here, cryptograss's own shows, and every Permanent and Full Release (K.shownPart); the
+ * Defective Releases only as a last resort (K.lastResort: for a picker, or between two, with nothing better; or one
+ * asked for by itself), unless the reader ticks "Show Defective Releases", and then all of it. (Justin, #rabbithole,
+ * 1 Dec 2026, had what doesn't play out "unless someone clicks"; #connectome, 3 Dec 2026, 04:20Z, had the box "on by
+ * default"; 19 Dec 2026, 23:25Z: a release from before the DRM period "we still call ... DRM-free", and "totally
+ * defective releases - make sense to show only as a last resort, and to clearly mark as defective"; 20 Dec, 01:19Z:
+ * "Agreed on the box state.") ASKED is the reader's word, and the box says it; ALL is what is drawn from, which for
+ * a last resort is all of it though nobody asked: go() and comeTo() settle it view by view. A browser remembers
+ * the box once it has been touched. The graph is built again from what was read, and the reader stays where they
+ * are, drawn with the lines that are now there.
  *
  * And the address says it (4 Dec 2026, 02:54Z: "Let's have 'Show defective releases' as part of the URL"): an
  * address made with the box unticked ends &defective=0, as one drawn top to bottom ends &up=1, and opens that way
  * whatever the browser remembers; &defective=1 asks for all of it; one that says neither goes by the browser's
- * memory, and with none of that, all of it. What an address asks for is not written into that memory: a link
- * followed doesn't change what the reader chose for themselves.
+ * memory, and with none of that, the Defective as a last resort. What an address asks for is not written into that
+ * memory: a link followed doesn't change what the reader chose for themselves.
  */
 const ALL_KEY = 'bacon-show-all';
 const DEFECTIVE_PAGE = '/wiki/PickiPedia:Defective_Releases';      // what a Defective Release is, and why it doesn't play
 const PERMANENT_PAGE = '/wiki/PickiPedia:Release_Types#Permanent_Releases';   // what a Permanent Release is: one anyone may host
 function allKept() {
 	try {
-		return window.localStorage.getItem( ALL_KEY ) !== '0';
+		return window.localStorage.getItem( ALL_KEY ) === '1';      // only a reader who ticked the box: as it comes, the Defective are a last resort
 	} catch ( e ) {
-		return true;
+		return false;
 	}
 }
 /** What an address says of it: true (&defective=1), false (&defective=0), or null where it says neither. */
@@ -9738,18 +9787,64 @@ function raise( all ) {
 	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
 	// offer it for "bela", and fill in its own spelling (Firefox shows the plain one in the list; Chromium both).
 	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
+	modeSay();
+	lensBox();
+}
+/**
+ * The key says the day the DRM period begins as graph.json gives it (`epoch`: the day PickiPedia:FLAC epoch defines,
+ * which the build told the records apart by), and nothing of a period while it gives none. No day is written in
+ * this page or this script (Justin, #connectome, 20 Dec 2026, 02:24Z: "the date defined there, rather than
+ * hard-coded"): each .by-epoch says its data-some with the day in it, or its data-none.
+ */
+function epochSay( day ) {
+	const said = /^\d{4}-\d{2}-\d{2}$/.test( String( day || '' ) ) ? K.when( day ) : '';
+	document.querySelectorAll( '.by-epoch' ).forEach( ( el ) => {
+		el.textContent = said ? ( el.dataset.some || '' ).replace( '{day}', said ) : ( el.dataset.none || '' );
+	} );
+	document.querySelectorAll( '.epoch-why' ).forEach( ( el ) => {
+		el.hidden = !said;
+	} );
+}
+/** The box says what the reader asked for; the page, what is drawn: all of it, and whether only as a last resort. */
+function modeSay() {
 	document.body.classList.toggle( 'all', ALL );
+	document.body.classList.toggle( 'resort', ALL && !ASKED );
 	const box = $( 'allbox' ) && $( 'allbox' ).querySelector( 'input' );
 	if ( box ) {
-		box.checked = ALL;
+		box.checked = ASKED;
 	}
-	lensBox();
+}
+/** Is this view a last resort (K.lastResort): its picker, or its two, or the record or show it is of. Not a walk, nor a way kept whole. */
+function resortOf( v ) {
+	if ( !RESORT || !v || v.walk || v.way ) {
+		return false;
+	}
+	return K.lastResort( RESORT, [ v.a, v.b ], v.m !== undefined && M( v.m ) ? M( v.m ).m : undefined );
+}
+/** The same of an address, before any graph is raised for it: its pickers by name, its record or show by its key. */
+function resortAt( q ) {
+	if ( !RESORT || !WHOLE || q.get( 'walk' ) || q.get( 'way' ) ) {
+		return false;
+	}
+	const who = [ 'p', 'a', 'b', 'from', 'to' ].map( ( k ) => q.get( k ) ).filter( Boolean )
+		.map( ( name ) => ( WHOLE.people || [] ).findIndex( ( p ) => p[ 0 ].toLowerCase() === name.toLowerCase() ) );
+	const key = q.get( 'm' ), m = key ? ( WHOLE.music || [] ).findIndex( ( row ) => row[ 0 ] === key ) : -1;
+	return K.lastResort( RESORT, who, m >= 0 ? m : undefined );
+}
+/** What a last resort says of itself, over the graph, until the reader moves on (as `lost` is said). */
+function resortSay( v ) {
+	const name = ( id ) => ( G.people[ id ] ? G.people[ id ].name : '' );
+	if ( v.m !== undefined && M( v.m ) ) {
+		return K.defective( G.music[ M( v.m ).m ] ) ? 'A Defective Release: nothing of it plays here. Shown as a last resort.' :
+			'Nothing of this plays here. Shown as a last resort.';
+	}
+	if ( v.a !== undefined && v.b !== undefined && v.b !== v.a ) {
+		return `Only Defective Releases join ${ name( v.a ) } and ${ name( v.b ) }. Shown as a last resort.`;
+	}
+	return v.a !== undefined ? `${ name( v.a ) } is here by Defective Releases alone: nothing to play. Shown as a last resort.` : '';
 }
 /** The box, ticked or unticked, or an address that says so: the graph as that has it, and the reader where `at` names, as near as that graph can. */
 function raiseTo( all, at ) {
-	if ( !all && K.lens() ) {
-		K.lens( null );                                              // the lens takes in records that are going
-	}
 	raise( all );
 	if ( at !== null ) {
 		const v = parse( new URLSearchParams( at ) );
@@ -9768,7 +9863,11 @@ if ( $( 'allbox' ) ) {
 			// a browser that keeps nothing still shows it, for this visit
 		}
 		// what a piece is numbered changes with what is in the graph: a place is kept by its address, which names things
-		raiseTo( e.target.checked, view && !KEPT && !GAME ? address( view ) : null );
+		const at = view && !KEPT && !GAME ? address( view ) : null;
+		const resort = at !== null && resortOf( view );              // unticked on a last resort: all of it stays, for this view
+		ASKED = e.target.checked;
+		lost = '';                                                   // what a last resort said of itself: said again, or not, by go()
+		raiseTo( ASKED || resort, at );
 	} );
 }
 
@@ -10396,7 +10495,7 @@ function optsSay() {
 		}
 		el.title = is ? why : el.dataset.title;
 	};
-	off( $( 'lens' ), !ALL, 'Folkways records are among the Defective Releases: tick that to emphasize them' );
+	off( $( 'lens' ), false, '' );      // its pressed records are Full Releases, in sight either way (19 Dec 2026)
 	off( $( 'turn' ), !turnable( view ), 'For a graph of two pickers, or of a more complex relationship' );
 	if ( $( 'longer' ) ) {
 		off( $( 'longer' ), !pairView( view ), 'For a graph of two pickers' );
@@ -10404,7 +10503,7 @@ function optsSay() {
 	if ( $( 'hops' ) ) {
 		off( $( 'hops' ), !( pairView( view ) || ( view && view.x ) ), 'For a graph of two pickers, or of a more complex relationship' );
 	}
-	$( 'optbtn' ).classList.toggle( 'set', !ALL || !!K.lens() || ( UP && turnable( view ) ) || ( pairView( view ) && LONGER !== null ) ||
+	$( 'optbtn' ).classList.toggle( 'set', ASKED || !!K.lens() || ( UP && turnable( view ) ) || ( pairView( view ) && LONGER !== null ) ||
 		( ( pairView( view ) || ( view && view.x ) ) && !HOPS ) );
 }
 if ( $( 'optbtn' ) ) {
@@ -10786,12 +10885,12 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 } ).then( ( g ) => {
 	WHOLE = g;
 	const q0 = new URLSearchParams( location.search );
-	// All of it where the reader has asked for all of it before, where the address does, and where the address names
-	// someone only the whole graph has a line to: a link to Doc Watson shows Doc Watson.
-	const named = [ 'p', 'a', 'b', 'from', 'to' ].map( ( k ) => q0.get( k ) ).filter( Boolean ).map( ( name ) => ( g.people || [] ).findIndex( ( p ) => p[ 0 ].toLowerCase() === name.toLowerCase() ) );
-	const part = K.shownPart( g );
-	// The address's own word on it first (&defective=0, &defective=1), then the rest.
-	raise( allAsked( q0 ) === false ? !!keptAt() : ( allAsked( q0 ) || allKept() || q0.get( 'all' ) === '1' || named.some( ( id ) => part.away.includes( id ) ) || !!keptAt() ) );
+	RESORT = K.resortInfo( g );
+	epochSay( g.epoch );
+	// The address's own word on it first (&defective=0, &defective=1), then what the browser remembers. All of it too
+	// for a kept graph, and for a view that is a last resort (K.lastResort), whatever was asked.
+	ASKED = allAsked( q0 ) === null ? ( allKept() || q0.get( 'all' ) === '1' ) : allAsked( q0 );
+	raise( ASKED || !!keptAt() || resortAt( q0 ) );
 	keepNamesIn( document.body );                                    // what was written before the names were known
 	$( 'wait' ).remove();
 	const bootPills = $( 'walk-boot' );
