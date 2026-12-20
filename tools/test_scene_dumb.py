@@ -2011,7 +2011,7 @@ def test_an_edits_summary_counts_the_calendars_read_and_not_the_ones_wanted():
     assert sd.calendars_read(data) == 2
     wiki = FakeWiki()
     assert sd.publish({"Nashville": data}, wiki, lambda line: None) == 1
-    assert wiki.saved == [("Module:Scene/Nashville.json", "Scene Dumb: %d nights from 2 of 3 calendars, "
+    assert wiki.saved == [("Module:Scene/Nashville.json", "Scene Dumb: %d events from 2 of 3 calendars, "
                            "read at block 26659500" % len(data["events"]))]
 
 

@@ -16,6 +16,11 @@
 -- "tonight" is tonight whenever the page is read. A page using it is parsed again when the hour turns.
 -- "Tonight" lasts until three in the morning: a show that started at ten is still tonight at one.
 --
+-- One line of a calendar is an event on the page: "Sunday 20 December · 7 events", "15 coming up" beside
+-- a room. The tool's own word for one is a night, and the page said "7 nights on" of a day until Justin
+-- asked what those were (#jams-and-events, 20 Dec 2026). What the tool calls standing nights are recurring
+-- nights here: most are weekly, and some monthly or seasonal.
+--
 -- This file is the module. Module:Scene on the wiki is a shim that requires it, so that what runs is what
 -- was reviewed (as lua/pickipedia/studio.lua). It has been one since 19 Dec 2026, when this file and its
 -- stylesheet were deployed; before that it held a copy of the first drawing, with its styles written out.
@@ -311,9 +316,9 @@ local function about( args, file, now )
 			if now and row.day >= now.night then ahead = ahead + 1 end
 		end
 		local stats = {}
-		if now and ahead > 0 then stats[#stats + 1] = plural( ahead, 'night' ) .. ' ahead' end
+		if now and ahead > 0 then stats[#stats + 1] = plural( ahead, 'event' ) .. ' coming up' end
 		if #file.venues > 0 then stats[#stats + 1] = plural( #file.venues, 'room' ) end
-		if #file.standing > 0 then stats[#stats + 1] = plural( #file.standing, 'standing night' ) end
+		if #file.standing > 0 then stats[#stats + 1] = plural( #file.standing, 'recurring night' ) end
 		if #file.festivals > 0 then stats[#stats + 1] = plural( #file.festivals, 'festival' ) end
 		if #file.pickers > 0 then stats[#stats + 1] = plural( #file.pickers, 'picker' ) end
 		if #stats > 0 then out[#out + 1] = div( "pp-scene-stats", kicker( table.concat( stats, '  ·  ' ) ) ) end
@@ -552,7 +557,7 @@ local function oneNight( frame, file, now, offset )
 	local on = nightsOn( file.rows, day )
 	local out = { '\n== ' .. ( offset == 0 and 'Tonight' or 'Tomorrow' ) .. ' ==\n' }
 	out[#out + 1] = '<span id="d' .. isoOf( day ) .. '"></span>'
-	out[#out + 1] = div( "pp-scene-subhead", kicker( dayWords( day ) .. '  ·  ' .. plural( #on, 'night' ) .. ' on', true ) )
+	out[#out + 1] = div( "pp-scene-subhead", kicker( dayWords( day ) .. '  ·  ' .. plural( #on, 'event' ), true ) )
 	if offset == 0 and now.day ~= now.night then
 		out[#out + 1] = div( classes( "pp-scene-aside", "pp-scene-now" ),
 			'It\'s ' .. dayWords( now.day ) .. ', the small hours: tonight lasts until three.' )
@@ -583,7 +588,7 @@ local function ahead( file, now, days )
 				'<span id="d' .. isoOf( day ) .. '"></span>'
 				.. div( "pp-scene-card-head",
 					span( "pp-scene-card-day", dayWords( day ) )
-					.. kicker( plural( #on, 'night' ) ) )
+					.. kicker( plural( #on, 'event' ) ) )
 				.. table.concat( lines ) )
 		end
 	end
@@ -667,7 +672,7 @@ local function rooms( file )
 		if room.calendar and room.calendar ~= '' then links[#links + 1] = extlink( room.calendar, 'calendar' ) end
 		local count = tonumber( room.count ) or 0
 		if count > 0 then
-			links[#links + 1] = span( "pp-scene-ahead", plural( count, 'night' ) .. ' ahead' )
+			links[#links + 1] = span( "pp-scene-ahead", count .. ' coming up' )
 		elseif room.reader and room.reader ~= '' then
 			links[#links + 1] = span( "pp-scene-muted", 'nothing listed just now' )
 		elseif room.calendar and room.calendar ~= '' then
@@ -775,11 +780,11 @@ local function toLearn( file, args, scene )
 		local names = {}
 		for _, room in ipairs( file.unplaced ) do
 			names[#names + 1] = span( "pp-nowrap", redlink( room.name ) .. ' '
-				.. span( "pp-scene-tally", '(' .. plural( tonumber( room.nights ) or 0, 'night' ) .. ')' ) )
+				.. span( "pp-scene-tally", '(' .. plural( tonumber( room.nights ) or 0, 'event' ) .. ')' ) )
 		end
 		out[#out + 1] = div( "pp-scene-learn", kicker( 'named by a listing, with no page of that name yet' ) )
 			.. div( "pp-scene-names", table.concat( names, ' ' .. span( "pp-scene-muted", '·' ) .. ' ' ) )
-			.. div( "pp-scene-hint", 'A page or a redirect of exactly that name puts its nights in the room.' )
+			.. div( "pp-scene-hint", 'A page or a redirect of exactly that name puts its events in the room.' )
 	end
 	local form = args.form
 	if form and form ~= '' then
@@ -792,12 +797,20 @@ end
 local function colophon( file )
 	local lines = {}
 	for _, source in ipairs( file.sources ) do
-		local bits = { wikilink( source.page ) }
-		bits[#bits + 1] = extlink( source.url, 'its calendar' )
+		local bits = {}
+		if source.page == file.raw.scene then
+			-- One of the scene's own listings (scene-sources on its page), which names the rooms of others: not
+			-- the scene's calendar, so it goes by the site it is on.
+			local site = ( tostring( source.base or source.url or '' ):gsub( '^%a+://', '' ):gsub( '^www%.', '' ):gsub( '/.*$', '' ) )
+			bits[#bits + 1] = 'The scene\'s own listing at ' .. extlink( source.url, esc( site ~= '' and site or 'its site' ) )
+		else
+			bits[#bits + 1] = wikilink( source.page )
+			bits[#bits + 1] = extlink( source.url, 'its calendar' )
+		end
 		if source.reader and source.reader ~= '' then
 			bits[#bits + 1] = 'read from ' .. ( READERS[source.reader] or esc( source.reader ) )
 				.. ( source.feed ~= source.url and ' (' .. extlink( source.feed, 'the feed' ) .. ')' or '' )
-			bits[#bits + 1] = plural( tonumber( source.kept ) or 0, 'night' ) .. ' kept of ' .. ( tonumber( source.found ) or 0 )
+			bits[#bits + 1] = ( tonumber( source.found ) or 0 ) .. ' listed, ' .. ( tonumber( source.kept ) or 0 ) .. ' kept'
 		else
 			bits[#bits + 1] = span( "pp-scene-muted", 'not read' )
 		end
@@ -812,7 +825,7 @@ local function colophon( file )
 	return '\n== How this page is made ==\n'
 		.. 'The calendar above is read by [[PickiPedia:Scene Dumb|the Scene Dumb]], a program that reads and decides nothing. '
 		.. 'It reads each room at the one address its page gives as its calendar, and the scene\'s own listings named on this page, '
-		.. 'and copies what they say. Fix a wrong night at its source; add a room by giving its page a calendar.'
+		.. 'and copies what they say. Fix a wrong event at its source; add a room by giving its page a calendar.'
 		.. ( #stamp > 0 and ' Last read at ' .. table.concat( stamp, ', ' ) .. '.' or '' )
 		.. table.concat( lines ) .. '\n'
 end
