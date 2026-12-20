@@ -256,6 +256,127 @@ export function bandMembers( G, band ) {
 }
 
 /**
+ * A band's own music: the shows and records billed to it, their artist its page's name or one it is billed as, and
+ * those the build presumed its lineup on (presumed: a billed night whose tape names none of it); never one a source
+ * only names it on (a tape that played the song "Uncle John's Band" names that band on it). No lineup. Pure.
+ */
+export function bandOwn( G, band ) {
+	const names = new Set( [ band.name, ...( band.billed || [] ) ].map( folded ) ), pr = G.presumed || {};
+	return G.music.filter( ( m ) => !isEra( m ) && ( names.has( folded( m.artist ) ) || ( pr[ m.id ] && pr[ m.id ][ 0 ] === band.name ) ) ).map( ( m ) => m.id );
+}
+
+/**
+ * The ways between two ends with a band at one of them, the band whole (Justin, #connectome, 20 Dec 2026, 23:36Z:
+ * "rather than choosing a specific picker _from_ the band, I'd rather see the whole band. So, the band's node as a sort
+ * of nucleas, with the members forking off of it. If the band has itself has a connection (ie, via a show or record)
+ * show that boldest. And if they only connections are through pickers, show all the pickers who have a connection. If
+ * it's just one connection, show it as a fork. If the only connection is through the band and not the pickers, still
+ * show the pickers as spokes off the band").
+ *
+ * x: the band, its G.bands entry; y: the other end, { id } a picker or { band } another band. Hops count from y: from its
+ * picker, or from its members and whoever is on its own music (bandOwn) with them. The band's own way leaves it by its
+ * own music, to whoever is on that and not of it; each member's way is their own, never by the band's own music or a
+ * lineup of it, which are the band's, and never through another member. A way goes down a hop at a time: the way
+ * whose quietest hop is loudest, as routes chooses (loudness: what plays, then what is Permanent, before what is only
+ * listed); of two as loud, to someone on a way already drawn (so ways that can meet do, and fork); then the first by
+ * number. At most `most` hops.
+ *
+ * Returns { own, members, ways, hops }: own, the band's own music; members, its members in its page's order; ways,
+ * [{ from: 'band' | member, path: [picker, ...] }], the band's own first where it has one, then its members' by how
+ * near, then how loud, then its page's order; hops: picker -> hops from y, for those on a way. Pure.
+ */
+export function bandWays( G, x, y, most = 9 ) {
+	const members = bandMembers( G, x ).map( ( mb ) => mb.id ).filter( ( id ) => !!G.adj[ id ] );
+	const mine = new Set( members ), own = bandOwn( G, x ), ownSet = new Set( own );
+	const theirs = ( e ) => ownSet.has( e.m ) || ( isEra( G.music[ e.m ] ) && x.eras.includes( e.m ) );
+	const onOwn = ( ids ) => [ ...new Set( ids.flatMap( ( m ) => G.music[ m ].cast.map( ( c ) => c[ 0 ] ) ) ) ];
+	// where hops are counted from: y's picker; or y's members, and whoever is on y's own music with them
+	const from = y.band ? [ ...bandMembers( G, y.band ).map( ( mb ) => mb.id ), ...onOwn( bandOwn( G, y.band ) ) ] : [ y.id ];
+	const d = new Int32Array( G.people.length ).fill( -1 );
+	let front = [ ...new Set( from ) ].filter( ( id ) => !!G.adj[ id ] );     // (one of the band among them: their way is no hops)
+	front.forEach( ( id ) => {
+		d[ id ] = 0;
+	} );
+	// (one of the band reached by a tie only its own music or a lineup of it makes is not reached by their own way)
+	const ownWay = ( u, v ) => !mine.has( v ) || G.adj[ u ].get( v ).ev.some( ( e ) => !theirs( e ) );
+	for ( let k = 1; front.length && k <= most; k++ ) {
+		const next = [];
+		for ( const u of front ) {
+			if ( mine.has( u ) ) {
+				continue;                                            // a way ends at the band's own: it never passes through them
+			}
+			for ( const v of G.adj[ u ].keys() ) {
+				if ( d[ v ] < 0 && ownWay( u, v ) ) {
+					d[ v ] = k;
+					next.push( v );
+				}
+			}
+		}
+		front = next;
+	}
+	// how loud the loudest way down from each picker is at its quietest hop (as routes chooses: widest-path), level by level
+	const step = ( u, v, tie ) => d[ v ] === d[ u ] - 1 && !mine.has( v ) && ( !mine.has( u ) || tie.ev.some( ( e ) => !theirs( e ) ) );
+	const wide = new Float64Array( G.people.length ).fill( -1 );
+	const levels = [];
+	d.forEach( ( k, id ) => {
+		if ( k >= 0 ) {
+			( levels[ k ] = levels[ k ] || [] ).push( id );
+		}
+	} );
+	levels.forEach( ( level, k ) => level.forEach( ( u ) => {
+		if ( !k ) {
+			wide[ u ] = Infinity;
+			return;
+		}
+		for ( const [ v, tie ] of G.adj[ u ] ) {
+			if ( step( u, v, tie ) && wide[ v ] >= 0 ) {
+				wide[ u ] = Math.max( wide[ u ], Math.min( loudness( tie ), wide[ v ] ) );
+			}
+		}
+	} ) );
+	const used = new Set();
+	const down = ( start ) => {
+		const path = [ start ];
+		for ( let u = start; d[ u ] > 0; ) {
+			let best = null;
+			for ( const [ v, tie ] of G.adj[ u ] ) {
+				if ( !step( u, v, tie ) || wide[ v ] < 0 ) {
+					continue;
+				}
+				const s = [ Math.min( loudness( tie ), wide[ v ] ), used.has( v ) ? 1 : 0, -v ];
+				if ( !best || s[ 0 ] > best.s[ 0 ] || ( s[ 0 ] === best.s[ 0 ] && ( s[ 1 ] > best.s[ 1 ] || ( s[ 1 ] === best.s[ 1 ] && s[ 2 ] > best.s[ 2 ] ) ) ) ) {
+					best = { v, s };
+				}
+			}
+			if ( !best ) {
+				return null;
+			}
+			path.push( best.v );
+			u = best.v;
+		}
+		path.forEach( ( v ) => used.add( v ) );
+		return path;
+	};
+	const ways = [];
+	// the band's own way first: by its own music, to whoever on it is not of it and is nearest
+	const them = onOwn( own ).filter( ( id ) => !mine.has( id ) && d[ id ] >= 0 ).sort( ( p, q ) => ( d[ p ] - d[ q ] ) || ( p - q ) );
+	if ( them.length ) {
+		const path = down( them[ 0 ] );
+		if ( path ) {
+			ways.push( { from: 'band', path } );
+		}
+	}
+	members.filter( ( id ) => d[ id ] >= 0 ).sort( ( p, q ) => ( d[ p ] - d[ q ] ) || ( wide[ q ] - wide[ p ] ) || ( members.indexOf( p ) - members.indexOf( q ) ) ).forEach( ( id ) => {
+		const path = down( id );
+		if ( path ) {
+			ways.push( { from: id, path } );
+		}
+	} );
+	const hops = new Map( ways.flatMap( ( w ) => w.path.map( ( id ) => [ id, d[ id ] ] ) ) );
+	return { own, members, ways, hops };
+}
+
+/**
  * graph.json with only what is shown first (shownFirst) left in it: every tie's entries on anything else are gone, a
  * tie left with none is gone, and nobody is on what went. Each list keeps its length and its order, so a number means
  * what it meant. `away`: the pickers this leaves with no tie at all, who had one: they are not offered by name
@@ -472,10 +593,10 @@ export function actRest( title, leader ) {
 function stonesFrom( g ) {
 	const out = {};
 	for ( const [ m, list ] of Object.entries( g.stones || {} ) ) {
-		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder, bearer, minted ] ) =>
+		out[ m ] = list.map( ( [ token, set, color, message, favorite, paid, holder, bearer, minted, ens ] ) =>
 			( { token, set, color: color || [], message: message || '', favorite: favorite || '', paid: paid || '', holder: holder || '',
 				bearer: bearer || '', minted: Array.isArray( minted ) && minted.length >= 3 ?
-					{ arb: minted[ 0 ], eth: minted[ 1 ] || 0, at: minted[ 2 ], tx: minted[ 3 ] || '' } : null } ) );
+					{ arb: minted[ 0 ], eth: minted[ 1 ] || 0, at: minted[ 2 ], tx: minted[ 3 ] || '' } : null, ens: ens || '' } ) );
 	}
 	return out;
 }
@@ -558,6 +679,37 @@ export function holdersOf( G, piece ) {
 		out.get( key ).stones.push( st );
 	}
 	return [ ...out.values() ];
+}
+
+/**
+ * Everyone who holds a set stone, each once, and where the boxes up top take them (Justin, #connectome, 20 Dec 2026,
+ * 19:54Z: "I'd like for the search boxes on the front page to also capture ENS names and addresses of merch
+ * holders"; the set stones are the merch the graph carries). [{ holder, name, ens, view }]: holder, the address in
+ * small letters; name, as bearerOf says; ens, the ENS name the build found them by (set_stones.py named), '' where it
+ * found none; view, their own graph where their name is a picker's, else the show of their newest stone with their
+ * card open (holderCard). A stone with no address, or whose show the graph hasn't got, takes nobody anywhere. Pure.
+ */
+export function stoneHolders( G ) {
+	const out = new Map();
+	for ( const [ m, list ] of Object.entries( G.stones || {} ) ) {
+		for ( const st of list ) {
+			const key = String( st.holder || '' ).toLowerCase(), at = st.minted ? Number( st.minted.at ) || 0 : 0;
+			if ( !/^0x[0-9a-f]{40}$/.test( key ) ) {
+				continue;
+			}
+			const was = out.get( key ) || { holder: key, ens: '', at: -1, token: -1 };
+			was.ens = was.ens || String( st.ens || '' ).toLowerCase();
+			if ( at > was.at || ( at === was.at && st.token > was.token ) ) {
+				Object.assign( was, { name: bearerOf( st ), m: Number( m ), at, token: st.token } );   // their newest stone
+			}
+			out.set( key, was );
+		}
+	}
+	return [ ...out.values() ].map( ( x ) => {
+		const id = G.byName.get( String( x.name ).toLowerCase() ), piece = G.whole && G.whole[ x.m ] !== undefined ? G.whole[ x.m ] : x.m;
+		const view = id !== undefined ? { a: id } : ( G.pieces[ piece ] ? { m: piece, hold: x.holder, card: true } : null );
+		return { holder: x.holder, name: x.name, ens: x.ens, view };
+	} ).filter( ( x ) => x.view );
 }
 
 /** Every stone one holder holds, at every show the graph has: [{ m, stone }], m the music's number. Pure. */
@@ -2925,22 +3077,35 @@ export function recordBy( m ) {
  * name; every cut of a song the pages state; and every show, record and track that has pickers on it. A name
  * here says what kind of thing it is unless it is a picker, since a band, its record and a night of theirs can
  * all be called the same. A track with a cut of its own is found as the cut. The first to take a name keeps it;
- * a show dated by block that finds its name taken says its block as well.
- * Returns [{ label, view }]: view, what go() takes ({ a }, { s, cut } or { m }).
+ * a show dated by block that finds its name taken says its block as well. Whoever holds a set stone is found by the
+ * address that holds it and by their ENS name (stoneHolders): a picker's own graph, or the show their stone is of,
+ * with their card; by their name too where the wiki names them and no picker has it.
+ * A band with a verified page is found as itself, "<name> · band", and by its page's name and the names it is billed
+ * as alone, quietly (offered in no list: typed, they find it); its lineups are found as the band, never as records.
+ * Returns [{ label, view, quiet }]: view, what go() takes ({ a }, { s, cut }, { m }, { m, hold, card } or { pg, band }); quiet,
+ * found when typed, and offered in no list.
  */
 export function catalogue( G ) {
 	const out = [], taken = new Set();
-	const put = ( label, view ) => {
+	const put = ( label, view, quiet ) => {
 		if ( !label || taken.has( label.toLowerCase() ) ) {
 			return false;
 		}
 		taken.add( label.toLowerCase() );
-		out.push( { label, view } );
+		out.push( quiet ? { label, view, quiet: true } : { label, view } );
 		return true;
 	};
 	// everyone, someone with nothing in sight among them: picked, they are drawn as a last resort (lastResort; Justin,
 	// #connectome, 19 Dec 2026, 23:08Z, of Earl Scruggs with the Defective Releases hidden: "the only Earl I'm seeing is Earl Walker")
 	G.people.forEach( ( p ) => put( p.name, { a: p.id } ) );
+	for ( const x of stoneHolders( G ) ) {
+		[ x.ens, x.holder, x.name === shortAddress( x.holder ) ? '' : x.name ].forEach( ( label ) => put( label, x.view ) );
+	}
+	for ( const bd of ( G.bands || [] ).filter( ( b ) => ( b.eras || [] ).length || ( b.stints || [] ).length ) ) {
+		const view = { pg: bd.name, band: true };
+		put( bd.name + ' · band', view );
+		[ bd.name, ...( bd.billed || [] ) ].forEach( ( n ) => put( n, view, true ) );
+	}
 	const cut = new Set();
 	for ( const [ key, c ] of Object.entries( G.songcast || {} ) ) {
 		const on = c.on && c.on.length ? recordBy( G.music[ c.on[ 0 ] ] ) : '';
@@ -2949,8 +3114,8 @@ export function catalogue( G ) {
 	}
 	for ( const pc of G.pieces ) {
 		const c = called( G, pc );
-		if ( !pc.cast.length || ( pc.kind === 'track' && cut.has( pc.song ) ) ) {
-			continue;                                        // folded into another tape of its night; or found as its cut
+		if ( !pc.cast.length || ( pc.kind === 'track' && cut.has( pc.song ) ) || isEra( G.music[ pc.m ] ) ) {
+			continue;                                        // folded into another tape of its night; or found as its cut; or a lineup, found as its band
 		}
 		if ( pc.kind === 'show' ) {
 			// A show dated by block is said by its year (night). Two of one name in one year would be one name here,

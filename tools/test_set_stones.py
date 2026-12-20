@@ -99,13 +99,13 @@ def test_stones_sit_beside_the_graphs_own_show_and_nowhere_else():
         {'show': '0-1', 'set': 0, 'token': 9, 'color': [7, 8, 9], 'message': '', 'favorite': '', 'paid': '0.1',
          'holder': '0xc'}]}
     assert ss.attach(g, got) == 2
-    assert g['stones'] == {'1': [[4, 0, [4, 5, 6], 'a', 'X', '0.1', '0xa', '', []], [7, 1, [1, 2, 3], 'b', '', '0.1', '0xb', '', []]]}
+    assert g['stones'] == {'1': [[4, 0, [4, 5, 6], 'a', 'X', '0.1', '0xa', '', [], ''], [7, 1, [1, 2, 3], 'b', '', '0.1', '0xb', '', [], '']]}
     assert g['stones_read'] == {'block': 1, 'total': 3}
-    # who bears each and when it was minted, where they were found: beside the rest of what it says
-    got.update(bearers={'0xa': 'Justin Myles Holmes'}, minted={7: [266351073, 21018565, 1729569306, '0xt']})
+    # who bears each, the ENS name they go by, and when it was minted, where they were found: after the rest
+    got.update(bearers={'0xa': 'Justin Myles Holmes'}, ens={'0xa': 'justinholmes.eth'}, minted={7: [266351073, 21018565, 1729569306, '0xt']})
     ss.attach(g, got)
-    assert g['stones']['1'] == [[4, 0, [4, 5, 6], 'a', 'X', '0.1', '0xa', 'Justin Myles Holmes', []],
-                                [7, 1, [1, 2, 3], 'b', '', '0.1', '0xb', '', [266351073, 21018565, 1729569306, '0xt']]]
+    assert g['stones']['1'] == [[4, 0, [4, 5, 6], 'a', 'X', '0.1', '0xa', 'Justin Myles Holmes', [], 'justinholmes.eth'],
+                                [7, 1, [1, 2, 3], 'b', '', '0.1', '0xb', '', [266351073, 21018565, 1729569306, '0xt'], '']]
 
 
 def test_a_chain_that_cannot_be_read_leaves_the_graph_as_it_was(tmp_path):
@@ -202,6 +202,15 @@ def test_a_bearer_is_the_wikis_name_for_them_else_their_own_ens_name_and_else_no
     assert ss.ens_address('Émile.eth', call) == ''
 
 
+def test_a_holder_goes_by_the_ens_name_that_named_them_for_the_front_pages_boxes():
+    justin, griff, liar, stranger = '0x' + '4f' * 20, '0x' + '83' * 20, '0x' + '6c' * 20, '0x' + '12' * 20
+    call = ens_chain({'justinholmes.eth': justin, 'griff.eth': griff, 'someoneelse.eth': stranger},
+                     {griff: 'griff.eth', liar: 'someoneelse.eth', justin: 'whatever.eth'})
+    assert ss.named([justin, griff, liar], {'justinholmes.eth': 'Justin Myles Holmes'}, call) == {
+        justin: ('Justin Myles Holmes', 'justinholmes.eth'),   # the wiki's Primary ENS name, not the reverse record
+        griff: ('griff.eth', 'griff.eth')}                     # liar's own name points elsewhere: no name to find them by
+
+
 def test_the_wiki_says_whose_ens_name_is_whose():
     answer = {'query': {'results': {
         'Justin Myles Holmes': {'printouts': {'Primary ENS name': ['justinholmes.eth'], 'Has display name': ['Justin Myles Holmes']}},
@@ -226,4 +235,4 @@ def test_a_mint_or_a_bearer_that_cannot_be_looked_up_leaves_the_stones_as_they_w
         raise OSError('wiki down')
     g = graph()
     assert ss.into(g, str(tmp_path), call, wiki='https://pickipedia.xyz/', get=no_wiki) == 1
-    assert g['stones'] == {'1': [[4, 0, [1, 2, 3], '', '', '0.1', '0x' + 'ab' * 20, '', []]]}
+    assert g['stones'] == {'1': [[4, 0, [1, 2, 3], '', '', '0.1', '0x' + 'ab' * 20, '', [], '']]}

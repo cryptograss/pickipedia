@@ -477,7 +477,9 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( q );
 	}
 	// the two, and the record whose tracks the reader asked to see spread out between them (its "+n")
-	return '?' + new URLSearchParams( Object.assign( { a: first( v.a ), b: first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null,
+	// (a band at an end by its name: its picker nearest the other end is worked out again from it, in the graph of the day)
+	const ends = v.bands || [];
+	return '?' + new URLSearchParams( Object.assign( { a: ends[ 0 ] || first( v.a ), b: ends[ 1 ] || first( v.b ) }, v.rec !== undefined && G.music[ v.rec ] ? { rec: G.music[ v.rec ].key } : null,
 		v.turn ? { turn: v.turn } : null ) );                        // another turn of those between them (othersButton)
 }
 
@@ -612,6 +614,18 @@ function parse0( q ) {
 		}
 	}
 	const a = K.find( G, q.get( 'a' ) || q.get( 'from' ) || q.get( 'p' ) ), b = K.find( G, q.get( 'b' ) || q.get( 'to' ) );
+	// a band at either end, by its name (bandWay): where no picker has that name
+	const an = q.get( 'a' ) || q.get( 'from' ) || q.get( 'p' ), bn = q.get( 'b' ) || q.get( 'to' );
+	const ex = a !== null ? { ids: [ a ], band: '' } : bandEnd( an ), ey = b !== null ? { ids: [ b ], band: '' } : bandEnd( bn );
+	if ( ex && ey && ( ex.band || ey.band ) && ex.band !== ey.band ) {
+		const way = bandWay( ex, ey ), round = parseInt( q.get( 'turn' ) || '', 10 );
+		if ( way ) {
+			return Object.assign( way, round > 0 ? { turn: round } : null );
+		}
+	}
+	if ( a === null && ex && ex.band ) {
+		return { pg: ex.band, band: true };                          // a band alone, by its name: its own graph
+	}
 	if ( a === null ) {
 		return null;
 	}
@@ -4929,6 +4943,191 @@ function pieceScene( v ) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------
+ * A band at an end of a way, whole (Justin, #connectome, 20 Dec 2026, 23:36Z: "rather than choosing a specific picker
+ * _from_ the band, I'd rather see the whole band. So, the band's node as a sort of nucleas, with the members forking off
+ * of it. If the band has itself has a connection (ie, via a show or record) show that boldest. And if they only
+ * connections are through pickers, show all the pickers who have a connection. If it's just one connection, show it as
+ * a fork. If the only connection is through the band and not the pickers, still show the pickers as spokes off the
+ * band, wherever it appears"). The ways are K.bandWays'. Across the frame (top to bottom, upright) the band stands at
+ * its end, its members on plain ink spokes: those with a way of their own as far along as their way is long, the rest
+ * round the band on its outer side. The band's own way leaves the band itself, boldest, its first hop said by its own
+ * show or record. Each picker stands once, at as many hops from the other end as they are, on the lane of the first
+ * way to come by them, so ways that meet run on together and fork where they part. The other end is a picker, or a
+ * band drawn the same way round. A band typed second is drawn on the right, as it was asked.
+ * --------------------------------------------------------------------------------------------------------- */
+function bandWayScene( v ) {
+	// top to bottom where the reader asked for it (UP), or where the frame is a phone's, too narrow for a way across
+	const { W, H } = frame(), sc = newScene(), up = ( UP && !MINI ) || ( W < 560 && H > W );
+	const flip = !v.bands[ 0 ];                                      // the band on the right, as it was asked
+	const bx = K.bandPage( G, flip ? v.bands[ 1 ] : v.bands[ 0 ] );
+	const by = !flip && v.bands[ 1 ] ? K.bandPage( G, v.bands[ 1 ] ) : null;
+	const tip = flip ? v.a : v.b;                                     // the other end, where it is a picker
+	const r = K.bandWays( G, bx, by ? { band: by } : { id: tip } );
+	const across = up ? W : H, along = up ? H : W;
+	// the room between two lanes: across, a name under each circle; upright, a name's width beside the next
+	const gap = up ? Math.max( 56, Math.min( 110, ( across - 40 ) / Math.max( 1, r.ways.length ) ) ) : Math.max( 52, Math.min( 92, ( across - 80 ) / Math.max( 3, r.ways.length + 1 ) ) );
+	const room = Math.max( 1, Math.floor( ( across - ( up ? 40 : 60 ) ) / gap ) );   // lanes the frame has room for
+	const ways = r.ways.slice( 0, room ), unsaid = r.ways.length - ways.length;
+	const laneOf = new Map();
+	ways.forEach( ( w, i ) => {
+		const lane = i % 2 ? -Math.ceil( i / 2 ) : i / 2;
+		w.path.forEach( ( id ) => laneOf.has( id ) || laneOf.set( id, lane ) );
+		w.lane = laneOf.get( w.path[ 0 ] );
+	} );
+	const mine = new Set( r.members ), theirs = by ? new Set( K.bandMembers( G, by ).map( ( mb ) => mb.id ) ) : new Set();
+	const reached = new Set( ways.flatMap( ( w ) => w.path ) );
+	const hopsOf = ( id ) => r.hops.get( id );
+	const far = Math.max( 1, ...ways.map( ( w ) => ( w.from === 'band' ? hopsOf( w.path[ 0 ] ) + 1 : hopsOf( w.from ) + 1 ) ) );
+	const fanX = r.members.filter( ( id ) => !reached.has( id ) ), fanY = by ? [ ...theirs ].filter( ( id ) => !reached.has( id ) ) : [];
+	// how far in from its edge a band stands: its name under it whole, and its fan of members round its outer side with
+	// their names beside them (upright, the fan is over it and the names under each)
+	const fanR = ( n ) => ( n ? ( up ? Math.max( 64, Math.min( 96, n * 15 ) ) : Math.max( 84, Math.min( 150, n * 22 ) ) ) : 0 );
+	// (upright: a band at the bottom has its name under it, and its fan either side of that)
+	const inset = ( bd, fan, bottom ) => ( up ? ( fan.length ? fanR( fan.length ) + ( bottom ? 40 : 28 ) : 40 ) + ( bottom ? 36 : 0 ) :
+		Math.max( 76, wide( K.clip( bd.name, 30 ), FONT.subject ) / 2 + 12,
+			fan.length ? fanR( fan.length ) + Math.min( 124, Math.max( ...fan.map( ( id ) => wide( cut( first( id ), FONT.named, 120 ), FONT.named ) ) ) + 18 ) : 0 ) );
+	const tipIn = up ? ( flip ? 34 : 60 ) : Math.min( 150, wide( K.clip( first( tip ), NAME_MOST ), FONT.subject ) / 2 + 30 );
+	const outX = inset( bx, fanX, flip ), outY = by ? inset( by, fanY, !flip ) : tipIn;
+	const lo = by ? -1 : 0;                                          // the other end's band, a hop past its members
+	// a band's own hop is longer than a picker's, so what it stands on can be said on it
+	const ownX = r.ways.some( ( w ) => w.from === 'band' ) ? 1.7 : 1;
+	const ownY = by && ways.some( ( w ) => !theirs.has( w.path[ w.path.length - 1 ] ) ) ? 1.7 : 1;
+	const span = ( k ) => {                                          // how far along from the band, in hops, its own longer
+		let s = 0;
+		for ( let j = far; j > k; j-- ) {
+			s += j === far ? ownX : ( j === 0 && by ? ownY : 1 );
+		}
+		return s;
+	};
+	// along the frame: the band at its end (the left, or the top), the other end at the far one; flipped, the other way round
+	const pos = ( k, lane ) => {
+		const [ s, e ] = up ? [ 20 + ( flip ? outY : outX ), along - 16 - ( flip ? outX : outY ) ] : [ flip ? outY : outX, along - ( flip ? outX : outY ) ];
+		const f = span( k ) / span( lo ), a = Math.round( flip ? e - f * ( e - s ) : s + f * ( e - s ) ), c = Math.round( across / 2 + lane * gap );
+		return up ? { x: c, y: a } : { x: a, y: c };
+	};
+	// the frame's own edges, and the stage's buttons over it: no pill is said across them
+	const taken = [ { x1: -9999, x2: 4, y1: -9999, y2: 9999 }, { x1: W - 4, x2: 9999, y1: -9999, y2: 9999 }, { x1: -9999, x2: 9999, y1: -9999, y2: 4 },
+		{ x1: -9999, x2: 9999, y1: H - 4, y2: 9999 }, ...buttonsOver() ];
+	const keep = ( p, R, label, font ) => {
+		const w = label ? wide( label, font ) / 2 + 3 : 0;
+		taken.push( { x1: p.x - R - 4, x2: p.x + R + 4, y1: p.y - R - 4, y2: p.y + R + 4 } );
+		if ( label ) {
+			taken.push( { x1: p.x - w, x2: p.x + w, y1: p.y + R + 2, y2: p.y + R + 6 + tx( 18 ) } );
+		}
+	};
+	// the bands, each with its members round it on spokes: those on no way round its outer side
+	const nucleus = ( key, bd, at, fan, outward ) => {
+		sc.nodes.set( key, { stands: 'band', is: key, x: at.x, y: at.y, kind: 'band', o: 1, title: bd.name, span: '', count: K.bandMembers( G, bd ).length, eras: bd.eras.length } );
+		taken.push( { x1: at.x - 34, x2: at.x + 34, y1: at.y - 34, y2: at.y + 34 } );
+		const tw = wide( K.clip( bd.name, 30 ), FONT.subject ) / 2 + 4;
+		taken.push( { x1: at.x - tw, x2: at.x + tw, y1: at.y + 30, y2: at.y + 34 + tx( 19 ) } );
+		const n = fan.length, R = fanR( n );
+		fan.forEach( ( id, i ) => {
+			// round the band, on the side away from the way, each name further out still: beside it; upright, over it (or
+			// under it, either side of its name), the names out to the sides
+			let deg = n === 1 ? 0 : -72 + ( 144 * i ) / ( n - 1 );
+			if ( up ) {
+				deg = outward < 0 ? ( n === 1 ? -90 : -168 + ( 156 * i ) / ( n - 1 ) ) :
+					( n === 1 ? 40 : ( i < n / 2 ? 168 - ( 58 * i ) / Math.max( 1, Math.ceil( n / 2 ) - 1 ) : 12 + ( 58 * ( n - 1 - i ) ) / Math.max( 1, Math.floor( n / 2 ) - 1 ) ) );
+			}
+			const rad = ( deg * Math.PI ) / 180;
+			const dx = up ? Math.cos( rad ) * R : outward * Math.cos( rad ) * R, dy = Math.sin( rad ) * R;
+			const p = { x: Math.round( at.x + dx ), y: Math.round( at.y + dy ) };
+			const side = up ? ( dx < -R * 0.25 ? 'left' : ( dx > R * 0.25 ? 'right' : null ) ) : ( outward < 0 ? 'left' : 'right' );
+			const label = cut( first( id ), FONT.named, up ? Math.max( 60, ( side === 'left' ? p.x : W - p.x ) - 24 ) : 120 );
+			addNode( sc, id, p, 'named', Object.assign( { label, delay: 160 }, side ? { side } : { below: false } ) );
+			const w = wide( label, FONT.named ), r0 = R_OF( id );
+			taken.push( { x1: p.x - r0 - 4, x2: p.x + r0 + 4, y1: p.y - r0 - 4, y2: p.y + r0 + 4 },
+				side === 'left' ? { x1: p.x - r0 - 14 - w, x2: p.x - r0, y1: p.y - 10, y2: p.y + 10 } : side === 'right' ? { x1: p.x + r0, x2: p.x + r0 + 14 + w, y1: p.y - 10, y2: p.y + 10 } :
+					{ x1: p.x - w / 2, x2: p.x + w / 2, y1: p.y - r0 - 6 - tx( 18 ), y2: p.y - r0 } );
+		} );
+		return fan;
+	};
+	const spoke = ( key, id, bd, prefix ) => sc.lines.set( prefix + id, { a: key, b: 'p' + id, u: -1, v: id, tie: { played: false, tier: 0, w: 0.5, eras: [ bd.name ] },
+		stands: 'tie', hue: 'mb', w: lineWidth( { w: 0.5 } ), o: 0.95, role: 'spoke', c: id, delay: 120 } );
+	const X = pos( far, 0 );
+	nucleus( 'band', bx, X, fanX, flip ? 1 : -1 ).forEach( ( id ) => spoke( 'band', id, bx, 'sp' ) );
+	const Y = by ? pos( -1, 0 ) : null;
+	if ( by ) {
+		nucleus( 'band2', by, Y, fanY, flip ? -1 : 1 ).forEach( ( id ) => spoke( 'band2', id, by, 'sq' ) );
+	}
+	// everyone on a way, once: at their hops, on their lane
+	const at = new Map();
+	for ( const id of reached ) {
+		const p = pos( hopsOf( id ), laneOf.get( id ) ), end = !by && id === tip;
+		const label = end ? K.clip( first( id ), NAME_MOST ) : cut( first( id ), FONT.named, Math.min( 150, gap * ( up ? 0.95 : 2 ) ) );
+		at.set( id, p );
+		addNode( sc, id, p, end ? 'subject' : 'named', Object.assign( { label, below: true, delay: end ? 0 : 200 }, end ? { rabbit: true } : null ) );
+		keep( p, end ? 22 : R_OF( id ), label, end ? FONT.subject : FONT.named );
+	}
+	// the lines: spokes to members on a way; the band's own way boldest; every hop as its tie
+	const ownTie = ( bd, own, c ) => {
+		// the tie of the one of the band who is on its own music with c most, kept to that music alone
+		const set = new Set( own ), best = K.bandMembers( G, bd ).map( ( mb ) => mb.id ).map( ( id ) => ( { id, t: G.adj[ id ] && G.adj[ id ].get( c ) } ) )
+			.filter( ( x ) => x.t && x.t.ev.some( ( e ) => set.has( e.m ) ) ).sort( ( p, q ) => q.t.ev.filter( ( e ) => set.has( e.m ) ).length - p.t.ev.filter( ( e ) => set.has( e.m ) ).length )[ 0 ];
+		if ( !best ) {
+			return null;
+		}
+		// the band itself was there, billed: whoever of it its page only presumes on it, the band played it, and c with it
+		const ev = best.t.ev.filter( ( e ) => set.has( e.m ) ).map( ( e ) => Object.assign( {}, e, { how: Math.max( e.how, G.music[ e.m ].kind === 'show' ? K.STAGE : K.RECORD ) } ) );
+		return { u: best.id, tie: K.summarize( best.id, c, ev, G.music ) };
+	};
+	const said = [];                                                 // the hops to say, the boldest first
+	const yOwn = by ? K.bandOwn( G, by ) : [];
+	ways.forEach( ( w, i ) => {
+		const p = w.path;
+		if ( w.from === 'band' ) {
+			const o = ownTie( bx, r.own, p[ 0 ] ), tie = o ? o.tie : { played: true, tier: 1, w: 1, ev: [] };
+			sc.lines.set( 'own' + p[ 0 ], { a: 'band', b: 'p' + p[ 0 ], u: o ? o.u : -1, v: p[ 0 ], tie, stands: 'tie', w: lineWidth( tie ) + 2.5, o: 1, delay: 140 } );
+			if ( o ) {
+				said.push( { A: X, B: at.get( p[ 0 ] ), u: o.u, v: p[ 0 ], tie: o.tie, first: true } );
+			}
+		} else if ( !sc.lines.has( 'sp' + w.from ) ) {
+			spoke( 'band', w.from, bx, 'sp' );
+		}
+		p.slice( 1 ).forEach( ( id, k ) => {
+			const u = p[ k ], key = lineKey( u, id ), tie = G.adj[ u ].get( id );
+			if ( !sc.lines.has( key ) ) {
+				addLine( sc, u, id, tie, { delay: 220 + 40 * i } );
+				said.push( { A: at.get( u ), B: at.get( id ), u, v: id, tie, first: i === 0 } );
+			}
+		} );
+		const last = p[ p.length - 1 ];
+		if ( by && !sc.lines.has( 'sq' + last ) && !sc.lines.has( 'own2' + last ) ) {
+			if ( theirs.has( last ) ) {
+				spoke( 'band2', last, by, 'sq' );
+			} else {
+				const o = ownTie( by, yOwn, last ), tie = o ? o.tie : { played: true, tier: 1, w: 1, ev: [] };
+				sc.lines.set( 'own2' + last, { a: 'band2', b: 'p' + last, u: o ? o.u : -1, v: last, tie, stands: 'tie', w: lineWidth( tie ) + 2.5, o: 1, delay: 140 } );
+				if ( o ) {
+					said.push( { A: Y, B: at.get( last ), u: o.u, v: last, tie: o.tie, first: true } );
+				}
+			}
+		}
+	} );
+	// what each hop is, said on it where there's room: the band's own and the first way's first
+	said.sort( ( p, q ) => ( q.first ? 1 : 0 ) - ( p.first ? 1 : 0 ) ).forEach( ( s, i ) => {
+		const len = Math.hypot( s.B.x - s.A.x, s.B.y - s.A.y );
+		const roomy = up && Math.abs( s.B.x - s.A.x ) < 4 ? Math.min( W - 24, gap * 1.6 ) : len - 40;
+		if ( roomy > 40 ) {
+			sayHop( sc, { A: s.A, B: s.B, taken }, 0, 0, 1, s.u, s.v, s.tie, roomy, { delay: 260 + 30 * i, o: s.first ? 1 : 0.9 } );
+		}
+	} );
+	const bandLink = ( bd ) => h( 'a', { class: 'who', href: address( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
+		onclick: ( ev ) => inApp( ev, () => go( { pg: bd.name, band: true } ) ) }, bd.name );
+	const ends = [ bandLink( bx ), by ? bandLink( by ) : nameLink( tip ) ];
+	sc.upright = up;
+	sc.head = flip ? [ ends[ 1 ], ' and ', ends[ 0 ] ] : [ ends[ 0 ], ' and ', ends[ 1 ] ];
+	const own = ways.find( ( w ) => w.from === 'band' ), theirOwn = ways.filter( ( w ) => w.from !== 'band' ).length;
+	const ownEv = own ? sc.lines.get( 'own' + own.path[ 0 ] ).tie.ev[ 0 ] : null, ownSays = ownEv ? G.music[ ownEv.m ].kind : '';
+	sc.sub = [ h( 'b', null, K.plural( r.members.length, 'member' ) ), ' by its page' + ( by ? ' (' + bx.name + ')' : '' ),
+		...( own ? [ ' · ', h( 'b', null, 'the band’s own ' + ( ownSays === 'show' ? 'show' : 'music' ) + ' with ' + first( own.path[ 0 ] ) ), ', boldest' ] : [] ),
+		' · ', theirOwn ? K.plural( theirOwn, 'member' ) + ' with a way of their own' : 'no member with a way of their own',
+		...( unsaid > 0 ? [ ` · ${ unsaid } more not drawn, for room` ] : [] ) ];
+	return sc;
+}
+
+/* ------------------------------------------------------------------------------------------------------------
  * Two pieces of music, and what is between them (Justin, #connectome, 11 Dec 2026, 00:24Z: "if I click a line between
  * two records, I'd like to get a relationship graph of those records, rather than just getting centered on the picker
  * who was selected to represent that connection"). A line between two pieces stands for the pickers on both, and a
@@ -6888,7 +7087,7 @@ function show( quick, again ) {
 		svg.setAttribute( 'viewBox', kept.box );
 	} else {
 		turnNow = ( view.b !== undefined || view.x || twoView( view ) ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
-		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? ( view.band ? bandScene( view ) : pageScene( view ) ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
+		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? ( view.band ? bandScene( view ) : pageScene( view ) ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : view.bands ? bandWayScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
 		if ( cardOn( view ) && !col ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
@@ -6917,8 +7116,8 @@ function show( quick, again ) {
 	if ( !kept ) {
 		pathSay();
 	}
-	document.title = K.pageTitle( { challenge: !!GAME, a: view.way || view.walk || view.a === undefined || view.a === null ? '' : first( view.a ),
-		b: view.way || view.walk || view.b === undefined ? '' : first( view.b ), of: label( view ) } );
+	document.title = K.pageTitle( { challenge: !!GAME, a: view.way || view.walk || view.a === undefined || view.a === null ? '' : ( view.bands && view.bands[ 0 ] ) || first( view.a ),
+		b: view.way || view.walk || view.b === undefined ? '' : ( view.bands && view.bands[ 1 ] ) || first( view.b ), of: label( view ) } );
 	closeSheet();
 	closeDrop();
 	hush();
@@ -6957,7 +7156,8 @@ function carry( v ) {
 	if ( v.turn !== undefined && v.a === view.a && view.b === undefined && view.m === undefined ) {
 		return { a: v.a, turn: v.turn, keep: view.keep, by: view.by, via: view.via };   // another turn: the same way in
 	}
-	const here = view.m !== undefined ? ( scene.tagged || [] ) : [ view.a, view.b ].filter( ( x ) => x !== undefined );
+	// (a band's end of a way stands for the whole band, not the one of it the view keeps: only a picker's end comes along)
+	const here = view.m !== undefined ? ( scene.tagged || [] ) : [ view.a, view.b ].filter( ( x, k ) => x !== undefined && !( view.bands && view.bands[ k ] ) );
 	if ( v.m === undefined ) {
 		const keep = [ ...new Set( ( v.keep || [] ).concat( here ) ) ].filter( ( x ) => x !== v.a ).slice( 0, 3 );
 		return { a: v.a, keep, by: view.m };
@@ -9871,7 +10071,7 @@ function raise( all ) {
 	plainly = K.foldedNames( offered.map( ( x ) => [ x.label, x ] ) );
 	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
 	// offer it for "bela", and fill in its own spelling (Firefox shows the plain one in the list; Chromium both).
-	$( 'names' ).replaceChildren( ...offered.map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
+	$( 'names' ).replaceChildren( ...offered.filter( ( x ) => !x.quiet ).map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
 	modeSay();
 	lensBox();
 }
@@ -10726,6 +10926,38 @@ function found( box ) {
 }
 
 /**
+ * Who one end of a way stands for (bandWay): a picker, themselves; a band, everyone its page names, and its
+ * name. null for anything else: a song, a show, a record, the holder of a set stone who picks nowhere.
+ */
+function endOf( hit ) {
+	if ( hit && hit.a !== undefined && hit.b === undefined && hit.pg === undefined ) {
+		return { ids: [ hit.a ], band: '' };
+	}
+	const bd = hit && hit.band && hit.pg !== undefined ? K.bandPage( G, hit.pg ) : null;
+	return bd ? { ids: K.bandMembers( G, bd ).map( ( mb ) => mb.id ), band: bd.name } : null;
+}
+/** A band's end by a name an address gives: its page's name, or one it is billed as (K.bandPage). */
+function bandEnd( name ) {
+	return name ? endOf( { pg: ( K.bandPage( G, name ) || {} ).name, band: true } ) : null;
+}
+/**
+ * The way between two ends, a band at one of them or both (Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to
+ * be able to connect a group vector, such as a band, to another node"): the band whole (K.bandWays, bandWayScene). null
+ * where neither the band nor any of its members has a way to the other end.
+ */
+function bandWay( ex, ey ) {
+	const x = ex.band ? ex : ey, y = ex.band ? ey : ex, bd = K.bandPage( G, x.band );
+	const got = K.bandWays( G, bd, y.band ? { band: K.bandPage( G, y.band ) } : { id: y.ids[ 0 ] } );
+	if ( !got.ways.length ) {
+		return null;
+	}
+	// a band's end, for the view's own sake, by one of its members who is not the other end (the address names the band)
+	const one = ( e, not ) => ( e.band ? e.ids.find( ( id ) => id !== not ) : e.ids[ 0 ] );
+	const a = one( ex, ey.band ? -1 : ey.ids[ 0 ] ), b = one( ey, a );
+	return a !== undefined && b !== undefined ? { a, b, bands: [ ex.band, ey.band ] } : null;
+}
+
+/**
  * The two boxes, on the front page (Justin, #connectome, 21 Nov 2026, 01:56Z: "Let's get rid of the two text inputs
  * to find pickers at the top. Instead, under "explore", above the four pickers, let's have those boxes, but change
  * their default help text to "start with" and "find a path to (optional)""). They are filled in and then sent
@@ -10748,7 +10980,15 @@ function typed( ev ) {
 		return;
 	}
 	const one = x || y, other = x && y && y !== x ? y : null;
-	const next = one.a === undefined ? one : ( other && other.a !== undefined && other.a !== one.a ? { a: one.a, b: other.a } : { a: one.a } );
+	let next = one.a === undefined ? one : ( other && other.a !== undefined && other.a !== one.a ? { a: one.a, b: other.a } : { a: one.a } );
+	const ex = endOf( x ), ey = endOf( y );
+	if ( ex && ey && ( ex.band || ey.band ) && ex.band !== ey.band ) {
+		next = bandWay( ex, ey );
+		if ( !next ) {
+			note.textContent = `The connectome knows no way from ${ ex.band || first( ex.ids[ 0 ] ) } to ${ ey.band || first( ey.ids[ 0 ] ) } yet.`;
+			return;
+		}
+	}
 	note.textContent = '';
 	fromOracle = true;
 	document.body.classList.remove( 'challenge' );

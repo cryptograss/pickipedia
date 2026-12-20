@@ -2155,6 +2155,44 @@ test( 'who holds a show\'s stones, each once, and every stone one of them holds'
 	assert.deepEqual( K.holdersOf( K.build( Object.assign( {}, g, { stones: undefined } ) ), 0 ), [] );
 } );
 
+test( 'the boxes up top find whoever holds a set stone, by address and by ENS name', () => {
+	// Justin, #connectome, 20 Dec 2026, 19:54Z: "I'd like for the search boxes on the front page to also capture ENS
+	// names and addresses of merch holders."
+	const justin = '0x4f84b3650dbf651732a41647618e7ff94a633f09', griff = '0x839395e20bbb182fa440d08f850e6c7a8f6f0780';
+	const nobody = '0x6c9897f062cf821d759767c72d94e18e08320128', named = '0x' + '12'.repeat( 20 );
+	const g = {
+		people: [ [ 'Justin Myles Holmes', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Night' ], [ 'lma:x', 'show', 'Band', 'block 1', 'Tape' ],
+			[ 'arthel:show:0-2', 'show', 'Band', 'block 2', 'Other' ] ],
+		cast: [ [ [ 0, 'guitar' ] ], [ [ 1, 'bass' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 1, [] ], [ 2, 2, 1, [] ] ] ] ],
+		stones: {
+			0: [ [ 4, 0, [ 1, 2, 3 ], '', '', '0.1', justin.toUpperCase().replace( '0X', '0x' ), 'Justin Myles Holmes', [ 1, 1, 100, '0xt' ], 'JustinHolmes.eth' ] ],
+			1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', griff, 'griff.eth', [ 1, 1, 100, '0xt' ], 'griff.eth' ] ],
+			2: [ [ 11, 0, [ 4, 5, 6 ], '', '', '0.1', griff, 'griff.eth', [ 2, 2, 200, '0xu' ], 'griff.eth' ], [ 12, 0, [ 4, 5, 6 ], '', '', '0.1', nobody, '', [] ],
+				[ 13, 0, [ 4, 5, 6 ], '', '', '0.1', named, 'Somebody', [], '' ], [ 14, 0, [ 4, 5, 6 ], '', '', '0.1', '', '', [] ] ] }
+	};
+	const G = K.build( g ), by = new Map( K.catalogue( G ).map( ( x ) => [ x.label, x.view ] ) );
+	// a holder who picks is their own graph, by the wiki's ENS name for them and by the address, in any case
+	assert.deepEqual( by.get( 'justinholmes.eth' ), { a: 0 } );
+	assert.deepEqual( by.get( justin ), { a: 0 } );
+	// one who doesn't is the show of their newest stone, their card open; the tape folded into its night is the night
+	assert.deepEqual( by.get( 'griff.eth' ), { m: 2, hold: griff, card: true } );
+	assert.deepEqual( by.get( griff ), { m: 2, hold: griff, card: true } );
+	assert.deepEqual( K.stoneHolders( G ).find( ( x ) => x.holder === griff ).ens, 'griff.eth' );
+	// nobody's name but an address: by the address alone; a name the wiki gives, by that too; a stone with no address, nowhere
+	assert.deepEqual( by.get( nobody ), { m: 2, hold: nobody, card: true } );
+	assert.equal( by.has( '0x6c98…0128' ), false );
+	assert.deepEqual( by.get( 'Somebody' ), { m: 2, hold: named, card: true } );
+	assert.equal( K.stoneHolders( G ).length, 4 );
+	// a picker keeps their own name: a holder the wiki names the same is found by it as the picker
+	assert.deepEqual( by.get( 'Justin Myles Holmes' ), { a: 0 } );
+	// a graph with no stones, and one read before the build carried ENS names, find holders as before or not at all
+	assert.deepEqual( K.stoneHolders( K.build( Object.assign( {}, g, { stones: undefined } ) ) ), [] );
+	const old = K.build( Object.assign( {}, g, { stones: { 1: [ [ 9, 1, [ 1, 2, 3 ], '', '', '0.1', griff, 'griff.eth', [ 1, 1, 100, '0xt' ] ] ] } } ) );
+	assert.deepEqual( new Map( K.catalogue( old ).map( ( x ) => [ x.label, x.view ] ) ).get( 'griff.eth' ), { m: 0, hold: griff, card: true } );
+} );
+
 test( 'a show carries its set stones, and the other tapes of its night theirs; a record none', () => {
 	const g = {
 		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
@@ -2718,6 +2756,84 @@ test( 'a band\'s eras: vectors below everything played, its own words, and the b
 	assert.equal( band, K.bandPage( G, 'tmc' ) );
 	assert.equal( K.bandPage( G, 'Della Mae' ), null );
 	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
+} );
+
+test( 'a band at an end of a way, whole: its own way first, then each member\'s own, and the band found by the boxes', () => {
+	// Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to be able to connect a group vector, such as a band, to
+	// another node"; 23:36Z: "the band's node as a sort of nucleas, with the members forking off of it. If the band has
+	// itself has a connection (ie, via a show or record) show that boldest. And if they only connections are through
+	// pickers, show all the pickers who have a connection."
+	// The Xs: Bo and Ann (Bo first on its page). Their own night has Ann and a sit-in, Sid. Ann played a night of Cy's;
+	// Bo is on a CD of Cy's. Cy played with Jerry; so did Sid. Dee and Jerry are The Ys. A song's tape names "The Xs" too.
+	const g = {
+		people: [ [ 'Ann', 1, '' ], [ 'Bo', 1, '' ], [ 'Cy', 1, '' ], [ 'Jerry', 1, '' ], [ 'Dee', 1, '' ], [ 'Lone', 1, '' ], [ 'Sid', 1, '' ] ],
+		music: [ [ 'era:The Xs|', 'era', 'The Xs', '', 'The Xs (current)', 0, '', '', '' ],
+			[ 'lma:night', 'show', 'Cy', '2016-01-01', 'A night', 2, '', '', '' ],
+			[ 'discogs:1', 'record', 'Cy', '2010', 'A CD', 0, '', '', '' ],
+			[ 'lma:two', 'show', 'Jerry', '2017-01-01', 'Another night', 2, '', '', '' ],
+			[ 'era:The Ys|', 'era', 'The Ys', '', 'The Ys (current)', 0, '', '', '' ],
+			[ 'lma:xs', 'show', 'Xs', '2018-01-01', 'Their own night', 2, '', '', '' ],
+			[ 'lma:sid', 'show', 'Sid', '2019-01-01', 'Sid and Jerry', 2, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 1, '' ], [ 2, '' ] ], [ [ 2, '' ], [ 3, '' ] ], [ [ 3, '' ], [ 4, '' ] ],
+			[ [ 0, '' ], [ 6, '' ] ], [ [ 6, '' ], [ 3, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 2, 1, [] ] ] ], [ 0, 6, [ [ 5, 2, 1, [] ] ] ], [ 1, 2, [ [ 2, 1, 1, [] ] ] ],
+			[ 2, 3, [ [ 3, 2, 1, [] ] ] ], [ 3, 4, [ [ 4, 0, 1, [] ] ] ], [ 3, 6, [ [ 6, 2, 1, [] ] ] ] ],
+		bands: [ [ 'The Xs', '', -1, '', [ 'Xs' ], [ [ 1, 'bass', '', '' ], [ 0, 'guitar', '', '' ] ], [ 3 ], [ 0 ] ],
+			[ 'The Ys', '', -1, '', [], [ [ 3, 'guitar', '', '' ], [ 4, 'banjo', '', '' ] ], [], [ 4 ] ] ]
+	};
+	const G = K.build( g ), xs = K.bandPage( G, 'The Xs' ), ys = K.bandPage( G, 'The Ys' );
+	// its own music is what is billed to it, by a name it goes by; never a tape that only names it, nor a lineup
+	assert.deepEqual( K.bandOwn( G, xs ), [ 5 ] );
+	// and a night the build presumed its lineup on: billed to it, though its tape names none of it
+	const billed = K.build( Object.assign( {}, g, { presumed: { 1: [ 'The Xs', [ 0 ] ] } } ) );
+	assert.deepEqual( K.bandOwn( billed, K.bandPage( billed, 'The Xs' ) ), [ 1, 5 ] );
+	const to = ( y ) => K.bandWays( G, xs, y );
+	const said = ( r ) => r.ways.map( ( w ) => [ w.from, w.path ] );
+	// the band's own way first, by its own night to Sid; then each member's own, as near as each other, the louder first:
+	// Ann's by Cy's night, then Bo's by Cy's CD, though Bo comes first on the page. Ann's way is never the band's own
+	// night, and Bo's never goes by Ann; the two meet at Cy and go on as one
+	const toJerry = to( { id: 3 } );
+	assert.deepEqual( toJerry.members, [ 1, 0 ] );
+	assert.deepEqual( said( toJerry ), [ [ 'band', [ 6, 3 ] ], [ 0, [ 0, 2, 3 ] ], [ 1, [ 1, 2, 3 ] ] ] );
+	assert.deepEqual( [ ...toJerry.hops ], [ [ 6, 1 ], [ 3, 0 ], [ 0, 2 ], [ 2, 1 ], [ 1, 2 ] ] );
+	// nearer before louder: to Sid, the band's own night is the one hop; Ann and Bo are two and three away
+	assert.deepEqual( said( to( { id: 6 } ) ), [ [ 'band', [ 6 ] ], [ 0, [ 0, 2, 3, 6 ] ], [ 1, [ 1, 2, 3, 6 ] ] ] );
+	// a member at the other end: no hops, and nobody of the band comes by them
+	assert.deepEqual( said( to( { id: 0 } ) ), [ [ 0, [ 0 ] ] ] );
+	// band to band: down to their members, or to whoever is on their own music
+	assert.deepEqual( said( to( { band: ys } ) ), [ [ 'band', [ 6, 3 ] ], [ 0, [ 0, 2, 3 ] ], [ 1, [ 1, 2, 3 ] ] ] );
+	// nobody with a way: none
+	assert.deepEqual( to( { id: 5 } ).ways, [] );
+	// only the band's own way: still the band, and its members (who have none of their own) listed for their spokes
+	const only = K.build( Object.assign( {}, g, { ties: g.ties.filter( ( x ) => !( x[ 0 ] === 0 && x[ 1 ] === 2 ) && !( x[ 0 ] === 1 && x[ 1 ] === 2 ) ) } ) );
+	const r = K.bandWays( only, K.bandPage( only, 'The Xs' ), { id: 3 } );
+	assert.deepEqual( said( r ), [ [ 'band', [ 6, 3 ] ] ] );
+	assert.deepEqual( r.members, [ 1, 0 ] );
+	// a louder way before one already drawn: the band's own way goes by Pat on a CD of Pat's with Tom; Mo, of the band,
+	// could meet it at Pat, but Quin played with Tom on a stage, and that way is louder
+	const z = K.build( {
+		people: [ [ 'Tom', 1, '' ], [ 'Pat', 1, '' ], [ 'Quin', 1, '' ], [ 'Cal', 1, '' ], [ 'Mo', 1, '' ] ],
+		music: [ [ 'era:Zs|', 'era', 'Zs', '', 'Zs (current)', 0, '', '', '' ], [ 'lma:zs', 'show', 'Zs', '2018-01-01', 'Their night', 2, '', '', '' ],
+			[ 'lma:pc', 'show', 'Pat', '2018-02-01', 'Pat and Cal', 2, '', '', '' ], [ 'discogs:pt', 'record', 'Pat', '2010', 'A CD', 0, '', '', '' ],
+			[ 'lma:qt', 'show', 'Quin', '2018-03-01', 'Quin and Tom', 2, '', '', '' ], [ 'lma:mp', 'show', 'Mo', '2018-04-01', 'Mo and Pat', 2, '', '', '' ],
+			[ 'lma:mq', 'show', 'Mo', '2018-05-01', 'Mo and Quin', 2, '', '', '' ] ],
+		cast: [ [ [ 4, '' ] ], [ [ 4, '' ], [ 3, '' ] ], [ [ 1, '' ], [ 3, '' ] ], [ [ 1, '' ], [ 0, '' ] ], [ [ 2, '' ], [ 0, '' ] ], [ [ 4, '' ], [ 1, '' ] ], [ [ 4, '' ], [ 2, '' ] ] ],
+		ties: [ [ 3, 4, [ [ 1, 2, 1, [] ] ] ], [ 1, 3, [ [ 2, 2, 1, [] ] ] ], [ 0, 1, [ [ 3, 1, 1, [] ] ] ], [ 0, 2, [ [ 4, 2, 1, [] ] ] ], [ 1, 4, [ [ 5, 2, 1, [] ] ] ], [ 2, 4, [ [ 6, 2, 1, [] ] ] ] ],
+		bands: [ [ 'Zs', '', -1, '', [], [ [ 4, 'fiddle', '', '' ] ], [], [ 0 ] ] ]
+	} );
+	assert.deepEqual( said( K.bandWays( z, K.bandPage( z, 'Zs' ), { id: 0 } ) ), [ [ 'band', [ 3, 1, 0 ] ], [ 4, [ 4, 2, 0 ] ] ] );
+	// the boxes: the band as itself, offered; by its own name and the names it is billed as, found when typed but not
+	// offered; its lineups never found as records
+	const all = K.catalogue( G ), by = new Map( all.map( ( x ) => [ x.label, x ] ) );
+	assert.deepEqual( by.get( 'The Xs · band' ), { label: 'The Xs · band', view: { pg: 'The Xs', band: true } } );
+	assert.deepEqual( by.get( 'The Xs' ), { label: 'The Xs', view: { pg: 'The Xs', band: true }, quiet: true } );
+	assert.deepEqual( by.get( 'Xs' ).view, { pg: 'The Xs', band: true } );
+	assert.equal( all.some( ( x ) => /^The Xs \(current\)/.test( x.label ) ), false );
+	assert.deepEqual( by.get( 'Cy · live · 1 Jan 2016' ).view, { m: 1 }, 'a show is found as ever' );
+	// a picker of a band's name keeps it: the band is found as "· band"
+	const same = K.catalogue( K.build( Object.assign( {}, g, { people: g.people.map( ( p, i ) => ( i === 5 ? [ 'The Xs', 1, '' ] : p ) ) } ) ) );
+	assert.deepEqual( same.find( ( x ) => x.label === 'The Xs' ).view, { a: 5 } );
+	assert.deepEqual( same.find( ( x ) => x.label === 'The Xs · band' ).view, { pg: 'The Xs', band: true } );
 } );
 
 test( 'a band as an address names it, its lineups by their spans, and who is a step out from a lineup', () => {
