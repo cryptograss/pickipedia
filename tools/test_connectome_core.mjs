@@ -2758,35 +2758,70 @@ test( 'a band\'s eras: vectors below everything played, its own words, and the b
 	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
 } );
 
-test( 'a band at one end of a way, or both: the two of theirs nearest each other, and the band found by the boxes', () => {
+test( 'a band at an end of a way, whole: its own way first, then each member\'s own, and the band found by the boxes', () => {
 	// Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to be able to connect a group vector, such as a band, to
-	// another node. I just tried to do Uncle John's Band to Jerry Garcia, for example, and it just brings me to Uncle John's Band."
+	// another node"; 23:36Z: "the band's node as a sort of nucleas, with the members forking off of it. If the band has
+	// itself has a connection (ie, via a show or record) show that boldest. And if they only connections are through
+	// pickers, show all the pickers who have a connection."
+	// The Xs: Bo and Ann (Bo first on its page). Their own night has Ann and a sit-in, Sid. Ann played a night of Cy's;
+	// Bo is on a CD of Cy's. Cy played with Jerry; so did Sid. Dee and Jerry are The Ys. A song's tape names "The Xs" too.
 	const g = {
-		people: [ [ 'Ann', 1, '' ], [ 'Bo', 1, '' ], [ 'Cy', 1, '' ], [ 'Jerry', 1, '' ], [ 'Dee', 1, '' ], [ 'Lone', 1, '' ] ],
+		people: [ [ 'Ann', 1, '' ], [ 'Bo', 1, '' ], [ 'Cy', 1, '' ], [ 'Jerry', 1, '' ], [ 'Dee', 1, '' ], [ 'Lone', 1, '' ], [ 'Sid', 1, '' ] ],
 		music: [ [ 'era:The Xs|', 'era', 'The Xs', '', 'The Xs (current)', 0, '', '', '' ],
 			[ 'lma:night', 'show', 'Cy', '2016-01-01', 'A night', 2, '', '', '' ],
 			[ 'discogs:1', 'record', 'Cy', '2010', 'A CD', 0, '', '', '' ],
 			[ 'lma:two', 'show', 'Jerry', '2017-01-01', 'Another night', 2, '', '', '' ],
-			[ 'era:The Ys|', 'era', 'The Ys', '', 'The Ys (current)', 0, '', '', '' ] ],
-		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 1, '' ], [ 2, '' ] ], [ [ 2, '' ], [ 3, '' ] ], [ [ 3, '' ], [ 4, '' ] ] ],
-		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 2, 1, [] ] ] ], [ 1, 2, [ [ 2, 1, 1, [] ] ] ], [ 2, 3, [ [ 3, 2, 1, [] ] ] ], [ 3, 4, [ [ 4, 0, 1, [] ] ] ] ],
-		bands: [ [ 'The Xs', '', -1, '', [ 'Xs' ], [ [ 1, 'bass', '', '' ], [ 0, 'guitar', '', '' ] ], [], [ 0 ] ],
+			[ 'era:The Ys|', 'era', 'The Ys', '', 'The Ys (current)', 0, '', '', '' ],
+			[ 'lma:xs', 'show', 'Xs', '2018-01-01', 'Their own night', 2, '', '', '' ],
+			[ 'lma:sid', 'show', 'Sid', '2019-01-01', 'Sid and Jerry', 2, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 2, '' ] ], [ [ 1, '' ], [ 2, '' ] ], [ [ 2, '' ], [ 3, '' ] ], [ [ 3, '' ], [ 4, '' ] ],
+			[ [ 0, '' ], [ 6, '' ] ], [ [ 6, '' ], [ 3, '' ] ] ],
+		ties: [ [ 0, 1, [ [ 0, 0, 1, [] ] ] ], [ 0, 2, [ [ 1, 2, 1, [] ] ] ], [ 0, 6, [ [ 5, 2, 1, [] ] ] ], [ 1, 2, [ [ 2, 1, 1, [] ] ] ],
+			[ 2, 3, [ [ 3, 2, 1, [] ] ] ], [ 3, 4, [ [ 4, 0, 1, [] ] ] ], [ 3, 6, [ [ 6, 2, 1, [] ] ] ] ],
+		bands: [ [ 'The Xs', '', -1, '', [ 'Xs' ], [ [ 1, 'bass', '', '' ], [ 0, 'guitar', '', '' ] ], [ 3 ], [ 0 ] ],
 			[ 'The Ys', '', -1, '', [], [ [ 3, 'guitar', '', '' ], [ 4, 'banjo', '', '' ] ], [], [ 4 ] ] ]
 	};
-	const G = K.build( g ), xs = K.bandMembers( G, K.bandPage( G, 'The Xs' ) ).map( ( x ) => x.id );
-	assert.deepEqual( xs, [ 1, 0 ], 'in its page\'s order: Bo first' );
-	// both two hops from Jerry; Ann's way is on a stage all along, Bo's by a CD at its quietest: Ann's way, though Bo comes first
-	assert.deepEqual( K.nearestEnds( G, xs, [ 3 ] ), { a: 0, b: 3, hops: 2 } );
-	assert.deepEqual( K.nearestEnds( G, [ 3 ], xs ), { a: 3, b: 0, hops: 2 } );
-	// nearer beats louder: from Cy, one hop to either; then the louder, Ann's stage
-	assert.deepEqual( K.nearestEnds( G, xs, [ 2 ] ), { a: 0, b: 2, hops: 1 } );
-	// band to band: the two of theirs nearest each other
-	assert.deepEqual( K.nearestEnds( G, xs, K.bandMembers( G, K.bandPage( G, 'The Ys' ) ).map( ( x ) => x.id ) ), { a: 0, b: 3, hops: 2 } );
-	// never one picker at both ends: a band to one of its own is the way from a bandmate
-	assert.deepEqual( K.nearestEnds( G, xs, [ 0 ] ), { a: 1, b: 0, hops: 1 } );
-	// nobody of the one with a way to any of the other: no way
-	assert.equal( K.nearestEnds( G, xs, [ 5 ] ), null );
-	assert.equal( K.nearestEnds( G, [], [ 3 ] ), null );
+	const G = K.build( g ), xs = K.bandPage( G, 'The Xs' ), ys = K.bandPage( G, 'The Ys' );
+	// its own music is what is billed to it, by a name it goes by; never a tape that only names it, nor a lineup
+	assert.deepEqual( K.bandOwn( G, xs ), [ 5 ] );
+	// and a night the build presumed its lineup on: billed to it, though its tape names none of it
+	const billed = K.build( Object.assign( {}, g, { presumed: { 1: [ 'The Xs', [ 0 ] ] } } ) );
+	assert.deepEqual( K.bandOwn( billed, K.bandPage( billed, 'The Xs' ) ), [ 1, 5 ] );
+	const to = ( y ) => K.bandWays( G, xs, y );
+	const said = ( r ) => r.ways.map( ( w ) => [ w.from, w.path ] );
+	// the band's own way first, by its own night to Sid; then each member's own, as near as each other, the louder first:
+	// Ann's by Cy's night, then Bo's by Cy's CD, though Bo comes first on the page. Ann's way is never the band's own
+	// night, and Bo's never goes by Ann; the two meet at Cy and go on as one
+	const toJerry = to( { id: 3 } );
+	assert.deepEqual( toJerry.members, [ 1, 0 ] );
+	assert.deepEqual( said( toJerry ), [ [ 'band', [ 6, 3 ] ], [ 0, [ 0, 2, 3 ] ], [ 1, [ 1, 2, 3 ] ] ] );
+	assert.deepEqual( [ ...toJerry.hops ], [ [ 6, 1 ], [ 3, 0 ], [ 0, 2 ], [ 2, 1 ], [ 1, 2 ] ] );
+	// nearer before louder: to Sid, the band's own night is the one hop; Ann and Bo are two and three away
+	assert.deepEqual( said( to( { id: 6 } ) ), [ [ 'band', [ 6 ] ], [ 0, [ 0, 2, 3, 6 ] ], [ 1, [ 1, 2, 3, 6 ] ] ] );
+	// a member at the other end: no hops, and nobody of the band comes by them
+	assert.deepEqual( said( to( { id: 0 } ) ), [ [ 0, [ 0 ] ] ] );
+	// band to band: down to their members, or to whoever is on their own music
+	assert.deepEqual( said( to( { band: ys } ) ), [ [ 'band', [ 6, 3 ] ], [ 0, [ 0, 2, 3 ] ], [ 1, [ 1, 2, 3 ] ] ] );
+	// nobody with a way: none
+	assert.deepEqual( to( { id: 5 } ).ways, [] );
+	// only the band's own way: still the band, and its members (who have none of their own) listed for their spokes
+	const only = K.build( Object.assign( {}, g, { ties: g.ties.filter( ( x ) => !( x[ 0 ] === 0 && x[ 1 ] === 2 ) && !( x[ 0 ] === 1 && x[ 1 ] === 2 ) ) } ) );
+	const r = K.bandWays( only, K.bandPage( only, 'The Xs' ), { id: 3 } );
+	assert.deepEqual( said( r ), [ [ 'band', [ 6, 3 ] ] ] );
+	assert.deepEqual( r.members, [ 1, 0 ] );
+	// a louder way before one already drawn: the band's own way goes by Pat on a CD of Pat's with Tom; Mo, of the band,
+	// could meet it at Pat, but Quin played with Tom on a stage, and that way is louder
+	const z = K.build( {
+		people: [ [ 'Tom', 1, '' ], [ 'Pat', 1, '' ], [ 'Quin', 1, '' ], [ 'Cal', 1, '' ], [ 'Mo', 1, '' ] ],
+		music: [ [ 'era:Zs|', 'era', 'Zs', '', 'Zs (current)', 0, '', '', '' ], [ 'lma:zs', 'show', 'Zs', '2018-01-01', 'Their night', 2, '', '', '' ],
+			[ 'lma:pc', 'show', 'Pat', '2018-02-01', 'Pat and Cal', 2, '', '', '' ], [ 'discogs:pt', 'record', 'Pat', '2010', 'A CD', 0, '', '', '' ],
+			[ 'lma:qt', 'show', 'Quin', '2018-03-01', 'Quin and Tom', 2, '', '', '' ], [ 'lma:mp', 'show', 'Mo', '2018-04-01', 'Mo and Pat', 2, '', '', '' ],
+			[ 'lma:mq', 'show', 'Mo', '2018-05-01', 'Mo and Quin', 2, '', '', '' ] ],
+		cast: [ [ [ 4, '' ] ], [ [ 4, '' ], [ 3, '' ] ], [ [ 1, '' ], [ 3, '' ] ], [ [ 1, '' ], [ 0, '' ] ], [ [ 2, '' ], [ 0, '' ] ], [ [ 4, '' ], [ 1, '' ] ], [ [ 4, '' ], [ 2, '' ] ] ],
+		ties: [ [ 3, 4, [ [ 1, 2, 1, [] ] ] ], [ 1, 3, [ [ 2, 2, 1, [] ] ] ], [ 0, 1, [ [ 3, 1, 1, [] ] ] ], [ 0, 2, [ [ 4, 2, 1, [] ] ] ], [ 1, 4, [ [ 5, 2, 1, [] ] ] ], [ 2, 4, [ [ 6, 2, 1, [] ] ] ] ],
+		bands: [ [ 'Zs', '', -1, '', [], [ [ 4, 'fiddle', '', '' ] ], [], [ 0 ] ] ]
+	} );
+	assert.deepEqual( said( K.bandWays( z, K.bandPage( z, 'Zs' ), { id: 0 } ) ), [ [ 'band', [ 3, 1, 0 ] ], [ 4, [ 4, 2, 0 ] ] ] );
 	// the boxes: the band as itself, offered; by its own name and the names it is billed as, found when typed but not
 	// offered; its lineups never found as records
 	const all = K.catalogue( G ), by = new Map( all.map( ( x ) => [ x.label, x ] ) );
