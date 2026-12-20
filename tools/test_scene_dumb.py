@@ -6,6 +6,7 @@ Tests for scene_dumb.py. No network: calendars are strings here, and the wiki is
 """
 
 import datetime as dt
+import gzip
 import json
 import os
 import re
@@ -454,6 +455,95 @@ def test_a_schedule_framed_from_an_apps_script_is_read_by_the_rooms_pattern():
                               SHEET_PATTERN)
     assert missed["reader"] == "" and missed["notes"][:2] == [
         "an Apps Script schedule is framed in the page but did not read", "the room's own pattern met nothing on its page"]
+
+
+# Ruth Eckerd Hall's event list, as its carbonhouse site draws it (20 Dec 2026), cut to three nights and the
+# template its search box fills in the browser.
+CARBON = """<template id="search_events_template"><div class="eventItem entry small clearfix"><h3><a :href="data.full_url">{{decodeURI(data.name)}}</a></h3></div></template>
+<div class="eventList__wrapper list" id="list">
+<div class="eventItem entry holiday home featured clearfix">
+<div class="thumb"><a href="https://hall.example/events/detail/celtic-angels" title="More Info for Celtic Angels Christmas"><img src="x.png"/></a></div>
+<div class="info clearfix"><div class="date">
+<span class="m-date__singleDate"><span class="m-date__weekday">Sunday </span><span class="m-date__month">Dec </span><span class="m-date__day">20</span><span class="m-date__hour"> 7:00 PM</span></span></div>
+<div
+    class="location venue-2">
+    Nancy &amp; David Bilheimer Capitol Theatre</div>
+<h3
+    class="title  ">
+    <a href="https://hall.example/events/detail/celtic-angels" title="More Info">Celtic Angels Christmas</a></h3>
+<div class="buttons"><a href="https://secure.hall.example/1/2" class="tickets onsalenow ">Buy Tickets</a></div></div></div>
+<div class="eventItem entry clearfix">
+<div class="info clearfix"><div class="date"><span class="m-date__singleDate"><span class="m-date__weekday">Sunday </span><span class="m-date__month">Jan </span><span class="m-date__day">3</span><span class="m-date__hour"> 7:00 PM</span></span></div>
+<div class="location venue-2">Nancy &amp; David Bilheimer Capitol Theatre</div>
+<h3 class="title"><a href="/events/detail/donna-the-buffalo" title="More Info">Donna The Buffalo</a></h3>
+<div class="buttons"><a href="https://secure.hall.example/3/4" class="tickets soldout">Sold Out</a></div></div></div>
+<div class="eventItem entry clearfix">
+<div class="info clearfix"><div class="date"><span class="m-date__rangeFirst"><span class="m-date__month">Jan </span><span class="m-date__day">16</span></span> - <span class="m-date__rangeLast"><span class="m-date__month">Jan </span><span class="m-date__day">17</span></span></div>
+<div class="location venue-1">Ruth Eckerd Hall</div>
+<h3 class="title title-withTagline"><a href="https://hall.example/events/detail/nutcracker" title="More Info">The Nutcracker</a></h3>
+<h4 class="tagline">with the orchestra</h4></div></div>
+</div>"""
+
+
+def test_the_carbonhouse_event_list_names_each_nights_room():
+    entries = sd.read_carbonhouse(CARBON, D(2026, 12, 20), "https://hall.example/events")
+    assert [(e["start"], e["timed"], e["venue"], e["title"], e["url"], e["status"]) for e in entries] == [
+        (dt.datetime(2026, 12, 20, 19, 0), True, "Nancy & David Bilheimer Capitol Theatre", "Celtic Angels Christmas",
+         "https://hall.example/events/detail/celtic-angels", ""),
+        (dt.datetime(2027, 1, 3, 19, 0), True, "Nancy & David Bilheimer Capitol Theatre", "Donna The Buffalo",
+         "https://hall.example/events/detail/donna-the-buffalo", "sold out"),
+        # A run of days is laid on its first, and with no hour it is untimed.
+        (dt.datetime(2027, 1, 16, 0, 0), False, "Ruth Eckerd Hall", "The Nutcracker",
+         "https://hall.example/events/detail/nutcracker", "")]
+    net = FakeNet({"https://hall.example/events": CARBON})
+    got = sd.read_calendar(net, "https://hall.example/events", "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
+    assert got["reader"] == "carbonhouse" and len(got["entries"]) == 3 and got["notes"] == []
+
+
+def test_an_answer_gzipped_unasked_is_unpacked_and_so_is_a_copy_kept_from_before(tmp_path, open_door):
+    page = "<html><body>" + CARBON + "</body></html>"
+    pages = {"https://hall.example/events": gzip.compress(page.encode())}
+    net = sd.Net(tmp_path, budget=60, opener=FakeOpener(pages))
+    got = net.get("https://hall.example/events")
+    assert got.text == page
+    assert (tmp_path / "raw").exists() and not any(p.read_bytes()[:2] == sd.GZIP_MAGIC for p in (tmp_path / "raw").glob("*.bin"))
+    # A copy kept still gzipped, by the tool before this, reads as its page too.
+    assert sd.Fetched("u", "u", 200, "text/html", gzip.compress(b"<p>kept</p>"), "2026-12-20T00:00:00Z").text == "<p>kept</p>"
+    # Not gzipped, or only looking it, stays as it is; and an answer that would unpack past the limit is refused.
+    assert sd.inflated(b"<p>plain</p>") == b"<p>plain</p>" and sd.inflated(sd.GZIP_MAGIC + b"junk") == sd.GZIP_MAGIC + b"junk"
+    with pytest.raises(podcast_net.UnsafeFeedURL):
+        sd.inflated(gzip.compress(b"a" * 1000), most=100)
+
+
+LIST_PAGE = """<html><head>%s</head><body><h1>Fogartyville</h1>
+%s
+</body></html>"""
+LIST_PATTERN = r"^(?P<day>\d{2})\n(?P<mon>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?P<year>\d{4})\n(?P<title>[^\n]+)$"
+
+
+def listing(nights, next_url=""):
+    link = '<link rel="next" href="%s" />' % next_url if next_url else ""
+    return LIST_PAGE % (link, "".join("<div>%s</div><div>%s</div><h3>%s</h3>" % n for n in nights))
+
+
+def test_a_rooms_pattern_reads_its_lists_next_pages_while_they_are_inside_the_days_wanted():
+    one = "https://wslr.example/eventtype/fogartyville/"
+    two, three = one + "page/2/", one + "page/3/"
+    net = FakeNet({one: listing([("20", "Dec 2026", "Betty Fox Band"), ("02", "Jan 2027", "The Shaelyn Band")], "/eventtype/fogartyville/page/2/"),
+                   two: listing([("03", "Jan 2027", "Antsy McClain"), ("08", "Jan 2027", "David Wilcox")], three),
+                   three: listing([("09", "Jan 2027", "Claudia Schmidt")])})
+    got = sd.read_calendar(net, one, "America/New_York", D(2026, 12, 20), D(2027, 1, 2), LIST_PATTERN)
+    assert got["reader"] == "pattern" and got["notes"] == ["2 pages of the list"]
+    assert [e["title"] for e in got["entries"]] == ["Betty Fox Band", "The Shaelyn Band", "Antsy McClain", "David Wilcox"]
+    assert three not in net.asked and all(e["url"] == one for e in got["entries"])  # past the days wanted: not asked
+    # A next page that gives nothing is said, and what came before stands.
+    gone = FakeNet({one: listing([("20", "Dec 2026", "Betty Fox Band")], two)})
+    got = sd.read_calendar(gone, one, "America/New_York", D(2026, 12, 20), D(2027, 1, 2), LIST_PATTERN)
+    assert [e["title"] for e in got["entries"]] == ["Betty Fox Band"] and got["notes"] == ["page 2 of the list did not read"]
+    # A page that names itself as the next is read once.
+    looped = FakeNet({one: listing([("20", "Dec 2026", "Betty Fox Band")], one)})
+    got = sd.read_calendar(looped, one, "America/New_York", D(2026, 12, 20), D(2027, 1, 2), LIST_PATTERN)
+    assert len(got["entries"]) == 1 and got["notes"] == [] and looped.asked.count(one) == 1
 
 
 RHP = """<div class = "row"><div class = "col-12 eventWrapper rhpSingleEvent rhp-event__single-event--grid h-100 p-0">
