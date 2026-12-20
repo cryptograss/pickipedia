@@ -39,6 +39,9 @@ class MoodLinks {
 	public const PREFIX = 'Moods/';
 	public const INFIX = '/links/';
 
+	/** The ledgers stay where the Moods' pages are: Cryptograss:Moods/<mood>/links/<month>. */
+	public const NAMESPACE = 3000;  // NS_CRYPTOGRASS (LocalSettings.php)
+
 	/**
 	 * __NOMAGENTALINKS__ on a page: no "Linked from magenta" at its foot. For a page the messages about it don't
 	 * belong under, the Main Page first (Justin, #ramp, 11 Dec 2026).
@@ -56,7 +59,7 @@ class MoodLinks {
 	 * @return string|null
 	 */
 	public static function moodOf( int $namespace, string $dbKey ): ?string {
-		if ( $namespace !== Todo::NAMESPACE ) {
+		if ( $namespace !== self::NAMESPACE ) {
 			return null;
 		}
 		return preg_match( '#^Moods/([^/]+)/links/\d{4}-\d{2}$#', str_replace( ' ', '_', $dbKey ), $m )

@@ -40,7 +40,8 @@
 		"UploadComplete": "main",
 		"SkinTemplateNavigation::Universal": "main",
 		"LoginFormValidErrorMessages": "main",
-		"SidebarBeforeOutput": "main"
+		"SidebarBeforeOutput": "main",
+		"EditFilterMergedContent": "main"
 	},
 	"MessagesDirs": {
 		"PickiPediaContent": [

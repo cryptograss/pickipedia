@@ -3,7 +3,8 @@
  * <todo>: a to-do list kept as YAML, shown as a checklist.
  *
  * Each magenta Mood keeps a running list of what its people have to do at
- * Cryptograss:Moods/<slug>/todo (memory-lane services/todo.py), and magenta
+ * VersionControl:Todo/<slug> (memory-lane services/todo.py; until 20 Dec 2026 at
+ * Cryptograss:Moods/<slug>/todo, which now redirects), and magenta
  * shows it beside the Mood. It is YAML, so emergents can keep it current and
  * magenta can read it:
  *
@@ -34,10 +35,12 @@ class Todo {
 
 	public const MAGENTA = 'https://magenta.pickipedia.xyz';
 
-	/** Where Mood to-do lists live: Cryptograss:Moods/<mood>/todo. */
-	public const NAMESPACE = 3000;  // NS_CRYPTOGRASS (LocalSettings.php)
-	public const PREFIX = 'Moods/';
-	public const SUFFIX = '/todo';
+	/** Where Mood to-do lists live: VersionControl:Todo/<mood> (Justin, #ramp, 14-18 Dec 2026; moved 20 Dec). */
+	public const NAMESPACE = 3016;  // NS_VERSIONCONTROL (LocalSettings.php)
+	public const PREFIX = 'Todo/';
+
+	/** The kinds magenta reads as verify (todo_types.KINDS): one page each, linked. */
+	public const VERIFY_KINDS = [ 'verify', 'check', 'qa' ];
 
 	/**
 	 * Whether a page is a Mood's to-do list. Its edits come many an hour, from people,
@@ -50,8 +53,159 @@ class Todo {
 	 */
 	public static function isMoodList( int $namespace, string $dbKey ): bool {
 		return $namespace === self::NAMESPACE
-			&& str_starts_with( $dbKey, self::PREFIX ) && str_ends_with( $dbKey, self::SUFFIX )
-			&& strlen( $dbKey ) > strlen( self::PREFIX . self::SUFFIX );
+			&& str_starts_with( $dbKey, self::PREFIX ) && strlen( $dbKey ) > strlen( self::PREFIX );
+	}
+
+	/**
+	 * Why a save of a to-do list is refused, or [] if it isn't.
+	 *
+	 * A verify item ticks itself by the one page its link names (magenta's
+	 * todo_types.verified). Written by hand, one often named three pages and linked
+	 * one, or linked Special:VerifyBotEdits: the first page verified ticked it, and the
+	 * other two were never asked for again. So a verify item is one page, linked
+	 * (Justin, #ramp, 20 Dec 2026: "one page per todo item, and we need links ... so
+	 * that you are forced to provide exactly one link per item"). magenta writes them
+	 * that way from a ```verify block in a Mood (magenta:magent/verify-form).
+	 *
+	 * Only an open verify item this save adds or changes (its task or its link) is
+	 * read: the ones already there stay until someone touches them, and a tick, which
+	 * only marks an item done, always passes. And a list this save makes unreadable,
+	 * when it could be read before: Python's YAML takes a doubled key quietly, this
+	 * wiki's refuses the list, so magenta showed lists the wiki couldn't (five, found
+	 * 20 Dec 2026, the oldest broken since before 15 Nov).
+	 *
+	 * As magenta reads them (todo_types.verify_problem): a link is a page when it is
+	 * this wiki's address for one, Special: pages aside; [[names]] in the task are
+	 * compared with their first letter capitalised and underscores read as spaces.
+	 *
+	 * @param string|null $oldText The page as it was, or null if it's new.
+	 * @param string $newText The page as this save leaves it.
+	 * @param string $server This wiki's address, as in its links ("https://pickipedia.xyz").
+	 * @return string[] One line per problem, naming the item.
+	 */
+	public static function refusals( ?string $oldText, string $newText, string $server ): array {
+		$new = self::items( $newText );
+		if ( !is_array( $new ) ) {
+			return is_array( self::items( (string)$oldText ) ) ? [ $new ] : [];
+		}
+		$before = [];
+		foreach ( self::items( (string)$oldText ) ?: [] as $item ) {
+			$before[self::itemKey( $item )] = true;
+		}
+		$problems = [];
+		foreach ( $new as $item ) {
+			if ( !empty( $item['done'] ) || !in_array( strtolower( trim( (string)( $item['kind'] ?? '' ) ) ), self::VERIFY_KINDS, true )
+				|| isset( $before[self::itemKey( $item )] ) ) {
+				continue;
+			}
+			$problem = self::verifyProblem( $item, $server );
+			if ( $problem !== '' ) {
+				$problems[] = '"' . mb_strimwidth( trim( (string)$item['task'] ), 0, 80, '…' ) . '" ' . $problem;
+			}
+		}
+		return $problems;
+	}
+
+	/**
+	 * What's wrong with a verify item: '' if nothing.
+	 *
+	 * @param array $item
+	 * @param string $server
+	 * @return string
+	 */
+	public static function verifyProblem( array $item, string $server ): string {
+		$title = self::pageOf( is_scalar( $item['link'] ?? null ) ? (string)$item['link'] : '', $server );
+		if ( $title === null || stripos( $title, 'special:' ) === 0 ) {
+			return 'links no page (its link must be the address of the one page to verify)';
+		}
+		preg_match_all( '/\[\[([^\[\]|]+?)(?:\|[^\[\]]+?)?\]\]/', (string)( $item['task'] ?? '' ), $m );
+		foreach ( $m[1] as $named ) {
+			$named = self::normal( $named );
+			if ( $named !== '' && $named !== self::normal( $title ) ) {
+				return "names [[$named]] as well as the page it links";
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The page a link is this wiki's address for, or null.
+	 *
+	 * @param string $link
+	 * @param string $server
+	 * @return string|null
+	 */
+	public static function pageOf( string $link, string $server ): ?string {
+		$link = trim( $link );
+		$base = rtrim( $server, '/' );
+		if ( str_starts_with( $link, $base . '/wiki/' ) ) {
+			$title = strtok( substr( $link, strlen( $base . '/wiki/' ) ), '#?' );
+		} elseif ( str_starts_with( $link, $base . '/index.php?' ) ) {
+			parse_str( (string)parse_url( $link, PHP_URL_QUERY ), $query );
+			$title = is_string( $query['title'] ?? null ) ? $query['title'] : '';
+		} else {
+			return null;
+		}
+		$title = trim( str_replace( '_', ' ', rawurldecode( (string)$title ) ) );
+		return $title === '' ? null : $title;
+	}
+
+	/**
+	 * A title as the lists compare them: spaces for underscores, one space each, its first letter capitalised.
+	 *
+	 * @param string $title
+	 * @return string
+	 */
+	private static function normal( string $title ): string {
+		$title = trim( preg_replace( '/\s+/u', ' ', str_replace( '_', ' ', $title ) ) );
+		return $title === '' ? '' : mb_strtoupper( mb_substr( $title, 0, 1 ) ) . mb_substr( $title, 1 );
+	}
+
+	/**
+	 * An item, as far as whether a save changed it: its task and its link.
+	 *
+	 * @param array $item
+	 * @return string
+	 */
+	private static function itemKey( array $item ): string {
+		$field = static fn ( string $key ) => is_scalar( $item[$key] ?? null ) ? trim( (string)$item[$key] ) : '';
+		return $field( 'task' ) . "\n" . $field( 'link' );
+	}
+
+	/**
+	 * The items of every <todo> on a page, as arrays with a task: [] if it has none, or
+	 * why its YAML can't be read.
+	 *
+	 * @param string $wikitext
+	 * @return array[]|string
+	 */
+	public static function items( string $wikitext ) {
+		$items = [];
+		preg_match_all( '#<todo>(.*?)</todo>#is', $wikitext, $blocks );
+		foreach ( $blocks[1] as $block ) {
+			try {
+				$parsed = Yaml::parse( trim( $block ) );
+			} catch ( ParseException $e ) {
+				$line = $e->getParsedLine();
+				return 'leaves the list unreadable' . ( $line > 0 ? " at line $line of its YAML" : '' ) . ': '
+					. $e->getMessage();
+			}
+			if ( $parsed === null ) {
+				continue;
+			}
+			if ( !is_array( $parsed ) || !array_is_list( $parsed ) ) {
+				return 'leaves the list unreadable: its YAML should be a list, each item starting "- task: ..."';
+			}
+			foreach ( $parsed as $raw ) {
+				if ( is_string( $raw ) ) {
+					$raw = [ 'task' => $raw ];
+				}
+				if ( is_array( $raw ) && is_scalar( $raw['task'] ?? null ) && trim( (string)$raw['task'] ) !== '' ) {
+					$items[] = $raw;
+				}
+			}
+		}
+		return $items;
 	}
 
 	/**
@@ -196,7 +350,7 @@ class Todo {
 	 * Mood whose list this is; anything else, a page here.
 	 *
 	 * @param string $link The link field.
-	 * @param string $pageTitle The page the list is on, prefixed ("Cryptograss:Moods/x/todo").
+	 * @param string $pageTitle The page the list is on, prefixed ("VersionControl:Todo/x").
 	 * @param callable $pageUrl string $title -> ?string, for a page here.
 	 * @return string|null
 	 */
@@ -205,7 +359,9 @@ class Todo {
 			return $link;
 		}
 		if ( preg_match( '/^#m-[0-9a-f-]{8,36}$/i', $link ) ) {
-			$slug = preg_match( '#^Cryptograss:Moods/([^/]+)/todo$#i', str_replace( '_', ' ', $pageTitle ), $m )
+			$at = str_replace( '_', ' ', $pageTitle );
+			$slug = preg_match( '#^VersionControl:Todo/([^/]+)$#i', $at, $m )
+				|| preg_match( '#^Cryptograss:Moods/([^/]+)/todo$#i', $at, $m )
 				? rawurlencode( $m[1] ) : null;
 			return $slug ? self::MAGENTA . "/moods/$slug/" . $link : null;
 		}

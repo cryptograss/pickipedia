@@ -8,7 +8,7 @@
 	"pickipediacontent-desc": "Article styling and Lua modules for PickiPedia, kept in the repository rather than on wiki pages",
 	"pickipediacontent-rcfilters-todo-title": "Mood to-do lists",
 	"pickipediacontent-rcfilters-todo-label": "Mood to-do lists",
-	"pickipediacontent-rcfilters-todo-description": "Edits to the Moods' to-do lists (Cryptograss:Moods/…/todo): many an hour, and magenta shows each Mood its own. Hidden unless chosen.",
+	"pickipediacontent-rcfilters-todo-description": "Edits to the Moods' to-do lists (VersionControl:Todo/…): many an hour, and magenta shows each Mood its own. Hidden unless chosen.",
 	"pickipediacontent-rcfilters-todo-showhide": "$1 Mood to-do lists",
 	"pickipediacontent-rcfilters-nottodo-label": "Everything else",
 	"pickipediacontent-rcfilters-nottodo-description": "Every edit but those to the Moods' to-do lists.",
@@ -130,5 +130,6 @@
 	"pickipediacontent-onstage-offline": "no connection",
 	"pickipediacontent-search-bacon": "$1 has no page here yet, but is on the bacon graph.",
 	"pickipediacontent-search-bacon-open": "⤢ Open the graph",
-	"pickipediacontent-sidebar-magenta": "magenta"
+	"pickipediacontent-sidebar-magenta": "magenta",
+	"pickipediacontent-todo-refused": "This to-do list wasn't saved: $1. A verify item is one page, its link that page's address. To ask for several pages, write a <code>```verify</code> block in the Mood, one line per page (<code>Page title: what changed</code>), and magenta adds an item for each; or give each page an item of its own."
 }

@@ -20,7 +20,7 @@ function check( string $name, bool $ok, string $detail = '' ): void {
 	echo ( $ok ? '  ok   ' : '  FAIL ' ) . $name . ( !$ok && $detail ? "\n       $detail" : '' ) . "\n";
 }
 
-$page = 'Cryptograss:Moods/magenta-interface/todo';
+$page = 'VersionControl:Todo/magenta-interface';
 $hrefFor = static fn ( string $link ) => Todo::hrefFrom( $link, $page,
 	static fn ( string $title ) => '/wiki/' . str_replace( ' ', '_', $title ) );
 
@@ -84,7 +84,10 @@ check( 'a message link elsewhere has no Mood to go to',
 check( 'a namespaced thread (#interfaces.threads) is linked in magenta',
 	Todo::hrefFrom( '#interfaces.threads', 'Cryptograss:Moods/interfaces/todo', static fn ( $t ) => null )
 	=== 'https://magenta.pickipedia.xyz/moods/interfaces.threads/' );
-check( 'a namespaced thread to-do list is one too', Todo::isMoodList( 3000, 'Moods/interfaces.threads/todo' ) );
+check( 'a namespaced thread to-do list is one too', Todo::isMoodList( 3016, 'Todo/interfaces.threads' ) );
+check( 'a message on a list at its old title is linked in its Mood still',
+	Todo::hrefFrom( '#m-0f132ada', 'Cryptograss:Moods/ramp/todo', static fn ( $t ) => null )
+	=== 'https://magenta.pickipedia.xyz/moods/ramp/#m-0f132ada' );
 
 // The live page's list, as it was written (fixture beside this test, when present).
 $live = __DIR__ . '/todo-fixture.yaml';
@@ -101,14 +104,83 @@ check( 'code is still escaped', str_contains( $coded, '<code>&lt;b&gt;</code>' )
 check( 'each item has its anchor', str_contains( $coded, 'id="todo-make-a-secret-openssl-rand-hex-32"' ), $coded );
 
 // Which pages Recent Changes hides as Mood to-do lists (Hooks::onChangesListSpecialPageStructuredFilters).
-check( 'a Mood to-do list is one', Todo::isMoodList( 3000, 'Moods/magenta-interface/todo' ) );
-check( 'not in another namespace', !Todo::isMoodList( 0, 'Moods/magenta-interface/todo' )
-	&& !Todo::isMoodList( 3001, 'Moods/magenta-interface/todo' ) );
-check( "not a Mood's other pages, nor Moods itself", !Todo::isMoodList( 3000, 'Moods/magenta-interface' )
-	&& !Todo::isMoodList( 3000, 'Moods/Dials' ) && !Todo::isMoodList( 3000, 'Moods' )
-	&& !Todo::isMoodList( 3000, 'Moods/todo' ) );
-check( 'not a page that only ends in todo', !Todo::isMoodList( 3000, 'Moods/x/todos' )
-	&& !Todo::isMoodList( 3000, 'Emergents/Magent/todo' ) );
+check( 'a Mood to-do list is one', Todo::isMoodList( 3016, 'Todo/magenta-interface' ) );
+check( 'not in another namespace', !Todo::isMoodList( 0, 'Todo/magenta-interface' )
+	&& !Todo::isMoodList( 3017, 'Todo/magenta-interface' ) );
+check( "not VersionControl's other pages, nor Todo itself", !Todo::isMoodList( 3016, 'Contemplations/Whirly' )
+	&& !Todo::isMoodList( 3016, 'Todo/' ) && !Todo::isMoodList( 3016, 'Todo' ) );
+check( 'not the old title, which redirects', !Todo::isMoodList( 3000, 'Moods/magenta-interface/todo' ) );
+
+// What a save of a list may not do (Todo::refusals, for Hooks::onEditFilterMergedContent).
+$server = 'https://pickipedia.xyz';
+$wrap = static fn ( string $yaml ) => "What people here have been left to do.\n\n<todo>\n" . rtrim( $yaml ) . "\n</todo>\n";
+$old = $wrap( <<<'YAML'
+- task: "Verify [[Cryptograss:Mood]] and [[Cryptograss:Emergents/Index]]"
+  who: justin
+  kind: verify
+  link: https://pickipedia.xyz/Special:VerifyBotEdits
+- task: Merge pickipedia#163
+  kind: merge
+  link: https://github.com/cryptograss/pickipedia/pull/163
+YAML );
+$good = <<<'YAML'
+- task: "Verify [[Cryptograss:Moods/Instructions]]: the to-do bullet"
+  who: justin
+  kind: verify
+  link: https://pickipedia.xyz/wiki/Cryptograss:Moods/Instructions
+
+YAML;
+$addTo = static fn ( string $page, string $yaml ) => str_replace( '</todo>', $yaml . '</todo>', $page );
+$refused = static fn ( ?string $before, string $after ) => Todo::refusals( $before, $after, $server );
+
+check( 'one page, linked: saved', $refused( $old, $addTo( $old, $good ) ) === [] );
+check( 'a link by index.php?title= is a page too', $refused( $old, $addTo( $old,
+	"- task: Verify the Mood page\n  kind: verify\n  link: https://pickipedia.xyz/index.php?title=Cryptograss:Mood&diff=1\n" ) ) === [] );
+check( 'a [[name]] matching the link, as underscores and a small first letter, is the same page',
+	$refused( $old, $addTo( $old, "- task: \"Verify [[cryptograss:Moods/ramp/Plan]]\"\n  kind: Verify\n"
+		. "  link: https://pickipedia.xyz/wiki/Cryptograss:Moods/ramp/Plan#Section_3\n" ) ) === [] );
+$two = $refused( $old, $addTo( $old, "- task: \"Verify [[Cryptograss:Mood]] and [[Cryptograss:Emergents/Index]]: the todo path\"\n"
+	. "  kind: verify\n  link: https://pickipedia.xyz/wiki/Cryptograss:Mood\n" ) );
+check( 'two pages named, one linked: refused, naming the other',
+	count( $two ) === 1 && str_contains( $two[0], '[[Cryptograss:Emergents/Index]]' ), json_encode( $two ) );
+$none = $refused( $old, $addTo( $old, "- task: Verify the three pages\n  kind: verify\n"
+	. "  link: https://pickipedia.xyz/wiki/Special:VerifyBotEdits\n" ) );
+check( 'linking Special:VerifyBotEdits: refused', count( $none ) === 1 && str_contains( $none[0], 'links no page' ),
+	json_encode( $none ) );
+check( 'no link at all: refused', count( $refused( $old, $addTo( $old, "- task: Verify it\n  kind: verify\n" ) ) ) === 1 );
+check( 'a bare title is no address: refused (magenta can\'t tick it)',
+	count( $refused( $old, $addTo( $old, "- task: Verify it\n  kind: verify\n  link: Cryptograss:Mood\n" ) ) ) === 1 );
+check( "another wiki's address: refused",
+	count( $refused( $old, $addTo( $old, "- task: Verify it\n  kind: verify\n  link: https://en.wikipedia.org/wiki/Mood\n" ) ) ) === 1 );
+check( 'the bad items already there stay, and the list can be edited around them',
+	$refused( $old, str_replace( 'Merge pickipedia#163', 'Merge pickipedia#163 now', $old ) ) === [] );
+check( 'a tick on a bad item already there passes',
+	$refused( $old, str_replace( "VerifyBotEdits\n", "VerifyBotEdits\n  done: true\n", $old ) ) === [] );
+check( 'changing a bad item already there is a new item: refused', count( $refused( $old,
+	str_replace( 'and [[Cryptograss:Emergents/Index]]"', 'and [[Cryptograss:Emergents/Index]], again"', $old ) ) ) === 1 );
+check( 'a bad item added done is no ask: saved', $refused( $old, $addTo( $old,
+	"- task: Verify it all\n  kind: verify\n  link: https://pickipedia.xyz/wiki/Special:VerifyBotEdits\n  done: true\n" ) ) === [] );
+check( 'check and qa are verify too, as magenta reads them', count( $refused( $old, $addTo( $old,
+	"- task: Verify it\n  kind: QA\n" ) ) ) === 1 && count( $refused( $old, $addTo( $old, "- task: Verify it\n  kind: check\n" ) ) ) === 1 );
+check( 'other kinds are not read', $refused( $old, $addTo( $old,
+	"- task: \"Review [[A]] and [[B]]\"\n  kind: review\n  link: https://github.com/x/y/pull/1\n" ) ) === [] );
+check( 'a new list is read whole', count( $refused( null, $wrap( "- task: Verify it\n  kind: verify\n" ) ) ) === 1
+	&& $refused( null, $wrap( $good ) ) === [] );
+$broken = $refused( $old, str_replace( "  kind: merge\n", "  kind: merge\n  kind: merge\n", $old ) );
+check( 'a doubled key, which Python reads and this wiki refuses: refused',
+	count( $broken ) === 1 && str_contains( $broken[0], 'unreadable' ) && str_contains( $broken[0], 'Duplicate key' ),
+	json_encode( $broken ) );
+check( 'a list already unreadable may still be edited, to mend it',
+	$refused( $wrap( "- task: x\n  done: true\n  done: true\n" ), $wrap( "- task: x\n  done: true\n  done: true\n- task: y\n" ) ) === [] );
+check( 'a page with no list: nothing to refuse', $refused( null, "#REDIRECT [[VersionControl:Todo/emergence]]" ) === [] );
+
+// The lists as they are, when fixtures are given: every one reads, and saving it unchanged is never refused.
+foreach ( glob( getenv( 'TODO_LISTS' ) ? getenv( 'TODO_LISTS' ) . '/*.wiki' : '/nonexistent/*' ) as $file ) {
+	$text = file_get_contents( $file );
+	$problems = $refused( $text, $text );
+	check( 'as it is: ' . basename( $file ), is_array( Todo::items( $text ) ) && $problems === [],
+		is_string( Todo::items( $text ) ) ? Todo::items( $text ) : json_encode( $problems ) );
+}
 
 echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures FAILED\n";
 exit( $failures === 0 ? 0 : 1 );
