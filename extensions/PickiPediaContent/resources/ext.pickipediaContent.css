@@ -875,6 +875,7 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	width: .7em;
 	height: .7em;
 	margin-right: .25em;
+	border: 1px solid var( --scene-ink ); /* the square's edge meets 3:1 on the page wherever its colour doesn't (gold on white is about 2:1) */
 	border-radius: 2px;
 	vertical-align: -.02em;
 	box-sizing: border-box;
