@@ -2897,6 +2897,22 @@ export function pageTitle( v ) {
 }
 
 /**
+ * Whose a song is, to go under its name where the song stands in the middle (Justin, #connectome, 20 Dec 2026,
+ * 05:28Z: "when the center node is a song ... let's show the musician whose record it's from, or, if a show, the
+ * project whose show it is, in parentheses on a second line"). m: the record or the show the song is off. The
+ * artist a record is credited to; for a show, the act it is billed to (actsOf), else the show's own artist. ''
+ * where no source says, and for "Various", Discogs' word for a compilation: no one's.
+ */
+export function songOf( G, m ) {
+	if ( !m ) {
+		return '';
+	}
+	const act = m.kind === 'show' ? ( actsOf( G, m.id )[ 0 ] || {} ).title : '';
+	const whose = String( act || m.artist || '' ).trim();
+	return /^various( artists)?$/i.test( whose ) ? '' : whose;
+}
+
+/**
  * A record as a line names it: its title and whose it is. "It says 'a track on Vowel Sounds' - it needs to say
  * the artist's name as well" (Justin, #connectome, 19 Nov 2026): a track on Vowel Sounds by Justin Myles Holmes.
  */
