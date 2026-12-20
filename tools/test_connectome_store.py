@@ -1139,8 +1139,6 @@ def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path, capsys):
     # the spelling no page gives yet is a candidate, beside the picker it may be; the two on one stage never are
     groups = S.spelling_candidates(c)
     assert groups == [[("Max Flansburg", ["lma:t1", "lma:t2"]), ("Max Flasburg", ["lma:t3"])]]
-    page = S.spellings_page(groups + [[("A <b>", ["lma:x&y"]), ("A <c>", ["lma:z"])]], written="now")
-    assert "<code>also_spelled=Max Flasburg</code>" in page and "A &lt;b&gt;" in page and "x&amp;y" in page and "<b>" not in page
 
 
 # ---- nobody is on a stage after the day they died (Justin, #connectome, 20 Dec 2026, 01:19Z) ----

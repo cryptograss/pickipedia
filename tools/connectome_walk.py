@@ -255,8 +255,37 @@ def wiki_editor(wiki, user, password, opener=None, sleep=time.sleep):
         if done.get("result") != "Success":
             raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
         return done.get("newrevid")
+
+    def rewrite(title, change, summary):
+        """A page's text changed by change(text) -> the new text, or None for no change: the new revision's id, or
+        None where nothing was saved. A page that doesn't exist yet is read as empty and made. Saved against the
+        revision it was read at, at least SETTLED seconds old (as swap is), so an edit made meanwhile is never
+        written over: the wiki refuses, and a later run reads the page afresh. A bot edit, so a writer that may
+        come back to a page each time what it says changes keeps out of Recent changes' first view."""
+        login()
+        for again in (True, False):
+            data = call({"action": "query", "titles": title, "prop": "revisions", "rvprop": "content|ids|timestamp",
+                         "rvslots": "main", "curtimestamp": "1"})
+            page = (data.get("query", {}).get("pages") or [{}])[0]
+            rev = (page.get("revisions") or [None])[0]
+            if not rev or since(rev["timestamp"], data["curtimestamp"]) >= SETTLED:
+                break
+            if not again:
+                raise RuntimeError("the page was edited a moment ago, and again; it waits")
+            sleep(SETTLED - since(rev["timestamp"], data["curtimestamp"]) + 0.5)
+        text = change(rev["slots"]["main"]["content"] if rev else "")
+        if text is None:
+            return None
+        token = call({"action": "query", "meta": "tokens", "type": "csrf"})["query"]["tokens"]["csrftoken"]
+        base = {"baserevid": rev["revid"], "basetimestamp": rev["timestamp"], "nocreate": "1"} if rev else {"createonly": "1"}
+        done = call(dict({"action": "edit", "title": title, "text": text, "summary": summary, "bot": "1", "assert": "user",
+                          "starttimestamp": data["curtimestamp"], "token": token}, **base), post=True).get("edit", {})
+        if done.get("result") != "Success":
+            raise RuntimeError("the wiki did not save it (" + str(done.get("result") or done.get("code") or "no result") + ")")
+        return done.get("newrevid", rev["revid"] if rev else None)
     prepend.swap = swap
     prepend.talk = talk
+    prepend.rewrite = rewrite
     # For another Artificial Dumb that writes as this login does (album_art.py): the same session, asked its own way.
     prepend.api, prepend.call, prepend.login, prepend.opener = api, call, login, opener
     return prepend

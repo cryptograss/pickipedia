@@ -1403,11 +1403,17 @@ def spelling_candidates(db):
     """Names the tapes may spell one picker by, for a person to look at: [[(name, its tapes), ...]], each group the
     most-taped spelling first. Two names are one group's when their letters are close (difflib, 0.85 and over), they
     are on tapes of one act, and never on one tape together: two names on one stage are two pickers."""
+    return candidate_groups(db.execute(
+        "SELECT c.person, c.target, t.artist FROM credits c JOIN targets t ON t.id = c.target "
+        f"WHERE c.source_kind = 'LMA' AND c.scope IN ({','.join('?' * len(ON_A_STAGE))})", ON_A_STAGE))
+
+
+def candidate_groups(seen):
+    """spelling_candidates' groups, of (person, tape, the tape's act) as the caller has them: the store's names, or
+    the graph's (connectome_spellings.py, for a picker's talk page)."""
     import difflib
     tapes, acts = {}, {}
-    for person, target, artist in db.execute(
-            "SELECT c.person, c.target, t.artist FROM credits c JOIN targets t ON t.id = c.target "
-            f"WHERE c.source_kind = 'LMA' AND c.scope IN ({','.join('?' * len(ON_A_STAGE))})", ON_A_STAGE):
+    for person, target, artist in seen:
         tapes.setdefault(person, set()).add(target)
         acts.setdefault(person, set()).add((artist or "").casefold())
     names = sorted(tapes)
@@ -1430,33 +1436,6 @@ def spelling_candidates(db):
         groups.setdefault(top(n), []).append(n)
     return sorted(([(n, sorted(tapes[n])) for n in sorted(g, key=lambda n: (-len(tapes[n]), n))]
                    for g in groups.values() if len(g) > 1), key=lambda g: g[0][0])
-
-
-def spellings_page(groups, wiki="https://pickipedia.xyz/", written=""):
-    """The candidates as one HTML page: each group, with what to write on the first spelling's page."""
-    e = html.escape
-    page_url = lambda t: wiki.rstrip("/") + "/wiki/" + urllib.parse.quote(t.replace(" ", "_"), safe=":/()',")
-    out = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
-           '<meta name="viewport" content="width=device-width, initial-scale=1">',
-           "<title>Spelt more ways than one?</title>",
-           "<style>body{font:16px/1.45 system-ui,sans-serif;max-width:52em;margin:1em auto;padding:0 1em}"
-           "code{background:#f3f3f3;padding:0 .2em}li{margin:.2em 0}.n{color:#666}"
-           "@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}code{background:#222}.n{color:#999}}"
-           "</style></head><body>",
-           "<h1>Spelt more ways than one?</h1>",
-           f"<p>Names the tapes' notes may spell one picker by: close letters, on one act's tapes, never on one stage "
-           f"together. Nothing here is joined. Where a group is one picker, write the other spellings on the picker's "
-           f"page, <code>{{{{MusicianInfo|also_spelled=…; …}}}}</code>, and the next build draws them as one. Where it "
-           f"is two pickers, leave it. {len(groups)} groups; written {e(written)} by the wiki's build.</p>"]
-    for g in groups:
-        head = g[0][0]
-        out.append(f'<h2><a href="{e(page_url(head), quote=True)}">{e(head)}</a></h2><ul>')
-        for name, ts in g:
-            some = ", ".join(f'<a href="https://archive.org/details/{e(t[4:], quote=True)}">{e(t[4:])}</a>'
-                             for t in ts[:3]) + (f" and {len(ts) - 3} more" if len(ts) > 3 else "")
-            out.append(f'<li>{e(name)} <span class="n">({len(ts)} tape{"s" if len(ts) != 1 else ""}: {some})</span></li>')
-        out.append(f"</ul><p><code>also_spelled={e('; '.join(n for n, _ in g[1:]))}</code></p>")
-    return "\n".join(out + ["</body></html>"]) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1689,9 +1668,6 @@ def main(argv):
                                         "pages and its band pages into a file")
     r.add_argument("--wiki", default="https://pickipedia.xyz/")
     r.add_argument("--out", required=True)
-    sp = sub.add_parser("spellings", help="write the names the tapes may spell one picker by, as a page for a person")
-    sp.add_argument("--db", required=True)
-    sp.add_argument("--out", required=True)
     e = sub.add_parser("pairs", help="write every pair as JSON, for a viewer")
     e.add_argument("--credits", required=True)
     e.add_argument("--out", required=True)
@@ -1768,12 +1744,6 @@ def main(argv):
         print(f"{len(bands)} band pages with something verified: "
               + "; ".join(f"{b['band']} ({len(b['stints'])} stints, {len(lineups(b['stints']))} lineups"
                           + (f"; not read: {', '.join(b['unread'])}" if b.get("unread") else "") + ")" for b in bands))
-    elif args.cmd == "spellings":
-        groups = spelling_candidates(sqlite3.connect(args.db))
-        with open(args.out + ".part", "w") as out:
-            out.write(spellings_page(groups, written=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")))
-        os.replace(args.out + ".part", args.out)
-        print(f"spellings: {len(groups)} groups of names that may be one picker")
     elif args.cmd == "pairs":
         rows = [json.loads(l) for l in open(args.credits)]
         ps = pairs(rows)
