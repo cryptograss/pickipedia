@@ -477,15 +477,17 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	--scene-green: #3c6749;
 	--scene-line: rgba( 120, 100, 80, .28 );
 	--scene-tint: rgba( 154, 59, 27, .07 );
+	/* The bacon graph's key (assets/connectome/connectome.css): a mark in it has no words on it. */
+	--scene-key-gold: #eda100;
+	--scene-key-green: #2a9441;
+	--scene-key-blue: #2f6fb3;
 	--scene-mono: ui-monospace, Menlo, Consolas, monospace;
 }
 
-/* The top of the page: what it is, a sentence, what it takes in, the count, the day there. */
-.pp-scene-masthead {
+/* What the scene is, near the foot of the page: where, a sentence, what it takes in, the count. */
+.pp-scene-about {
 	border-top: 4px solid var( --scene-rust );
-	border-bottom: 1px solid var( --scene-line );
 	padding: .55em 0 .65em;
-	margin: 0 0 .4em;
 }
 
 .pp-scene-blurb {
@@ -506,7 +508,7 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 }
 
 .pp-scene-now {
-	margin-top: .15em;
+	margin: 0 0 .3em;
 }
 
 /* A small label in capitals: grey where it only says, rust where it heads something. */
@@ -538,86 +540,119 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	background: #6b6560;
 }
 
-/* The days ahead at a glance: a box a day, with a bar for how much is on. */
-.pp-scene-glance {
-	margin: .5em 0 .2em;
-	line-height: 1;
+/* The weather, as the National Weather Service gives it: tonight's and tomorrow's in its sentences, under
+   the day's heading; the week's a box a day. */
+.pp-scene-weather {
+	margin: 0 0 .5em;
+	padding: .3em .6em;
+	border-left: 3px solid var( --scene-rust );
+	background: var( --scene-tint );
+	color: var( --scene-ink );
+	max-width: 46em;
 }
 
-.pp-scene-day {
-	display: inline-block;
-	vertical-align: top;
-	width: 3.1em;
-	text-align: center;
-	padding: .25em 0 .1em;
-	margin: 0 .12em .3em 0;
+.pp-scene-weather-line + .pp-scene-weather-line {
+	margin-top: .2em;
+}
+
+.pp-scene-weather-name {
+	font-weight: 700;
+}
+
+.pp-scene-skies {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4em;
+	margin: .3em 0 .4em;
+}
+
+.pp-scene-sky {
+	flex: 1 1 7.5em;
+	max-width: 11em;
+	padding: .3em .45em .35em;
 	border: 1px solid var( --scene-line );
 	border-top: 3px solid var( --scene-line );
+	line-height: 1.3;
 }
 
-.pp-scene-day--tonight {
+.pp-scene-sky--tonight {
 	border-top-color: var( --scene-rust );
 }
 
-.pp-scene-day-name {
+.pp-scene-sky-day {
 	display: block;
-	font: 600 .62em/1.5 var( --scene-mono );
+	font: 600 .7em/1.5 var( --scene-mono );
 	letter-spacing: .1em;
 	color: var( --scene-muted );
 }
 
-.pp-scene-day-date {
+.pp-scene-sky-sign {
 	display: block;
-	font-size: 1.15em;
+	font-size: 1.4em;
+	line-height: 1.3;
+}
+
+.pp-scene-sky-temps {
+	display: block;
 	font-weight: 700;
-	line-height: 1.1;
 	color: var( --scene-ink );
 }
 
-.pp-scene-day-bar {
-	display: block;
-	height: 30px;
-	position: relative;
+.pp-scene-sky-high {
+	color: var( --scene-ink );
 }
 
-/* The bar stands on the floor of its box. Its height is tenths of the busiest day, a class each: the
-   module writes no style of its own, so it cannot write a height. */
-.pp-scene-bar {
-	display: block;
-	position: absolute;
-	left: 18%;
-	right: 18%;
-	bottom: 0;
-	background: var( --scene-rust );
-}
-
-.pp-scene-bar-1 { height: 3px; }
-.pp-scene-bar-2 { height: 6px; }
-.pp-scene-bar-3 { height: 9px; }
-.pp-scene-bar-4 { height: 12px; }
-.pp-scene-bar-5 { height: 15px; }
-.pp-scene-bar-6 { height: 18px; }
-.pp-scene-bar-7 { height: 21px; }
-.pp-scene-bar-8 { height: 24px; }
-.pp-scene-bar-9 { height: 27px; }
-.pp-scene-bar-10 { height: 30px; }
-
-.pp-scene-day-count {
-	display: block;
-	font: 600 .66em/1.5 var( --scene-mono );
+.pp-scene-sky-low {
+	font-weight: 400;
 	color: var( --scene-soft );
 }
 
-.pp-scene-day-marks {
+.pp-scene-sky-words {
 	display: block;
-	font-size: .7em;
-	line-height: 1.2;
-	height: 1.2em;
+	font-size: .86em;
+	color: var( --scene-soft );
+}
+
+.pp-scene-sky-pop {
+	display: block;
+	font-size: .86em;
+	color: var( --scene-ink );
+}
+
+.pp-scene-hazards {
+	margin: 0 0 .3em;
+	font-weight: 600;
 	color: var( --scene-rust );
 }
 
-.pp-scene-legend {
-	margin: 0 0 .6em;
+/* Who's playing, under tonight's nights and tomorrow's: a tile a band or picker, its picture, its
+   members, and the bacon cards in a row of their own (the card floats right on a picker's page). */
+.pp-scene-faces {
+	margin: .5em 0 .2em;
+}
+
+.pp-scene-face {
+	display: inline-block;
+	vertical-align: top;
+	max-width: 24em;
+	margin: .2em 1.4em .4em 0;
+}
+
+.pp-scene-face-picture {
+	display: block;
+	margin-bottom: .2em;
+}
+
+.pp-scene-cards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .6em;
+	align-items: flex-start;
+}
+
+.pp-scene-cards .connectome-card {
+	float: none;
+	margin: 0;
 }
 
 /* The line under a heading: which day, how many. */
@@ -798,6 +833,72 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 
 .pp-scene-fest-name {
 	font-weight: 700;
+}
+
+/* The pickers, ranked as the bacon graphs rank a connection, each with a tally of their pieces in the big graph:
+   a mark in the graph key's colour and its count in ink (blu, 20 Dec 2026). */
+.pp-scene-pickers {
+	columns: 2 22em;
+	column-gap: 2em;
+}
+
+.pp-scene-picker {
+	break-inside: avoid;
+	padding: .2em 0;
+	border-bottom: 1px solid var( --scene-line );
+}
+
+.pp-scene-marks {
+	margin-left: .3em;
+	white-space: nowrap;
+}
+
+.pp-scene-count {
+	margin-right: .45em;
+	font-size: .88em;
+	font-variant-numeric: tabular-nums;
+	color: var( --scene-ink );
+}
+
+.pp-scene-key {
+	margin: .1em 0 .5em;
+	font-size: .85em;
+	color: var( --scene-muted );
+}
+
+.pp-scene-key .pp-nowrap {
+	margin-right: .9em;
+}
+
+.pp-scene-mark {
+	display: inline-block;
+	width: .7em;
+	height: .7em;
+	margin-right: .25em;
+	border: 1px solid var( --scene-ink ); /* the square's edge meets 3:1 on the page wherever its colour doesn't (gold on white is about 2:1) */
+	border-radius: 2px;
+	vertical-align: -.02em;
+	box-sizing: border-box;
+}
+
+.pp-scene-mark--pr {
+	background: var( --scene-key-gold );
+}
+
+.pp-scene-mark--ps {
+	background: var( --scene-key-green );
+}
+
+.pp-scene-mark--fr {
+	background: var( --scene-key-blue );
+}
+
+.pp-scene-mark--fs {
+	background: var( --scene-ink );
+}
+
+.pp-scene-mark--rest {
+	border: 1.5px dotted var( --scene-muted );
 }
 
 /* Names in a run: the pickers, and the rooms a listing names that have no page yet. */

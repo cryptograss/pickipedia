@@ -1830,3 +1830,244 @@ def test_an_edits_summary_counts_the_calendars_read_and_not_the_ones_wanted():
     assert sd.publish({"Nashville": data}, wiki, lambda line: None) == 1
     assert wiki.saved == [("Module:Scene/Nashville.json", "Scene Dumb: %d nights from 2 of 3 calendars, "
                            "read at block 26659500" % len(data["events"]))]
+
+
+# -- the weather: the NWS's own forecast page for a scene's point ------------------------------------------
+
+# What forecast.weather.gov/MapClick.php?lat=27.7627&lon=-82.6441&FcstType=json gave on 20 Dec 2026 at 01:12Z,
+# cut to five of its fourteen periods: the fifth is one that turns, drawn by a DualImage.php of two icons.
+NWS = """{
+ "creationDate": "2026-12-19T13:57:18-05:00",
+ "productionCenter": "Tampa Bay, FL",
+ "location": {
+  "areaDescription": "St. Petersburg, Whitted Airport FL"
+ },
+ "time": {
+  "startPeriodName": [
+   "Tonight",
+   "Sunday",
+   "Sunday Night",
+   "Monday",
+   "Monday Night"
+  ],
+  "startValidTime": [
+   "2026-12-19T20:00:00-05:00",
+   "2026-12-20T06:00:00-05:00",
+   "2026-12-20T18:00:00-05:00",
+   "2026-12-21T06:00:00-05:00",
+   "2026-12-21T18:00:00-05:00"
+  ],
+  "tempLabel": [
+   "Low",
+   "High",
+   "Low",
+   "High",
+   "Low"
+  ]
+ },
+ "data": {
+  "temperature": [
+   "48",
+   "65",
+   "57",
+   "68",
+   "63"
+  ],
+  "pop": [
+   null,
+   null,
+   null,
+   null,
+   "30"
+  ],
+  "weather": [
+   "Mostly Cloudy",
+   "Mostly Cloudy",
+   "Mostly Cloudy",
+   "Cloudy",
+   "Cloudy then Scattered Showers"
+  ],
+  "iconLink": [
+   "https://forecast.weather.gov/newimages/medium/nbkn.png",
+   "https://forecast.weather.gov/newimages/medium/bkn.png",
+   "https://forecast.weather.gov/newimages/medium/nbkn.png",
+   "https://forecast.weather.gov/newimages/medium/ovc.png",
+   "https://forecast.weather.gov/DualImage.php?i=novc&j=nshra&jp=30"
+  ],
+  "hazard": [
+   "Rip Current Statement"
+  ],
+  "hazardUrl": [
+   "https://forecast.weather.gov/showsigwx.php?warnzone=FLZ050&amp;warncounty=FLC103&amp;firewxzone=FLZ050&amp;local_place1=St.+Petersburg%2C+Whitted+Airport+FL&amp;product1=Rip+Current+Statement"
+  ],
+  "text": [
+   "Mostly cloudy, with a low around 48. North northeast wind 9 to 14 mph. ",
+   "Mostly cloudy, with a high near 65. North northeast wind 7 to 9 mph. ",
+   "Mostly cloudy, with a low around 57. East northeast wind around 9 mph. ",
+   "Cloudy, with a high near 68. East northeast wind around 8 mph. ",
+   "Scattered showers after 1am.  Mostly cloudy, with a low around 63. East wind 9 to 14 mph.  Chance of precipitation is 30%."
+  ]
+ }
+}"""
+
+
+def weather_wiki():
+    wiki = a_wiki()
+    wiki["scenes"]["Nashville"]["params"].update({"lat": "27.762727", "lon": "-82.644131"})
+    return wiki
+
+
+def test_a_scene_point_is_its_pages_lat_and_lon_and_nothing_else():
+    wiki = weather_wiki()
+    assert sd.point_of("Nashville", wiki) == ("27.7627", "-82.6441")
+    assert sd.weather_url("Nashville", wiki) == \
+        "https://forecast.weather.gov/MapClick.php?lat=27.7627&lon=-82.6441&FcstType=json"
+    for lat, lon in (("", ""), ("27.7", ""), ("north", "-82"), ("91", "-82"), ("27", "-181"), ("nan", "nan")):
+        wiki["scenes"]["Nashville"]["params"].update({"lat": lat, "lon": lon})
+        assert sd.point_of("Nashville", wiki) is None and sd.weather_url("Nashville", wiki) == ""
+    del wiki["scenes"]["Nashville"]["params"]["lat"]
+    assert sd.point_of("Nashville", wiki) is None
+
+
+def test_the_forecast_is_copied_in_the_nws_own_words_on_the_scenes_clock():
+    got = sd.read_weather(sd.Fetched("u", "u", 200, "application/json", NWS.encode(), "2026-12-20T01:12:00Z"),
+                          "America/New_York", "2026-12-20T01:30:00Z")
+    assert got["issued"] == "2026-12-19 13:57" and got["office"] == "Tampa Bay, FL"
+    assert got["where"] == "St. Petersburg, Whitted Airport FL"
+    assert got["periods"][0] == ["Tonight", "2026-12-19 20", 0, "48", "Mostly Cloudy",
+                                 "Mostly cloudy, with a low around 48. North northeast wind 9 to 14 mph.", "nbkn", None]
+    assert [p[0] for p in got["periods"]] == ["Tonight", "Sunday", "Sunday Night", "Monday", "Monday Night"]
+    assert [p[2] for p in got["periods"]] == [0, 1, 0, 1, 0]
+    turning = got["periods"][4]
+    assert turning[6] == "novc then nshra" and turning[7] == 30 and "  " not in turning[5]
+    assert got["hazards"] == [["Rip Current Statement", "https://forecast.weather.gov/showsigwx.php?warnzone=FLZ050"
+                               "&warncounty=FLC103&firewxzone=FLZ050&local_place1=St.+Petersburg%2C+Whitted+Airport+FL"
+                               "&product1=Rip+Current+Statement"]]
+    # In Chicago's clock the same hours are an hour earlier: an offset is laid on the scene's own time.
+    assert sd.read_weather(sd.Fetched("u", "u", 200, "", NWS.encode(), "2026-12-20T01:12:00Z"),
+                           "America/Chicago", "2026-12-20T01:30:00Z")["periods"][0][1] == "2026-12-19 19"
+
+
+def test_a_forecast_too_old_or_unreadable_is_no_weather():
+    def read(body, fetched="2026-12-20T01:12:00Z", read="2026-12-20T01:30:00Z", zone="America/New_York"):
+        return sd.read_weather(sd.Fetched("u", "u", 200, "", body.encode(), fetched), zone, read)
+    assert read(NWS, read="2026-12-20T13:12:00Z") is not None              # twelve hours: still shown
+    assert read(NWS, read="2026-12-20T13:13:00Z") is None                  # a minute more: not
+    assert read(NWS, zone="") is None
+    for body in ("", "<html>Service unavailable</html>", "[]", '{"time": {}, "data": {}}',
+                 '{"time": {"startPeriodName": [], "startValidTime": []}, "data": {}}'):
+        assert read(body) is None
+    assert sd.read_weather(None, "America/New_York", "2026-12-20T01:30:00Z") is None
+
+
+def test_a_kept_forecast_is_asked_again_after_an_hour_and_a_calendar_after_six(tmp_path, open_door):
+    url = "https://forecast.weather.gov/MapClick.php?lat=27.7627&lon=-82.6441&FcstType=json"
+    pages = {"https://forecast.weather.gov/robots.txt": b"", url: NWS.encode()}
+    opener, clock = FakeOpener(pages), Clock()
+
+    def run():                                      # each build's fetch is a net of its own
+        return sd.Net(tmp_path, budget=60, clock=clock, sleep=clock.sleep, opener=opener)
+    assert run().get(url, 3600) is not None and opener.asked.count(url) == 1
+    clock.now += 3599
+    run().get(url, 3600)
+    assert opener.asked.count(url) == 1
+    clock.now += 2
+    run().get(url, 3600)
+    assert opener.asked.count(url) == 2
+    clock.now += 3601
+    run().get(url)                                  # the net's own six hours: still fresh
+    assert opener.asked.count(url) == 2
+
+
+def test_the_build_puts_the_weather_in_the_file_and_a_change_of_it_is_written(tmp_path):
+    wiki = weather_wiki()
+    url = sd.weather_url("Nashville", wiki)
+
+    class Kept(FakeNet):
+        def cached(self, address):
+            return sd.Fetched(address, address, 200, "", NWS.encode(), "2026-12-18T19:30:00Z") if address == url else None
+    data, _ = sd.build_scene("Nashville", wiki, Kept({}), D(2026, 12, 18), 14)
+    assert data["weather"]["page"] == "https://forecast.weather.gov/MapClick.php?lat=27.7627&lon=-82.6441"
+    assert len(data["weather"]["periods"]) == 5
+    assert json.loads(sd.dump(data)) == data
+    older = json.loads(sd.dump(data))
+    older["weather"]["periods"][0][3] = "47"
+    assert sd.differs(sd.dump(older), data)
+    wiki_client = FakeWiki()
+    sd.publish({"Nashville": data}, wiki_client, lambda line: None)
+    assert wiki_client.saved[0][1].endswith("; the NWS forecast issued 2026-12-19 12:57")   # on Nashville's clock
+    # A scene with no point has none, and its file says so.
+    no_point = a_wiki()
+    assert sd.build_scene("Nashville", no_point, Kept({}), D(2026, 12, 18), 14)[0]["weather"] is None
+
+
+# -- who is playing: a band's picture and members, a picker's picture, and who the big graph has -------------
+
+BAND_PAGE = """{{BandInfo|name=The Ridge Runners|image=File:Ridge Runners.jpg|kind=regular}}
+{{Band member|Ada Fiddle|fiddle|source=https://ridge.example/about}}
+{{Band member|[[Bo Banjo]]|banjo|source=https://ridge.example/about}}
+{{Band member|Cy Gone|bass|until=2024-05-01|source=https://ridge.example/about}}
+{{Band member|Di Maybe|guitar|status=proposed}}
+<proposed by="Blu">{{Band member|Ed Unread|dobro}}</proposed>
+{{Band member|Ada Fiddle|vocals}}
+"""
+
+
+def test_a_bands_page_says_its_picture_and_who_is_in_it_now_as_a_person_verified():
+    assert sd.band_of(BAND_PAGE) == {"image": "Ridge Runners.jpg", "members": ["Ada Fiddle", "Bo Banjo"]}
+    assert sd.band_of("{{BandInfo|name=X|image=[[File:x.jpg]]}}") == {"image": "", "members": []}
+    assert sd.picture("Image:Some One.png") == "Some One.png" and sd.picture("a|b.jpg") == ""
+
+
+def test_faces_are_the_nights_bands_and_pickers_with_something_to_show():
+    wiki = {"bands": {"The Ridge Runners": sd.band_of(BAND_PAGE),
+                      "Quiet Band": {"image": "", "members": ["Nobody Known"]}},
+            "pickers": {"Bo Banjo": {"image": "Bo.jpg"}, "Fil Pate": {"image": ""}}}
+    rows = [{"known": ["The Ridge Runners"]}, {"known": ["Quiet Band", "Fil Pate"]}, {"known": []}]
+    faces = sd.faces_of(rows, wiki, frozenset({"Ada Fiddle", "Bo Banjo"}))
+    assert faces == {"The Ridge Runners": {"image": "Ridge Runners.jpg", "members": ["Ada Fiddle", "Bo Banjo"]},
+                     "Ada Fiddle": {"graph": 1}, "Bo Banjo": {"image": "Bo.jpg", "page": 1, "graph": 1},
+                     "Fil Pate": {"page": 1}}
+
+
+def test_who_the_big_graph_has_is_read_from_its_file_or_is_no_one(tmp_path):
+    graph = tmp_path / "graph.json"
+    graph.write_text(json.dumps({"people": [["Ada Fiddle", 0, ""], ["Bo Banjo", 1, ""], [], [3]]}))
+    assert sd.graph_people(str(graph)) == {"Ada Fiddle": {}, "Bo Banjo": {}}
+    assert sd.graph_people("") == {} and sd.graph_people(str(tmp_path / "none.json")) == {}
+    graph.write_text("not json")
+    assert sd.graph_people(str(graph)) == {}
+
+
+def test_a_pickers_pieces_are_counted_by_kind_and_tier_and_an_era_is_none(tmp_path):
+    music = [["a", "record", "", "", "", 2], ["b", "show", "", "", "", 2], ["c", "show", "", "", "", 2],
+             ["d", "record", "", "", "", 1], ["e", "show", "", "", "", 1], ["f", "show", "", "", "", 0],
+             ["g", "record", "", "", "", 0], ["h", "era", "", "", "", 2], ["short", "record"]]
+    cast = [[[0, "fiddle"], [0, "vocals"]], [[0, ""], [1, ""]], [[0, ""]], [[1, ""]], [[1, ""]], [[1, ""], [9, ""]],
+            [[1, ""]], [[0, ""], [1, ""]], [[0, ""]]]
+    graph = tmp_path / "graph.json"
+    graph.write_text(json.dumps({"people": [["Ada Fiddle"], ["Bo Banjo"]], "music": music, "cast": cast}))
+    # Two lines of one cast are one piece; an era, a row too short to say its tier, and a stranger count for nobody.
+    assert sd.graph_people(str(graph)) == {"Ada Fiddle": {"pr": 1, "ps": 2},
+                                           "Bo Banjo": {"ps": 1, "fr": 1, "fs": 1, "us": 1, "ur": 1}}
+
+
+def test_a_scenes_pickers_are_ranked_as_the_bacon_graphs_rank_a_connection():
+    graph = {"Many Shows": {"ps": 110, "fr": 11}, "One Record": {"pr": 1}, "Record And Shows": {"pr": 1, "ps": 25},
+             "Full Only": {"fr": 14, "fs": 6}, "Fuller": {"fr": 14, "us": 7}, "Loose": {"ur": 3}, "Nobody": {}}
+    names = ["Nobody", "Loose", "Full Only", "Fuller", "Many Shows", "One Record", "Record And Shows", "Unknown",
+             "Also unknown"]
+    # A step above always outranks a step below: one Permanent record before 110 Permanent shows.
+    assert sd.ranked(names, graph) == ["Record And Shows", "One Record", "Many Shows", "Fuller", "Full Only",
+                                       "Loose", "Also unknown", "Nobody", "Unknown"]
+    assert sd.ranked(["b", "A"], {}) == ["A", "b"]
+
+
+def test_a_scenes_file_ranks_its_pickers_and_tallies_those_the_graph_has_pieces_for():
+    graph = {"Sierra Hull": {"fr": 11, "ps": 18}, "John Mailander": {"pr": 1, "ps": 25}, "Fil Pate": {}}
+    data = sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14, graph=graph)[0]
+    assert data["pickers"] == ["John Mailander", "Sierra Hull"]
+    assert data["tallies"] == {"John Mailander": {"pr": 1, "ps": 25}, "Sierra Hull": {"fr": 11, "ps": 18}}
+    assert json.loads(sd.dump(data))["tallies"] == data["tallies"]
+    # With no graph, by name, and no tallies.
+    assert sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0]["tallies"] == {}

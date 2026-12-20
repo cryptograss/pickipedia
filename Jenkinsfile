@@ -579,6 +579,10 @@ REQS
             // changed. That write needs a bot login in Jenkins' environment (SCENE_DUMB_BOT_USER,
             // SCENE_DUMB_BOT_PASSWORD); until it has one of its own it uses the walk's (as album_art.py
             // does), and with neither it says how many files wait and writes nothing.
+            // Each scene whose page gives a point (lat=, lon=) has its weather too: the National Weather
+            // Service's own forecast page for it, as JSON, asked once an hour (forecast.weather.gov; its API
+            // host's robots.txt refuses everyone). And each night's bands and pickers are matched against
+            // the big graph's graph.json, which the Connectome stage writes first, for the page's faces.
             // A failure marks the build unstable and leaves the pages as they were: the wiki still deploys.
             steps {
                 catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
@@ -603,7 +607,8 @@ REQS
                             echo "Scene Dumb: the fetch failed (${FETCHED}); building from what is kept"
                         fi
 
-                        python3 scene_dumb.py build --cache "${CACHE}" --out "${OUT}"
+                        # Who the big graph has, for a night's bands and pickers (the Connectome stage above wrote it).
+                        python3 scene_dumb.py build --cache "${CACHE}" --out "${OUT}" --graph "${MW_DIR}/assets/connectome/graph.json"
 
                         export SCENE_DUMB_BOT_USER="${SCENE_DUMB_BOT_USER:-${CONNECTOME_WALK_BOT_USER:-}}"
                         export SCENE_DUMB_BOT_PASSWORD="${SCENE_DUMB_BOT_PASSWORD:-${CONNECTOME_WALK_BOT_PASSWORD:-}}"

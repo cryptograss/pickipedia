@@ -3,7 +3,12 @@
 -- A scene is a place and the people who pick there: St. Pete, Nashville, Asheville. Its page is for
 -- somebody standing in that town wondering what to do tonight, and this week (Justin, VersionControl:
 -- Contemplations/Scene metadata ingestion, 18 Dec 2026: "a focus on near-term calendar"). So the page
--- leads with tonight, then the days ahead, then the nights that stand every week, then the rooms.
+-- leads with tonight, and tonight's weather, then tomorrow, then the week's weather, the days ahead, the
+-- nights that stand every week, and the rooms. What the scene is, in words, comes after all of that
+-- (Justin, #jams-and-events, 20 Dec 2026: "No need for the city description up top - lead with what's up
+-- tonight"); the strip of fourteen days that headed the page is gone ("It's nice to have a visual, but it
+-- doesn't carry enough useful data to work well"). Tonight's and tomorrow's bands and pickers are shown,
+-- with their pictures and their bacon graphs, where the wiki has them.
 --
 -- Nothing here is looked up or decided. tools/scene_dumb.py reads the rooms' own calendars and the wiki's
 -- own pages and keeps one file a scene, Module:Scene/<Scene>.json; this draws that file. The only thing
@@ -183,10 +188,6 @@ local function kicker( text, rust )
 	return span( classes( "pp-scene-kicker", rust and "pp-scene-kicker--rust" ), text )
 end
 
--- How much is on that day, as a height: tenths of the busiest day, each a class of its own.
-local BAR = { "pp-scene-bar-1", "pp-scene-bar-2", "pp-scene-bar-3", "pp-scene-bar-4", "pp-scene-bar-5",
-	"pp-scene-bar-6", "pp-scene-bar-7", "pp-scene-bar-8", "pp-scene-bar-9", "pp-scene-bar-10" }
-
 ---------------------------------------------------------------------------------------------------------
 -- The file
 ---------------------------------------------------------------------------------------------------------
@@ -219,7 +220,10 @@ local function load( scene )
 	end
 	return { raw = data, rows = rows, sources = sources, venues = list( data.venues ),
 		standing = list( data.standing ), festivals = list( data.festivals ), pickers = list( data.pickers ),
-		leads = list( data.leads ), unplaced = list( data.unplaced ), meta = data.meta or {}, tz = data.tz or '' }
+		leads = list( data.leads ), unplaced = list( data.unplaced ), meta = data.meta or {}, tz = data.tz or '',
+		faces = type( data.faces ) == 'table' and data.faces or {},
+		tallies = type( data.tallies ) == 'table' and data.tallies or {},
+		weather = type( data.weather ) == 'table' and data.weather or nil }
 end
 
 ---------------------------------------------------------------------------------------------------------
@@ -281,7 +285,9 @@ end
 -- The page's parts
 ---------------------------------------------------------------------------------------------------------
 
-local function masthead( args, file, now, scene )
+-- What the scene is, in words: where, what it takes in, what you'll hear, a sentence, and the count. Near the
+-- foot of the page, not its head (Justin, 20 Dec 2026).
+local function about( args, file, now )
 	local out = {}
 	local place = {}
 	for _, key in ipairs( { 'region', 'state', 'country' } ) do
@@ -312,71 +318,262 @@ local function masthead( args, file, now, scene )
 		if #file.pickers > 0 then stats[#stats + 1] = plural( #file.pickers, 'picker' ) end
 		if #stats > 0 then out[#out + 1] = div( "pp-scene-stats", kicker( table.concat( stats, '  ·  ' ) ) ) end
 	end
-	if now then
-		local hour = now.hour
-		local part = hour < 5 and 'the small hours' or hour < 12 and 'morning' or hour < 17 and 'afternoon'
-			or hour < 21 and 'evening' or 'night'
-		out[#out + 1] = div( classes( "pp-scene-aside", "pp-scene-now" ),
-			'It\'s ' .. dayWords( now.day ) .. ', ' .. part .. ' in ' .. esc( scene ) .. '.' )
-	end
 	local inner = table.concat( out )
 	-- While nobody has verified the scene's box, say so the way the verify button counts it: an element
 	-- whose class is bot-proposal and nothing else (PickiPediaVerification, PageHooks.php).
 	if args.status == 'proposed' then inner = '<div class="bot-proposal">' .. inner .. '</div>' end
-	return div( "pp-scene-masthead", inner )
+	return '\n== The scene ==\n' .. div( "pp-scene-about", inner )
 end
 
--- Fourteen days at a glance: a bar for how much is on, a note for a jam, a star for a picker we know.
-local function glance( file, now, days )
-	local counts, most = {}, 1
-	for offset = 0, days - 1 do
-		local day = now.night + offset
-		local on = nightsOn( file.rows, day )
-		local jam, star = false, false
-		for _, row in ipairs( on ) do
-			if KIND[row.kind] then jam = true end
-			if #row.known > 0 then star = true end
+---------------------------------------------------------------------------------------------------------
+-- The weather: the National Weather Service's forecast for the scene's point, as the file copies it
+-- (tools/scene_dumb.py, read_weather). Each period is { name, start ("YYYY-MM-DD HH", there), daytime (1 or
+-- 0), the high or the low, the weather in words, the forecast in a sentence, the NWS's icon's name, the
+-- chance of rain }. A period is shown until the next one begins: the file is written when the forecast
+-- changes, the page is drawn every hour, and an hour that has gone by is not weather.
+---------------------------------------------------------------------------------------------------------
+
+local function hoursOf( stamp )
+	local day = dayOf( stamp )
+	local h = tostring( stamp or '' ):match( '^%d%d%d%d%-%d%d%-%d%d (%d%d)' )
+	if not day or not h then return nil end
+	return day * 24 + tonumber( h )
+end
+
+-- The periods not yet over, each as a table: name, start (hours from 1970, there), day (the start's day),
+-- daytime, temp, words, text, icon, pop.
+local function forecast( file, now )
+	local weather = file.weather
+	if not weather or not now then return {} end
+	local all = {}
+	for _, period in ipairs( list( weather.periods ) ) do
+		local start = hoursOf( period[2] )
+		if start then
+			local daytime = period[3] == 1
+			-- A night's period that begins after midnight ("Overnight") is the night before's, as "Tonight" is.
+			local day = math.floor( start / 24 )
+			if not daytime and start % 24 < 12 then day = day - 1 end
+			all[#all + 1] = { name = tostring( period[1] or '' ), start = start, day = day, daytime = daytime, temp = tostring( period[4] or '' ), words = tostring( period[5] or '' ),
+				text = tostring( period[6] or '' ), icon = tostring( period[7] or '' ), pop = tonumber( period[8] ) }
 		end
-		counts[offset] = { n = #on, jam = jam, star = star }
-		if #on > most then most = #on end
+	end
+	local at = now.day * 24 + now.hour
+	local live = {}
+	for i, period in ipairs( all ) do
+		local finish = all[i + 1] and all[i + 1].start or period.start + 12
+		if finish > at then live[#live + 1] = period end
+	end
+	return live
+end
+
+-- The NWS's own icon, as a sign: its name says what it draws (forecast.weather.gov/newimages; "n" before it
+-- is the night's). Its picture is not drawn: no reader is sent to another's server for one.
+local SIGNS = { skc = '☀', few = '☀', sct = '⛅', bkn = '☁', ovc = '☁', ra = '🌧', shra = '🌦', hi_shwrs = '🌦',
+	minus_ra = '🌧', ra_fzra = '🌧', fzra = '🌧', raip = '🌧', ip = '🌧', tsra = '⛈', scttsra = '⛈', hi_tsra = '⛈',
+	sn = '❄', ra_sn = '❄', rasn = '❄', snip = '❄', blizzard = '❄', fg = '🌫', hz = '🌫', du = '🌫', fu = '🌫',
+	wind_skc = '💨', wind_few = '💨', wind_sct = '💨', wind_bkn = '💨', wind_ovc = '💨', hot = '☀', cold = '☁' }
+local NIGHT_SIGNS = { skc = '☾', few = '☾' }
+
+local function oneSign( icon, daytime )
+	local bare = SIGNS[icon] and icon or ( icon:sub( 1, 1 ) == 'n' and SIGNS[icon:sub( 2 )] and icon:sub( 2 ) ) or nil
+	if not bare then return '' end
+	if not daytime and NIGHT_SIGNS[bare] then return NIGHT_SIGNS[bare] end
+	return SIGNS[bare]
+end
+
+-- A period that turns ("Cloudy then Scattered Showers") has two icons, and two signs.
+local function sign( icon, daytime )
+	local signs = {}
+	for name in tostring( icon or '' ):gmatch( '[%a_]+' ) do
+		local s = name ~= 'then' and oneSign( name, daytime ) or ''
+		if s ~= '' and s ~= signs[#signs] then signs[#signs + 1] = s end
+	end
+	return table.concat( signs, ' ' )
+end
+
+local function hazards( file )
+	local weather = file.weather
+	local lines = {}
+	for _, hazard in ipairs( list( weather and weather.hazards ) ) do
+		lines[#lines + 1] = span( "pp-nowrap", '⚠ ' .. extlink( hazard[2], esc( hazard[1] ) ) )
+	end
+	if #lines == 0 then return '' end
+	return div( "pp-scene-hazards", table.concat( lines, ' · ' ) )
+end
+
+-- The forecast for one night, in the NWS's own sentences. Tonight's is from now on: this afternoon's and
+-- tonight's, or tonight's alone once evening has come. Tomorrow's is its day and its night.
+local function weatherFor( file, now, day, fromNow )
+	local periods, wanted = forecast( file, now ), {}
+	if fromNow then
+		wanted[1] = periods[1]
+		if periods[1] and periods[1].daytime then wanted[2] = periods[2] end
+	else
+		for _, period in ipairs( periods ) do
+			if period.day == day then wanted[#wanted + 1] = period end
+		end
+	end
+	local lines = {}
+	for _, period in ipairs( wanted ) do
+		local s = sign( period.icon, period.daytime )
+		lines[#lines + 1] = div( "pp-scene-weather-line",
+			span( "pp-scene-weather-name", ( s ~= '' and s .. ' ' or '' ) .. esc( period.name ) )
+			.. ' ' .. esc( period.text ~= '' and period.text or period.words ) )
+	end
+	if #lines == 0 then return '' end
+	return div( "pp-scene-weather", table.concat( lines ) )
+end
+
+local function whoseWeather( file )
+	local weather = file.weather
+	local said = { 'The ' .. extlink( weather.page, 'National Weather Service' ) .. '\'s forecast' }
+	if weather.where and weather.where ~= '' then said[#said + 1] = ' for ' .. esc( weather.where ) end
+	if weather.issued and weather.issued ~= '' then
+		local day = dayOf( weather.issued )
+		local hh, mm = tostring( weather.issued ):match( ' (%d%d):(%d%d)$' )
+		said[#said + 1] = ', issued ' .. ( hh and clock( hh .. ':' .. mm ) .. ' ' or '' ) .. ( day and dayWords( day ) or '' )
+	end
+	if weather.office and weather.office ~= '' then said[#said + 1] = ' by its office in ' .. esc( weather.office ) end
+	return div( "pp-scene-hint", table.concat( said ) .. '.' )
+end
+
+-- The week's weather: a box a day, its high and low and its weather in the NWS's few words.
+local function week( file, now )
+	local periods = forecast( file, now )
+	if #periods == 0 then return '' end
+	local days, order = {}, {}
+	for _, period in ipairs( periods ) do
+		local day = period.day
+		if not days[day] then
+			days[day] = {}
+			order[#order + 1] = day
+		end
+		days[day][period.daytime and 'day' or 'night'] = period
 	end
 	local boxes = {}
-	for offset = 0, days - 1 do
-		local day = now.night + offset
-		local c = counts[offset]
-		local y, m, d = civilFromDays( day )
-		local height = c.n == 0 and 0 or math.max( 1, math.floor( c.n / most * 10 + 0.5 ) ) -- in tenths
-		local marks = ( c.jam and '♪' or '' ) .. ( c.star and '★' or '' )
-		local inner = span( "pp-scene-day-name", DAYS[weekday( day )]:sub( 1, 3 ):upper() )
-			.. span( "pp-scene-day-date", tostring( d ) )
-			.. span( "pp-scene-day-bar", height > 0 and span( classes( "pp-scene-bar", BAR[height] ), '' ) or '' )
-			.. span( "pp-scene-day-count", c.n > 0 and tostring( c.n ) or '·' )
-			.. span( "pp-scene-day-marks", marks )
-		boxes[#boxes + 1] = span( classes( "pp-scene-day", offset == 0 and "pp-scene-day--tonight" ),
-			'[[#' .. ( offset == 0 and 'Tonight' or 'd' .. isoOf( day ) ) .. '|' .. inner .. ']]' )
+	for _, day in ipairs( order ) do
+		local d = days[day]
+		local main = d.day or d.night
+		local temps = {}
+		if d.day and d.day.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-high", esc( d.day.temp ) .. '°' ) end
+		if d.night and d.night.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-low", esc( d.night.temp ) .. '°' ) end
+		local pop = math.max( d.day and d.day.pop or 0, d.night and d.night.pop or 0 )
+		local s = sign( main.icon, main.daytime )
+		boxes[#boxes + 1] = div( classes( "pp-scene-sky", day == now.night and "pp-scene-sky--tonight" ),
+			span( "pp-scene-sky-day", day == now.night and 'TONIGHT' or DAYS[weekday( day )]:sub( 1, 3 ):upper() .. ' ' .. select( 3, civilFromDays( day ) ) )
+			.. span( "pp-scene-sky-sign", s ~= '' and s or '·' )
+			.. span( "pp-scene-sky-temps", table.concat( temps, ' ' ) )
+			.. span( "pp-scene-sky-words", esc( main.words ) )
+			.. ( pop > 0 and span( "pp-scene-sky-pop", '☂ ' .. pop .. '%' ) or '' ) )
 	end
-	return div( "pp-scene-glance", table.concat( boxes ) )
-		.. div( "pp-scene-legend", kicker( 'the bar is how much is on  ·  ♪ a jam or session  ·  ★ a picker with a page here' ) )
+	return '\n== The week\'s weather ==\n' .. div( "pp-scene-skies", table.concat( boxes ) ) .. hazards( file ) .. whoseWeather( file )
 end
 
-local function tonight( file, now )
-	local on = nightsOn( file.rows, now.night )
-	local out = { '\n== Tonight ==\n' }
-	out[#out + 1] = div( "pp-scene-subhead", kicker( dayWords( now.night ) .. '  ·  ' .. plural( #on, 'night' ) .. ' on', true ) )
+---------------------------------------------------------------------------------------------------------
+-- Who's playing: a night's bands and pickers with pages here, their pictures, their members, their graphs
+---------------------------------------------------------------------------------------------------------
+
+local GRAPH = 'https://pickipedia.xyz/bacon?p='
+local CARDS = 6 -- bacon cards, at most, under one night: the rest are a link each
+
+local function graphLink( name, words )
+	return extlink( GRAPH .. mw.uri.encode( name, 'QUERY' ), words or 'bacon graph' )
+end
+
+local function faces( frame, file, rows )
+	local names, seen = {}, {}
+	for _, row in ipairs( rows ) do
+		for _, name in ipairs( row.known ) do
+			if file.faces[name] and not seen[name] then
+				seen[name] = true
+				names[#names + 1] = name
+			end
+		end
+	end
+	if #names == 0 then return '' end
+	local tiles, cards = {}, {}
+	local function card( name )
+		if #cards >= CARDS or seen['card:' .. name] or not frame then return false end
+		seen['card:' .. name] = true
+		local html = frame:callParserFunction( '#connectome', name )
+		if html and html ~= '' then
+			cards[#cards + 1] = html
+			return true
+		end
+		return false
+	end
+	-- A band's or a picker's tile: its picture, its name, and its graph: its card where the wiki has one, or a
+	-- link into the big graph. A band's members after it, each the same in small. A tile with nothing of
+	-- that to show is left out: its name is on the night's line already.
+	for _, name in ipairs( names ) do
+		local face = file.faces[name]
+		local bits, shows = {}, false
+		if face.image then
+			shows = true
+			bits[#bits + 1] = span( "pp-scene-face-picture", '[[File:' .. face.image .. '|frameless|120x120px|link=' .. name .. '|' .. esc( name ) .. ']]' )
+		end
+		local head = span( "pp-scene-name", wikilink( name, esc( name ) ) )
+		local carded = face.page and card( name )
+		if face.graph and not carded then head = head .. ' ' .. span( "pp-scene-where", graphLink( name ) ) end
+		shows = shows or carded or face.graph
+		bits[#bits + 1] = block( head )
+		local members = list( face.members )
+		if #members > 0 then
+			local who = {}
+			for _, member in ipairs( members ) do
+				local their = file.faces[member] or {}
+				-- A member with no page here is a link into the big graph, where it has them.
+				local words = their.page and wikilink( member, esc( member ) )
+					or ( their.graph and graphLink( member, esc( member ) ) ) or esc( member )
+				if their.image then
+					words = '[[File:' .. their.image .. '|frameless|36x36px|link=' .. member .. '|' .. esc( member ) .. ']] ' .. words
+				end
+				local shown = their.page and card( member )
+				if their.page and their.graph and not shown then words = words .. ' ' .. graphLink( member, 'graph' ) end
+				shows = shows or their.image or shown or their.graph
+				who[#who + 1] = span( "pp-nowrap", words )
+			end
+			bits[#bits + 1] = div( "pp-scene-detail", table.concat( who, ' · ' ) )
+		end
+		if shows then tiles[#tiles + 1] = div( "pp-scene-face", table.concat( bits ) ) end
+	end
+	if #tiles == 0 and #cards == 0 then return '' end
+	return div( "pp-scene-faces", block( kicker( 'who\'s playing  ·  a name with no page here opens its bacon graph' ) )
+		.. table.concat( tiles )
+		.. ( #cards > 0 and div( "pp-scene-cards", table.concat( cards ) ) or '' ) )
+end
+
+---------------------------------------------------------------------------------------------------------
+-- Tonight, tomorrow, and the days after them
+---------------------------------------------------------------------------------------------------------
+
+local function oneNight( frame, file, now, offset )
+	local day = now.night + offset
+	local on = nightsOn( file.rows, day )
+	local out = { '\n== ' .. ( offset == 0 and 'Tonight' or 'Tomorrow' ) .. ' ==\n' }
+	out[#out + 1] = '<span id="d' .. isoOf( day ) .. '"></span>'
+	out[#out + 1] = div( "pp-scene-subhead", kicker( dayWords( day ) .. '  ·  ' .. plural( #on, 'night' ) .. ' on', true ) )
+	if offset == 0 and now.day ~= now.night then
+		out[#out + 1] = div( classes( "pp-scene-aside", "pp-scene-now" ),
+			'It\'s ' .. dayWords( now.day ) .. ', the small hours: tonight lasts until three.' )
+	end
+	out[#out + 1] = weatherFor( file, now, day, offset == 0 )
 	if #on == 0 then
-		out[#out + 1] = div( "pp-scene-note",
-			'Nothing on the calendars we read for tonight. That is not the same as nothing on: see the rooms below.' )
+		out[#out + 1] = div( "pp-scene-note", offset == 0
+			and 'Nothing on the calendars we read for tonight. That is not the same as nothing on: see the rooms below.'
+			or 'Nothing on the calendars we read for tomorrow yet.' )
 	else
 		local lines = {}
 		for _, row in ipairs( on ) do lines[#lines + 1] = nightLine( row, true ) end
 		out[#out + 1] = div( "pp-scene-nights", table.concat( lines ) )
 	end
+	out[#out + 1] = faces( frame, file, on )
 	return table.concat( out )
 end
 
 local function ahead( file, now, days )
 	local cards = {}
-	for offset = 1, days - 1 do
+	for offset = 2, days - 1 do
 		local day = now.night + offset
 		local on = nightsOn( file.rows, day )
 		if #on > 0 then
@@ -385,7 +582,7 @@ local function ahead( file, now, days )
 			cards[#cards + 1] = div( "pp-scene-card",
 				'<span id="d' .. isoOf( day ) .. '"></span>'
 				.. div( "pp-scene-card-head",
-					span( "pp-scene-card-day", ( offset == 1 and 'Tomorrow · ' or '' ) .. dayWords( day ) )
+					span( "pp-scene-card-day", dayWords( day ) )
 					.. kicker( plural( #on, 'night' ) ) )
 				.. table.concat( lines ) )
 		end
@@ -507,12 +704,60 @@ local function festivals( file )
 	return '\n== Festivals ==\n' .. table.concat( lines )
 end
 
+-- A picker's pieces in the big graph, each kind as the bacon graph's key draws it (Cryptograss:Bacon graphs/Priority,
+-- "Colours"): a mark in the key's colour and a count in ink beside it, the mark's words on hover. A not-free show
+-- and a record not known to be free are both drawn dotted, as the key draws "the rest".
+local MARKS = {
+	{ 'pr', "pp-scene-mark--pr", 'Permanent record', 'Permanent records' },
+	{ 'ps', "pp-scene-mark--ps", 'Permanent show', 'Permanent shows' },
+	{ 'fr', "pp-scene-mark--fr", 'Full record', 'Full records' },
+	{ 'fs', "pp-scene-mark--fs", 'Full show', 'Full shows' },
+	{ 'us', "pp-scene-mark--rest", 'show not known to be free', 'shows not known to be free' },
+	{ 'ur', "pp-scene-mark--rest", 'record not known to be free', 'records not known to be free' },
+}
+
+local function mark( kind, words )
+	return '<span class="' .. classes( "pp-scene-mark", kind ) .. '" title="' .. words .. '"></span>'
+end
+
+local function tally( counts )
+	local out = {}
+	for _, m in ipairs( MARKS ) do
+		local n = tonumber( type( counts ) == 'table' and counts[m[1]] ) or 0
+		if n > 0 then
+			local words = n .. ' ' .. ( n == 1 and m[3] or m[4] )
+			out[#out + 1] = '<span class="pp-scene-count" title="' .. words .. '">' .. mark( m[2], words ) .. n .. '</span>'
+		end
+	end
+	return table.concat( out, ' ' )
+end
+
+-- The pickers whose page names this scene, in the order the Dumb ranked them: as the bacon graphs rank a
+-- connection, what's free first (Justin, #jams-and-events, 20 Dec 2026, 01:09Z). Each with their tally and a way
+-- into their graph; one the graph doesn't have is their name alone.
 local function pickers( file, scene )
 	if #file.pickers == 0 then return '' end
-	local names = {}
-	for _, name in ipairs( file.pickers ) do names[#names + 1] = span( "pp-nowrap", wikilink( name ) ) end
-	return '\n== Pickers ==\n' .. div( "pp-scene-subhead", kicker( plural( #names, 'picker' ) .. ' whose page says ' .. esc( scene ) ) )
-		.. div( "pp-scene-names", table.concat( names, ' ' .. span( "pp-scene-muted", '·' ) .. ' ' ) )
+	local rows, counted = {}, 0
+	for _, name in ipairs( file.pickers ) do
+		local counts = file.tallies[name]
+		local bits = { span( "pp-scene-name", wikilink( name ) ) }
+		if counts then
+			counted = counted + 1
+			bits[#bits + 1] = span( "pp-scene-marks", tally( counts ) )
+			bits[#bits + 1] = span( "pp-scene-where", graphLink( name, 'graph' ) )
+		end
+		rows[#rows + 1] = div( "pp-scene-picker", table.concat( bits, ' ' ) )
+	end
+	local key = {}
+	for _, m in ipairs( { MARKS[1], MARKS[2], MARKS[3], MARKS[4], MARKS[5] } ) do
+		key[#key + 1] = span( "pp-nowrap", mark( m[2], m[3] ) .. ( m[1] == 'us' and 'not known to be free' or m[4] ) )
+	end
+	local head = plural( #rows, 'picker' ) .. ' whose page says ' .. esc( scene )
+	if counted > 0 then head = head .. '  ·  what\'s free first, as the bacon graphs rank it' end
+	return '\n== Pickers ==\n' .. div( "pp-scene-subhead", kicker( head ) )
+		.. ( counted > 0 and div( "pp-scene-key", table.concat( key, ' ' )
+			.. ' ' .. span( "pp-scene-where", '[[Cryptograss:Bacon graphs/Priority|the order]]' ) ) or '' )
+		.. div( "pp-scene-pickers", table.concat( rows ) )
 end
 
 local function toLearn( file, args, scene )
@@ -595,11 +840,12 @@ function p.page( frame )
 	local zone = ( file and file.tz ~= '' ) and file.tz or args.timezone or ''
 	local now = nowIn( zone, args.now )
 	if now then now.night = now.hour < 3 and now.day - 1 or now.day end
-	local out = { masthead( args, file, now, scene ) }
+	local out = {}
 	if not file then
 		out[#out + 1] = div( "pp-scene-note",
 			'No calendar has been read for this scene yet. [[PickiPedia:Scene Dumb|The Scene Dumb]] reads it once the scene\'s rooms have pages.' )
-		return div( "pp-scene", table.concat( out ) )
+		out[#out + 1] = about( args, nil, now )
+		return div( "pp-scene", table.concat( out ) .. '\n' )
 	end
 	if not now then
 		out[#out + 1] = div( "pp-scene-note",
@@ -614,8 +860,9 @@ function p.page( frame )
 				.. 'Nothing is shown for tonight until [[PickiPedia:Scene Dumb|the Scene Dumb]] reads them again.' )
 		else
 			local days = math.max( 1, math.min( tonumber( args.days ) or 14, left ) )
-			out[#out + 1] = glance( file, now, days )
-			out[#out + 1] = tonight( file, now )
+			out[#out + 1] = oneNight( frame, file, now, 0 )
+			if days > 1 then out[#out + 1] = oneNight( frame, file, now, 1 ) end
+			out[#out + 1] = week( file, now )
 			out[#out + 1] = ahead( file, now, days )
 		end
 		out[#out + 1] = standing( file, now )
@@ -623,6 +870,7 @@ function p.page( frame )
 	out[#out + 1] = rooms( file )
 	out[#out + 1] = festivals( file )
 	out[#out + 1] = pickers( file, scene )
+	out[#out + 1] = about( args, file, now )
 	out[#out + 1] = toLearn( file, args, scene )
 	out[#out + 1] = colophon( file )
 	-- One element round the whole page: the stylesheet names the page's inks on it, once.
@@ -662,6 +910,7 @@ function p.room( frame )
 end
 
 -- For the tests, and for anything that wants the arithmetic.
+p._tally = tally
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,
 	weekday, offsetAt, nowIn, clock
 
