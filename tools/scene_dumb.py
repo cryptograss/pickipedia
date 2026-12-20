@@ -91,6 +91,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connectome_store  # noqa: E402  (verified_text: a band's page with its proposals taken out)
 import podcast_budget  # noqa: E402  (a wall-clock budget: a pattern anybody may type must not stall the build)
 import podcast_net  # noqa: E402  (assert_safe_url, MAX_FEED_BYTES)
 
@@ -118,6 +119,15 @@ NIGHT_ENDS = 3        # the hour of the morning a scene's day turns, here as on 
 SHUT = "# refused: this host answered %d when asked for its robots.txt, by our own name. That is taken as a no.\n" \
        "User-agent: *\nDisallow: /\n"
 FEED_PAGES = 24       # pages of one feed, at most, in a run
+# The weather, as the National Weather Service's own forecast page gives it for a point: its seven days in
+# its own words, as JSON (the page's FcstType=json). The NWS's data are the public's; its forecast is
+# issued again every few hours, so a kept copy is asked again after an hour. Its API host
+# (api.weather.gov) is not used: its robots.txt says "Disallow: /" to everyone (read 20 Dec 2026), and
+# this tool takes no for an answer. forecast.weather.gov has no robots.txt (404): a yes, by RFC 9309.
+WEATHER_URL = "https://forecast.weather.gov/MapClick.php?lat=%s&lon=%s&FcstType=json"
+WEATHER_PAGE = "https://forecast.weather.gov/MapClick.php?lat=%s&lon=%s"   # the same, for a person
+WEATHER_FRESH = 1     # hours a kept forecast stays fresh
+WEATHER_KEPT = 12     # hours after which a kept forecast is too old to put on a page at all
 DATA_PREFIX = "Module:Scene/"
 BOT_USER, BOT_PASSWORD = "SCENE_DUMB_BOT_USER", "SCENE_DUMB_BOT_PASSWORD"
 
@@ -526,6 +536,33 @@ def head_block(rpc=ETH_RPC):
     return {"number": int(block["number"], 16), "timestamp": int(block["timestamp"], 16)}
 
 
+def picture(value):
+    """A page's image= as a file's name, without File:, or '' where it is not one a page can draw."""
+    name = re.sub(r"^\s*(?:file|image)\s*:", "", unwrap(value or ""), flags=re.I).strip()
+    if not name or re.search(r"[\[\]{}|<>#\n]", name):
+        return ""
+    return name
+
+
+def band_of(source):
+    """
+    What a band's page says of who it is: its picture, and who is in it now. A member is a {{Band member}}
+    line a person has verified (connectome_store.verified_text takes out every proposal, as the store does),
+    not marked proposed, and with no until= (one who has left). In the page's order, each once.
+    """
+    text = connectome_store.verified_text(source)
+    info = template_calls(text, ["BandInfo"])
+    members = []
+    for _, params in template_calls(text, ["Band member"]):
+        name = unlink(params.get("1", ""))
+        if not name or re.search(r"[\[\]{}|<>#\n]", name) or name in members:
+            continue
+        if fold(params.get("status", "")) in ("proposed", "unverified") or params.get("until", "").strip():
+            continue
+        members.append(name)
+    return {"image": picture(info[0][1].get("image", "")) if info else "", "members": members}
+
+
 def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
     """Everything the build needs from the wiki, as one plain dict (kept as wiki.json)."""
     def calls_of(category, names):
@@ -586,12 +623,17 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
     wiki["pickers"], names = {}, {}
     for title, page in calls_of("Musicians", ["MusicianInfo"]).items():
         params = page["params"]
-        wiki["pickers"][title] = {"scene": params.get("scene", ""), "proposed": page["proposed"]}
+        wiki["pickers"][title] = {"scene": params.get("scene", ""), "proposed": page["proposed"],
+                                  "image": picture(params.get("image", ""))}
         names[fold(title)] = title
         for spelling in re.split(r"[;\n]", params.get("also_spelled", "")):
             if fold(spelling):
                 names.setdefault(fold(spelling), title)
     bands = category_pages("Bands", api_url)
+    wiki["bands"] = {}
+    for title, (final, source) in page_sources(bands, api_url).items():
+        if source is not None:
+            wiki["bands"][final] = band_of(source)
     for title in bands:
         names[fold(title)] = title
     for source, target in sorted(redirects_to(sorted(wiki["pickers"]) + bands, api_url).items()):
@@ -1141,9 +1183,12 @@ class Net:
             self.waited.append(url)
         return kept
 
-    def get(self, url):
+    def get(self, url, max_age=None):
+        """An address's body: the kept copy while it is younger than `max_age` seconds (the net's own,
+        unless one is given), else asked again as the rest of this class says. @return: Fetched or None"""
         kept = self.cached(url)
-        if kept is not None and (self.offline or self._age(kept.fetched) < self.max_age):
+        fresh = self.max_age if max_age is None else max_age
+        if kept is not None and (self.offline or self._age(kept.fetched) < fresh):
             return kept
         if self.offline:
             if not self.settled(url):
@@ -2030,6 +2075,89 @@ def clock_of(scene, wiki):
     return zone, ""
 
 
+def point_of(scene, wiki):
+    """
+    Where a scene's weather is asked for: its page's lat= and lon=, in decimal degrees, as a room's are
+    (Template:Venue). @return: ("27.7676", "-82.6403"), four places at most, or None where the page gives
+    no point, or one that is not on the earth.
+    """
+    params = wiki["scenes"][scene]["params"]
+    try:
+        lat, lon = float(params.get("lat", "")), float(params.get("lon", ""))
+    except ValueError:
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or lat != lat or lon != lon:
+        return None
+    return ("%.4f" % lat).rstrip("0").rstrip("."), ("%.4f" % lon).rstrip("0").rstrip(".")
+
+
+def weather_url(scene, wiki):
+    point = point_of(scene, wiki)
+    return WEATHER_URL % point if point else ""
+
+
+def read_weather(fetched, zone, read):
+    """
+    The forecast the NWS's page gave, as a scene's file keeps it, or None. `read` is when the wiki was read
+    (the build's clock): a copy fetched more than WEATHER_KEPT hours before it is too old to show.
+
+    Each period is [its name as the NWS gives it ("Tonight", "Sunday", "Christmas Day"), its start in the
+    scene's own time ("2026-12-19 20"), daytime (1) or night (0), the high or the low, the weather in a
+    few words, the forecast in a sentence, the NWS's own icon's name (its picture is not drawn: no reader
+    is sent to another's server for one), the chance of rain or snow in percent or None]. Hazards are the
+    NWS's own statements in force, each [its name, its page]. Nothing is reckoned: it is copied.
+    """
+    if fetched is None or not zone:
+        return None
+    try:
+        age = (dt.datetime.strptime(read, "%Y-%m-%dT%H:%M:%SZ")
+               - dt.datetime.strptime(fetched.fetched, "%Y-%m-%dT%H:%M:%SZ")).total_seconds()
+        data = json.loads(fetched.body.decode("utf-8", "replace"))
+        time_, said = data["time"], data["data"]
+        names, starts = time_["startPeriodName"], time_["startValidTime"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if age > WEATHER_KEPT * 3600 or not isinstance(names, list) or not isinstance(starts, list):
+        return None
+
+    def at(key, index):
+        values = said.get(key) if isinstance(said, dict) else None
+        value = values[index] if isinstance(values, list) and index < len(values) else None
+        return value if isinstance(value, str) else None
+
+    periods = []
+    for index, (name, start) in enumerate(zip(names, starts)):
+        when, _ = parse_iso(start if isinstance(start, str) else "", zone)
+        if when is None or not isinstance(name, str):
+            continue
+        labels = time_.get("tempLabel") or []
+        label = labels[index] if index < len(labels) else ""
+        # The icon's name: "nbkn" of .../newimages/medium/nbkn.png, "novc then nshra" of a DualImage.php?i=&j=,
+        # the NWS's picture of a period that turns.
+        link = at("iconLink", index) or ""
+        halves = [urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get(key, [""])[0] for key in ("i", "j")]
+        icon = " then ".join(h for h in halves if re.fullmatch(r"[a-z_]+", h)) if "DualImage" in link else \
+            (re.search(r"/([a-z_]+)\d*\.png$", link) or [None, ""])[1]
+        pops = said.get("pop") if isinstance(said, dict) else None
+        pop = str(pops[index]) if isinstance(pops, list) and index < len(pops) and pops[index] is not None else ""
+        periods.append([clean(name, 40), when.strftime("%Y-%m-%d %H"), 0 if label == "Low" else 1,
+                        clean(at("temperature", index) or "", 4), clean(at("weather", index) or "", 80),
+                        clean(at("text", index) or "", 400), icon,
+                        int(pop) if pop.isdigit() else None])
+    if not periods:
+        return None
+    hazards = []
+    for index, name in enumerate(said.get("hazard") or []):
+        if isinstance(name, str) and clean(name):
+            hazards.append([clean(name, 80), html.unescape(at("hazardUrl", index) or "")])
+    issued, _ = parse_iso(data.get("creationDate") if isinstance(data.get("creationDate"), str) else "", zone)
+    location = data.get("location") if isinstance(data.get("location"), dict) else {}
+    return {"issued": issued.strftime("%Y-%m-%d %H:%M") if issued else "",
+            "office": clean(data.get("productionCenter") or "", 60) if isinstance(data.get("productionCenter"), str) else "",
+            "where": clean(location.get("areaDescription") or "", 80) if isinstance(location.get("areaDescription"), str) else "",
+            "periods": periods, "hazards": hazards}
+
+
 def night_of(when):
     """The night a moment is in, by the clock it is given in: the day it was three hours before."""
     return (when - dt.timedelta(hours=NIGHT_ENDS)).date()
@@ -2092,6 +2220,10 @@ def fetch(wiki, net, today=None, days=14, only=None):
                 jobs.append((net.asked_at(address), scene, address, zone, first,
                              venues[own].get("pattern", "") if own else ""))
     jobs.sort(key=lambda job: job[:3])
+    # The weather first: one address a scene, asked once an hour, and a forecast is worth least when late.
+    for scene in sorted(wiki["scenes"]):
+        if (not only or scene in only) and weather_url(scene, wiki) and not net.spent():
+            net.get(weather_url(scene, wiki), WEATHER_FRESH * 3600)
     for _, _, address, zone, first, pattern in jobs:
         if net.spent():
             break
@@ -2172,10 +2304,51 @@ def stays(before, scene, rows, sources, listed, zone, tonight):
     return kept
 
 
-def build_scene(scene, wiki, net, today, days, before=None):
+def faces_of(rows, wiki, graph):
+    """
+    Who the nights' own names are, for the page to show them (Justin, #jams-and-events, 20 Dec 2026: "If
+    tonight's and tomorrow night's bands have pictures or bacon graphs, or if their members do, let's show
+    those"). {name: {...}} for each band or picker a night names (its `known`), and each member of such a
+    band: "image", the picture its page gives; "page", 1 where it has a picker's page (whose card the wiki
+    draws, where the connectome has one); "graph", 1 where the big graph has them (`graph`, the names in
+    assets/connectome/graph.json); "members", a band's, from its page. A key is left out where it would be
+    empty, and a name with nothing to show is left out.
+    """
+    bands, pickers = wiki.get("bands") or {}, wiki.get("pickers") or {}
+    faces = {}
+
+    def face(name, members=None):
+        if name in faces:
+            return
+        said = {}
+        if (bands.get(name) or pickers.get(name) or {}).get("image"):
+            said["image"] = (bands.get(name) or pickers.get(name))["image"]
+        if name in pickers:
+            said["page"] = 1
+        if name in graph:
+            said["graph"] = 1
+        if members:
+            said["members"] = members
+        if said:
+            faces[name] = said
+
+    for row in rows:
+        for name in row["known"]:
+            members = (bands.get(name) or {}).get("members") or []
+            face(name, members)
+            for member in members:
+                face(member)
+    for name in list(faces):  # a band whose members have nothing to show is still its name and no more
+        if set(faces[name]) == {"members"} and not any(member in faces for member in faces[name]["members"]):
+            del faces[name]
+    return faces
+
+
+def build_scene(scene, wiki, net, today, days, before=None, graph=frozenset()):
     """
     One scene's data, as the dict its file holds, and the lines its log wants. `before` is the scene's
     last whole file, where there is one: a night of it that had begun stays through that night (stays).
+    `graph` is the names the connectome's big graph has (faces_of).
     """
     zone, no_clock = clock_of(scene, wiki)
     log = []
@@ -2457,8 +2630,24 @@ def build_scene(scene, wiki, net, today, days, before=None):
                                                   "kept", "notes")} for source in sources],
         "venues": venue_list, "standing": standing, "festivals": festivals, "pickers": pickers,
         "leads": leads, "unplaced": [{"name": name, "nights": count} for name, count in sorted(unplaced.items())],
+        "faces": faces_of(rows, wiki, graph),
+        "weather": read_weather(net.cached(weather_url(scene, wiki)), zone, wiki["read"])
+        if weather_url(scene, wiki) else None,
     }
+    if data["weather"]:
+        data["weather"]["page"] = WEATHER_PAGE % point_of(scene, wiki)
     return data, log
+
+
+def graph_names(path):
+    """The names the connectome's big graph has (its graph.json's `people`, each [name, ...]); none where
+    there is no such file, or it will not read: then no picker is said to have a graph."""
+    try:
+        people = json.loads(Path(path).read_text()).get("people") if path else None
+    except (OSError, ValueError, AttributeError):
+        return frozenset()
+    return frozenset(person[0] for person in people or [] if isinstance(person, list) and person
+                     and isinstance(person[0], str))
 
 
 def dump(data):
@@ -2473,13 +2662,16 @@ def dump(data):
         rows = [json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) for row in data[key]]
         lines += [row + ("," if index < len(rows) - 1 else "") for index, row in enumerate(rows)]
         lines.append("],")
+    for key in ("faces", "weather"):  # newer than the rest: a file from before has neither
+        lines.append("%s:%s," % (json.dumps(key), json.dumps(data.get(key), ensure_ascii=False, sort_keys=True,
+                                                             separators=(",", ":"))))
     lines.append("%s:%s" % (json.dumps("pickers"), json.dumps(data["pickers"], ensure_ascii=False,
                                                            separators=(",", ":"))))
     lines.append("}")
     return "\n".join(lines) + "\n"
 
 
-def build(wiki, net, today=None, days=14, only=None, last=None):
+def build(wiki, net, today=None, days=14, only=None, last=None, graph=frozenset()):
     """
     Every scene's file. @return: ({scene: data}, {scene: log lines}, {scene: addresses not yet settled})
     `last` is {scene: its last whole file}, for the nights that had begun (stays).
@@ -2494,7 +2686,7 @@ def build(wiki, net, today=None, days=14, only=None, last=None):
             continue
         before = len(net.untried)
         files[scene], logs[scene] = build_scene(scene, wiki, net, today or today_in(scene, wiki), days,
-                                                (last or {}).get(scene))
+                                                (last or {}).get(scene), graph)
         waiting[scene] = sorted(set(net.untried[before:]))
     return files, logs, waiting
 
@@ -2632,10 +2824,13 @@ def publish(files, wiki_client, say=print):
         if not differs(wiki_client.get_text(title), data):
             say("%s: unchanged" % title)
             continue
+        weather = data.get("weather") or {}
         outcome = wiki_client.save(title, dump(data),
-                                   "Scene Dumb: %d nights from %d of %d calendars, read at block %s"
+                                   "Scene Dumb: %d nights from %d of %d calendars, read at block %s%s"
                                    % (len(data["events"]), calendars_read(data), len(data["sources"]),
-                                      data["meta"]["block"]))
+                                      data["meta"]["block"],
+                                      "; the NWS forecast issued %s" % weather["issued"]
+                                      if weather.get("issued") else ""))
         say("%s: %s" % (title, outcome))
         written += 1
     return written
@@ -2657,6 +2852,7 @@ def main(argv=None):
             command.add_argument("--scene", action="append")
         if name == "build":
             command.add_argument("--out", required=True)
+            command.add_argument("--graph", default="", help="the big graph's graph.json, for who it has (faces_of)")
     command = sub.add_parser("publish")
     command.add_argument("--out", required=True)
     command.add_argument("--api", default=WIKI_API)
@@ -2737,7 +2933,7 @@ def main(argv=None):
             last[file["scene"]] = file
         except (OSError, ValueError, KeyError, TypeError):
             pass                  # a file that will not read is no memory of a night: nothing stays from it
-    files, logs, waiting = build(wiki, net, today, args.days, args.scene, last)
+    files, logs, waiting = build(wiki, net, today, args.days, args.scene, last, graph_names(args.graph))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for scene, data in files.items():

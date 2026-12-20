@@ -32,8 +32,8 @@ const ENOUGH = 4.5;
 // MonoBook's #content, by day: white, as measured on the live page. Its sheet is MediaWiki's, not this repository's.
 const DAY_PAGE = '#ffffff';
 
-// Parts of the page with a ground and no words on it: the bar in a day's box is a block of rust.
-const NO_WORDS = [ '.pp-scene-bar' ];
+// Parts of the page with a ground and no words on it. There are none since the bar in a day's box went (20 Dec 2026).
+const NO_WORDS = [];
 
 $root = dirname( __DIR__ );
 $failures = 0;
