@@ -1681,7 +1681,10 @@ TUNEHATCH_FEED = ("https://tunehatch.com/api/v1/shows?limit=50&offset=0&created_
 
 
 def read_tunehatch(data, zone):
-    """A room's shows, as its TuneHatch frame's JSON gives them: each start an instant, in UTC."""
+    """
+    A room's shows, as its TuneHatch frame's JSON gives them: each start an instant, in UTC, and each show's
+    own page on TuneHatch at /shows/<slug> (the address Rudy's Jazz Room links each night to).
+    """
     out = []
     for show in data.get("data") or []:
         if not isinstance(show, dict) or show.get("deletedAt") or show.get("private") \
@@ -1691,7 +1694,9 @@ def read_tunehatch(data, zone):
         if start is None:
             continue
         end, _ = parse_iso(show.get("endsAt") or "", zone)
+        slug = show.get("slug") if isinstance(show.get("slug"), str) else ""
         out.append(entry(show.get("name"), start, timed, end,
+                         url="https://tunehatch.com/shows/" + urllib.parse.quote(slug) if slug else "",
                          artists=[name for name in show.get("performerNames") or [] if isinstance(name, str)],
                          categories=[show["genre"]] if isinstance(show.get("genre"), str) else []))
     return out
@@ -2112,7 +2117,7 @@ def read_calendar(net, url, zone, first, last, pattern=""):
     # First a ticket seller's listing the page draws itself, TuneHatch's frame or Shotgun's script: what the
     # room's own page shows. Before The Events Calendar, which a room may keep beside it, empty (Dee's).
     unescaped = html.unescape(text)
-    hatch = TUNEHATCH.search(unescaped)
+    hatch = TUNEHATCH.search(url) or TUNEHATCH.search(unescaped)    # the room's calendar= may be the frame itself
     if hatch:
         venue = hatch.group(1).lower()
         endpoint = TUNEHATCH_FEED % (venue, venue, first.isoformat())

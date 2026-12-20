@@ -2281,6 +2281,7 @@ def test_a_tunehatch_frame_is_read_from_the_json_it_asks_for_page_by_page_before
     assert [(e["start"], e["timed"], e["end"], e["title"], e["artists"], e["categories"]) for e in entries] == [
         (dt.datetime(2026, 12, 20, 14, 0), True, dt.datetime(2026, 12, 20, 17, 0), "Bluegrass Solstice Sunday", [], []),
         (dt.datetime(2026, 12, 20, 19, 0), True, None, "Quack Shack", ["Quack Shack"], ["Rock"])]
+    assert [e["url"] for e in entries] == ["https://tunehatch.com/shows/bluegrass-solstice-sunday", ""]
     # Dee's page draws its frame, escaped as WordPress writes it, beside The Events Calendar's markup.
     page = ('<div class="tribe-events"></div><iframe src="https://tunehatch.com/embed/venue/%s?view=flyer&#038;hidePast=false">'
             '</iframe>' % TUNEHATCH_ID.upper())
@@ -2292,6 +2293,13 @@ def test_a_tunehatch_frame_is_read_from_the_json_it_asks_for_page_by_page_before
     assert got["notes"] == ["2 pages of the feed"]
     assert not any("tribe" in url for url in net.asked)      # the frame is what the page shows: asked first
     assert "starts_after=2026-12-20T00%3A00%3A00.000Z" in TUNEHATCH_FIRST and "venue_id=" + TUNEHATCH_ID in TUNEHATCH_FIRST
+    # A room whose calendar= is the frame itself (Rudy's Jazz Room, whose own calendar page draws the same
+    # shows by script from its own copy of them, with every hour marked UTC that is the room's own).
+    frame = "https://tunehatch.com/embed/venue/" + TUNEHATCH_ID
+    own = FakeNet({frame: "<html><body><div id=app></div></body></html>", TUNEHATCH_FIRST: TUNEHATCH_PAGE,
+                   second: TUNEHATCH_SECOND})
+    framed = sd.read_calendar(own, frame, "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
+    assert framed["reader"] == "tunehatch" and len(framed["entries"]) == 3
     broken = FakeNet({"https://room.example/shows/": page})
     gone = sd.read_calendar(broken, "https://room.example/shows/", "America/New_York", D(2026, 12, 20), D(2027, 1, 2))
     assert "a TuneHatch calendar is framed in the page but did not read" in gone["notes"]
