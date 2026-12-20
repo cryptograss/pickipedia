@@ -424,6 +424,9 @@ class FakeNet:
             body = json.dumps(body)
         return sd.Fetched(url, url, 200, ctype, body.encode(), self.fetched)
 
+    def missed(self, url):
+        return (getattr(self, "misses", None) or {}).get(url)
+
 
 WINDOW = ("America/Chicago", D(2026, 12, 18), D(2026, 12, 31))
 
@@ -460,6 +463,18 @@ def test_the_ladder_takes_the_first_reader_that_fits_and_says_when_none_does():
     assert nothing["reader"] == "" and nothing["notes"] == ["nothing here a machine can read"]
     gone = sd.read_calendar(net, "https://gone.example/", *WINDOW)
     assert gone["reader"] == "" and gone["notes"] == ["not fetched"]
+
+
+def test_a_calendar_its_site_said_no_to_says_why_and_one_that_may_yet_answer_does_not():
+    net = FakeNet({})
+    net.misses = {"https://bowl.example/": {"why": "HTTP 403 Forbidden", "answered": True, "count": 1},
+                  "https://shut.example/": {"why": "robots.txt says no", "answered": True, "count": 1},
+                  "https://slow.example/": {"why": "TimeoutError: timed out", "answered": False, "count": 2}}
+    assert sd.read_calendar(net, "https://bowl.example/", *WINDOW)["notes"] == ["not fetched: HTTP 403 Forbidden"]
+    assert sd.read_calendar(net, "https://shut.example/", *WINDOW)["notes"] == ["not fetched: robots.txt says no"]
+    # A failure that may pass, and an address never asked, are "not fetched" and no more.
+    assert sd.read_calendar(net, "https://slow.example/", *WINDOW)["notes"] == ["not fetched"]
+    assert sd.read_calendar(net, "https://new.example/", *WINDOW)["notes"] == ["not fetched"]
 
 
 # -- the build --------------------------------------------------------------------------------------------
@@ -1769,8 +1784,9 @@ def test_a_scenes_file_is_written_only_when_it_is_whole_and_the_last_whole_one_s
     net = sd.Net(cache, budget=60, clock=clock, sleep=clock.sleep, opener=FakeOpener(pages))
     sd.fetch(wiki, net, D(2026, 12, 18))
     data = json.loads((build("five") / "nashville.json").read_text())
+    # And the page says what the site said: a wrong calendar= is a person's to put right.
     assert [(source["page"], source["notes"]) for source in data["sources"] if not source["reader"]] == [
-        ("The Station Inn", "not fetched")]
+        ("The Station Inn", "not fetched: HTTP 404 Not Found")]
     assert len(data["events"]) == 6
 
 

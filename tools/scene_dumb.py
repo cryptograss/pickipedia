@@ -1834,7 +1834,12 @@ def read_calendar(net, url, zone, first, last, pattern=""):
     result = {"reader": "", "feed": url, "read": "", "entries": [], "notes": []}
     page = net.get(url)
     if page is None:
-        result["notes"].append("not fetched")
+        # A site that answered, and said no (robots.txt, or a 4xx for the address itself), is said so with its
+        # words: that is settled, and a person may want to know it. "not fetched" alone is the rest: not asked
+        # yet, or a failure that may pass, which magenta's calendar wake leaves alone (magent, 20 Dec 2026).
+        miss = net.missed(url)
+        result["notes"].append("not fetched: %s" % miss["why"] if miss and miss.get("answered") and miss.get("why")
+                               else "not fetched")
         return result
     result["read"] = page.fetched
     if page.stale:
