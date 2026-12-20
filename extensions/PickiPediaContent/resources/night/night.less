@@ -675,6 +675,11 @@
 	.uc-dropzone { border-color: var( --night-line ); }
 	.uc-dropzone:hover, .uc-dropzone-active { border-color: var( --night-link ); background: var( --night-wash ); }
 	.uc-progress-bar { background: var( --night-wash ); }
+	/* Fetching from a link (DeliverVideo): yt-dlp's own lines, tailed in a box -- a log, as a draft's
+	   are below -- and the "or" between the dropzone and the link's field. */
+	.dv-fetch-log { border-color: var( --night-line ); background: var( --night-panel ); color: var( --night-soft ); }
+	.dv-or { color: var( --night-muted ); }
+	.dv-or::before, .dv-or::after { border-color: var( --night-line ); }
 	/* What it says went well, went wrong, or wants watching: night's own three grounds, as a
 	   message box gets above, with ink light enough to read on them. */
 	.uc-status-success { border-color: #3f7a52; background: var( --night-add ); color: #8fd2a6; }
