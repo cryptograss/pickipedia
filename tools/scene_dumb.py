@@ -85,6 +85,7 @@ import re
 import sys
 import time
 import unicodedata
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -839,9 +840,36 @@ class _Guarded(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+GZIP_MAGIC = b"\x1f\x8b"
+
+
+def inflated(body, most=None):
+    """
+    A body its site sent gzipped, unpacked; any other, as it is. This tool asks for no encoding, and a site
+    may gzip its answer anyway: Ruth Eckerd Hall's does (20 Dec 2026), and its page read as nothing a machine
+    can read until this. At most `most` bytes come out (podcast_net.MAX_FEED_BYTES, as for any answer): one
+    that would unpack to more raises UnsafeFeedURL. A body that only looks gzipped and isn't stays as it is.
+    """
+    if body[:2] != GZIP_MAGIC:
+        return body
+    most = most or podcast_net.MAX_FEED_BYTES
+    unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        out = unpack.decompress(body, most + 1)
+    except zlib.error:
+        return body
+    if len(out) > most or unpack.unconsumed_tail:
+        raise podcast_net.UnsafeFeedURL("larger than %d bytes once unpacked" % most)
+    return out
+
+
 class Fetched:
     def __init__(self, url, final, status, ctype, body, fetched, stale=False):
         self.url, self.final, self.status, self.ctype = url, final, status, ctype
+        try:
+            body = inflated(body)     # a copy kept from before this unpacked its answers, as well as a new one
+        except podcast_net.UnsafeFeedURL:
+            pass
         self.body, self.fetched, self.stale = body, fetched, stale
 
     @property
@@ -1045,7 +1073,7 @@ class Net:
                 body = response.read(podcast_net.MAX_FEED_BYTES + 1)
                 if len(body) > podcast_net.MAX_FEED_BYTES:
                     raise podcast_net.UnsafeFeedURL("larger than %d bytes" % podcast_net.MAX_FEED_BYTES)
-                return response.geturl(), response.status, response.headers.get("Content-Type", ""), body
+                return response.geturl(), response.status, response.headers.get("Content-Type", ""), inflated(body)
 
     def _ask(self, url):
         """One request, remembered whatever comes of it. @return: as _open. @raises: what the request raised."""
@@ -1543,6 +1571,86 @@ RHP_BLOCK = re.compile(r"<div\s+class\s*=\s*\"[^\"]*\brhpSingleEvent\b", re.I)
 RHP_DAY = re.compile(r"singleEventDate[^>]*>\s*(?:[A-Za-z]{3,9},?\s+)?([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\s*<")
 
 
+# A list of nights that runs over several pages says where the next is, as WordPress's archives do:
+# <link rel="next" href=".../page/2/">.
+REL_NEXT = re.compile(r"<link\b[^>]*\brel\s*=\s*[\"']next[\"'][^>]*>", re.I)
+
+
+def next_page(page_text, base):
+    """The address of the page after this one, from its rel=next link, or ''."""
+    link = REL_NEXT.search(page_text or "")
+    href = re.search(r"href\s*=\s*[\"']([^\"']+)[\"']", link.group(0), re.I) if link else None
+    return urllib.parse.urljoin(base, html.unescape(href.group(1))) if href else ""
+
+
+def _pattern_pages(net, page, pattern, first, last, entries, result):
+    """
+    The nights on the pages after a room's first, by its own pattern: while the nights so far end inside the
+    days wanted and the page names a next one (next_page), up to FEED_PAGES in all. Fogartyville's list runs
+    four nights to a page (Justin, #jams-and-events, 20 Dec 2026: "This place has a ton of events... let's get
+    them on the calendar"). A night still links the room's first page. @return: the nights the later pages add
+    """
+    more, pages, at = [], 1, page
+    while pages < FEED_PAGES and max(e["start"].date() for e in entries + more) <= last:
+        address = next_page(at.text, at.final)
+        if not address or address == at.final:
+            break
+        at = net.get(address)
+        found = read_pattern(at.text, pattern, first, page.final)[0] if at is not None else []
+        if not found:
+            if at is None:
+                result["notes"].append("page %d of the list did not read" % (pages + 1))
+            break
+        more += found
+        pages += 1
+    if pages > 1:
+        result["notes"].append("%d pages of the list" % pages)
+    return more
+
+
+# The event list a carbonhouse site draws on its own page: an eventItem a night, its day in m-date__ spans.
+CH_ITEM = re.compile(r"<div\b[^>]*\bclass\s*=\s*\"eventItem\b[^\"]*\"", re.I)
+
+
+def read_carbonhouse(page, today, base):
+    """
+    The event list a carbonhouse site draws on its own page (Ruth Eckerd Hall's, 20 Dec 2026, which lists the
+    nights of the rooms it runs: the hall, the Bilheimer Capitol Theatre and others). One eventItem a night:
+    its weekday, month, day and hour in m-date__ spans, the room it is in (location), and its name and page
+    (h3). The list gives no year; the day is the one nearest today. A run
+    of days is laid on its first. The list's later nights come from a feed of the site's own, which this
+    doesn't ask for: the page holds about a dozen, which is more than two weeks of them.
+    """
+    out, starts = [], [m.start() for m in CH_ITEM.finditer(page)]
+    for at, begin in enumerate(starts):
+        block = page[begin:starts[at + 1] if at + 1 < len(starts) else len(page)]
+
+        def span(name):
+            found = re.search(r"class\s*=\s*\"m-date__%s\b[^\"]*\"[^>]*>([^<]*)<" % name, block)
+            return clean(html.unescape(found.group(1))) if found else ""
+        month, day = month_number(span("month").rstrip(".")), span("day")
+        title = re.search(r"<h3\b[^>]*>\s*<a\b([^>]*)>(.*?)</a>", block, re.S)
+        if not (1 <= month <= 12 and day.isdigit() and title):
+            continue
+        date = nearest_day(month, int(day), today)
+        if not date:
+            continue
+        hour = re.match(r"(\d{1,2})(?::(\d\d))?\s*([ap])\.?m", span("hour"), re.I)
+        begin_at, _ = pattern_times("%s:%s" % (hour.group(1), hour.group(2) or "00") if hour else "", "",
+                                    hour.group(3) + "m" if hour else "")
+        href = re.search(r"href\s*=\s*\"([^\"]+)\"", title.group(1))
+        room = re.search(r"class\s*=\s*\"location\b[^\"]*\"[^>]*>(.*?)</div>", block, re.S)
+        flags = " ".join(re.findall(r"class\s*=\s*\"([^\"]*)\"", block)).lower()
+        status = ("cancelled" if re.search(r"\bcancel+ed\b", flags) else "postponed" if "postponed" in flags
+                  else "sold out" if re.search(r"\bsold\s*out\b|\bsoldout\b", flags) else "")
+        out.append(entry(html.unescape(TAGS.sub(" ", title.group(2))),
+                         dt.datetime.combine(date, begin_at or dt.time(0)), begin_at is not None,
+                         venue=html.unescape(TAGS.sub(" ", room.group(1))) if room else "",
+                         url=urllib.parse.urljoin(base, html.unescape(href.group(1))) if href else base,
+                         status=status))
+    return out
+
+
 def nearest_day(month, day, today, year=None):
     """A month and day with no year, as the date nearest today (a list in December runs on into January)."""
     days = []
@@ -1926,7 +2034,9 @@ def read_calendar(net, url, zone, first, last, pattern=""):
 
     if pattern:
         entries, note = read_pattern(text, pattern, first, page.final)
-        if not entries and framed():
+        if entries:
+            entries += _pattern_pages(net, page, pattern, first, last, entries, result)
+        elif framed():
             entries, note = read_pattern(framed(), pattern, first, page.final)
             if entries:
                 result.update(feed=frame.group(0), read=asked["read"])
@@ -1984,6 +2094,13 @@ def read_calendar(net, url, zone, first, last, pattern=""):
             result.update(reader="rhp", entries=entries)
             return result
         result["notes"].append("a Rockhouse show list is here but gave no shows")
+
+    if "m-date__day" in text and "eventItem" in text:
+        entries = read_carbonhouse(text, first, page.final)
+        if entries:
+            result.update(reader="carbonhouse", entries=entries)
+            return result
+        result["notes"].append("a carbonhouse event list is here but gave no nights")
 
     if "squarespace" in text.lower():
         joiner = "&" if "?" in url else "?"

@@ -644,6 +644,7 @@ end
 
 local READERS = { dostuff = 'a listing\'s feed', tribe = 'its own events feed', ical = 'its calendar file',
 	squarespace = 'its own site\'s feed', jsonld = 'its page\'s markup', rhp = 'its own show list',
+	carbonhouse = 'its site\'s event list',
 	pattern = 'its page, by the pattern its wiki page carries' }
 
 local function rooms( file )
