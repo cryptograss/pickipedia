@@ -2344,12 +2344,14 @@ def faces_of(rows, wiki, graph):
     return faces
 
 
-def build_scene(scene, wiki, net, today, days, before=None, graph=frozenset()):
+def build_scene(scene, wiki, net, today, days, before=None, graph=None):
     """
     One scene's data, as the dict its file holds, and the lines its log wants. `before` is the scene's
     last whole file, where there is one: a night of it that had begun stays through that night (stays).
-    `graph` is the names the connectome's big graph has (faces_of).
+    `graph` is who the connectome's big graph has, with their pieces there (graph_people): for faces_of, and
+    for the pickers' order and their tallies.
     """
+    graph = graph or {}
     zone, no_clock = clock_of(scene, wiki)
     log = []
     first, last = today, today + dt.timedelta(days=days - 1)
@@ -2613,8 +2615,8 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=frozenset()):
                           "city": page.get("city", ""), "website": page.get("website", ""),
                           "editions": editions, "proposed": bool(wiki["festivals"][title].get("proposed"))})
 
-    pickers = sorted((title for title, picker in wiki["pickers"].items()
-                      if picker["scene"] and scene_of(picker["scene"]) == scene), key=fold)
+    pickers = ranked((title for title, picker in wiki["pickers"].items()
+                      if picker["scene"] and scene_of(picker["scene"]) == scene), graph)
     leads = [{"page": title, "name": page["params"].get("name") or title, "url": page["params"].get("url", "")}
              for title, page in sorted(wiki.get("leads", {}).items())
              if scene_of(page["params"].get("scene", "")) == scene and page["params"].get("state", "new") == "new"]
@@ -2631,6 +2633,7 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=frozenset()):
         "venues": venue_list, "standing": standing, "festivals": festivals, "pickers": pickers,
         "leads": leads, "unplaced": [{"name": name, "nights": count} for name, count in sorted(unplaced.items())],
         "faces": faces_of(rows, wiki, graph),
+        "tallies": {name: graph[name] for name in pickers if graph.get(name)},
         "weather": read_weather(net.cached(weather_url(scene, wiki)), zone, wiki["read"])
         if weather_url(scene, wiki) else None,
     }
@@ -2639,15 +2642,51 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=frozenset()):
     return data, log
 
 
-def graph_names(path):
-    """The names the connectome's big graph has (its graph.json's `people`, each [name, ...]); none where
-    there is no such file, or it will not read: then no picker is said to have a graph."""
+# What a picker's pieces in the big graph are, in the order the bacon graphs rank a connection
+# (Cryptograss:Bacon graphs/Priority, rule 2; connectome-core.js's standing()): a Permanent record, a Permanent
+# show, a Full record, a show that isn't Permanent (Full, "fs", or not known free, "us"), then a record not known
+# to be free. The graph's music rows say a piece's kind and its tier (2 Permanent, 1 Full, 0 not known).
+RANKS = ("pr", "ps", "fr", "fs", "us", "ur")
+
+
+def graph_people(path):
+    """
+    Who the connectome's big graph has (its graph.json's `people`, each [name, ...]), each with how many of its
+    records and shows they are on, by RANKS, a count of none left out: {name: {"ps": 34, "fr": 1}}. A band's era
+    is not a piece. Nobody where there is no such file, or it will not read: then no picker is said to have a
+    graph, and the pickers stand by name.
+    """
     try:
-        people = json.loads(Path(path).read_text()).get("people") if path else None
+        graph = json.loads(Path(path).read_text()) if path else None
+        people, music, cast = graph.get("people") or [], graph.get("music") or [], graph.get("cast") or []
     except (OSError, ValueError, AttributeError):
-        return frozenset()
-    return frozenset(person[0] for person in people or [] if isinstance(person, list) and person
-                     and isinstance(person[0], str))
+        return {}
+    names = [person[0] if isinstance(person, list) and person and isinstance(person[0], str) else None
+             for person in people]
+    counts = {name: {} for name in names if name}
+    for row, on in zip(music, cast):
+        if not isinstance(row, list) or len(row) < 6 or row[1] not in ("record", "show"):
+            continue
+        rank = ("p" if row[5] == 2 else "f" if row[5] == 1 else "u") + ("s" if row[1] == "show" else "r")
+        for who in {credit[0] for credit in on or [] if isinstance(credit, list) and credit}:
+            if isinstance(who, int) and 0 <= who < len(names) and names[who]:
+                counts[names[who]][rank] = counts[names[who]].get(rank, 0) + 1
+    return counts
+
+
+def ranked(pickers, graph):
+    """
+    A scene's pickers as Justin asked them ranked (#jams-and-events, 20 Dec 2026, 01:09Z: "follow the same
+    priority rules we do for the connectome"): by rule 2 of Cryptograss:Bacon graphs/Priority, "a step above
+    always outranks a step below", so whoever is on the most Permanent records comes first, then Permanent
+    shows, then Full records, then other shows, then records not known to be free. Then by name, and so those
+    the graph doesn't have, last.
+    """
+    def key(name):
+        has = graph.get(name) or {}
+        return tuple(-has.get(rank, 0) for rank in ("pr", "ps", "fr")) + (
+            -(has.get("fs", 0) + has.get("us", 0)), -has.get("ur", 0), fold(name))
+    return sorted(pickers, key=key)
 
 
 def dump(data):
@@ -2662,7 +2701,7 @@ def dump(data):
         rows = [json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) for row in data[key]]
         lines += [row + ("," if index < len(rows) - 1 else "") for index, row in enumerate(rows)]
         lines.append("],")
-    for key in ("faces", "weather"):  # newer than the rest: a file from before has neither
+    for key in ("faces", "weather", "tallies"):  # newer than the rest: a file from before has none of them
         lines.append("%s:%s," % (json.dumps(key), json.dumps(data.get(key), ensure_ascii=False, sort_keys=True,
                                                              separators=(",", ":"))))
     lines.append("%s:%s" % (json.dumps("pickers"), json.dumps(data["pickers"], ensure_ascii=False,
@@ -2671,7 +2710,7 @@ def dump(data):
     return "\n".join(lines) + "\n"
 
 
-def build(wiki, net, today=None, days=14, only=None, last=None, graph=frozenset()):
+def build(wiki, net, today=None, days=14, only=None, last=None, graph=None):
     """
     Every scene's file. @return: ({scene: data}, {scene: log lines}, {scene: addresses not yet settled})
     `last` is {scene: its last whole file}, for the nights that had begun (stays).
@@ -2933,7 +2972,7 @@ def main(argv=None):
             last[file["scene"]] = file
         except (OSError, ValueError, KeyError, TypeError):
             pass                  # a file that will not read is no memory of a night: nothing stays from it
-    files, logs, waiting = build(wiki, net, today, args.days, args.scene, last, graph_names(args.graph))
+    files, logs, waiting = build(wiki, net, today, args.days, args.scene, last, graph_people(args.graph))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for scene, data in files.items():

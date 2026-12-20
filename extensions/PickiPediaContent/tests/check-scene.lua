@@ -69,6 +69,16 @@ check( "00:00", scene._clock( '00:00' ), '12 am' )
 check( "12:05", scene._clock( '12:05' ), '12:05 pm' )
 check( "no time", scene._clock( '' ), '' )
 
+print( "\nA picker's tally, in the key's order, a count of none left out:" )
+local t = scene._tally( { ur = 2, ps = 43, pr = 3 } )
+check( "three Permanent records first", t:find( 'title="3 Permanent records"', 1, true ) ~= nil
+	and t:find( 'pp-scene-mark--pr', 1, true ) < t:find( 'pp-scene-mark--ps', 1, true ), true )
+check( "and the records not known to be free dotted, last", t:find( 'pp-scene-mark--rest', 1, true )
+	> t:find( 'pp-scene-mark--ps', 1, true ) and t:find( '2 records not known to be free', 1, true ) ~= nil, true )
+check( "one is said as one", scene._tally( { fs = 1 } ):find( '"1 Full show"', 1, true ) ~= nil, true )
+check( "nothing, or not a table, is nothing", scene._tally( {} ) .. scene._tally( nil ), '' )
+check( "no Full record where there are none", t:find( 'pp-scene-mark--fr', 1, true ), nil )
+
 if failures > 0 then
 	print( "\n" .. failures .. " failed" )
 	os.exit( 1 )

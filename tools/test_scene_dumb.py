@@ -2033,7 +2033,41 @@ def test_faces_are_the_nights_bands_and_pickers_with_something_to_show():
 def test_who_the_big_graph_has_is_read_from_its_file_or_is_no_one(tmp_path):
     graph = tmp_path / "graph.json"
     graph.write_text(json.dumps({"people": [["Ada Fiddle", 0, ""], ["Bo Banjo", 1, ""], [], [3]]}))
-    assert sd.graph_names(str(graph)) == frozenset({"Ada Fiddle", "Bo Banjo"})
-    assert sd.graph_names("") == frozenset() and sd.graph_names(str(tmp_path / "none.json")) == frozenset()
+    assert sd.graph_people(str(graph)) == {"Ada Fiddle": {}, "Bo Banjo": {}}
+    assert sd.graph_people("") == {} and sd.graph_people(str(tmp_path / "none.json")) == {}
     graph.write_text("not json")
-    assert sd.graph_names(str(graph)) == frozenset()
+    assert sd.graph_people(str(graph)) == {}
+
+
+def test_a_pickers_pieces_are_counted_by_kind_and_tier_and_an_era_is_none(tmp_path):
+    music = [["a", "record", "", "", "", 2], ["b", "show", "", "", "", 2], ["c", "show", "", "", "", 2],
+             ["d", "record", "", "", "", 1], ["e", "show", "", "", "", 1], ["f", "show", "", "", "", 0],
+             ["g", "record", "", "", "", 0], ["h", "era", "", "", "", 2], ["short", "record"]]
+    cast = [[[0, "fiddle"], [0, "vocals"]], [[0, ""], [1, ""]], [[0, ""]], [[1, ""]], [[1, ""]], [[1, ""], [9, ""]],
+            [[1, ""]], [[0, ""], [1, ""]], [[0, ""]]]
+    graph = tmp_path / "graph.json"
+    graph.write_text(json.dumps({"people": [["Ada Fiddle"], ["Bo Banjo"]], "music": music, "cast": cast}))
+    # Two lines of one cast are one piece; an era, a row too short to say its tier, and a stranger count for nobody.
+    assert sd.graph_people(str(graph)) == {"Ada Fiddle": {"pr": 1, "ps": 2},
+                                           "Bo Banjo": {"ps": 1, "fr": 1, "fs": 1, "us": 1, "ur": 1}}
+
+
+def test_a_scenes_pickers_are_ranked_as_the_bacon_graphs_rank_a_connection():
+    graph = {"Many Shows": {"ps": 110, "fr": 11}, "One Record": {"pr": 1}, "Record And Shows": {"pr": 1, "ps": 25},
+             "Full Only": {"fr": 14, "fs": 6}, "Fuller": {"fr": 14, "us": 7}, "Loose": {"ur": 3}, "Nobody": {}}
+    names = ["Nobody", "Loose", "Full Only", "Fuller", "Many Shows", "One Record", "Record And Shows", "Unknown",
+             "Also unknown"]
+    # A step above always outranks a step below: one Permanent record before 110 Permanent shows.
+    assert sd.ranked(names, graph) == ["Record And Shows", "One Record", "Many Shows", "Fuller", "Full Only",
+                                       "Loose", "Also unknown", "Nobody", "Unknown"]
+    assert sd.ranked(["b", "A"], {}) == ["A", "b"]
+
+
+def test_a_scenes_file_ranks_its_pickers_and_tallies_those_the_graph_has_pieces_for():
+    graph = {"Sierra Hull": {"fr": 11, "ps": 18}, "John Mailander": {"pr": 1, "ps": 25}, "Fil Pate": {}}
+    data = sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14, graph=graph)[0]
+    assert data["pickers"] == ["John Mailander", "Sierra Hull"]
+    assert data["tallies"] == {"John Mailander": {"pr": 1, "ps": 25}, "Sierra Hull": {"fr": 11, "ps": 18}}
+    assert json.loads(sd.dump(data))["tallies"] == data["tallies"]
+    # With no graph, by name, and no tallies.
+    assert sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0]["tallies"] == {}

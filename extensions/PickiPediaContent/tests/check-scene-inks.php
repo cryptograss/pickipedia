@@ -32,8 +32,9 @@ const ENOUGH = 4.5;
 // MonoBook's #content, by day: white, as measured on the live page. Its sheet is MediaWiki's, not this repository's.
 const DAY_PAGE = '#ffffff';
 
-// Parts of the page with a ground and no words on it. There are none since the bar in a day's box went (20 Dec 2026).
-const NO_WORDS = [];
+// Parts of the page with a ground and no words on it: since the bar in a day's box went (20 Dec 2026), only a
+// picker's marks, each a square in the bacon graph key's colour with its count beside it, in ink, on the page.
+const NO_WORDS = [ '.pp-scene-mark--pr', '.pp-scene-mark--ps', '.pp-scene-mark--fr', '.pp-scene-mark--fs' ];
 
 $root = dirname( __DIR__ );
 $failures = 0;

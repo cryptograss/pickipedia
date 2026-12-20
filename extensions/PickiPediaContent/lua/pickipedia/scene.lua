@@ -222,6 +222,7 @@ local function load( scene )
 		standing = list( data.standing ), festivals = list( data.festivals ), pickers = list( data.pickers ),
 		leads = list( data.leads ), unplaced = list( data.unplaced ), meta = data.meta or {}, tz = data.tz or '',
 		faces = type( data.faces ) == 'table' and data.faces or {},
+		tallies = type( data.tallies ) == 'table' and data.tallies or {},
 		weather = type( data.weather ) == 'table' and data.weather or nil }
 end
 
@@ -703,12 +704,60 @@ local function festivals( file )
 	return '\n== Festivals ==\n' .. table.concat( lines )
 end
 
+-- A picker's pieces in the big graph, each kind as the bacon graph's key draws it (Cryptograss:Bacon graphs/Priority,
+-- "Colours"): a mark in the key's colour and a count in ink beside it, the mark's words on hover. A not-free show
+-- and a record not known to be free are both drawn dotted, as the key draws "the rest".
+local MARKS = {
+	{ 'pr', "pp-scene-mark--pr", 'Permanent record', 'Permanent records' },
+	{ 'ps', "pp-scene-mark--ps", 'Permanent show', 'Permanent shows' },
+	{ 'fr', "pp-scene-mark--fr", 'Full record', 'Full records' },
+	{ 'fs', "pp-scene-mark--fs", 'Full show', 'Full shows' },
+	{ 'us', "pp-scene-mark--rest", 'show not known to be free', 'shows not known to be free' },
+	{ 'ur', "pp-scene-mark--rest", 'record not known to be free', 'records not known to be free' },
+}
+
+local function mark( kind, words )
+	return '<span class="' .. classes( "pp-scene-mark", kind ) .. '" title="' .. words .. '"></span>'
+end
+
+local function tally( counts )
+	local out = {}
+	for _, m in ipairs( MARKS ) do
+		local n = tonumber( type( counts ) == 'table' and counts[m[1]] ) or 0
+		if n > 0 then
+			local words = n .. ' ' .. ( n == 1 and m[3] or m[4] )
+			out[#out + 1] = '<span class="pp-scene-count" title="' .. words .. '">' .. mark( m[2], words ) .. n .. '</span>'
+		end
+	end
+	return table.concat( out, ' ' )
+end
+
+-- The pickers whose page names this scene, in the order the Dumb ranked them: as the bacon graphs rank a
+-- connection, what's free first (Justin, #jams-and-events, 20 Dec 2026, 01:09Z). Each with their tally and a way
+-- into their graph; one the graph doesn't have is their name alone.
 local function pickers( file, scene )
 	if #file.pickers == 0 then return '' end
-	local names = {}
-	for _, name in ipairs( file.pickers ) do names[#names + 1] = span( "pp-nowrap", wikilink( name ) ) end
-	return '\n== Pickers ==\n' .. div( "pp-scene-subhead", kicker( plural( #names, 'picker' ) .. ' whose page says ' .. esc( scene ) ) )
-		.. div( "pp-scene-names", table.concat( names, ' ' .. span( "pp-scene-muted", '·' ) .. ' ' ) )
+	local rows, counted = {}, 0
+	for _, name in ipairs( file.pickers ) do
+		local counts = file.tallies[name]
+		local bits = { span( "pp-scene-name", wikilink( name ) ) }
+		if counts then
+			counted = counted + 1
+			bits[#bits + 1] = span( "pp-scene-marks", tally( counts ) )
+			bits[#bits + 1] = span( "pp-scene-where", graphLink( name, 'graph' ) )
+		end
+		rows[#rows + 1] = div( "pp-scene-picker", table.concat( bits, ' ' ) )
+	end
+	local key = {}
+	for _, m in ipairs( { MARKS[1], MARKS[2], MARKS[3], MARKS[4], MARKS[5] } ) do
+		key[#key + 1] = span( "pp-nowrap", mark( m[2], m[3] ) .. ( m[1] == 'us' and 'not known to be free' or m[4] ) )
+	end
+	local head = plural( #rows, 'picker' ) .. ' whose page says ' .. esc( scene )
+	if counted > 0 then head = head .. '  ·  what\'s free first, as the bacon graphs rank it' end
+	return '\n== Pickers ==\n' .. div( "pp-scene-subhead", kicker( head ) )
+		.. ( counted > 0 and div( "pp-scene-key", table.concat( key, ' ' )
+			.. ' ' .. span( "pp-scene-where", '[[Cryptograss:Bacon graphs/Priority|the order]]' ) ) or '' )
+		.. div( "pp-scene-pickers", table.concat( rows ) )
 end
 
 local function toLearn( file, args, scene )
@@ -861,6 +910,7 @@ function p.room( frame )
 end
 
 -- For the tests, and for anything that wants the arithmetic.
+p._tally = tally
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,
 	weekday, offsetAt, nowIn, clock
 

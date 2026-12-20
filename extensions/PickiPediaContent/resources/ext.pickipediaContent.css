@@ -477,6 +477,10 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	--scene-green: #3c6749;
 	--scene-line: rgba( 120, 100, 80, .28 );
 	--scene-tint: rgba( 154, 59, 27, .07 );
+	/* The bacon graph's key (assets/connectome/connectome.css): a mark in it has no words on it. */
+	--scene-key-gold: #eda100;
+	--scene-key-green: #2a9441;
+	--scene-key-blue: #2f6fb3;
 	--scene-mono: ui-monospace, Menlo, Consolas, monospace;
 }
 
@@ -829,6 +833,71 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 
 .pp-scene-fest-name {
 	font-weight: 700;
+}
+
+/* The pickers, ranked as the bacon graphs rank a connection, each with a tally of their pieces in the big graph:
+   a mark in the graph key's colour and its count in ink (blu, 20 Dec 2026). */
+.pp-scene-pickers {
+	columns: 2 22em;
+	column-gap: 2em;
+}
+
+.pp-scene-picker {
+	break-inside: avoid;
+	padding: .2em 0;
+	border-bottom: 1px solid var( --scene-line );
+}
+
+.pp-scene-marks {
+	margin-left: .3em;
+	white-space: nowrap;
+}
+
+.pp-scene-count {
+	margin-right: .45em;
+	font-size: .88em;
+	font-variant-numeric: tabular-nums;
+	color: var( --scene-ink );
+}
+
+.pp-scene-key {
+	margin: .1em 0 .5em;
+	font-size: .85em;
+	color: var( --scene-muted );
+}
+
+.pp-scene-key .pp-nowrap {
+	margin-right: .9em;
+}
+
+.pp-scene-mark {
+	display: inline-block;
+	width: .7em;
+	height: .7em;
+	margin-right: .25em;
+	border-radius: 2px;
+	vertical-align: -.02em;
+	box-sizing: border-box;
+}
+
+.pp-scene-mark--pr {
+	background: var( --scene-key-gold );
+}
+
+.pp-scene-mark--ps {
+	background: var( --scene-key-green );
+}
+
+.pp-scene-mark--fr {
+	background: var( --scene-key-blue );
+}
+
+.pp-scene-mark--fs {
+	background: var( --scene-ink );
+}
+
+.pp-scene-mark--rest {
+	border: 1.5px dotted var( --scene-muted );
 }
 
 /* Names in a run: the pickers, and the rooms a listing names that have no page yet. */
