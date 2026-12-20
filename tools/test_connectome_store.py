@@ -333,14 +333,17 @@ def _wiki(pages, people=(), redirects=None):
         if q.get("list") == "embeddedin":
             used = "{{" + q["eititle"][len("Template:"):]
             return {"query": {"embeddedin": [{"title": t, "ns": 0} for t in sorted(pages) if used in pages[t]]}}
-        if q.get("list") == "categorymembers":         # the template puts a page giving also_spelled= in it
-            return {"query": {"categorymembers": [{"title": t, "ns": 0} for t in sorted(pages) if "also_spelled" in pages[t]]}}
+        if q.get("list") == "categorymembers":         # the template puts a page giving also_spelled= in one, died= in another
+            word = "died=" if q["cmtitle"] == S.DIED_CATEGORY else "also_spelled"
+            return {"query": {"categorymembers": [{"title": t, "ns": 0} for t in sorted(pages) if word in pages[t]]}}
         if q.get("redirects"):
             asked = q["titles"].split("|")
             return {"query": {"redirects": [{"from": n, "to": redirects[n]} for n in asked if n in redirects],
                               "pages": [{"title": redirects.get(n, n), "ns": 0} if redirects.get(n, n) in people else
                                         {"title": n, "ns": 0, "missing": True} for n in asked]}}
-        return {"query": {"pages": [{"title": t, "revisions": [{"slots": {"main": {"content": pages[t]}}}]}
+        to = "redirects" in q.get("prop", "")         # and the redirects to each page, where they are asked for
+        return {"query": {"pages": [dict({"title": t, "revisions": [{"slots": {"main": {"content": pages[t]}}}]},
+                                         **({"redirects": [{"title": n} for n in sorted(redirects) if redirects[n] == t]} if to else {}))
                                     for t in q["titles"].split("|") if t in pages]}}
     return get
 
@@ -1138,6 +1141,129 @@ def test_the_build_joins_the_spellings_and_says_who_each_is(tmp_path, capsys):
     assert groups == [[("Max Flansburg", ["lma:t1", "lma:t2"]), ("Max Flasburg", ["lma:t3"])]]
     page = S.spellings_page(groups + [[("A <b>", ["lma:x&y"]), ("A <c>", ["lma:z"])]], written="now")
     assert "<code>also_spelled=Max Flasburg</code>" in page and "A &lt;b&gt;" in page and "x&amp;y" in page and "<b>" not in page
+
+
+# ---- nobody is on a stage after the day they died (Justin, #connectome, 20 Dec 2026, 01:19Z) ----
+
+EARL = "{{MusicianInfo\n|name=Earl Scruggs\n|born=1924-01-06\n|died=2012-03-28\n|show_instrument=banjo\n}}"
+
+
+def test_a_pickers_page_gives_the_day_they_died():
+    assert S.died(EARL) == "2012-03-28"
+    assert S.died("{{PersonInfo|name=Ralph Rinzler|died=1994}}") == "1994"                  # as far as it is known
+    assert S.died("{{MusicianInfo|died=1979-05}}") == "1979-05"
+    assert S.died("{{MusicianInfo|died=March 28, 2012}}") == "2012-03-28"                   # written out: read, as a show's date is
+    assert S.died("{{MusicianInfo|born=1924-01-06|died=}}") == "" and S.died("{{MusicianInfo|born=1924}}") == ""
+    assert S.died("{{MusicianInfo|died=in the spring}}") == "" and S.died("{{MusicianInfo|died=2012-02-31}}") == ""
+    assert S.died("{{Show|date=2012-03-28|died=2012}} {{Band member|name=X|died=2012}}") == ""   # only the picker's own box
+    pages = {"Earl Scruggs": EARL, "Kyle Tuttle": "{{MusicianInfo|show_instrument=banjo}}",
+             "Lester Flatt": "{{MusicianInfo\n|name=Lester Raymond Flatt\n|died=1979-05-11\n}}",
+             "Ralph Rinzler": "{{PersonInfo|name=Ralph Rinzler|died=1994}}",
+             "Somebody Else": "{{MusicianInfo|died=one day}}"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages, redirects={"Earl Eugene Scruggs": "Earl Scruggs", "Earle Scruggs": "Earl Scruggs"}))
+    assert [r for r in got if r.get("died")] == [
+        {"died": "Earl Scruggs", "day": "2012-03-28", "names": ["Earl Scruggs", "Earl Eugene Scruggs", "Earle Scruggs"]},
+        {"died": "Lester Flatt", "day": "1979-05-11", "names": ["Lester Flatt", "Lester Raymond Flatt"]},   # the box's own name=
+        {"died": "Ralph Rinzler", "day": "1994", "names": ["Ralph Rinzler"]}]
+    # a day an emergent proposed waits for a person, as a spelling does: until then it seats and unseats nobody
+    pages = {"Earl Scruggs": "{{MusicianInfo\n|name=Earl Scruggs\n<proposed by=\"blu\">|died=2012-03-28</proposed>\n}}",
+             "Lester Flatt": "{{MusicianInfo\n|name=Lester Flatt\n{{Bot_proposes|died=1979-05-11|by=blu}}\n}}",
+             "Bill Monroe": "{{MusicianInfo\n|died=1996-09-09\n}} <proposed by=\"blu\">More.</proposed>"}
+    got = S.fetch_releases("https://wiki.example/", get=_wiki(pages))
+    assert [r for r in got if r.get("died")] == [{"died": "Bill Monroe", "day": "1996-09-09", "names": ["Bill Monroe"]}]
+    assert S.DIED_CATEGORY == "Category:People with a day of death"
+
+
+def test_the_redirects_to_a_page_may_come_in_two_answers():
+    asked = []
+
+    def get(q):
+        asked.append(q)
+        if q.get("list") == "categorymembers":
+            return {"query": {"categorymembers": [{"title": "Earl Scruggs", "ns": 0}]}}
+        if "rdcontinue" not in q:
+            return {"continue": {"rdcontinue": "2", "continue": "||revisions"},
+                    "query": {"pages": [{"title": "Earl Scruggs", "revisions": [{"slots": {"main": {"content": EARL}}}],
+                                         "redirects": [{"title": "Earle Scruggs"}]}]}}
+        return {"query": {"pages": [{"title": "Earl Scruggs", "redirects": [{"title": "Earl Eugene Scruggs"}]}]}}
+    assert S.fetch_died(get) == [{"died": "Earl Scruggs", "day": "2012-03-28",
+                                  "names": ["Earl Scruggs", "Earl Eugene Scruggs", "Earle Scruggs"]}]
+    assert len(asked) == 3 and asked[2]["rdcontinue"] == "2"
+
+
+def test_a_show_is_after_a_day_only_as_far_as_both_are_written():
+    assert S.show_floor("2012-03-29T00:00:00Z") == "2012-03-29" and S.show_floor("2012-03") == "2012-03" and S.show_floor("2012") == "2012"
+    assert S.show_floor("") == "" and S.show_floor(None) == "" and S.show_floor("a night in March") == ""
+    # a block height: twelve seconds a block since the Merge is the earliest it can have been (18773279: 8 Dec 2023,
+    # as its video's venue says, "Station Inn 12_8_23"); before the Merge, no earlier than the chain
+    assert S.show_floor("block 18773279") == "2023-12-08" and S.show_floor("block 15537394") == "2022-09-15"
+    assert S.show_floor("block 15537393") == "2015-07-30" and S.show_floor("block 1") == "2015-07-30"
+    assert S.after("2012-03-29", "2012-03-28") and not S.after("2012-03-28", "2012-03-28") and not S.after("2012-03-27", "2012-03-28")
+    assert S.after("2012-04", "2012-03-28") and not S.after("2012-03", "2012-03-28")       # that month: can't tell
+    assert S.after("2013", "2012-03-28") and not S.after("2012", "2012-03-28")             # that year: can't tell
+    assert S.after("2012-06-01", "2012-03") and not S.after("2012-06-01", "2012")          # the day itself only a year
+    assert not S.after("", "2012-03-28") and not S.after("2013", "")                       # no date is after nothing
+
+
+def _on(person, target_id, date, kind="show", scope="show"):
+    return S.credit(person, [], {"kind": kind, "id": target_id, "title": target_id, "date": date}, scope, [],
+                    "https://example.org/" + target_id, "LMA", "test")
+
+
+def test_nobody_is_on_a_stage_after_the_day_they_died():
+    days = [{"died": "Earl Scruggs", "day": "2012-03-28", "names": ["Earl Scruggs", "Earl Eugene Scruggs"]},
+            {"died": "Béla Somebody", "day": "2000", "names": ["Béla Somebody"]},
+            {"died": "Dave Johnson", "day": "1990-01-01", "names": ["Dave Johnson"]},
+            {"died": "Dave Johnson Sr", "day": "2001-01-01", "names": ["Dave Johnson Sr", "Dave Johnson"]}]
+    rows = [_on("Earl Scruggs", "lma:billy2025", "2025-12-14", scope="song?"),             # his tune, read as a sit-in
+            _on("Earl Scruggs", "lma:sci2002", "2002-07-03"),                              # he was there
+            _on("Earl Scruggs", "lma:tribute", "2012-03-29T00:00:00Z"),                    # the night after
+            _on("Earl Scruggs", "lma:thatday", "2012-03-28"),
+            _on("Earl Scruggs", "lma:thatyear", "2012"),                                   # can't tell: kept
+            _on("Earl Scruggs", "lma:undated", ""),
+            _on("Earl Scruggs", "lma:cover", "2019-03-24", scope="none"),                  # a cover's own artist: on no stage anyway
+            _on("Earl Scruggs", "lma:seen", "2019-03-24", scope="unread"),
+            _on("Earl Scruggs", "discogs:1", "2015", kind="record", scope="track"),        # a record can come out after
+            _on("EARL EUGENE SCRUGGS", "lma:festival", "2022-09-03", scope="stage"),       # a redirect's name, however cased
+            _on("Earl Scruggs", "video:QmV", "block 18773279"),                            # a video of 8 Dec 2023
+            _on("Earl Scruggs", "wiki:Old Show", "block 100"),                             # before the Merge: 2015 at the earliest
+            _on("Bela Somebody", "lma:x", "2000-12-31"), _on("Bela Somebody", "lma:y", "2001-01-01", scope="song"),
+            _on("Dave Johnson", "lma:z", "2020-01-01"),                                    # two pages, two days: nobody's
+            _on("Lester Flatt", "lma:billy2025", "2025-12-14")]                            # no page says: as it was
+    kept, gone = S.after_death([dict(r) for r in rows], days)
+    assert [r["target"]["id"] for r in rows if r not in kept] == ["lma:billy2025", "lma:tribute", "lma:festival", "video:QmV", "wiki:Old Show", "lma:y"]
+    assert [r["target"]["id"] for r in kept if r["person"] == "Lester Flatt"] == ["lma:billy2025"]
+    assert gone == {"Earl Scruggs": ["2012-03-28", 5, 5], "Béla Somebody": ["2000", 1, 1]}
+    assert S.after_death(rows, []) == (rows, {})
+    # two credits on one tape are one show
+    two = [_on("Earl Scruggs", "lma:t", "2013-01-01", scope="song"), _on("Earl Scruggs", "lma:t", "2013-01-01", scope="show")]
+    assert S.after_death(two, days[:1]) == ([], {"Earl Scruggs": ["2012-03-28", 2, 1]})
+    import connectome_graph
+    assert set(S.SEATED) == connectome_graph.ON_STAGE          # what seats a picker, as the graph has it
+
+
+def test_the_build_leaves_out_who_had_died_and_says_so(tmp_path, capsys):
+    (tmp_path / "raw" / "lma" / "x").mkdir(parents=True)
+    for ident, date in (("before", "2002-07-03"), ("after", "2025-12-14")):
+        (tmp_path / "raw" / "lma" / "x" / f"{ident}.json").write_text(json.dumps({"metadata": {
+            "identifier": ident, "creator": "String Cheese Incident", "date": date,
+            "description": "Earl Scruggs - banjo\nJeff Austin - mandolin\nKyle Tuttle - banjo"}}))
+    (tmp_path / "releases.json").write_text(json.dumps([{"died": "Earl Scruggs", "day": "2012-03-28", "names": ["Earl Scruggs"]}]))
+    db = tmp_path / "c.sqlite"
+    args = ["x", "build", "--raw", str(tmp_path / "raw"), "--lma-names", str(tmp_path / "names.txt"), "--out", str(tmp_path / "c.jsonl"), "--db", str(db)]
+    (tmp_path / "names.txt").write_text("Earl Scruggs\nJeff Austin\n")
+    assert S.main(args + ["--releases", str(tmp_path / "releases.json")]) == 0
+    said = capsys.readouterr().out
+    assert "died: 1 credits on 1 shows left out, dated after the day 1 pickers' pages say they died\n  Earl Scruggs (2012-03-28): 1 on 1" in said
+    import sqlite3
+    c = sqlite3.connect(str(db))
+    assert sorted(r[0] for r in c.execute("SELECT DISTINCT target FROM credits WHERE person = 'Earl Scruggs'")) == ["lma:before"]
+    assert sorted(r[0] for r in c.execute("SELECT DISTINCT target FROM credits WHERE person = 'Jeff Austin'")) == ["lma:after", "lma:before"]
+    # with no day on any page, as it was, and nothing said
+    (tmp_path / "releases.json").write_text("[]")
+    assert S.main(args + ["--releases", str(tmp_path / "releases.json")]) == 0
+    assert "died:" not in capsys.readouterr().out
+    assert sorted(r[0] for r in sqlite3.connect(str(db)).execute("SELECT DISTINCT target FROM credits WHERE person = 'Earl Scruggs'")) == ["lma:after", "lma:before"]
 
 
 def test_close_names_on_one_stage_or_on_no_act_in_common_are_no_candidates(tmp_path):

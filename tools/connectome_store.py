@@ -340,6 +340,7 @@ def fetch_releases(wiki, get=None):
     out += fetch_show_pages(get)
     out += fetch_band_pages(get)
     out += fetch_spellings(get)
+    out += fetch_died(get)
     return out
 
 
@@ -1281,6 +1282,120 @@ def spelled_as(rows, spellings):
     return rows, joined, sorted(twice)
 
 
+# ---------------------------------------------------------------------------
+# Nobody is on a stage after the day they died (died= on the picker's page)
+# ---------------------------------------------------------------------------
+
+# Justin, #connectome, 20 Dec 2026, 01:19Z, of walking a legend: "yes, let's have day of death if one is known."
+# A tape that names a picker is mostly not that picker playing: of the sixty Live Music Archive tapes that name Earl
+# Scruggs the reader puts him on the stage of 36, and 18 of those are dated after 28 March 2012, when he died: his
+# tunes ("Foggy Mountain Breakdown (Earl Scruggs)"), a medley of them, a festival that bears his name. A picker's
+# page says the day, {{MusicianInfo|died=2012-03-28}} (or {{PersonInfo}}), the template shows it and puts the page
+# in this category, and the build asks only for those pages. A day counts once a person has verified it
+# (verified_text), as a spelling does: "we probably want to mark them to be checked".
+DIED_CATEGORY = "Category:People with a day of death"
+_INFOBOX = r"\{\{\s*(?:MusicianInfo|PersonInfo)\b.*?\|\s*%s\s*=\s*([^|{}\[\]<>\n]*)"
+DIED = re.compile(_INFOBOX % "died", re.S | re.I)
+NAME_GIVEN = re.compile(_INFOBOX % "name", re.S | re.I)
+# A credit that puts a picker in the music, as connectome_graph.ON_STAGE has it; a name read as a cover's own
+# artist ("none"), or only seen ("unread"), puts nobody anywhere and stays as it is.
+SEATED = ("song", "song?", "show", "stage", "track", "release")
+MERGE_BLOCK, MERGE_TIME, GENESIS_DAY = 15537394, 1663224179, "2015-07-30"
+
+
+def died(text):
+    """The day a picker's page says they died, as far as it says: "2012-03-28", "2012-03", "2012"; "March 28,
+    2012" is read too (day_said). '' where the page gives none, or one nobody can read."""
+    m = DIED.search(text or "")
+    return day_said(m.group(1)) if m else ""
+
+
+def fetch_died(get):
+    """[{died: the page, day: the day it gives, names: [the names the picker goes by]}] for each page in DIED_CATEGORY
+    that gives a day, as far as a person has verified it (verified_text). The names are the page's title, its
+    infobox's name= where that is another, and the titles of the redirects to it: the names a walk looks the picker
+    up by."""
+    titles, cont = [], {}
+    while True:
+        r = get(dict({"action": "query", "list": "categorymembers", "cmtitle": DIED_CATEGORY,
+                      "cmnamespace": 0, "cmlimit": 500}, **cont))
+        titles += [p["title"] for p in r["query"]["categorymembers"]]
+        if "continue" not in r:
+            break
+        cont = r["continue"]
+    out = []
+    for i in range(0, len(titles), 50):
+        text, also, cont = {}, {}, {}
+        while True:                                     # the redirects to fifty pages may come in several answers
+            r = get(dict({"action": "query", "titles": "|".join(titles[i:i + 50]), "prop": "revisions|redirects",
+                          "rvprop": "content", "rvslots": "main", "rdnamespace": 0, "rdlimit": 500}, **cont))
+            for p in r["query"]["pages"]:
+                if p.get("revisions"):
+                    text[p["title"]] = p["revisions"][0]["slots"]["main"]["content"]
+                also.setdefault(p["title"], []).extend(x["title"] for x in p.get("redirects", []))
+            if "continue" not in r:
+                break
+            cont = r["continue"]
+        for title in titles[i:i + 50]:
+            checked = verified_text(text.get(title, ""))
+            day = died(checked)
+            if not day:
+                continue
+            given = NAME_GIVEN.search(checked)
+            names = [title] + ([re.sub(r"\s+", " ", given.group(1)).strip()] if given else []) + sorted(also.get(title, []))
+            out.append({"died": title, "day": day, "names": list(dict.fromkeys(n for n in names if n))})
+    return sorted(out, key=lambda x: x["died"])
+
+
+def show_floor(date):
+    """The earliest day a show's date can mean, as far as it is written: "2012-03-29T00:00:00Z" is 2012-03-29,
+    "2012" is 2012. A show dated by a block height ("block 18773279") was no earlier than the day twelve seconds a
+    block puts it at since the Merge (a slot is twelve seconds and some go empty, so the block is never earlier
+    than that), and one from before the Merge no earlier than the chain itself. '' where it has no date."""
+    date = (date or "").strip()
+    block = re.fullmatch(r"block (\d+)", date)
+    if block:
+        n = int(block.group(1))
+        if n < MERGE_BLOCK:
+            return GENESIS_DAY
+        return datetime.datetime.fromtimestamp(MERGE_TIME + (n - MERGE_BLOCK) * 12, datetime.timezone.utc).strftime("%Y-%m-%d")
+    m = A_DAY.match(date)
+    return m.group(0) if m else ""
+
+
+def after(show, day):
+    """Is a show certainly after a day, comparing only as far as both are written: a tape of 2012-03-29 is after
+    2012-03-28; one of 2012-06-01 is not known to be after "2012", nor one of "2012-03" after 2012-03-28; a show
+    with no date is after nothing."""
+    n = min(len(show), len(day))
+    return bool(n) and show[:n] > day[:n]
+
+
+def after_death(rows, days):
+    """The credits without those that put a picker on a show dated after the day their page says they died: a tape,
+    a show's page, a video. A record is left alone, since one can come out after its picker has died, and so is a
+    credit that puts nobody on the stage. A name two pages give with two days is nobody's: which picker it is, a
+    person says. Returns (rows, {page: [the day, how many credits went, on how many shows]})."""
+    owner, twice = {}, set()
+    for d in days:
+        for n in d["names"]:
+            k = plain(n)
+            if k in owner and owner[k] != (d["died"], d["day"]):
+                twice.add(k)
+            owner.setdefault(k, (d["died"], d["day"]))
+    kept, gone = [], {}
+    for r in rows:
+        page, day = owner.get(plain(r["person"]), ("", "")) if plain(r["person"]) not in twice else ("", "")
+        t = r["target"]
+        if page and t.get("kind") == "show" and r["scope"] in SEATED and after(show_floor(t.get("date")), day):
+            gone.setdefault(page, {"day": day, "credits": 0, "shows": set()})
+            gone[page]["credits"] += 1
+            gone[page]["shows"].add(t["id"])
+            continue
+        kept.append(r)
+    return kept, {page: [g["day"], g["credits"], len(g["shows"])] for page, g in gone.items()}
+
+
 ON_A_STAGE = ("song", "song?", "show", "stage")
 
 
@@ -1603,6 +1718,7 @@ def main(argv):
         same = read_same_names(args.same_names) if args.same_names else {}
         rows, idle = told_apart(build(args.raw, args.arthel, names, releases), same)
         rows, spelt, twice = spelled_as(rows, [r for r in releases if r.get("spelled")])
+        rows, gone = after_death(rows, [r for r in releases if r.get("died")])
         rows = stamp_fetched(rows, args.raw, time.time())
         with open(args.out, "w") as out:
             for r in rows:
@@ -1629,6 +1745,10 @@ def main(argv):
             print(f"also spelled: {sum(len(ns) for ns in spelt.values())} spellings joined to {len(spelt)} pickers"
                   + "".join(f"\n  {page}: " + ", ".join(f"{n} ({k})" for n, k in ns.items()) for page, ns in sorted(spelt.items()))
                   + "".join(f"\n  given on two pages, so joined to neither: {n}" for n in twice))
+        if gone:
+            print(f"died: {sum(g[1] for g in gone.values())} credits on {sum(g[2] for g in gone.values())} shows left out, "
+                  f"dated after the day {len(gone)} pickers' pages say they died"
+                  + "".join(f"\n  {page} ({day}): {n} on {shows}" for page, (day, n, shows) in sorted(gone.items())))
         if same:
             apart = sorted({(r["person"], r["target"]["id"]) for r in rows if "as_written" in r and (r["target"]["id"], r["as_written"]) in same})
             print(f"same names: {len(same)} told apart" + "".join(f"\n  {p} on {t}" for p, t in apart)
