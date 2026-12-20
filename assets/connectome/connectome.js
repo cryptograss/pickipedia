@@ -817,14 +817,37 @@ function addNode( sc, id, at, kind, more ) {
 }
 
 /**
+ * Where the stage's own buttons stand over the drawing (key, options, "↻ others"), in the drawing's own measure: no
+ * bead's name is set down under one. A picture has none. "↻ others" stands beside the key once a view has it; on a
+ * first view it is not out yet when the names are placed, so the room it takes is kept for it.
+ */
+function buttonsOver() {
+	if ( PIC || MINI ) {
+		return [];
+	}
+	const at = svg.getBoundingClientRect(), out = [];
+	const boxOf = ( id ) => {
+		const el = $( id ), r = el && !el.hidden ? el.getBoundingClientRect() : null;
+		return r && r.width > 0 && r.height > 0 ? { x1: ( r.left - at.left ) * S - 3, y1: ( r.top - at.top ) * S - 3, x2: ( r.right - at.left ) * S + 3, y2: ( r.bottom - at.top ) * S + 3 } : null;
+	};
+	const key = boxOf( 'key' ), more = boxOf( 'more' );
+	out.push( key, boxOf( 'optbtn' ), more || ( key ? { x1: key.x2, y1: key.y1, x2: key.x2 + 100 * S, y2: key.y2 } : null ) );
+	return out.filter( Boolean );
+}
+
+/**
  * Names for a view's beads, small, beside each where there's room: clear of the lines (pts) and of every name and
- * circle already set down (boxes), the strongest of the company first. all: name every bead, a crowded one straight
- * out from the middle all the same (the challenge).
+ * circle already set down (boxes) and of the stage's buttons (buttonsOver), the strongest of the company first.
+ * all: name every bead, a crowded one straight out from the middle all the same (the challenge).
  */
 function nameBeads( sc, C, pts, boxes, W, H, all ) {
+	boxes.push( ...buttonsOver() );
 	const beads = [ ...sc.nodes.values() ].filter( ( d ) => d.stands === 'picker' && d.kind === 'dot' );
-	for ( const d of beads ) {                                       // their circles first: no name is set down on one
-		boxes.push( { x1: d.x - d.r - 2, y1: d.y - d.r - 2, x2: d.x + d.r + 2, y2: d.y + d.r + 2 } );
+	// Their circles first: no name is set down on one. On a finger's screen a bead keeps a wider ground of its own
+	// (draw.node's halo, for the finger), which is drawn over whatever lies under it: a name keeps clear of that too.
+	for ( const d of beads ) {
+		const keep = coarse && !d.tight ? 14 : d.r + 2;
+		boxes.push( { x1: d.x - keep, y1: d.y - keep, x2: d.x + keep, y2: d.y + keep } );
 	}
 	for ( const d of beads ) {
 		const label = cut( first( d.id ), FONT.bead, tx( 170 ) ), w = wide( label, FONT.bead );
@@ -2896,9 +2919,20 @@ const NO_FORKS = /[?&]forks=0(&|$)/.test( location.search );
 
 /**
  * How many pickers a picker's view names round the middle (options, "density"; &dense=0..4 asks for one): 0 fewer
- * than it would, 1 as before forks, 2 (as it comes) as many more as its forks free room for, 3 and 4 more again.
+ * than it would (and a fork says its stem alone, its tines nothing), 1 as before forks, 2 (as it comes) as many more
+ * as its forks free room for, 3 and 4 more again.
+ *
+ * It comes at the middle of the knob (Justin, #connectome, 20 Dec 2026, 05:30Z: "Let's have the default be the middle
+ * setting"). It did already, for a browser that had kept nothing; but the knob was 14 pixels wide for its first day
+ * (blu/density-slides), any press on it read 0, and the browser kept that 0. So what is kept is kept under a new
+ * name, and whatever the stuck knob left under the old one (DENSE_WAS) is thrown away.
  */
-const DENSE_KEY = 'bacon-density';
+const DENSE_KEY = 'bacon-density-2', DENSE_WAS = 'bacon-density';
+try {
+	window.localStorage.removeItem( DENSE_WAS );
+} catch ( err ) {
+	// a browser that keeps nothing kept nothing of the stuck knob either
+}
 let NAMED_DENSITY = ( () => {
 	const asked = new URLSearchParams( location.search ).get( 'dense' ), said = asked !== null ? asked : remembered( DENSE_KEY );
 	return /^[0-4]$/.test( said || '' ) ? Number( said ) : 2;
@@ -3067,7 +3101,13 @@ function egoScene( v ) {
 	const carded = cardOn( v ) && !colOf( v );
 	// The places round the middle: as many as the frame names, and while a song plays as many as its band takes
 	// (K.bandSeats: with the song's own and the card's empty one), where the frame holds them.
-	const usual = H > 560 && W > 700 ? 8 : ( W > 460 || H > 500 ? 6 : 4 );
+	// A picture's words are PIC_WORDS times a screen's, so its frame holds what a screen that many times smaller holds:
+	// its places, and whether a step further is drawn round them (below), go by the frame as its own words measure it
+	// (Ww, Hw). By its own units a picture 800 across got a wide screen's eight places and a second ring, under words
+	// 1.7 times a screen's (Justin, #connectome, 20 Dec 2026, 05:30Z: "When I go to options -=> picture, for some
+	// pickers, even the most sparse setting is still too dense").
+	const wk = PIC ? Math.max( 1, T ) : 1, Ww = W / wk, Hw = H / wk;
+	const usual = Hw > 560 && Ww > 700 ? 8 : ( Ww > 460 || Hw > 500 ? 6 : 4 );
 	// The room forks free on the ring holds more pickers, as many more as the forks take in, by the density knob
 	// (NAMED_DENSITY, in options; Justin, #connectome, 19 Dec 2026, 22:04Z: yes to more named pickers, "maybe it's time to
 	// bring the density slider into the options panel, in case it feels overwhelming").
@@ -3092,7 +3132,9 @@ function egoScene( v ) {
 	// keep their side; everyone together moves the least (K.seatClose).
 	const before = !PIC && scene && scene.ring && scene.ring.a === a ? scene.ring : null;
 	const squeezeTo = ( L ) => ( w ) => ( w && before ? { x: L.C.x + ( w.x - before.C.x ) * L.rx / before.rx, y: L.C.y + ( w.y - before.C.y ) * L.ry / before.ry } : w );
-	const ringO = { W, H, named: want, dots: playing && carded ? Math.ceil( need * 1.5 ) + 2 : need, far: true, over: !!playing };
+	// (a step further: wherever a screen's frame has room for it; in a picture, where a frame measured in its words has)
+	const deepRoom = !PIC || !!K.ego( { W: Ww, H: Hw, named: want, dots: 0, far: true } ).far;
+	const ringO = { W, H, named: want, dots: playing && carded ? Math.ceil( need * 1.5 ) + 2 : need, far: deepRoom, over: !!playing };
 	let lay = ringFor( ringO, carded );
 	if ( before && !carded && want > 1 ) {
 		const keeps = ring.slice( 0, want ).map( ( c ) => 'p' + c.id ).concat( playing ? [ 'song' ] : [] );
@@ -3232,6 +3274,14 @@ function egoScene( v ) {
 		const R = G.people[ a ].img ? 26 : 22, base = lay.C.y + R + 10 + down( 17 );        // as draw.node sets the subject's name
 		return { x1: lay.C.x - half - 4, y1: base - tx( 16 ), x2: lay.C.x + half + 4 + ( play ? 40 : 0 ), y2: base + 6 };
 	} )();
+	// Each of the ring's faces and its name as written: what a fork's stem says lies on none of them. (A picture's
+	// words are big enough for a name to reach the stem: Jerry Garcia's picture set "Capitol T…" on Bill Kreutzmann.)
+	const seated = out ? out.boxes : mine.flatMap( ( c, i ) => {
+		const pos = lay.named[ seats[ i ] ], nm = names[ i ];
+		return [ { x1: pos.x - 17, y1: pos.y - 17, x2: pos.x + 17, y2: pos.y + 17 },
+			nameBox( pos, nm.dx || 0, wide( nm.label, FONT.named ) / 2, pos.below ? 18 : -18 - tx( 18 ), pos.below ? 18 + tx( 18 ) : -18 ) ];
+	} );
+	const stems = [];                                                // and on none of the stems' own, said before it
 	// The one in the middle is named there too, as on the cards, though the headline says who it is (Justin, #connectome, 15 Nov 2026).
 	forks.forEach( ( f ) => {                                        // the stem's pill clear of the middle and its name: split further out
 		// A fork by a record says the record, and each tine the track that picker is on (Justin, #connectome, 19 Dec
@@ -3245,14 +3295,29 @@ function egoScene( v ) {
 		f.tie = { ev: [ f.e ], played: f.e.how >= K.STAGE, tier: G.music[ f.e.m ].tier, w: 1 };
 		const fit = pillsFor( f.tie, Math.min( 190, W * 0.3 ), 1, f.piece, f.e ), w = fit.shown.length ? fit.shown[ 0 ].w : 120;
 		const near = Math.min( ...f.members.map( ( c ) => Math.hypot( seatOf.get( c.id ).x - lay.C.x, seatOf.get( c.id ).y - lay.C.y ) ) );
-		const hits = ( p ) => [ { x1: midBox.x1 - 4, y1: midBox.y1 - 2, x2: midBox.x2 + 16, y2: midBox.y2 + 2 }, { x1: lay.C.x - 28, y1: lay.C.y - 28, x2: lay.C.x + 28, y2: lay.C.y + 28 } ]
-			.some( ( b ) => p.x - w / 2 < b.x2 + 4 && b.x1 < p.x + w / 2 + 4 && p.y - 13 < b.y2 + 4 && b.y1 < p.y + 13 + 4 );
+		const half = Math.max( 13, pillHalf( fit.shown[ 0 ] ) + 1 );
+		// What a place for it lies on: the middle or its name counts most, then another stem's pill, then a face or a name
+		// of the ring; the first place that lies on nothing, else the one that lies on least.
+		const mids = [ { x1: midBox.x1 - 4, y1: midBox.y1 - 2, x2: midBox.x2 + 16, y2: midBox.y2 + 2 }, { x1: lay.C.x - 28, y1: lay.C.y - 28, x2: lay.C.x + 28, y2: lay.C.y + 28 } ];
+		const lies = ( p ) => {
+			const on = ( b ) => p.x - w / 2 < b.x2 + 4 && b.x1 < p.x + w / 2 + 4 && p.y - half < b.y2 + 4 && b.y1 < p.y + half + 4;
+			return 100 * mids.filter( on ).length + 10 * stems.filter( on ).length + seated.filter( on ).length;
+		};
 		const ts = [ 0.45, 0.52, 0.6, 0.68, 0.76, 0.84 ], split = ( t ) => ( { x: lay.C.x + f.dir.x * near * t, y: lay.C.y + f.dir.y * near * t } );
 		// on the stem where it splits; else just over or under it, where a stem that runs level meets the middle's name
-		const tries = ts.map( ( t ) => [ t, 0 ] ).concat( ts.flatMap( ( t ) => [ [ t, -28 ], [ t, 28 ] ] ) );
-		const got = tries.find( ( [ t, dy ] ) => !hits( { x: split( t ).x, y: split( t ).y + dy } ) ) || [ 0.6, 0 ];
+		// (and a row further over or under, where a narrow frame's stems leave their first rows to each other)
+		const tries = ts.map( ( t ) => [ t, 0 ] ).concat( ts.flatMap( ( t ) => [ [ t, -28 ], [ t, 28 ] ] ), ts.flatMap( ( t ) => [ [ t, -2 * half - 6 ], [ t, 2 * half + 6 ] ] ) );
+		let got = tries[ 0 ], least = Infinity;
+		for ( const tr of tries ) {
+			const c = lies( { x: split( tr[ 0 ] ).x, y: split( tr[ 0 ] ).y + tr[ 1 ] } );
+			if ( c < least ) {
+				least = c;
+				got = tr;
+			}
+		}
 		f.at = split( got[ 0 ] );
 		f.pill = { x: f.at.x, y: f.at.y + got[ 1 ] };
+		stems.push( { x1: f.pill.x - w / 2, y1: f.pill.y - half, x2: f.pill.x + w / 2, y2: f.pill.y + half } );
 	} );
 	addNode( sc, a, lay.C, 'subject', { rabbit: true, label: midName, play, playSay: play ? 'Play ' + first( a ) + '’s music in Rabbithole, the rabbit on ' + first( a ) : '' } );
 	// The song's name, over it: between whatever is named to either side of it in its own row, the card's corner
@@ -3443,6 +3508,11 @@ function egoScene( v ) {
 			// A branch of a fork: the stem has said what they share; the branch says what else of theirs plays, where
 			// there's room on it, so a fork shows more music to listen to, not less (Justin, #connectome, 19 Dec 2026,
 			// 21:32Z: "let's make sure we're actually using it to increase the number of listenable connections").
+			// At the knob's sparsest a fork says its stem and no more: in a picture, whose words are bigger, a picker of
+			// many forks had a pill on every tine round a ring of five names (Sam Bush: seven), the densest thing in it.
+			if ( NAMED_DENSITY === 0 ) {
+				return;
+			}
 			const run = K_branch( forks[ fk ].at, forks[ fk ].dir, pos ), room = Math.min( 170, W * 0.26 );
 			let say;
 			const all = [ ...K.sayings( G, c.tie, c.by ) ], tine = forks[ fk ].e.how === K.TRACK;
@@ -3503,8 +3573,13 @@ function egoScene( v ) {
 	// to be labeled, even the tiny ones. Otherwise the game turns into a game of hover-over-the-dot-to-see ... in
 	// general, I think it makes sense to put small labels on many more dots, even outside challenge mode (maybe not
 	// on mobile)"): where a name has room beside its bead, clear of the lines and of every other name; in a
-	// challenge every bead, the crowded ones straight out; on a finger's screen only in a challenge.
-	if ( GAME || !( coarse || narrow() ) ) {
+	// challenge every bead, the crowded ones straight out.
+	// On a finger's screen and in a narrow frame too, which had them only in a challenge: there a view with few named
+	// was a few names and a cloud of dots, with the room to say who they are (Justin, #connectome, 20 Dec 2026, 05:30Z:
+	// "Even for the most sparse settings, let's show the names of the small peripheral dots if there's room. I don't
+	// like wasting space and leaving the viewer to wonder what the dots are"). Room is all that decides (K.beside),
+	// and what a line says on it (a pill that is in sight) is room taken: a bead's name went under one.
+	{
 		let pts, boxes;
 		if ( out ) {
 			( { pts, boxes } = out );
@@ -3519,7 +3594,8 @@ function egoScene( v ) {
 			} );
 			web.forEach( ( t ) => pts.push( ...K.along( seatOf.get( t.u ), seatOf.get( t.v ), t.bow ) ) );
 		}
-		nameBeads( sc, lay.C, pts, boxes.slice(), W, H, !!GAME );
+		const said = [ ...sc.pills.values() ].filter( ( p ) => !p.shy ).map( ( p ) => ( { x1: p.x - p.w / 2 - 2, y1: p.y - pillHalf( p ) - 2, x2: p.x + p.w / 2 + 2, y2: p.y + pillHalf( p ) + 2 } ) );
+		nameBeads( sc, lay.C, pts, boxes.concat( said ), W, H, !!GAME );
 	}
 	sc.web = lay.web;
 	sc.deep = !!out;
@@ -5208,7 +5284,7 @@ function bandScene( v ) {
 		addNode( sc, f.id, f.at, f.named ? 'far' : 'dot', Object.assign( { r: 3.8, by: f.by, tie: f.tie, delay: 360 }, f.name ) );
 		addLine( sc, f.by, f.id, f.tie, { o: f.named ? 0.78 : 0.45, role: 'far', c: f.id, delay: 360 } );
 	}
-	if ( !( coarse || narrow() ) ) {                                 // the beads named too, small, where there's room (as egoScene's)
+	{                                                                // the beads named too, small, where there's room, on any screen (as egoScene's)
 		let pts = [], boxes = [ { x1: C.x - 30, y1: C.y - 30, x2: C.x + 30, y2: C.y + 30 }, midBox ];
 		if ( out ) {
 			( { pts, boxes } = out );
