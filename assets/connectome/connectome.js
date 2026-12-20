@@ -4418,7 +4418,11 @@ function pieceLabel( id, pos, W, own ) {
 	const play = pc.kind !== 'record' ? K.playOf( G, G.music[ pc.m ], pc.song ) : '';
 	// the one in the middle is written bigger (the stylesheet's .pk.subject), and is measured as written
 	const name = nameAt( K.clip( c.name, 24 ), pos, W - ( play ? 40 : 0 ), own ? FONT.own : FONT.piece );
-	const sub = c.sub ? nameAt( K.clip( c.sub, 24 ), pos, W, FONT.sub ) : null;
+	// A song in the middle says whose it is in brackets, on its second line: its record's artist, or the act whose show
+	// it was (K.songOf; Justin, #connectome, 20 Dec 2026, 05:28Z: "the musician whose record it's from, or, if a show,
+	// the project whose show it is, in parentheses on a second line"). Where no source says whose, the record, as before.
+	const of = own && pc.kind === 'track' ? ( K.songOf( G, G.music[ pc.m ] ) || c.sub ) : '';
+	const sub = of ? nameAt( '(' + K.clip( of, 30 ) + ')', pos, W, FONT.sub ) : ( c.sub ? nameAt( K.clip( c.sub, 24 ), pos, W, FONT.sub ) : null );
 	return { label: name.label, dx: name.dx, sub: sub ? sub.label : '', sdx: sub ? sub.dx : 0, play };
 }
 
@@ -5359,8 +5363,10 @@ function songScene( v ) {
 		sc.lines.set( lineKey( t.u, t.v ), { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', quiet: true,
 			w: lineWidth( t.tie ), o: lay.web ? webShade( t.bow, false ) : 0, bow: t.bow, delay: 300 } );
 	}
+	// Whose it is goes under its name, in brackets (Justin, #connectome, 20 Dec 2026, 05:28Z: "the musician whose record
+	// it's from, or, if a show, the project whose show it is, in parentheses on a second line"): K.songOf.
 	sc.nodes.set( 'song', { stands: 'song', is: 'song', x: lay.C.x, y: lay.C.y, kind: 'song', o: 1, title: scd.song, tier,
-		cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.cut } );
+		cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.cut, of: K.songOf( G, cuts[ 0 ] ) } );
 	// Each of the cast with what they play on it, in brackets (Justin, #connectome, 23 Nov 2026, 18:30Z: "show
 	// instruments in parenthesis along with pickers ... You're centered on a song for which we have ensemble
 	// metadata"): all the cut's page gives them where that fits, the first where only that does, else the name alone.
@@ -5834,7 +5840,7 @@ const draw = {
 		if ( d.stands === 'song' ) {
 			g.textContent = '';
 			g.setAttribute( 'class', 'pk song t' + ( d.tier || 0 ) );
-			g.setAttribute( 'aria-label', d.title + ', a song' );
+			g.setAttribute( 'aria-label', d.title + ', a song' + ( d.of ? ' of ' + d.of : '' ) );
 			layers.nodes.appendChild( g );
 			g.appendChild( s( 'circle', { class: 'halo', r: 32 } ) );
 			g.appendChild( s( 'circle', { class: 'ring', r: 24 } ) );
@@ -5847,6 +5853,9 @@ const draw = {
 			// Named, as every middle is (Justin, #connectome, 15 Nov 2026), over whatever of the web runs under the name.
 			g.appendChild( s( 'a', { href: G.songs[ d.title ] ? pageUrl( 'Song:' + d.title ) : address( { s: d.title, cut: d.cut } ),
 				'aria-label': 'About ' + d.title }, s( 'text', { x: d.dx || 0, y: d.above ? -40 : 46 + down( 17 ), 'text-anchor': 'middle' }, d.label || K.clip( d.title, 30 ) ) ) );
+			if ( d.of && !d.above ) {                                // whose it is, on a line of its own under the name (songScene)
+				g.appendChild( s( 'text', { class: 'of', x: d.dx || 0, y: 46 + down( 17 ) + tx( INST_LH + 3 ), 'text-anchor': 'middle' }, '(' + K.clip( d.of, 40 ) + ')' ) );
+			}
 			if ( to ) {
 				g.appendChild( playChip( 28, 0, to, d.title ) );
 			}
@@ -6176,7 +6185,7 @@ function playButton( m, song ) {
 
 const sig = {
 	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.note,
-		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say,   // a song's: which, and its name over or under it
+		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say, d.of,   // a song's: which, and its name over or under it
 		!!d.ahead, d.here || 0,                                      // a walk's: ahead of you, or where you are
 		// A piece, a song or a page sets its name down by how big words are (T: drawPiece's down() and tx()), so it is
 		// drawn afresh when that changes. It was not: in a picture, whose words are bigger, a name that came out the

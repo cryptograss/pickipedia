@@ -480,6 +480,9 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.song text,
 .pk.page text { font-size: calc( 17px * var( --t, 1 ) ); }
 
+/* Whose a song in the middle is, in brackets under its name (songScene; connectome-core.js songOf). */
+.pk.song text.of { font-size: calc( 13px * var( --t, 1 ) ); font-weight: 400; fill: var( --ink2 ); }
+
 /* Which of a band's lineups is round it, under its name (bandScene). */
 .pk.page.band text.span { font-size: calc( 13px * var( --t, 1 ) ); font-weight: 400; fill: var( --ink2 ); }
 

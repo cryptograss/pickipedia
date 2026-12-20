@@ -1688,6 +1688,24 @@ test( 'what comes first: a Permanent studio track, a Permanent show, a Full stud
 	assert.deepEqual( tieOf( [ 3, K.STAGE, 1 ], [ 2, K.TRACK, 1 ], [ 1, K.STAGE, 1 ], [ 0, K.TRACK, 1 ] ).ev.map( ( e ) => e.m ), [ 0, 1, 2, 3 ] );
 } );
 
+test( 'whose a song in the middle is: its record\'s artist, or the act whose show it was', () => {
+	// Justin, #connectome, 20 Dec 2026, 05:28Z: "let's show the musician whose record it's from, or, if a show, the project
+	// whose show it is, in parentheses on a second line"
+	const g = K.build( { people: [ [ 'A' ], [ 'B' ] ], cast: [ [], [], [], [], [] ], ties: [ [ 0, 1, [ [ 1, 2, 1, [] ] ] ] ],
+		music: [ [ 'arthel:vowel sounds', 'record', 'Justin Holmes and the Immutable String Band', '2024', 'Vowel Sounds', 2, '' ],
+			[ 'lma:bs2025', 'show', 'Billy Strings', '2025-07-04', 'Billy Strings Live at Red Rocks', 2, '' ],
+			[ 'wiki:Show:Two bands', 'show', '', '2025-06-14', 'A Night', 0, '' ],
+			[ 'discogs:9', 'record', 'Various', '1999', 'A Compilation', 1, '' ], [ 'discogs:10', 'record', '', '1999', 'Nobody Said', 1, '' ] ],
+		acts: { 1: [ [ 'Billy Strings (band)', [ 0, 1 ], 0 ] ], 2: [ [ 'The Main Act', [ 0 ], -1 ], [ 'The Opener', [ 1 ], -1 ] ] } } );
+	assert.equal( K.songOf( g, g.music[ 0 ] ), 'Justin Holmes and the Immutable String Band' );
+	assert.equal( K.songOf( g, g.music[ 1 ] ), 'Billy Strings (band)' );                     // the act it is billed to, as the graph has it
+	assert.equal( K.songOf( g, g.music[ 2 ] ), 'The Main Act' );
+	assert.equal( K.songOf( g, Object.assign( {}, g.music[ 1 ], { id: 99 } ) ), 'Billy Strings' );   // no act known: the show's own artist
+	assert.equal( K.songOf( g, g.music[ 3 ] ), '' );                                         // Various is no one
+	assert.equal( K.songOf( g, g.music[ 4 ] ), '' );
+	assert.equal( K.songOf( g, null ), '' );
+} );
+
 test( 'what comes first among Full studio tracks: one that plays here, then one a source only lists', () => {
 	// Justin, #connectome, 19 Dec 2026, 23:25Z: a release with a Great 78 side is "still listenable", and comes before
 	// one with "a physical release" or one "we don't have a way to play yet (eg, bandcamp)".
