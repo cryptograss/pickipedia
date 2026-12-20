@@ -519,11 +519,14 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
-                        # Names the tapes may spell one picker by, as a page for a person: where a group is one picker,
-                        # its page's {{MusicianInfo|also_spelled=}} joins them at the next build (Justin, #connectome, 17
-                        # Dec 2026, 06:39Z: "yes, go on `also_spelled`"). Nothing here joins anyone. No network.
-                        "${PY}" connectome_store.py spellings --db "${STORE}/connectome.sqlite" --out "${OUT}/spellings.html" || echo "Connectome: the spellings page wasn't written; the build goes on"
                         cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
+                        # How the sources spell each picker, on the picker's talk page (connectome_spellings.py; Justin,
+                        # #connectome, 20 Dec 2026, 12:03Z: "Yeah, go"): the spellings already drawn as them and whether
+                        # each one's music hangs together with the rest (the company check), and names the tapes may
+                        # spell them by. Nothing there joins anyone: a person does, by a redirect, also_spelled= or the
+                        # same-names list. A section is written only where its words change, ten a build at the most,
+                        # as the walk's login; without one nothing is written. It took the place of spellings.html.
+                        timeout 60 "${PY}" connectome_spellings.py --credits "${STORE}/credits.jsonl" --names "${OUT}/names.json" --graph "${OUT}/graph.json" --cache "${CACHE}" || echo "Connectome: the spellings weren't written to the talk pages; the build goes on"
                         # Every tape's songs by name, for Rabbithole's search box (song_index.py; Justin, #connectome, 16 Dec
                         # 2026, 03:51Z, of a hankering for Terrapin Station: "yes want it"). graph.json names a tape, never
                         # its songs; the store's raw answers from archive.org do. No network. Where it fails, the last stands.
