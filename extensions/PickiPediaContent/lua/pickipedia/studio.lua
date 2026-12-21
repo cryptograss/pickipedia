@@ -41,10 +41,20 @@ local NOT_A_PLAYER = {
 	record = true,
 	number = true,
 	cid = true,
+	omit_on_rabbithole = true,
 }
 
 local function trim( s )
 	return ( s or "" ):gsub( "^%s*(.-)%s*$", "%1" )
+end
+
+-- Whether a cut is kept off Rabbithole: its bacon graphs and its player
+-- (Justin, #connectome, 21 Dec 2026, 02:10Z: "I'd like to omit the version of
+-- Bank Run from the Nanny State Fiddler single entirely. Can we have an
+-- omit_on_rabbithole setting?"). Any word but no, 0 or false says it is.
+local function omitted( args )
+	local said = string.lower( trim( args.omit_on_rabbithole ) )
+	return said ~= "" and said ~= "no" and said ~= "0" and said ~= "false"
 end
 
 local function split( raw )
@@ -215,6 +225,7 @@ function p.cut( frame )
 
 	local record, number = trim( args.record ), trim( args.number )
 	local cid = trim( args.cid )
+	local omit = omitted( args )
 
 	local shown = {}
 	for _, player in ipairs( players( args ) ) do
@@ -248,6 +259,12 @@ function p.cut( frame )
 		if cid ~= "" then
 			table.insert( parts, "Has release=Release:" .. escape( cid ) )
 		end
+		-- and that Rabbithole leaves it off, so its graphs and its player can
+		-- ask: [[Omit on Rabbithole::true]]. The cut itself, who played on
+		-- it and which Release holds it, is stated all the same.
+		if omit then
+			table.insert( parts, "Omit on Rabbithole=true" )
+		end
 		subobject( frame, parts )
 	end
 
@@ -277,7 +294,7 @@ function p.cut( frame )
 	-- writes the hidden [[Release:<cid>]] link that lets the player find its
 	-- way back to this page. inline=yes, because in here it is part of the
 	-- cut's heading and not a thing floating at the top right of the page.
-	if cid ~= "" then
+	if cid ~= "" and not omit then
 		heading = heading .. '<span class="pp-cut-listen">'
 			.. frame:expandTemplate{
 				title = "Listen in Rabbithole",
@@ -312,6 +329,10 @@ function p.cut( frame )
 	if #session > 0 then
 		table.insert( out, '<div class="pp-row-note">'
 			.. table.concat( session, " &middot; " ) .. "</div>" )
+	end
+	if omit then
+		table.insert( out, '<div class="pp-row-note">Left off Rabbithole: '
+			.. "its bacon graphs don't draw this cut, and its player doesn't play it</div>" )
 	end
 
 	-- The record this cut is on, as its tracks, every other one a way into
@@ -711,5 +732,7 @@ end
 -- For tests/check-studio.lua. The underscore is the convention for a module's
 -- insides shown to its checks (pickipedia.instruments' _family is another).
 p._cutId = cutId
+p._players = players
+p._omitted = omitted
 
 return p

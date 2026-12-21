@@ -198,9 +198,12 @@ class Wiki:
             for page in q.get('pages', []):
                 revs = page.get('revisions') or []
                 text = revs[0]['slots']['main'].get('content', '') if revs else ''
-                m = LISTEN.search(text) or STUDIO_CUT_CID.search(text)
-                if m:
-                    out[page['title']] = m.group(1)
+                m = LISTEN.search(text)
+                # (a cut its page leaves off Rabbithole is never what the page plays: the first cut with a track that isn't)
+                cid = m.group(1) if m else next((c['cid'] for c in studio_cuts_from(text) if c['cid'] and not c['omit']
+                                                 and re.fullmatch(r'[A-Za-z0-9]{20,}', c['cid'])), None)
+                if cid:
+                    out[page['title']] = cid
         return out
 
     def musician_pages(self):
@@ -374,7 +377,8 @@ class Wiki:
 
 def studio_cuts_from(text):
     """The {{Studio cut}} blocks of a page's wikitext: their record, number, cid, and each person's roles.
-    The store writes roles "; "-joined; a page writes them with commas, so they arrive in the store's shape."""
+    The store writes roles "; "-joined; a page writes them with commas, so they arrive in the store's shape.
+    `omit`: the cut says omit_on_rabbithole (any word but no, 0 or false, as Module:Studio sessions reads it)."""
     cuts = []
     for m in re.finditer(r'\{\{\s*Studio[ _]cut\b(.*?)\}\}', text, re.S):
         fields, cast = {}, {}
@@ -383,13 +387,40 @@ def studio_cuts_from(text):
             k, v = k.strip(), v.strip()
             if not k:
                 continue
-            if k in ('record', 'number', 'cid', 'recorded'):
+            if k in ('record', 'number', 'cid', 'recorded', 'omit_on_rabbithole'):
                 fields[k] = v
-            elif k not in ('studio', 'recorded', 'engineer', 'status', 'note') and v:
+            elif k not in ('studio', 'recorded', 'engineer', 'status', 'note', 'cut', 'blockheight') and v:
                 cast[k] = re.sub(r'\s*,\s*', '; ', v)
         cuts.append({'record': fields.get('record', ''), 'number': fields.get('number', ''),
-                     'cid': fields.get('cid', ''), 'recorded': fields.get('recorded', ''), 'cast': cast})
+                     'cid': fields.get('cid', ''), 'recorded': fields.get('recorded', ''), 'cast': cast,
+                     'omit': fields.get('omit_on_rabbithole', '').lower() not in ('', 'no', '0', 'false')})
     return cuts
+
+
+def omitted_cuts(cuts):
+    """The cuts the Song pages leave off Rabbithole (Justin, #connectome, 21 Dec 2026, 02:10Z: "I'd like to omit the
+    version of Bank Run from the Nanny State Fiddler single entirely. Can we have an omit_on_rabbithole setting?"), as
+    studio_cuts gives them: {(record, song_key(song))}, the record as the cut names it, folded."""
+    return {(' '.join(c['record'].casefold().split()), song_key(title[len('Song:'):] if title.startswith('Song:') else title))
+            for title, cs in cuts.items() for c in cs if c.get('omit') and c.get('record')}
+
+
+def without_omitted(pairs, whole, left_off):
+    """The pairs with each cut left off Rabbithole (omitted_cuts) taken off its record: its track out of every pair's
+    tracks on that record, and a pair that shared only such tracks there out altogether, so nobody is joined by it and
+    no bacon graph draws or plays it. A pair on the record with no tracks named (the record as a whole) stands."""
+    out = []
+    for p in pairs:
+        d = whole.get(p['target']) or {}
+        rec = ' '.join(str(d.get('title') or '').casefold().split())
+        if not p.get('tracks') or not rec or not any(r == rec for r, _ in left_off):
+            out.append(p)
+            continue
+        kept = [tr for tr in p['tracks'] if (rec, song_key(song(p['target'], tr))) not in left_off
+                and (rec, song_key((list(tr) + ['', '', ''])[2])) not in left_off]
+        if kept:
+            out.append(dict(p, tracks=kept) if len(kept) < len(p['tracks']) else p)
+    return out
 
 
 def chartifacts_from(text, cuts=()):
@@ -1848,6 +1879,13 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             named_on[goes_by_a_person[fold(d.get('artist'))]].add(t)
     pairs = [p for p in pairs if p['a'] not in banded and p['b'] not in banded]
     credits = [c for c in credits if c[0] not in banded]
+    # The song pages' cuts, read once (for the song cards below too), and a cut a page leaves off Rabbithole taken off
+    # its record here (omitted_cuts, without_omitted). (A credit names no track, so whoever is on such a cut alone
+    # stays on its record's cast; on Nanny State Fiddler, the first, everyone is on its other song too.)
+    cuts_said = wiki.studio_cuts() if hasattr(wiki, 'studio_cuts') else {}
+    left_off = omitted_cuts(cuts_said)
+    if left_off and whole:
+        pairs = without_omitted(pairs, whole, left_off)
     # and where a show is billed to a band and names nobody in it, its lineup that night, presumed (presume)
     more_credits, more_pairs, presumed = presume(bands, named_on, whole, credits, alias)
     pairs, credits = pairs + more_pairs, list(credits) + more_credits
@@ -1872,10 +1910,12 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         # slugs made ghosts beside them. The icons the wiki keeps decide what a role draws.
         icons = wiki.instrument_icons() if hasattr(wiki, 'instrument_icons') else set()
         cutmap = {}
-        for page_title, cs in (wiki.studio_cuts() if hasattr(wiki, 'studio_cuts') else {}).items():
+        for page_title, cs in cuts_said.items():
             song_title = page_title[len('Song:'):] if page_title.startswith('Song:') else page_title
             entry = []
             for c in cs:
+                if c.get('omit'):
+                    continue                                        # left off Rabbithole: no cut card, nothing to play
                 target = next((t for t, d in whole.items() if d.get('kind') == 'record' and d.get('title') == c['record']), None)
                 if target is None:
                     continue

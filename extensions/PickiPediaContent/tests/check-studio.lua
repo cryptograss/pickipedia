@@ -48,5 +48,19 @@ check( "an explicit cut outranks them all",
 check( "players are not identity: with nothing else there is no id, and the cut is refused",
 	id{ ["Harry Clark"] = "mandolin" }, "" )
 
+local studio = require( 'pickipedia.studio' )
+print( "\nA cut left off Rabbithole (omit_on_rabbithole):" )
+local names = {}
+for _, player in ipairs( studio._players{ record = "Nanny State Fiddler", omit_on_rabbithole = "yes",
+	["Dani Jaye"] = "fiddle" } ) do
+	table.insert( names, player.name )
+end
+check( "the setting is not a player", table.concat( names, ", " ), "Dani Jaye" )
+check( "yes says it is", studio._omitted{ omit_on_rabbithole = "yes" }, true )
+check( "so does any other word, whatever space and case", studio._omitted{ omit_on_rabbithole = " True " }, true )
+check( "no says it isn't", studio._omitted{ omit_on_rabbithole = "No" }, false )
+check( "nor do 0 or false", studio._omitted{ omit_on_rabbithole = "0" } or studio._omitted{ omit_on_rabbithole = "false" }, false )
+check( "nor a cut that doesn't say", studio._omitted{ record = "4masks" }, false )
+
 print( failures == 0 and "\nAll checks passed.\n" or ( "\n" .. failures .. " FAILED\n" ) )
 os.exit( failures == 0 and 0 or 1 )
