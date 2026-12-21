@@ -702,6 +702,24 @@ test( "a track plays in Rabbithole only from a record cryptograss cut itself", (
 	assert.equal( K.playOf( bare, bare.music[ 0 ], 'Silver 44' ), '' );
 } );
 
+test( "a song cut on two of our records plays the cut on the record it's pressed on, not the page's first", () => {
+	const music = MUSIC.concat( [ [ 'arthel:vowel sounds', 'record', '', '', 'Vowel Sounds', 2, 'gh/barlows.yaml', '/wiki/Vowel_Sounds' ] ] );
+	const VS = music.length - 1;
+	const graph = ( songcast ) => K.build( Object.assign( {}, GRAPH, { music, cast: music.map( () => [] ), songcast,
+		plays: { 'Barlows Jig': 'QmFourMasks' } } ) );                         // the graph's name for it; the page's first cut
+	const fourMasks = { song: "Barlow's Jig", on: [ 0 ] };
+	let G = graph( { QmFourMasks: fourMasks, QmVowel: { song: "Barlow's Jig", on: [ VS ] } } );
+	assert.equal( K.playOf( G, G.music[ VS ], 'Barlows Jig' ), '/rabbithole/?track=QmVowel' );       // Justin's press, 21 Dec
+	assert.equal( K.playOf( G, G.music[ 0 ], 'Barlows Jig' ), '/rabbithole/?track=QmFourMasks' );
+	// its cut here has no track yet: nothing plays, rather than the other record's
+	G = graph( { QmFourMasks: fourMasks, "arthel:vowel sounds|Barlow's Jig": { song: "Barlow's Jig", on: [ VS ] } } );
+	assert.equal( K.playOf( G, G.music[ VS ], 'Barlows Jig' ), '' );
+	assert.equal( K.playOf( G, G.music[ 0 ], 'Barlows Jig' ), '/rabbithole/?track=QmFourMasks' );
+	// no cut stated here, and the track the page names is another record's: nothing either
+	G = graph( { QmFourMasks: fourMasks } );
+	assert.equal( K.playOf( G, G.music[ VS ], 'Barlows Jig' ), '' );
+} );
+
 test( 'a name is moved only as far as keeps it in its room', () => {
 	assert.equal( K.nudge( 100, 40, 6, 384 ), 0 );                             // it fits where it is
 	assert.equal( K.nudge( 30, 40, 6, 384 ), 16 );                             // off the left edge: in by what it lacks
