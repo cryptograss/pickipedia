@@ -4967,7 +4967,10 @@ function bandWayScene( v ) {
 	// the room between two lanes: across, a name under each circle; upright, a name's width beside the next
 	const gap = up ? Math.max( 56, Math.min( 110, ( across - 40 ) / Math.max( 1, r.ways.length ) ) ) : Math.max( 52, Math.min( 92, ( across - 80 ) / Math.max( 3, r.ways.length + 1 ) ) );
 	const room = Math.max( 1, Math.floor( ( across - ( up ? 40 : 60 ) ) / gap ) );   // lanes the frame has room for
-	const ways = r.ways.slice( 0, room ), unsaid = r.ways.length - ways.length;
+	// where there are more ways than lanes, the rest come round a laneful a turn ("↻ others"), the band's own staying
+	const fixed = r.ways[ 0 ] && r.ways[ 0 ].from === 'band' ? 1 : 0, lanes = Math.max( 1, room - fixed ), rest = r.ways.slice( fixed );
+	const wayTurns = rest.length > lanes ? Math.ceil( rest.length / lanes ) : 1;
+	const ways = r.ways.slice( 0, fixed ).concat( fromSkip( rest, ( turnNow % wayTurns ) * lanes ).slice( 0, lanes ) ), unsaid = r.ways.length - ways.length;
 	const laneOf = new Map();
 	ways.forEach( ( w, i ) => {
 		const lane = i % 2 ? -Math.ceil( i / 2 ) : i / 2;
@@ -5034,7 +5037,9 @@ function bandWayScene( v ) {
 			const dx = up ? Math.cos( rad ) * R : outward * Math.cos( rad ) * R, dy = Math.sin( rad ) * R;
 			const p = { x: Math.round( at.x + dx ), y: Math.round( at.y + dy ) };
 			const side = up ? ( dx < -R * 0.25 ? 'left' : ( dx > R * 0.25 ? 'right' : null ) ) : ( outward < 0 ? 'left' : 'right' );
-			const label = cut( first( id ), FONT.named, up ? Math.max( 60, ( side === 'left' ? p.x : W - p.x ) - 24 ) : 120 );
+			// (a name beside its circle is cut to the room left to the frame's edge: whole, it ran off the frame)
+			const label = cut( first( id ), FONT.named, up ? Math.max( 60, ( side === 'left' ? p.x : W - p.x ) - 24 ) :
+				Math.max( 48, Math.min( 120, ( side === 'left' ? p.x : W - p.x ) - R_OF( id ) - 22 ) ) );
 			addNode( sc, id, p, 'named', Object.assign( { label, delay: 160 }, side ? { side } : { below: false } ) );
 			const w = wide( label, FONT.named ), r0 = R_OF( id );
 			taken.push( { x1: p.x - r0 - 4, x2: p.x + r0 + 4, y1: p.y - r0 - 4, y2: p.y + r0 + 4 },
@@ -5073,6 +5078,7 @@ function bandWayScene( v ) {
 		return { u: best.id, tie: K.summarize( best.id, c, ev, G.music ) };
 	};
 	const said = [];                                                 // the hops to say, the boldest first
+	const twos = [];                                                 // the hops between two pickers, in the order drawn: each one's rainbow
 	const yOwn = by ? K.bandOwn( G, by ) : [];
 	ways.forEach( ( w, i ) => {
 		const p = w.path;
@@ -5090,6 +5096,7 @@ function bandWayScene( v ) {
 			if ( !sc.lines.has( key ) ) {
 				addLine( sc, u, id, tie, { delay: 220 + 40 * i } );
 				said.push( { A: at.get( u ), B: at.get( id ), u, v: id, tie, first: i === 0 } );
+				twos.push( { u, v: id } );
 			}
 		} );
 		const last = p[ p.length - 1 ];
@@ -5113,18 +5120,115 @@ function bandWayScene( v ) {
 			sayHop( sc, { A: s.A, B: s.B, taken }, 0, 0, 1, s.u, s.v, s.tie, roomy, { delay: 260 + 30 * i, o: s.first ? 1 : 0.9 } );
 		}
 	} );
+	// each hop's rainbow, as a far pair's way has them; another turn begins each further into its list
+	const inSight = new Set( [ ...r.members, ...theirs, ...reached ] ), drawn = runsOf( sc, at );
+	const lens = ( scene, into, skips ) => bandLenses( scene, twos, at, into, drawn, W, H, inSight, skips );
+	const got = HOPS && W >= 560 && twos.length ? lens( sc, taken, turnSkips( ( skips ) => lens( newScene(), taken.slice(), skips ).per ) ) : { round: 0, per: [] };
 	const bandLink = ( bd ) => h( 'a', { class: 'who', href: address( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
 		onclick: ( ev ) => inApp( ev, () => go( { pg: bd.name, band: true } ) ) }, bd.name );
 	const ends = [ bandLink( bx ), by ? bandLink( by ) : nameLink( tip ) ];
 	sc.upright = up;
-	sc.head = flip ? [ ends[ 1 ], ' and ', ends[ 0 ] ] : [ ends[ 0 ], ' and ', ends[ 1 ] ];
+	sc.head = ( flip ? [ ends[ 1 ], ' and ', ends[ 0 ] ] : [ ends[ 0 ], ' and ', ends[ 1 ] ] ).concat(
+		othersButton( v.a, v.b, undefined, got.per, wayTurns, 0, ( turn ) => ( { a: v.a, b: v.b, bands: v.bands, turn } ) ) || [] );
 	const own = ways.find( ( w ) => w.from === 'band' ), theirOwn = ways.filter( ( w ) => w.from !== 'band' ).length;
 	const ownEv = own ? sc.lines.get( 'own' + own.path[ 0 ] ).tie.ev[ 0 ] : null, ownSays = ownEv ? G.music[ ownEv.m ].kind : '';
 	sc.sub = [ h( 'b', null, K.plural( r.members.length, 'member' ) ), ' by its page' + ( by ? ' (' + bx.name + ')' : '' ),
 		...( own ? [ ' · ', h( 'b', null, 'the band’s own ' + ( ownSays === 'show' ? 'show' : 'music' ) + ' with ' + first( own.path[ 0 ] ) ), ', boldest' ] : [] ),
 		' · ', theirOwn ? K.plural( theirOwn, 'member' ) + ' with a way of their own' : 'no member with a way of their own',
-		...( unsaid > 0 ? [ ` · ${ unsaid } more not drawn, for room` ] : [] ) ];
+		...( unsaid > 0 ? [ ` · ${ unsaid } more not drawn, for room` ] : [] ),
+		...( got.round ? [ ' · over its hops, ', h( 'b', null, K.plural( got.round, 'picker' ) ), ' tied to both ends of one' ] : [] ) ];
 	return sc;
+}
+
+/**
+ * A scene's lines as straight runs from end to end, [ p, q, u, v ]; a bowed one (a rainbow's leg) as two runs through
+ * its bow. `role`: only the lines of that role. An end that is not one of the scene's nodes stands where `at` says
+ * (picker -> where they stand).
+ */
+function runsOf( sc, at, role ) {
+	const out = [], where = ( key, id ) => sc.nodes.get( key ) || at.get( id );
+	for ( const ln of sc.lines.values() ) {
+		const p = where( ln.a, ln.u ), q = where( ln.b, ln.v );
+		if ( p && q && ( !role || ln.role === role ) ) {
+			if ( ln.bow ) {
+				const m = { x: ( p.x + q.x ) / 2 + ln.bow.x, y: ( p.y + q.y ) / 2 + ln.bow.y };
+				out.push( [ p, m, ln.u, ln.v ], [ m, q, ln.u, ln.v ] );
+			} else {
+				out.push( [ p, q, ln.u, ln.v ] );
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * The rainbows of a band's way (bandWayScene): for each hop between two pickers, those tied to both its ends, as a far
+ * pair's lit way has them (hopLenses; Justin, #connectome, 21 Dec 2026, 02:01Z: "when looking at a connection from a
+ * band to a picker, 'a rainbow over each hop' doesn't seem to work"). A band's ways fork and meet, so no hop has a side
+ * of the frame to itself: each rainbow goes on the side of its hop with the more room, as far off it as is clear of
+ * every line, circle, name and pill drawn already (`taken`, and the scene's lines), the first ways' hops first. A hop
+ * more down the frame than across it has its names beside the beads (sideLens). hops: [{ u, v }]; at: picker -> where
+ * they stand; drawn: the way's own lines (runsOf); inSight: who is drawn, and so in no rainbow; skips: how far into each
+ * hop's list this turn begins. Returns { round, per }, as hopLenses does. (The turns before this one are drawn out of
+ * sight, each on a scene of its own: so the way's lines come as `drawn`, and only the rainbows' legs from `sc`.)
+ */
+function bandLenses( sc, hops, at, taken, drawn, W, H, inSight, skips = [] ) {
+	const big = roomy( W, H ), most = Math.round( 10 * big ), used = new Set(), per = [];
+	let runs = drawn;
+	const near = ( pt, [ p, q ] ) => {
+		const dx = q.x - p.x, dy = q.y - p.y, l2 = dx * dx + dy * dy || 1, s = Math.max( 0, Math.min( 1, ( ( pt.x - p.x ) * dx + ( pt.y - p.y ) * dy ) / l2 ) );
+		return Math.hypot( pt.x - p.x - s * dx, pt.y - p.y - s * dy );
+	};
+	// where off the hop from A to B, on the left of that way, a rainbow may stand: from its first arc (`h0`) out to
+	// `room`, clear of the frame's edges, of what is set down, and of every line but the hop's own. Over a hop across the
+	// frame the first arc is a row off it (hopLens); beside a hop down it, the first clear of what the hop says on it,
+	// which is as wide as a pill (sideLens). { h0, room }; room 0 for none.
+	const clearTo = ( A, B, u, v, upTo, steep ) => {
+		const ok = ( pt ) => pt.x > 8 && pt.x < W - 8 && pt.y > 8 && pt.y < H - 8 &&
+			!taken.some( ( b ) => pt.x > b.x1 - 4 && pt.x < b.x2 + 4 && pt.y > b.y1 - 4 && pt.y < b.y2 + 4 ) &&
+			!runs.some( ( rn ) => !( ( rn[ 2 ] === u && rn[ 3 ] === v ) || ( rn[ 2 ] === v && rn[ 3 ] === u ) ) && near( pt, rn ) < 9 );
+		const clear = ( hh ) => [ 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 ].every( ( t ) => ok( K.onArc( A, B, hh, t ) ) );
+		let h0 = 30;
+		while ( steep && h0 <= upTo && !clear( h0 ) ) {
+			h0 += 8;
+		}
+		let best = 0;
+		for ( let room = h0; room <= upTo; room += 8 ) {
+			if ( ![ h0, ( h0 + room ) / 2, room ].every( clear ) ) {
+				break;
+			}
+			best = room;
+		}
+		return { h0, room: best };
+	};
+	hops.forEach( ( hp, k ) => {
+		const P = at.get( hp.u ), Q = at.get( hp.v ), len = P && Q ? Math.hypot( Q.x - P.x, Q.y - P.y ) : 0;
+		// (a hop down the frame has its names beside it, not over it: a shorter one has room for a bead or two)
+		const list = len >= ( P && Q && Math.abs( Q.x - P.x ) / len < 0.64 ? 80 : 150 ) ? K.mutuals( G, hp.u, hp.v ).filter( ( m ) => !inSight.has( m.id ) && !used.has( m.id ) ) : [];
+		if ( !list.length ) {
+			per.push( { put: 0, of: list.length } );
+			return;
+		}
+		runs = drawn.concat( runsOf( sc, at, 'leg' ) );               // and the rainbows' legs set down already
+		const steep = Math.abs( Q.x - P.x ) / len < 0.64, upTo = 250 * big;
+		// the side with the more room: the left of the way from u to v, or of the way back
+		const sides = [ { A: P, B: Q, u: hp.u, v: hp.v }, { A: Q, B: P, u: hp.v, v: hp.u } ].map( ( s ) => Object.assign( s, clearTo( s.A, s.B, hp.u, hp.v, upTo, steep ) ) );
+		const s = sides[ 1 ].room - sides[ 1 ].h0 > sides[ 0 ].room - sides[ 0 ].h0 ? sides[ 1 ] : sides[ 0 ];
+		if ( s.room < 30 ) {
+			per.push( { put: 0, of: list.length } );
+			return;
+		}
+		// (each tie the right way round: to the hop's end the rainbow is read from, and to the other)
+		const turned = fromSkip( K.mutuals( G, s.u, s.v ).filter( ( m ) => list.some( ( x ) => x.id === m.id ) ), skips[ k ] || 0 );
+		if ( steep ) {
+			per.push( { put: sideLens( sc, s.A, s.B, s.u, s.v, turned, s.h0 - 18, s.room + 110, most, used, 420 + k * 40, taken ), of: list.length } );
+		} else {
+			const n = { x: ( s.B.y - s.A.y ) / len, y: -( s.B.x - s.A.x ) / len };      // which way off the hop the rainbow stands
+			const lay = { A: s.A, B: s.B, strands: [ { h: 0, marks: [] } ], taken, used, rooms: [ s.room ], under: n.y > 0.3 };
+			per.push( ...hopLenses( sc, lay, [ s.u, s.v ], [ turned ], W, H, 0, 0, [ 0 ] ).per.map( ( x ) => Object.assign( x, { of: list.length } ) ) );
+		}
+	} );
+	return { round: used.size, per };
 }
 
 /* ------------------------------------------------------------------------------------------------------------
