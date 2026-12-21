@@ -662,8 +662,56 @@ def test_the_page_writes_roles_with_commas_the_store_with_semicolons():
     cuts = cc.studio_cuts_from('{{Studio cut\n|record=4masks\n|cid=QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a\n'
                                '|Justin Holmes=guitar, six-whistle\n|Kyle Tuttle=5-string banjo\n}}')
     assert cuts == [{'record': '4masks', 'number': '', 'cid': 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a', 'recorded': '',
-                     'cast': {'Justin Holmes': 'guitar; six-whistle', 'Kyle Tuttle': '5-string banjo'}}]
+                     'cast': {'Justin Holmes': 'guitar; six-whistle', 'Kyle Tuttle': '5-string banjo'}, 'omit': False}]
     assert cc.studio_cuts_from('no cut here') == []
+
+
+# ---- a cut its page leaves off Rabbithole (Justin, #connectome, 21 Dec 2026, 02:10Z: "I'd like to omit the version of
+# Bank Run from the Nanny State Fiddler single entirely. Can we have an omit_on_rabbithole setting?") ----
+
+BANK = 'https://github.com/cryptograss/arthel/blob/main/src/data/songs_and_tunes/bank-run.yaml'
+NSF = 'https://github.com/cryptograss/arthel/blob/main/src/data/songs_and_tunes/nanny-state-fiddler.yaml'
+
+
+def test_omit_on_rabbithole_is_read_and_is_nobody():
+    cuts = cc.studio_cuts_from('{{Studio cut\n|record=Nanny State Fiddler\n|omit_on_rabbithole=yes\n|Dani Jaye=fiddle\n}}\n'
+                               '{{Studio cut\n|record=Vowel Sounds\n|omit_on_rabbithole=No\n|Harry Clark=mandolin\n}}\n'
+                               '{{Studio cut\n|record=4masks\n|blockheight=24638686\n|Kyle Tuttle=5-string banjo\n}}')
+    assert [c['omit'] for c in cuts] == [True, False, False]
+    assert [c['cast'] for c in cuts] == [{'Dani Jaye': 'fiddle'}, {'Harry Clark': 'mandolin'}, {'Kyle Tuttle': '5-string banjo'}]
+
+
+def test_a_cut_left_off_rabbithole_is_off_its_record_and_its_card(monkeypatch):
+    monkeypatch.setitem(cc.ARTHEL_TITLES, 'bank-run', 'The Morning of The Bank Run')
+    nsf = 'arthel:nanny state fiddler'
+    pairs = [pair('Dani Jaye', 'Cory Walker', 'track', nsf, [(BANK, '1', 'bank-run'), (NSF, '2', 'nanny-state-fiddler')]),
+             pair('Dani Jaye', 'Ice Quilitz', 'track', nsf, [(BANK, '1', 'bank-run')]),
+             pair('Cory Walker', 'Harry Clark', 'track', 'arthel:vowel sounds', [(BANK, '8', 'bank-run')])]
+    whole = dict(song_whole(), **{nsf: {'kind': 'record', 'title': 'Nanny State Fiddler', 'date': '2026', 'artist': '',
+                                        'grp': nsf, 'formats': []}})
+    wiki = FakeWiki(pages={'Dani Jaye', 'Cory Walker', 'Ice Quilitz', 'Harry Clark', 'Song:The Morning of The Bank Run'},
+                    cuts={'Song:The Morning of The Bank Run': [
+                        {'record': 'Nanny State Fiddler', 'number': '', 'cid': '', 'recorded': '', 'omit': True,
+                         'cast': {'Dani Jaye': 'fiddle', 'Cory Walker': '5-string banjo', 'Ice Quilitz': 'bass'}},
+                        {'record': 'Vowel Sounds', 'number': '8', 'cid': 'QmVowelBankRun', 'recorded': '', 'omit': False,
+                         'cast': {'Cory Walker': '5-string banjo', 'Harry Clark': 'mandolin'}}]})
+    g = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 12, 21), None, whole, [])['graph']
+    names, keys = [p[0] for p in g['people']], [m[0] for m in g['music']]
+    on = {(names[a], names[b], keys[e[0]]): e[3] for a, b, evs in g['ties'] for e in evs}
+    assert on[('Cory Walker', 'Dani Jaye', nsf)] == ['Nanny State Fiddler']           # its other song stays
+    assert not any(k[2] == nsf and 'Ice Quilitz' in k for k in on)                     # who shared only the cut: no line by it
+    assert on[('Cory Walker', 'Harry Clark', 'arthel:vowel sounds')] == ['The Morning of The Bank Run']   # the other cut stands
+    assert list(g['songcast']) == ['QmVowelBankRun']                                   # no card for it, nothing to play
+
+
+def test_a_cut_left_off_rabbithole_is_never_what_its_page_plays():
+    class Api(cc.Wiki):
+        def api(self, **q):
+            text = {'Song:Bank Run': "{{Song}}\n{{Studio cut\n|record=Nanny State Fiddler\n|cid=QmLeftOffThisIsLongEnoughForARealOne\n"
+                                     "|omit_on_rabbithole=yes\n}}\n{{Studio cut\n|record=Vowel Sounds\n"
+                                     "|cid=QmVowelSoundsThisIsLongEnoughForOne\n}}"}
+            return {'query': {'pages': [{'title': t, 'revisions': [{'slots': {'main': {'content': x}}}]} for t, x in text.items()]}}
+    assert Api('https://example.test/').listens(['Song:Bank Run']) == {'Song:Bank Run': 'QmVowelSoundsThisIsLongEnoughForOne'}
 
 
 def test_a_store_song_the_pages_dont_reach_has_no_songcast():
