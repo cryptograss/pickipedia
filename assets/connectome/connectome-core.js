@@ -281,11 +281,30 @@ export function bandOwn( G, band ) {
  * listed); of two as loud, to someone on a way already drawn (so ways that can meet do, and fork); then the first by
  * number. At most `most` hops.
  *
- * Returns { own, members, ways, hops }: own, the band's own music; members, its members in its page's order; ways,
- * [{ from: 'band' | member, path: [picker, ...] }], the band's own first where it has one, then its members' by how
- * near, then how loud, then its page's order; hops: picker -> hops from y, for those on a way. Pure.
+ * `turn`: another turn of the ways themselves (Justin, #connectome, 21 Dec 2026, 15:09Z: "'others' doesn't seem to
+ * change the mainline connections, only the rainbow hops...? I can think of a couple of alternative mainline
+ * connections"). Each turn's ways are as near and as long as the first's, but go down by the most pickers who have
+ * stood on no way in a turn before it, the loudest of those; the band's own way may leave by another of those on its
+ * own music, as near. When no way is left with someone new on it, the turn after is the first again. Turn 0 is as it
+ * always was. `turns`: how many turns there are.
+ *
+ * Returns { own, members, ways, hops, turns }: own, the band's own music; members, its members in its page's order;
+ * ways, [{ from: 'band' | member, path: [picker, ...] }], the band's own first where it has one, then its members' by
+ * how near, then how loud, then its page's order; hops: picker -> hops from y, for those on a way. Pure; each graph's
+ * turns are worked out once for a band and an end (BAND_TURNS).
  */
-export function bandWays( G, x, y, most = 9 ) {
+const BAND_TURNS = new WeakMap();
+export function bandWays( G, x, y, most = 9, turn = 0 ) {
+	const memo = BAND_TURNS.get( G ) || new Map(), key = x.name + '\u0000' + ( y.band ? 'band:' + y.band.name : 'id:' + y.id ) + '\u0000' + most;
+	BAND_TURNS.set( G, memo );
+	if ( !memo.has( key ) ) {
+		memo.set( key, bandTurns( G, x, y, most ) );
+	}
+	const t = memo.get( key ), r = t.sets[ ( ( turn % t.sets.length ) + t.sets.length ) % t.sets.length ];
+	return { own: t.own, members: t.members, ways: r.ways, hops: r.hops, turns: t.sets.length };
+}
+const BAND_TURNS_MOST = 30;      // turns of a band's ways, at the most
+function bandTurns( G, x, y, most ) {
 	const members = bandMembers( G, x ).map( ( mb ) => mb.id ).filter( ( id ) => !!G.adj[ id ] );
 	const mine = new Set( members ), own = bandOwn( G, x ), ownSet = new Set( own );
 	const theirs = ( e ) => ownSet.has( e.m ) || ( isEra( G.music[ e.m ] ) && x.eras.includes( e.m ) );
@@ -314,66 +333,105 @@ export function bandWays( G, x, y, most = 9 ) {
 		}
 		front = next;
 	}
-	// how loud the loudest way down from each picker is at its quietest hop (as routes chooses: widest-path), level by level
 	const step = ( u, v, tie ) => d[ v ] === d[ u ] - 1 && !mine.has( v ) && ( !mine.has( u ) || tie.ev.some( ( e ) => !theirs( e ) ) );
-	const wide = new Float64Array( G.people.length ).fill( -1 );
 	const levels = [];
 	d.forEach( ( k, id ) => {
 		if ( k >= 0 ) {
 			( levels[ k ] = levels[ k ] || [] ).push( id );
 		}
 	} );
-	levels.forEach( ( level, k ) => level.forEach( ( u ) => {
-		if ( !k ) {
-			wide[ u ] = Infinity;
-			return;
-		}
-		for ( const [ v, tie ] of G.adj[ u ] ) {
-			if ( step( u, v, tie ) && wide[ v ] >= 0 ) {
-				wide[ u ] = Math.max( wide[ u ], Math.min( loudness( tie ), wide[ v ] ) );
+	// (fresh: a picker on a way who is of neither end and stood on no way in a turn before)
+	const isFresh = ( v, stale ) => !!stale && d[ v ] > 0 && !mine.has( v ) && !stale.has( v );
+	// level by level, the best way down from each picker: f, how many fresh pickers are on it below them; s, how loud its
+	// quietest hop is (as routes chooses: widest-path). The fresher first, then the louder; with no `stale`, the louder
+	const bestDown = ( stale ) => {
+		const f = new Int32Array( G.people.length ).fill( -1 ), w = new Float64Array( G.people.length ).fill( -1 );
+		levels.forEach( ( level, k ) => level.forEach( ( u ) => {
+			if ( !k ) {
+				f[ u ] = 0;
+				w[ u ] = Infinity;
+				return;
 			}
-		}
-	} ) );
-	const used = new Set();
-	const down = ( start ) => {
-		const path = [ start ];
-		for ( let u = start; d[ u ] > 0; ) {
-			let best = null;
 			for ( const [ v, tie ] of G.adj[ u ] ) {
-				if ( !step( u, v, tie ) || wide[ v ] < 0 ) {
-					continue;
-				}
-				const s = [ Math.min( loudness( tie ), wide[ v ] ), used.has( v ) ? 1 : 0, -v ];
-				if ( !best || s[ 0 ] > best.s[ 0 ] || ( s[ 0 ] === best.s[ 0 ] && ( s[ 1 ] > best.s[ 1 ] || ( s[ 1 ] === best.s[ 1 ] && s[ 2 ] > best.s[ 2 ] ) ) ) ) {
-					best = { v, s };
+				if ( step( u, v, tie ) && w[ v ] >= 0 ) {
+					const fv = f[ v ] + ( isFresh( v, stale ) ? 1 : 0 ), wv = Math.min( loudness( tie ), w[ v ] );
+					if ( fv > f[ u ] || ( fv === f[ u ] && wv > w[ u ] ) ) {
+						f[ u ] = fv;
+						w[ u ] = wv;
+					}
 				}
 			}
-			if ( !best ) {
-				return null;
-			}
-			path.push( best.v );
-			u = best.v;
-		}
-		path.forEach( ( v ) => used.add( v ) );
-		return path;
+		} ) );
+		return { f, w };
 	};
-	const ways = [];
-	// the band's own way first: by its own music, to whoever on it is not of it and is nearest
+	const ahead = ( p, q ) => {                                       // is the score p ahead of q, its parts in order
+		for ( let i = 0; i < p.length; i++ ) {
+			if ( p[ i ] !== q[ i ] ) {
+				return p[ i ] > q[ i ];
+			}
+		}
+		return false;
+	};
+	const first = bestDown( null );
+	const order = members.filter( ( id ) => d[ id ] >= 0 ).sort( ( p, q ) => ( d[ p ] - d[ q ] ) || ( first.w[ q ] - first.w[ p ] ) || ( members.indexOf( p ) - members.indexOf( q ) ) );
 	const them = onOwn( own ).filter( ( id ) => !mine.has( id ) && d[ id ] >= 0 ).sort( ( p, q ) => ( d[ p ] - d[ q ] ) || ( p - q ) );
-	if ( them.length ) {
-		const path = down( them[ 0 ] );
-		if ( path ) {
-			ways.push( { from: 'band', path } );
+	// one turn's ways, by the pickers not in `stale` where it can (none: the first turn)
+	const turnOf = ( stale ) => {
+		const b = stale ? bestDown( stale ) : first, used = new Set();
+		const down = ( start ) => {
+			const path = [ start ];
+			for ( let u = start; d[ u ] > 0; ) {
+				let best = null;
+				for ( const [ v, tie ] of G.adj[ u ] ) {
+					if ( !step( u, v, tie ) || b.w[ v ] < 0 ) {
+						continue;
+					}
+					const s = [ b.f[ v ] + ( isFresh( v, stale ) ? 1 : 0 ), Math.min( loudness( tie ), b.w[ v ] ), used.has( v ) ? 1 : 0, -v ];
+					if ( !best || ahead( s, best.s ) ) {
+						best = { v, s };
+					}
+				}
+				if ( !best ) {
+					return null;
+				}
+				path.push( best.v );
+				u = best.v;
+			}
+			path.forEach( ( v ) => used.add( v ) );
+			return path;
+		};
+		const ways = [];
+		// the band's own way first: by its own music, to whoever on it is not of it and is nearest (on a later turn,
+		// whoever as near has the freshest way down)
+		if ( them.length ) {
+			const near = them.filter( ( id ) => d[ id ] === d[ them[ 0 ] ] );
+			const start = !stale ? them[ 0 ] : near.reduce( ( p, q ) => ( ahead( [ b.f[ q ] + ( isFresh( q, stale ) ? 1 : 0 ), b.w[ q ], -q ],
+				[ b.f[ p ] + ( isFresh( p, stale ) ? 1 : 0 ), b.w[ p ], -p ] ) ? q : p ) );
+			const path = down( start );
+			if ( path ) {
+				ways.push( { from: 'band', path } );
+			}
 		}
+		order.forEach( ( id ) => {
+			const path = down( id );
+			if ( path ) {
+				ways.push( { from: id, path } );
+			}
+		} );
+		const on = [ ...new Set( ways.flatMap( ( w ) => w.path ) ) ];
+		return { ways, on, fresh: on.filter( ( v ) => isFresh( v, stale ) ).length,
+			hops: new Map( ways.flatMap( ( w ) => w.path.map( ( id ) => [ id, d[ id ] ] ) ) ) };
+	};
+	const sets = [ turnOf( null ) ], stale = new Set( sets[ 0 ].on );
+	while ( sets.length < BAND_TURNS_MOST && sets[ 0 ].ways.length ) {
+		const next = turnOf( stale );
+		if ( !next.fresh ) {
+			break;                                                   // nobody left who has not stood on a way
+		}
+		sets.push( next );
+		next.on.forEach( ( v ) => stale.add( v ) );
 	}
-	members.filter( ( id ) => d[ id ] >= 0 ).sort( ( p, q ) => ( d[ p ] - d[ q ] ) || ( wide[ q ] - wide[ p ] ) || ( members.indexOf( p ) - members.indexOf( q ) ) ).forEach( ( id ) => {
-		const path = down( id );
-		if ( path ) {
-			ways.push( { from: id, path } );
-		}
-	} );
-	const hops = new Map( ways.flatMap( ( w ) => w.path.map( ( id ) => [ id, d[ id ] ] ) ) );
-	return { own, members, ways, hops };
+	return { own, members, sets };
 }
 
 /**

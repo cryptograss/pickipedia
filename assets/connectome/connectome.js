@@ -795,9 +795,9 @@ function dotRadius( w ) {
  * they are: draw( skips ) lays one turn out and says, for each hop, how many it set down and of how many.
  */
 let turnNow = 0;
-function turnSkips( draw ) {
+function turnSkips( draw, n = turnNow ) {
 	let skips = [];
-	for ( let i = 0; i < Math.min( turnNow, 60 ); i++ ) {
+	for ( let i = 0; i < Math.min( n, 60 ); i++ ) {
 		skips = draw( skips ).map( ( hp, k ) => {
 			// `on`: how far down its list a hop got with nobody passed over, where that is fewer than it set down (a
 			// name too long for the room left is passed over for a shorter one: it comes first next turn)
@@ -4962,18 +4962,22 @@ function bandWayScene( v ) {
 	const bx = K.bandPage( G, flip ? v.bands[ 1 ] : v.bands[ 0 ] );
 	const by = !flip && v.bands[ 1 ] ? K.bandPage( G, v.bands[ 1 ] ) : null;
 	const tip = flip ? v.a : v.b;                                     // the other end, where it is a picker
-	const r = K.bandWays( G, bx, by ? { band: by } : { id: tip } );
+	const end = by ? { band: by } : { id: tip }, r0 = K.bandWays( G, bx, end );
 	const across = up ? W : H, along = up ? H : W;
 	// (wd: how many times a screen's size the words are, in a picture or with the wheel out, as uprightWayAt has it:
 	// the room between lanes, and what a name or a pill is cut to, grows with them)
 	const wd = Math.max( 1, T / TEXT );
 	// the room between two lanes: across, a name under each circle; upright, a name's width beside the next
-	const gap = up ? Math.max( 56, Math.min( 110 * wd, ( across - 40 ) / Math.max( 1, r.ways.length ) ) ) :
-		Math.max( 52, Math.min( 92 * wd, ( across - 80 ) / Math.max( 3, r.ways.length + 1 ) ) );
+	const gap = up ? Math.max( 56, Math.min( 110 * wd, ( across - 40 ) / Math.max( 1, r0.ways.length ) ) ) :
+		Math.max( 52, Math.min( 92 * wd, ( across - 80 ) / Math.max( 3, r0.ways.length + 1 ) ) );
 	const room = Math.max( 1, Math.floor( ( across - ( up ? 40 : 60 ) ) / gap ) );   // lanes the frame has room for
-	// where there are more ways than lanes, the rest come round a laneful a turn ("↻ others"), the band's own staying
-	const fixed = r.ways[ 0 ] && r.ways[ 0 ].from === 'band' ? 1 : 0, lanes = Math.max( 1, room - fixed ), rest = r.ways.slice( fixed );
-	const wayTurns = rest.length > lanes ? Math.ceil( rest.length / lanes ) : 1;
+	// "↻ others" (Justin, #connectome, 21 Dec 2026, 15:09Z: "'others' doesn't seem to change the mainline connections,
+	// only the rainbow hops"): where there are more ways than lanes, the rest come round a laneful a turn, the band's
+	// own staying; then each way down by other pickers, as near (K.bandWays' turns); then, the ways all come round,
+	// the next of those tied to both ends of each hop. Each count is the same whichever turn of the ways it is.
+	const fixed = r0.ways[ 0 ] && r0.ways[ 0 ].from === 'band' ? 1 : 0, lanes = Math.max( 1, room - fixed ), rest0 = r0.ways.length - fixed;
+	const wayTurns = rest0 > lanes ? Math.ceil( rest0 / lanes ) : 1, turns = wayTurns * r0.turns;
+	const r = K.bandWays( G, bx, end, 9, Math.floor( turnNow / wayTurns ) % r0.turns ), rest = r.ways.slice( fixed );
 	const ways = r.ways.slice( 0, fixed ).concat( fromSkip( rest, ( turnNow % wayTurns ) * lanes ).slice( 0, lanes ) ), unsaid = r.ways.length - ways.length;
 	const laneOf = new Map();
 	ways.forEach( ( w, i ) => {
@@ -4990,7 +4994,10 @@ function bandWayScene( v ) {
 	// their names beside them (upright, the fan is over it and the names under each)
 	const fanR = ( n ) => ( n ? ( up ? Math.max( 64, Math.min( 96, n * 15 ) ) : Math.max( 84, Math.min( 150, n * 22 ) ) ) : 0 );
 	// (upright: a band at the bottom has its name under it, and its fan either side of that)
-	const inset = ( bd, fan, bottom ) => ( up ? ( fan.length ? fanR( fan.length ) + ( bottom ? 40 : 28 ) : 40 ) + ( bottom ? 36 : 0 ) :
+	// (and a band upright at the bottom has its name under its fan: nucleus, nameY. Room for that, and no more: a hop
+	// made shorter for it had no room for what it says)
+	const inset = ( bd, fan, bottom ) => ( up ? ( fan.length ? ( bottom ? Math.max( fanR( fan.length ) + 76, fanR( fan.length ) + 22 + tx( 18 ) + down( 17 ) ) :
+		fanR( fan.length ) + 28 ) : 40 + ( bottom ? 36 : 0 ) ) :
 		Math.max( 76, wide( K.clip( bd.name, 30 ), FONT.subject ) / 2 + 12,
 			fan.length ? fanR( fan.length ) + Math.min( 124, Math.max( ...fan.map( ( id ) => wide( cut( first( id ), FONT.named, 120 ), FONT.named ) ) ) + 18 ) : 0 ) );
 	const tipIn = up ? ( flip ? 34 : 60 ) : Math.min( 150, wide( K.clip( first( tip ), NAME_MOST ), FONT.subject ) / 2 + 30 );
@@ -5024,20 +5031,23 @@ function bandWayScene( v ) {
 	};
 	// the bands, each with its members round it on spokes: those on no way round its outer side
 	const nucleus = ( key, bd, at, fan, outward ) => {
-		sc.nodes.set( key, { stands: 'band', is: key, x: at.x, y: at.y, kind: 'band', o: 1, title: bd.name, span: '', count: K.bandMembers( G, bd ).length, eras: bd.eras.length } );
-		taken.push( { x1: at.x - 34, x2: at.x + 34, y1: at.y - 34, y2: at.y + 34 } );
-		const tw = wide( K.clip( bd.name, 30 ), FONT.subject ) / 2 + 4;
-		taken.push( { x1: at.x - tw, x2: at.x + tw, y1: at.y + 30, y2: at.y + 34 + tx( 19 ) } );
 		const n = fan.length, R = fanR( n );
+		// round the band, on the side away from the way, each name further out still: beside it; upright, over it, or
+		// under it with the names out to the sides
+		const degs = fan.map( ( id, i ) => ( !up ? ( n === 1 ? 0 : -72 + ( 144 * i ) / ( n - 1 ) ) : ( outward < 0 ? ( n === 1 ? -90 : -168 + ( 156 * i ) / ( n - 1 ) ) :
+			( n === 1 ? 40 : ( i < n / 2 ? 168 - ( 58 * i ) / Math.max( 1, Math.ceil( n / 2 ) - 1 ) : 12 + ( 58 * ( n - 1 - i ) ) / Math.max( 1, Math.floor( n / 2 ) - 1 ) ) ) ) ) );
+		// Upright at the bottom, its name goes under the fan: under the band, it stood among its members' names
+		// (Justin, #connectome, 21 Dec 2026, 15:09Z: "putting the band on the bottom causes a bit of a cluster of
+		// overlaid names"). nameY: its baseline, under the band; the drawing's own where it isn't set.
+		const deep = up && outward > 0 && n ? Math.max( ...degs.map( ( deg ) => Math.sin( ( deg * Math.PI ) / 180 ) * R ) ) : 0;
+		const nameY = deep ? Math.round( Math.max( 46, deep + 22 + tx( 12 ) ) + down( 17 ) ) : undefined;
+		sc.nodes.set( key, Object.assign( { stands: 'band', is: key, x: at.x, y: at.y, kind: 'band', o: 1, title: bd.name, span: '', count: K.bandMembers( G, bd ).length,
+			eras: bd.eras.length }, nameY !== undefined ? { nameY } : null ) );
+		taken.push( { x1: at.x - 34, x2: at.x + 34, y1: at.y - 34, y2: at.y + 34 } );
+		const tw = wide( K.clip( bd.name, 30 ), FONT.subject ) / 2 + 4, ny = nameY !== undefined ? nameY - down( 17 ) - 16 : 30;
+		taken.push( { x1: at.x - tw, x2: at.x + tw, y1: at.y + ny, y2: at.y + ny + 4 + tx( 19 ) } );
 		fan.forEach( ( id, i ) => {
-			// round the band, on the side away from the way, each name further out still: beside it; upright, over it (or
-			// under it, either side of its name), the names out to the sides
-			let deg = n === 1 ? 0 : -72 + ( 144 * i ) / ( n - 1 );
-			if ( up ) {
-				deg = outward < 0 ? ( n === 1 ? -90 : -168 + ( 156 * i ) / ( n - 1 ) ) :
-					( n === 1 ? 40 : ( i < n / 2 ? 168 - ( 58 * i ) / Math.max( 1, Math.ceil( n / 2 ) - 1 ) : 12 + ( 58 * ( n - 1 - i ) ) / Math.max( 1, Math.floor( n / 2 ) - 1 ) ) );
-			}
-			const rad = ( deg * Math.PI ) / 180;
+			const deg = degs[ i ], rad = ( deg * Math.PI ) / 180;
 			const dx = up ? Math.cos( rad ) * R : outward * Math.cos( rad ) * R, dy = Math.sin( rad ) * R;
 			const p = { x: Math.round( at.x + dx ), y: Math.round( at.y + dy ) };
 			const side = up ? ( dx < -R * 0.25 ? 'left' : ( dx > R * 0.25 ? 'right' : null ) ) : ( outward < 0 ? 'left' : 'right' );
@@ -5160,13 +5170,13 @@ function bandWayScene( v ) {
 	// each hop's rainbow, as a far pair's way has them; another turn begins each further into its list
 	const inSight = new Set( [ ...r.members, ...theirs, ...reached ] ), drawn = runsOf( sc, at );
 	const lens = ( scene, into, skips ) => bandLenses( scene, twos.concat( leaps ), at, into, drawn, W, H, inSight, skips );
-	const got = HOPS && W >= 560 && twos.length ? lens( sc, taken, turnSkips( ( skips ) => lens( newScene(), taken.slice(), skips ).per ) ) : { round: 0, per: [] };
+	const got = HOPS && W >= 560 && twos.length ? lens( sc, taken, turnSkips( ( skips ) => lens( newScene(), taken.slice(), skips ).per, Math.floor( turnNow / turns ) ) ) : { round: 0, per: [] };
 	const bandLink = ( bd ) => h( 'a', { class: 'who', href: address( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
 		onclick: ( ev ) => inApp( ev, () => go( { pg: bd.name, band: true } ) ) }, bd.name );
 	const ends = [ bandLink( bx ), by ? bandLink( by ) : nameLink( tip ) ];
 	sc.upright = up;
 	sc.head = ( flip ? [ ends[ 1 ], ' and ', ends[ 0 ] ] : [ ends[ 0 ], ' and ', ends[ 1 ] ] ).concat(
-		othersButton( v.a, v.b, undefined, got.per, wayTurns, 0, ( turn ) => ( { a: v.a, b: v.b, bands: v.bands, turn } ) ) || [] );
+		othersButton( v.a, v.b, undefined, got.per, turns, 0, ( turn ) => ( { a: v.a, b: v.b, bands: v.bands, turn } ) ) || [] );
 	const own = ways.find( ( w ) => w.from === 'band' ), theirOwn = ways.filter( ( w ) => w.from !== 'band' ).length;
 	const putOf = ( list ) => list.reduce( ( n, x ) => n + ( x.put || 0 ), 0 );
 	const hopPut = putOf( got.per.slice( 0, twos.length ) ), leapPut = putOf( got.per.slice( twos.length ) );
@@ -6173,10 +6183,11 @@ const draw = {
 			g.appendChild( s( 'circle', { class: 'halo', r: 32 } ) );
 			g.appendChild( s( 'circle', { class: 'ring', r: 24 } ) );
 			g.appendChild( s( 'g', { class: 'sheet', transform: 'scale(2.2)' }, glyph( 'era' ) ) );
+			const ny = d.nameY !== undefined ? d.nameY : 46 + down( 17 );   // under its fan, where that is under it (bandWayScene)
 			g.appendChild( s( 'a', { href: pageUrl( d.title ), target: '_top', 'aria-label': 'The band\'s page: ' + d.title },
-				s( 'text', { y: 46 + down( 17 ), 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
+				s( 'text', { y: ny, 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
 			if ( d.span ) {                                          // which of its lineups is round it
-				g.appendChild( s( 'text', { class: 'span', y: 46 + down( 17 ) + tx( INST_LH + 2 ), 'text-anchor': 'middle' }, d.span ) );
+				g.appendChild( s( 'text', { class: 'span', y: ny + tx( INST_LH + 2 ), 'text-anchor': 'middle' }, d.span ) );
 			}
 			return;
 		}

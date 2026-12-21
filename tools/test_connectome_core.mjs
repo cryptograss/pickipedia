@@ -2840,6 +2840,47 @@ test( 'a band at an end of a way, whole: its own way first, then each member\'s 
 		bands: [ [ 'Zs', '', -1, '', [], [ [ 4, 'fiddle', '', '' ] ], [], [ 0 ] ] ]
 	} );
 	assert.deepEqual( said( K.bandWays( z, K.bandPage( z, 'Zs' ), { id: 0 } ) ), [ [ 'band', [ 3, 1, 0 ] ], [ 4, [ 4, 2, 0 ] ] ] );
+	// another turn of the ways (Justin, #connectome, 21 Dec 2026, 15:09Z: "'others' doesn't seem to change the mainline
+	// connections"): as near, by the pickers who stood on no way before, the loudest of those; then round to the first.
+	// Cal's own way goes by Quin on a CD, quieter than Pat's stage, and Mo's by Rae, where turn 0 met Cal's at Pat
+	const w = K.build( {
+		people: [ [ 'Tom', 1, '' ], [ 'Pat', 1, '' ], [ 'Quin', 1, '' ], [ 'Cal', 1, '' ], [ 'Mo', 1, '' ], [ 'Rae', 1, '' ] ],
+		music: [ [ 'era:Zs|', 'era', 'Zs', '', 'Zs (current)', 0, '', '', '' ], [ 'lma:zs', 'show', 'Zs', '2018-01-01', 'Their night', 2, '', '', '' ],
+			[ 'lma:cp', 'show', 'Cal', '2018-02-01', 'Cal and Pat', 2, '', '', '' ], [ 'lma:pt', 'show', 'Pat', '2018-03-01', 'Pat and Tom', 2, '', '', '' ],
+			[ 'discogs:cq', 'record', 'Quin', '2010', 'A CD', 0, '', '', '' ], [ 'lma:qt', 'show', 'Quin', '2018-04-01', 'Quin and Tom', 2, '', '', '' ],
+			[ 'lma:mp', 'show', 'Mo', '2018-05-01', 'Mo and Pat', 2, '', '', '' ], [ 'lma:mr', 'show', 'Mo', '2018-06-01', 'Mo and Rae', 2, '', '', '' ],
+			[ 'lma:rt', 'show', 'Rae', '2018-07-01', 'Rae and Tom', 2, '', '', '' ] ],
+		cast: [ [ [ 4, '' ] ], [ [ 4, '' ], [ 3, '' ] ], [ [ 3, '' ], [ 1, '' ] ], [ [ 1, '' ], [ 0, '' ] ], [ [ 3, '' ], [ 2, '' ] ], [ [ 2, '' ], [ 0, '' ] ],
+			[ [ 4, '' ], [ 1, '' ] ], [ [ 4, '' ], [ 5, '' ] ], [ [ 5, '' ], [ 0, '' ] ] ],
+		ties: [ [ 3, 4, [ [ 1, 2, 1, [] ] ] ], [ 1, 3, [ [ 2, 2, 1, [] ] ] ], [ 0, 1, [ [ 3, 2, 1, [] ] ] ], [ 2, 3, [ [ 4, 1, 1, [] ] ] ], [ 0, 2, [ [ 5, 2, 1, [] ] ] ],
+			[ 1, 4, [ [ 6, 2, 1, [] ] ] ], [ 4, 5, [ [ 7, 2, 1, [] ] ] ], [ 0, 5, [ [ 8, 2, 1, [] ] ] ] ],
+		bands: [ [ 'Zs', '', -1, '', [], [ [ 4, 'fiddle', '', '' ] ], [], [ 0 ] ] ]
+	} );
+	const zs = K.bandPage( w, 'Zs' ), turnOf = ( t ) => K.bandWays( w, zs, { id: 0 }, 9, t );
+	assert.deepEqual( said( turnOf( 0 ) ), [ [ 'band', [ 3, 1, 0 ] ], [ 4, [ 4, 1, 0 ] ] ] );
+	assert.equal( turnOf( 0 ).turns, 2 );
+	assert.deepEqual( said( turnOf( 1 ) ), [ [ 'band', [ 3, 2, 0 ] ], [ 4, [ 4, 5, 0 ] ] ] );
+	assert.deepEqual( [ ...turnOf( 1 ).hops ], [ [ 3, 2 ], [ 2, 1 ], [ 0, 0 ], [ 4, 2 ], [ 5, 1 ] ] );
+	assert.deepEqual( said( turnOf( 2 ) ), said( turnOf( 0 ) ) );
+	assert.deepEqual( said( K.bandWays( w, zs, { id: 0 } ) ), said( turnOf( 0 ) ), 'no turn is the first' );
+	// a turn looks past the next picker: of two who stood on a way before, the one with someone new past them (Mo by A2,
+	// to C), though they are as loud and A1 comes first by number
+	const v = K.build( {
+		people: [ [ 'Tom', 1, '' ], [ 'A1', 1, '' ], [ 'A2', 1, '' ], [ 'B', 1, '' ], [ 'C', 1, '' ], [ 'Mo', 1, '' ], [ 'Ny', 1, '' ] ],
+		music: [ [ 'era:Zs|', 'era', 'Zs', '', 'Zs (current)', 0, '', '', '' ], ...[ [ 'ma1', 'Mo' ], [ 'ma2', 'Mo' ], [ 'na2', 'Ny' ], [ 'a1b', 'A1' ], [ 'a2b', 'A2' ], [ 'bt', 'B' ] ]
+			.map( ( [ k, who ], i ) => [ 'lma:' + k, 'show', who, '2018-0' + ( i + 1 ) + '-01', k, 2, '', '', '' ] ),
+			[ 'discogs:a2c', 'record', 'A2', '2010', 'A CD', 0, '', '', '' ], [ 'lma:ct', 'show', 'C', '2018-09-01', 'ct', 2, '', '', '' ] ],
+		cast: [ [ [ 5, '' ], [ 6, '' ] ], [ [ 5, '' ], [ 1, '' ] ], [ [ 5, '' ], [ 2, '' ] ], [ [ 6, '' ], [ 2, '' ] ], [ [ 1, '' ], [ 3, '' ] ], [ [ 2, '' ], [ 3, '' ] ],
+			[ [ 3, '' ], [ 0, '' ] ], [ [ 2, '' ], [ 4, '' ] ], [ [ 4, '' ], [ 0, '' ] ] ],
+		ties: [ [ 1, 5, [ [ 1, 2, 1, [] ] ] ], [ 2, 5, [ [ 2, 2, 1, [] ] ] ], [ 2, 6, [ [ 3, 2, 1, [] ] ] ], [ 1, 3, [ [ 4, 2, 1, [] ] ] ], [ 2, 3, [ [ 5, 2, 1, [] ] ] ],
+			[ 0, 3, [ [ 6, 2, 1, [] ] ] ], [ 2, 4, [ [ 7, 1, 1, [] ] ] ], [ 0, 4, [ [ 8, 2, 1, [] ] ] ] ],
+		bands: [ [ 'Zs', '', -1, '', [], [ [ 5, 'fiddle', '', '' ], [ 6, 'banjo', '', '' ] ], [], [ 0 ] ] ]
+	} );
+	const vz = K.bandPage( v, 'Zs' );
+	assert.deepEqual( said( K.bandWays( v, vz, { id: 0 } ) ), [ [ 5, [ 5, 1, 3, 0 ] ], [ 6, [ 6, 2, 3, 0 ] ] ] );
+	assert.deepEqual( said( K.bandWays( v, vz, { id: 0 }, 9, 1 ) ), [ [ 5, [ 5, 2, 4, 0 ] ], [ 6, [ 6, 2, 4, 0 ] ] ] );
+	// with nobody new to go by, one turn
+	assert.equal( K.bandWays( z, K.bandPage( z, 'Zs' ), { id: 0 } ).turns, 1 );
 	// the boxes: the band as itself, offered; by its own name and the names it is billed as, found when typed but not
 	// offered; its lineups never found as records
 	const all = K.catalogue( G ), by = new Map( all.map( ( x ) => [ x.label, x ] ) );
