@@ -2886,3 +2886,49 @@ test( '⭐ keep: a kept graph as a {{Trophy}} line on a shelf', () => {
 	assert.equal( K.shelfOf( 'JMyles' ), 'User:JMyles/Rabbitholes' );
 	assert.equal( K.shelfFace( K.shelfOf( 'JMyles' ) ), '{{Trophy case|from=User:JMyles/Rabbitholes/shelf}}\n' );
 } );
+
+test( 'a show card says the day and, where a source says it, the time, on the show\'s own clock', () => {
+	const g = {
+		people: [ [ 'A', 1, '' ], [ 'B', 1, '' ] ],
+		music: [ [ 'arthel:show:0-20150677', 'show', 'Band', 'block 20150677', 'A night' ],
+			[ 'lma:x2024-07-16', 'show', 'Band', '2024-07-16', 'Tape' ],
+			[ 'wiki:Show:KyleTuttle-26482267', 'show', 'Kyle Tuttle', 'block 26482267', 'Show:KyleTuttle-26482267' ],
+			[ 'wiki:Show:AllmanBettsFamilyRevival-26531994', 'show', 'ABFR', 'block 26531994', 'Show:ABFR' ],
+			[ 'wiki:Show: BronwynAndJason-24401908', 'show', 'B and J', 'block 24401908', 'Show: B and J' ],
+			[ 'video:Qm1', 'show', '', 'block 20415961', 'Red Haired Boy' ],
+			[ 'arthel:show:0-26700000', 'show', 'Band', 'block 26700000', 'To come' ],
+			[ 'arthel:show:0-1', 'show', 'Band', 'block 1', 'Unread' ],
+			[ 'arthel:show:0-2', 'show', 'Band', 'block 22394175', 'A zone no browser knows' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ],
+			[ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [ [ 0, 1, [ 0, 1, 2, 3, 4, 5, 6, 7, 8 ].map( ( m ) => [ m, 2, 1, [] ] ) ] ],
+		nights: {
+			0: [ 1719100811, 'America/New_York', '', '', 'block', 0 ],
+			2: [ 1795490243, '', '2026-11-23', '', 'page', 0 ],
+			3: [ 1796088671, '', '2026-11-30', '19:30', 'page', 0 ],
+			4: [ 1770430655, '', '', '', 'block', 0 ],
+			5: [ 1722301139, '', '', '', 'day', 0 ],
+			6: [ 1798110000, 'Europe/Berlin', '', '', 'block', 1 ],
+			8: [ 1746165251, 'Mars/Olympus_Mons', '', '', 'block', 0 ] }
+	};
+	const G = K.build( g ), at = ( i ) => K.showWhen( G.music[ i ] );
+	assert.equal( at( 0 ), 'Sat 22 Jun 2024, 8:00 PM' );              // arthel's block, on its show's clock (New York)
+	assert.equal( at( 1 ), 'Tue 16 Jul 2024' );                       // a tape's day, with its weekday
+	assert.equal( at( 2 ), 'Mon 23 Nov 2026' );                       // the page's day, not the block's (a Tuesday by UTC)
+	assert.equal( at( 3 ), 'Mon 30 Nov 2026, 7:30 PM' );              // and its time, as it writes them
+	assert.equal( at( 5 ), 'Tue 30 Jul 2024' );                       // a video: its day only
+	assert.equal( at( 6 ), 'about Thu 24 Dec 2026, 12:00 PM' );       // yet to come, reckoned
+	assert.equal( at( 7 ), '' );                                      // nothing read: the year, as before
+	// no clock named: the reader's own, said by name (this runs with TZ=UTC unless told otherwise)
+	const there = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	assert.match( at( 4 ), there === 'UTC' ? /^Sat 7 Feb 2026, 2:17 AM UTC$/ : / [A-Z+\-0-9]+$/ );
+	assert.match( at( 8 ), /, \d{1,2}:\d\d [AP]M [A-Z+\-0-9]+$/ );   // a zone the browser lacks: the reader's, named
+	// the card's line: the day, then the block for the record; the year and block where nothing else says
+	const line = ( i ) => K.showSays( G, G.pieces.find( ( p ) => p.kind === 'show' && p.m === i ), false ).find( ( l ) => /\d{4}/.test( l ) && !/picker/.test( l ) );
+	assert.equal( line( 0 ), 'Sat 22 Jun 2024, 8:00 PM · block 20,150,677' );
+	assert.equal( line( 1 ), 'Tue 16 Jul 2024' );
+	assert.equal( line( 3 ), 'Mon 30 Nov 2026, 7:30 PM · block 26,531,994' );
+	assert.equal( line( 7 ), '2015 · block 1' );
+	assert.equal( K.showWhen( null ), '' );
+	assert.equal( K.showWhen( { date: '2024-02-30' } ), '' );            // a day the calendar hasn't got
+} );

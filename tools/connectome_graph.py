@@ -56,6 +56,9 @@ graph.json:
             Mae"). A stint says who you'd expect to see and is no tie of its own. Then the band's eras, oldest first:
             the music entries (kind 'era') of its lineups (connectome_card.eras), each tying its members at how 0,
             below everything played. The key is absent while the wiki has no band
+  nights    music (its place in the list, as a string) -> [at, zone, day, clock, how, ahead]: when a show dated by a
+            block, or by its page's day, was, for its card. Added at the cards' build, as the stones are: see
+            show_nights.py
 
 how:    3 the same track, 2 the same stage, 1 the same record (no source puts them
         on the same track). Only 3 and 2 are "played with".

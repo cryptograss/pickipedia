@@ -488,8 +488,12 @@ REQS
                         fi
 
                         # The cards and the big graph's graph.json, from the store and the wiki as it is now; swapped in whole.
+                        # When each show dated by a block was (show_nights.py; Justin, #connectome, 21 Dec 2026: "let's have
+                        # a date (and if known, a time) in the cards for shows"): the block's time off mainnet, kept in
+                        # blocks.json once it is final, so a build asks only for new blocks; the days and times the show
+                        # pages write, from releases.json. A chain that doesn't answer leaves those shows their year.
                         rm -rf "${CACHE}/cards.part"
-                        "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part" --arthel "${CACHE}/arthel/src/data"
+                        "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part" --arthel "${CACHE}/arthel/src/data" --releases "${CACHE}/releases.json" --blocks "${CACHE}/blocks.json"
                         # Each show's card as a picture, for a shared link to the show (Justin, #interfaces, 29 Nov 2026:
                         # the card "still doesn't show a pic of the show graph"): cards/<md5>.png beside its .html, and
                         # pictures.json saying which. Drawn by rsvg-convert; where the agent hasn't got it, no pictures,

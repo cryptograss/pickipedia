@@ -454,6 +454,7 @@ export function build( g ) {
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
 			// the Creative Commons licence a source states for it, and the page that states it; null where none does
 			licence: licenceFrom( g, id ),
+			night: ( g.nights && g.nights[ id ] ) || null,               // when a show was, for its card (showWhen; tools/show_nights.py)
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );
 	const adj = people.map( () => new Map() );
 	for ( const [ a, b, evs ] of g.ties ) {
@@ -2398,6 +2399,64 @@ export function night( date, full ) {
 	return year ? ( full ? year + ' · ' + day : year ) : day;
 }
 
+const WEEKDAYS = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
+
+/** A day of the calendar in words, its weekday first: "Sun 20 Dec 2026". '' for a day the calendar hasn't got. */
+function dayWords( y, mo, d ) {
+	const t = new Date( Date.UTC( y, mo - 1, d ) );
+	return t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? `${ WEEKDAYS[ t.getUTCDay() ] } ${ d } ${ MONTHS[ mo - 1 ] } ${ y }` : '';
+}
+
+/** A time of day in words, as a show's page writes it: "4:20 PM". */
+const clockWords = ( h, mi ) => `${ h % 12 || 12 }:${ String( mi ).padStart( 2, '0' ) } ${ h < 12 ? 'AM' : 'PM' }`;
+
+/**
+ * A moment, unix seconds, on a clock: { y, mo, d, h, mi, zone: the clock's short name }. zone: an IANA zone, or
+ * undefined for the reader's own. null where the browser doesn't know the zone.
+ */
+function onClock( at, zone ) {
+	try {
+		const parts = new Intl.DateTimeFormat( 'en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric',
+			hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZoneName: 'short' } ).formatToParts( new Date( at * 1000 ) );
+		const p = Object.fromEntries( parts.map( ( x ) => [ x.type, x.value ] ) );
+		return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, zone: p.timeZoneName || '' };
+	} catch ( e ) {
+		return null;
+	}
+}
+
+/**
+ * When a show was, as its card says it (Justin, #connectome, 21 Dec 2026, 03:07Z: "let's have a date (and if known, a
+ * time) in the cards for shows"): its day, and its time where a source says it, on the show's own clock: "Sun 20 Dec
+ * 2026, 4:20 PM". m: a show, as G.music has it; its night is graph.json's (tools/show_nights.py), [at, zone, day,
+ * clock, how, ahead]:
+ *   - its page writes the day ('page'): that day, and the time where the page writes one;
+ *   - its block is its moment ('block'): the block's day and time on the show's clock (arthel's zone), or, where no
+ *     source names the show's clock, on the reader's, named ("9:17 PM EST"): a block's time is the world's, and by
+ *     it a show at 9 PM in Nashville is the next day;
+ *   - its block marks only its day ('day', a video's): that day, by the world's clock, with no time;
+ *   - a block yet to come, reckoned at twelve seconds a block, says "about".
+ * A tape's night is a day already ("2024-07-16"), said with its weekday. '' for a show none of these dates.
+ */
+export function showWhen( m ) {
+	const e = m && m.night;
+	if ( e && e[ 4 ] === 'page' ) {
+		const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec( e[ 2 ] || '' ), c = /^(\d\d):(\d\d)$/.exec( e[ 3 ] || '' );
+		const day = d ? dayWords( +d[ 1 ], +d[ 2 ], +d[ 3 ] ) : '';
+		return day && c ? day + ', ' + clockWords( +c[ 1 ], +c[ 2 ] ) : day;
+	}
+	if ( e && e[ 0 ] ) {
+		const zone = e[ 4 ] === 'day' ? e[ 1 ] || 'UTC' : e[ 1 ] || undefined;
+		const own = zone !== undefined && onClock( e[ 0 ], zone ), t = own || onClock( e[ 0 ] );   // a zone the browser lacks: the reader's
+		const day = t ? dayWords( t.y, t.mo, t.d ) : '';
+		if ( day ) {
+			return ( e[ 5 ] ? 'about ' : '' ) + day + ( e[ 4 ] === 'day' ? '' : ', ' + clockWords( t.h, t.mi ) + ( own ? '' : ' ' + t.zone ) );
+		}
+	}
+	const s = /^(\d{4})-(\d{2})-(\d{2})$/.exec( String( ( m && m.date ) || '' ).trim() );
+	return s ? dayWords( +s[ 1 ], +s[ 2 ], +s[ 3 ] ) : '';
+}
+
 /**
  * What a show's card and its closer look say, line by line: whose, where, when, its set stones, how many on stage.
  * The stones come before the count, which the ring says too: a card has room for only so many lines, and it cut a
@@ -2408,7 +2467,8 @@ export function showSays( G, piece, all ) {
 	const m = G.music[ piece.m ], n = naming( G, { m: piece.m, how: STAGE, songs: [] } );
 	const stones = stonesOf( G, piece.id ), said = all || stones.length <= 2 ? stones : stones.slice( 0, 1 );
 	const presumed = presumedOn( G, piece.m );
-	return [ n.band && n.band !== n.who ? n.band : '', n.place, night( m.date, true ),
+	const day = showWhen( m ), block = /^block /.test( when( m.date ) ) ? when( m.date ) : '';
+	return [ n.band && n.band !== n.who ? n.band : '', n.place, day ? [ day, block ].filter( Boolean ).join( ' · ' ) : night( m.date, true ),
 		...said.map( ( st ) => ( { stone: st } ) ),
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
 		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name',

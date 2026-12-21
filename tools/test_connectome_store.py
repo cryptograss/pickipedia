@@ -385,7 +385,7 @@ def test_a_show_page_is_read_with_its_ensemble_however_it_is_written():
 """
     got = S.show_page("Show:KyleTuttle-26482267", text)
     assert got == {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's Country Cocktail Lounge",
-                   "block": "26482267", "day": "", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
+                   "block": "26482267", "day": "", "said_day": "", "said_clock": "", "poster": "", "bands": got["bands"], "ensemble": {"Ann One": [], "Bob Two": [], "Cat Three": ["fiddle"], "Kyle Tuttle": [],
                                                      "Geoff Saunders": ["bass"]}}
     assert S.show_page("Show:Nobody-1", "{{Show|artists=X|venue=Y|blockheight=1}}") is None     # nobody on stage
     assert S.show_page("Show:A-1", "{{Show|artists=X|official_poster=File:Dees.jpg}}\n{{Ensemble|Ann}}")["poster"] == "Dees.jpg"
@@ -500,6 +500,13 @@ def test_a_night_with_no_block_is_dated_by_the_day_its_page_says():
     both = S.show_page("Show:X-26510890", "{{Show|artists=X|blockheight=26510890|date=Friday, November 27, 2026}}\n{{Ensemble|Ann|Bob}}")
     assert both["block"] == "26510890" and both["day"] == ""
     assert {r["target"]["date"] for r in S.from_releases([both])} == {"block 26510890"}
+    # but the day and the time the page writes are kept beside it, on the show's own clock, for its card (show_nights.py):
+    # the block's time is the world's, and Kyle Tuttle's Monday night at Dee's is a Tuesday by it
+    timed = S.show_page("Show:X-26531994", "{{Show|artists=X|blockheight=26531994|date=Monday, November 30, 2026"
+                        "|show_time=7:30 PM}}\n{{Ensemble|Ann|Bob}}")
+    assert (timed["said_day"], timed["said_clock"]) == ("2026-11-30", "19:30")
+    assert (both["said_day"], both["said_clock"]) == ("2026-11-27", "")
+    assert all(r["target"]["date"] == "block 26531994" and "said_day" not in r["target"] for r in S.from_releases([timed]))
     # and a date nobody can read is no date: the night is still read, undated
     vague = S.show_page("Show:X-1", "{{Show|artists=X|date=a summer night}}\n{{Ensemble|Ann|Bob}}")
     assert vague["day"] == "" and {r["target"]["date"] for r in S.from_releases([vague])} == {""}
@@ -1321,3 +1328,10 @@ def test_the_build_reads_a_78_as_a_record_and_a_tape_as_a_night(tmp_path):
     rows = S.build(str(tmp_path), None, ["Kyle Tuttle"])
     assert sorted((r["person"], r["target"]["kind"], r["target"]["id"]) for r in rows) == [
         ("Kyle Tuttle", "show", "lma:tape"), ("Roy Hall", "record", "78:78_side_x"), ("Roy Hall", "show", "lma:tape")]
+
+
+def test_a_show_pages_time_is_read_as_its_pages_write_it():
+    for said, clock in [("4:20 PM", "16:20"), ("7pm", "19:00"), ("7 p.m.", "19:00"), ("12:00 AM", "00:00"),
+                        ("12 pm", "12:00"), ("19:30", "19:30"), (" 8:00 PM ", "20:00"), ("13 pm", ""),
+                        ("doors at 7", ""), ("TBA", ""), ("", ""), ("25:00", ""), ("7:75 PM", "")]:
+        assert S.clock_said(said) == clock, said
