@@ -2688,8 +2688,26 @@ export function playOf( G, m, song ) {
 	if ( tapeOf( m ) ) {
 		return tapePlay( m, song );
 	}
+	const cid = m && m.kind === 'record' && m.key.indexOf( 'arthel:' ) === 0 ? cutHere( G, m.id, song ) : '';
+	return cid ? '/rabbithole/?track=' + encodeURIComponent( cid ) : '';
+}
+
+/**
+ * The track of a song on this record (m, as graph.json numbers it), out of the cuts its Song page states (songcast):
+ * a song cut on two records plays the one asked from (Justin, #connectome, 21 Dec 2026, 01:59Z: Barlow's Jig pressed
+ * on Vowel Sounds played the 4masks cut, the page's first). A cut on this record with no track of its own plays
+ * nothing, rather than another record's; with no cut stated here, the track the Song page names (G.plays), unless
+ * that is another record's cut. '' for none.
+ */
+function cutHere( G, m, song ) {
+	const k = songKey( song );
+	const cuts = Object.entries( G.songcast || {} ).filter( ( [ , c ] ) => songKey( c.song ) === k );
+	const here = cuts.find( ( [ , c ] ) => ( c.on || [] ).includes( m ) );
+	if ( here ) {
+		return here[ 0 ].indexOf( '|' ) < 0 ? here[ 0 ] : '';      // a cut with no track is keyed by its record and song
+	}
 	const cid = G.plays[ song ];
-	return cid && m && m.kind === 'record' && m.key.indexOf( 'arthel:' ) === 0 ? '/rabbithole/?track=' + encodeURIComponent( cid ) : '';
+	return cid && !cuts.some( ( [ key ] ) => key === cid ) ? cid : '';
 }
 
 /* ------------------------------------------------------------------------------------------------------------
