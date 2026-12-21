@@ -4964,8 +4964,12 @@ function bandWayScene( v ) {
 	const tip = flip ? v.a : v.b;                                     // the other end, where it is a picker
 	const r = K.bandWays( G, bx, by ? { band: by } : { id: tip } );
 	const across = up ? W : H, along = up ? H : W;
+	// (wd: how many times a screen's size the words are, in a picture or with the wheel out, as uprightWayAt has it:
+	// the room between lanes, and what a name or a pill is cut to, grows with them)
+	const wd = Math.max( 1, T / TEXT );
 	// the room between two lanes: across, a name under each circle; upright, a name's width beside the next
-	const gap = up ? Math.max( 56, Math.min( 110, ( across - 40 ) / Math.max( 1, r.ways.length ) ) ) : Math.max( 52, Math.min( 92, ( across - 80 ) / Math.max( 3, r.ways.length + 1 ) ) );
+	const gap = up ? Math.max( 56, Math.min( 110 * wd, ( across - 40 ) / Math.max( 1, r.ways.length ) ) ) :
+		Math.max( 52, Math.min( 92 * wd, ( across - 80 ) / Math.max( 3, r.ways.length + 1 ) ) );
 	const room = Math.max( 1, Math.floor( ( across - ( up ? 40 : 60 ) ) / gap ) );   // lanes the frame has room for
 	// where there are more ways than lanes, the rest come round a laneful a turn ("↻ others"), the band's own staying
 	const fixed = r.ways[ 0 ] && r.ways[ 0 ].from === 'band' ? 1 : 0, lanes = Math.max( 1, room - fixed ), rest = r.ways.slice( fixed );
@@ -5056,12 +5060,29 @@ function bandWayScene( v ) {
 	if ( by ) {
 		nucleus( 'band2', by, Y, fanY, flip ? -1 : 1 ).forEach( ( id ) => spoke( 'band2', id, by, 'sq' ) );
 	}
-	// everyone on a way, once: at their hops, on their lane
+	// everyone on a way, once: at their hops, on their lane, each named under their circle as wide as the room to the
+	// next picker at their height and to the frame's edge allow. The room was a lane's width whatever stood beside it, so
+	// on a way alone down a picture's middle, its words twice a screen's, every name was cut to four letters and a "…"
+	// (Justin, #connectome, 21 Dec 2026, 04:25Z: "All the middle words - pickers and shows - are heavily truncated, even
+	// though there's plenty of room. How come?").
 	const at = new Map();
 	for ( const id of reached ) {
-		const p = pos( hopsOf( id ), laneOf.get( id ) ), end = !by && id === tip;
-		const label = end ? K.clip( first( id ), NAME_MOST ) : cut( first( id ), FONT.named, Math.min( 150, gap * ( up ? 0.95 : 2 ) ) );
-		at.set( id, p );
+		at.set( id, pos( hopsOf( id ), laneOf.get( id ) ) );
+	}
+	const nameRoom = ( id ) => {
+		const p = at.get( id );
+		let room = 2 * Math.min( p.x, W - p.x ) - 24;
+		for ( const [ o, q ] of at ) {
+			if ( o !== id && Math.abs( q.y - p.y ) < 2 * tx( 22 ) ) {
+				room = Math.min( room, Math.abs( q.x - p.x ) * 0.95 );
+			}
+		}
+		// (across, a name keeps under the pills either side of it, as it did: a lane's height twice, at the most)
+		return Math.max( 48, Math.min( up ? 230 * wd : Math.min( 150 * wd, gap * 2 ), room ) );
+	};
+	for ( const id of reached ) {
+		const p = at.get( id ), end = !by && id === tip;
+		const label = end ? K.clip( first( id ), NAME_MOST ) : cut( first( id ), FONT.named, nameRoom( id ) );
 		addNode( sc, id, p, end ? 'subject' : 'named', Object.assign( { label, below: true, delay: end ? 0 : 200 }, end ? { rabbit: true } : null ) );
 		keep( p, end ? 22 : R_OF( id ), label, end ? FONT.subject : FONT.named );
 	}
@@ -5112,17 +5133,33 @@ function bandWayScene( v ) {
 			}
 		}
 	} );
-	// what each hop is, said on it where there's room: the band's own and the first way's first
+	// what each hop is, said on it where there's room: the band's own and the first way's first. Down the frame, a lane's
+	// width and a half (as wide as its words are big), and no nearer the next lane's line than that, so each hop's
+	// rainbows still have their room beside it
+	const laneXs = [ ...new Set( [ ...at.values() ].map( ( q ) => q.x ) ) ];
 	said.sort( ( p, q ) => ( q.first ? 1 : 0 ) - ( p.first ? 1 : 0 ) ).forEach( ( s, i ) => {
 		const len = Math.hypot( s.B.x - s.A.x, s.B.y - s.A.y );
-		const roomy = up && Math.abs( s.B.x - s.A.x ) < 4 ? Math.min( W - 24, gap * 1.6 ) : len - 40;
+		const next = Math.min( Infinity, ...laneXs.filter( ( x ) => Math.abs( x - s.A.x ) >= 4 ).map( ( x ) => Math.abs( x - s.A.x ) ) );
+		const roomy = up && Math.abs( s.B.x - s.A.x ) < 4 ? Math.min( W - 24, 2 * Math.min( s.A.x, W - s.A.x ) - 24, gap * 1.6, next * 1.6 ) : len - 40;
 		if ( roomy > 40 ) {
 			sayHop( sc, { A: s.A, B: s.B, taken }, 0, 0, 1, s.u, s.v, s.tie, roomy, { delay: 260 + 30 * i, o: s.first ? 1 : 0.9 } );
 		}
 	} );
+	// and over each two hops of a way, those tied to both their ends: a way by another picker between, leaping the one
+	// drawn there (Justin, #connectome, 21 Dec 2026, 04:25Z, of Uncle John's Band to Jerry Garcia: "I'm a little
+	// surprised there aren't any two-hops on the left side, for example from Cory to The Dawg"). Asked after the hops'
+	// own, so each goes to the side those leave it, and no one who has a place over a hop is drawn again.
+	const leaps = [], leapt = new Set();
+	ways.forEach( ( w ) => w.path.slice( 2 ).forEach( ( id, k ) => {
+		const u = w.path[ k ], key = lineKey( u, id );
+		if ( !leapt.has( key ) ) {
+			leapt.add( key );
+			leaps.push( { u, v: id } );
+		}
+	} ) );
 	// each hop's rainbow, as a far pair's way has them; another turn begins each further into its list
 	const inSight = new Set( [ ...r.members, ...theirs, ...reached ] ), drawn = runsOf( sc, at );
-	const lens = ( scene, into, skips ) => bandLenses( scene, twos, at, into, drawn, W, H, inSight, skips );
+	const lens = ( scene, into, skips ) => bandLenses( scene, twos.concat( leaps ), at, into, drawn, W, H, inSight, skips );
 	const got = HOPS && W >= 560 && twos.length ? lens( sc, taken, turnSkips( ( skips ) => lens( newScene(), taken.slice(), skips ).per ) ) : { round: 0, per: [] };
 	const bandLink = ( bd ) => h( 'a', { class: 'who', href: address( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
 		onclick: ( ev ) => inApp( ev, () => go( { pg: bd.name, band: true } ) ) }, bd.name );
@@ -5131,12 +5168,15 @@ function bandWayScene( v ) {
 	sc.head = ( flip ? [ ends[ 1 ], ' and ', ends[ 0 ] ] : [ ends[ 0 ], ' and ', ends[ 1 ] ] ).concat(
 		othersButton( v.a, v.b, undefined, got.per, wayTurns, 0, ( turn ) => ( { a: v.a, b: v.b, bands: v.bands, turn } ) ) || [] );
 	const own = ways.find( ( w ) => w.from === 'band' ), theirOwn = ways.filter( ( w ) => w.from !== 'band' ).length;
+	const putOf = ( list ) => list.reduce( ( n, x ) => n + ( x.put || 0 ), 0 );
+	const hopPut = putOf( got.per.slice( 0, twos.length ) ), leapPut = putOf( got.per.slice( twos.length ) );
 	const ownEv = own ? sc.lines.get( 'own' + own.path[ 0 ] ).tie.ev[ 0 ] : null, ownSays = ownEv ? G.music[ ownEv.m ].kind : '';
 	sc.sub = [ h( 'b', null, K.plural( r.members.length, 'member' ) ), ' by its page' + ( by ? ' (' + bx.name + ')' : '' ),
 		...( own ? [ ' · ', h( 'b', null, 'the band’s own ' + ( ownSays === 'show' ? 'show' : 'music' ) + ' with ' + first( own.path[ 0 ] ) ), ', boldest' ] : [] ),
 		' · ', theirOwn ? K.plural( theirOwn, 'member' ) + ' with a way of their own' : 'no member with a way of their own',
 		...( unsaid > 0 ? [ ` · ${ unsaid } more not drawn, for room` ] : [] ),
-		...( got.round ? [ ' · over its hops, ', h( 'b', null, K.plural( got.round, 'picker' ) ), ' tied to both ends of one' ] : [] ) ];
+		...( hopPut ? [ ' · over its hops, ', h( 'b', null, K.plural( hopPut, 'picker' ) ), ' tied to both ends of one' ] : [] ),
+		...( leapPut ? [ hopPut ? ', ' : ' · ', h( 'b', null, K.plural( leapPut, 'picker' ) ), ' to both ends of two' ] : [] ) ];
 	return sc;
 }
 
