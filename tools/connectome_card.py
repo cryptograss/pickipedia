@@ -59,6 +59,7 @@ import connectome_graph
 import connectome_store
 import connectome_words
 import set_stones
+import show_nights
 from connectome_graph import icon_for
 
 FEATURED_PAGE = 'Cryptograss:Connectome/Featured'
@@ -2175,6 +2176,8 @@ def main(argv):
     ap.add_argument('--only', help='one page title, for trying a card')
     ap.add_argument('--today', help="YYYY-MM-DD; the build's date")
     ap.add_argument('--arthel', help="arthel's src/data: the shows whose set stones graph.json carries (set_stones.py)")
+    ap.add_argument('--releases', help="the store's releases.json: the days and times the show pages write (show_nights.py)")
+    ap.add_argument('--blocks', help='a file of mined blocks\' times, kept between builds (show_nights.py)')
     a = ap.parse_args(argv)
     today = date.fromisoformat(a.today) if a.today else date.today()
     if a.arthel:
@@ -2185,6 +2188,8 @@ def main(argv):
     result = build(pairs, targets, groups, Wiki(a.wiki), today, a.only, whole, credits, load_bands(a.db))
     if a.arthel and result.get('graph') is not None:
         set_stones.into(result['graph'], a.arthel, wiki=a.wiki)        # and who bears each, by the wiki's names (set_stones.py)
+    if result.get('graph') is not None and (a.arthel or a.releases or a.blocks):
+        show_nights.into(result['graph'], a.arthel, a.releases, a.blocks)   # when each show was, for its card
     write(result, a.out, {'db': os.path.basename(a.db), 'wiki': a.wiki, 'today': today.isoformat()})
     print(f"The DRM period begins {result['epoch']}, as {connectome_graph.EPOCH_PAGE} defines it" if result.get('epoch') else
           f"No day on {connectome_graph.EPOCH_PAGE} that a person has verified: no DRM period, and a pressing of any year counts")

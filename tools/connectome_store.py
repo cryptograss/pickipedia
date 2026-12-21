@@ -414,6 +414,23 @@ def day_said(said):
     return y + ("-" + mo if mo else "") + ("-%02d" % int(d) if mo and d else "")
 
 
+CLOCK = re.compile(r"^\s*(\d{1,2})(?:[:.](\d\d))?\s*([ap])?\.?m?\.?\s*$", re.I)
+
+
+def clock_said(said):
+    """The time a show page's show_time= names, as 'HH:MM' on the show's own clock: "4:20 PM", "7pm", "19:30". '' for
+    anything else ("doors at 7", "TBA"). The grammar is scene_dumb.parse_clock's, which reads the same field."""
+    m = CLOCK.match(said or "")
+    if not m:
+        return ""
+    hour, minute, half = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").lower()
+    if half:
+        if not 1 <= hour <= 12:
+            return ""
+        hour = hour % 12 + (12 if half == "p" else 0)
+    return "%02d:%02d" % (hour, minute) if hour <= 23 and minute <= 59 else ""
+
+
 def show_page(title, text):
     """One Show: page's {show, artist, venue, block, poster, ensemble: {name: [instruments]}, bands: [{title, members}]};
     None with nobody on stage. Each {{Ensemble}} block is a band of the night, in the page's order, under its title= (one
@@ -422,7 +439,10 @@ def show_page(title, text):
 
     A night with no block has `day`, the day its date= says (day_said): a night before the chain has no block to give
     (Tex Logan's house, 17 June 1965; Justin, #connectome, 10 Dec 2026). With a block, the block is the night's date
-    and `day` is ''.
+    and `day` is ''. Either way `said_day` and `said_clock` are the day and the time its date= and show_time= write, on
+    the show's own clock, for its card (show_nights.py; Justin, #connectome, 21 Dec 2026, 03:07Z: "let's have a date
+    (and if known, a time) in the cards for shows"): a block's time is the world's, and a show at 9 PM in Nashville is
+    the next day by it. They date nothing in the store.
 
     Who was on stage is read from what a person has verified, as a band's page is (verified_text): an {{Ensemble}} an
     emergent proposed, whole inside its wrapper, puts nobody on a stage until someone verifies it. A list line in a
@@ -493,6 +513,7 @@ def show_page(title, text):
     return {"show": title, "artist": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("artists", "")),
             "venue": re.sub(r"\[\[([^\]|]*)(?:\|[^\]]*)?\]\]", r"\1", params.get("venue", "")), "block": block,
             "day": "" if block else day_said(params.get("date", "")),
+            "said_day": day_said(params.get("date", "")), "said_clock": clock_said(params.get("show_time", "")),
             # its picture, a file on the wiki (Template:Show: official_poster, or the older image)
             "poster": re.sub(r"^(?:File|Image):", "", params.get("official_poster") or params.get("image") or "").strip(),
             "ensemble": ens, "bands": bands}
