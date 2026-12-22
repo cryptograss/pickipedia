@@ -7714,8 +7714,8 @@ function wayToPlay( steps ) {
 		if ( p ) {
 			add( p.to, p.song, u );
 		} else if ( tie && !K.stepPlay( G, tie ) ) {
-			// a line followed that nothing plays on; `free`: on a Permanent Release, which only wants putting up
-			out.broken.push( { label: first( u ) + ' → ' + first( v ), free: tie.ev.some( ( e ) => G.music[ e.m ].tier >= K.PERMANENT ) } );
+			// a line followed that nothing plays on, and why: a Permanent Release, say, which only wants putting up
+			out.broken.push( { label: first( u ) + ' → ' + first( v ), why: K.silence( tie.ev.map( ( e ) => G.music[ e.m ] ) ) } );
 		}
 	};
 	for ( const st of steps ) {
@@ -7734,7 +7734,7 @@ function wayToPlay( steps ) {
 			const to = K.playOf( G, G.music[ M( st.to.m ).m ], M( st.to.m ).song );
 			add( to, M( st.to.m ).song, last );
 			if ( !to ) {
-				out.broken.push( { label: st.label, free: G.music[ M( st.to.m ).m ].tier >= K.PERMANENT } );   // a record or a show stood at that doesn't play
+				out.broken.push( { label: st.label, why: K.silence( [ G.music[ M( st.to.m ).m ] ] ) } );   // a record or a show stood at that doesn't play
 			}
 		}
 	}
@@ -7766,15 +7766,14 @@ function wayPlaySay( steps ) {
 	// Place to Which I'll Return, Someday, on Vowel Sounds: "it's saying that [it] is a defective release. But it's
 	// not - it's straight-to-copyleft!"). It was called one because every step that doesn't play was. A step on
 	// something whose licence lets anyone host it says that instead: it doesn't play yet, for want of a recording
-	// put on PickiPedia, and the word leads to what a Permanent Release is.
+	// put on PickiPedia, and the word leads to what a Permanent Release is. A Full Release, a show with no tape and a
+	// band's lineup aren't Defective either, and each says what it is (K.silence).
 	if ( plays.broken.length ) {
 		const one = plays.broken[ 0 ], rest = plays.broken.length > 1 ? ', and ' + K.plural( plays.broken.length - 1, 'more step' ) : '';
-		const why = one.label + rest + ( one.free ?
-			': a Permanent Release, free for anyone to host, with no recording on PickiPedia yet. Click for what a Permanent Release is' :
-			': a Defective Release, which nobody can press play on here. Click for why' );
+		const [ said, page ] = SILENCE[ one.why ] || SILENCE.defective, why = one.label + rest + ': ' + said;
 		bar.hidden = false;
-		bar.replaceChildren( h( 'p', { class: 'off' }, one.free ? 'This rabbithole doesn’t play yet ' : 'This rabbithole doesn’t play ',
-			h( 'a', { href: one.free ? PERMANENT_PAGE : DEFECTIVE_PAGE, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
+		bar.replaceChildren( h( 'p', { class: 'off' }, one.why === 'permanent' ? 'This rabbithole doesn’t play yet ' : 'This rabbithole doesn’t play ',
+			h( 'a', { href: page, target: '_blank', rel: 'noopener', title: why, 'aria-label': why }, '?' ) ) );
 		return;
 	}
 	bar.hidden = !plays.length;
@@ -10204,6 +10203,16 @@ document.addEventListener( 'keydown', ( e ) => {
 const ALL_KEY = 'bacon-show-all';
 const DEFECTIVE_PAGE = '/wiki/PickiPedia:Defective_Releases';      // what a Defective Release is, and why it doesn't play
 const PERMANENT_PAGE = '/wiki/PickiPedia:Release_Types#Permanent_Releases';   // what a Permanent Release is: one anyone may host
+const FULL_PAGE = '/wiki/PickiPedia:Release_Types#Full_Releases';   // what a Full Release is: one that came out free of DRM
+const PLAYS_PAGE = DEFECTIVE_PAGE + '#What_plays';                 // what plays here, and what doesn't
+/** Why a way doesn't play, for each word of K.silence: what the note says of the step, and the page that says more. */
+const SILENCE = {
+	permanent: [ 'a Permanent Release, free for anyone to host, with no recording on PickiPedia yet. Click for what a Permanent Release is', PERMANENT_PAGE ],
+	full: [ 'a Full Release, which came out free of DRM, but nothing here plays it. Click for what a Full Release is', FULL_PAGE ],
+	show: [ 'a show, with no tape of it here. Click for what plays', PLAYS_PAGE ],
+	lineup: [ 'a lineup, by the band\'s page, with nothing to play. Click for what plays', PLAYS_PAGE ],
+	defective: [ 'a Defective Release, which nobody can press play on here. Click for why', DEFECTIVE_PAGE ]
+};
 function allKept() {
 	try {
 		return window.localStorage.getItem( ALL_KEY ) === '1';      // only a reader who ticked the box: as it comes, the Defective are a last resort

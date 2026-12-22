@@ -174,6 +174,20 @@ export function defective( m ) {
 }
 
 /**
+ * Why a step of a way doesn't play, of the records and shows it stands on, once none of them does: the best that can
+ * be said of any. 'permanent', a Permanent Release nobody has put up yet; 'full', a Full Release nothing here plays;
+ * 'show', a show nobody has a tape of; 'defective', a Defective Release; 'lineup', a band's own page and nothing
+ * more; '' for no music at all. A Full Release is never called Defective (Justin, #connectome, 19 Dec 2026, 23:25Z:
+ * "we still call these DRM-free"; re caught the way's note still saying so, 22 Dec).
+ */
+export function silence( ms ) {
+	const of = ( m ) => ( m.tier >= PERMANENT ? 'permanent' : m.kind === 'show' ? 'show' : isEra( m ) ? 'lineup' :
+		defective( m ) ? 'defective' : 'full' );
+	const said = new Set( ms.filter( Boolean ).map( of ) );
+	return [ 'permanent', 'full', 'show', 'defective', 'lineup' ].find( ( w ) => said.has( w ) ) || '';
+}
+
+/**
  * A band's era: one of its lineups as its verified page gives them (tools/connectome_card.py eras; Justin,
  * #connectome, 17 Dec 2026, 17:39Z: "snapshots/eras with discrete membership (including 'current'), which can then
  * serve as very simple vectors"). Its members are one step apart through it, below everything they played (how 0).
