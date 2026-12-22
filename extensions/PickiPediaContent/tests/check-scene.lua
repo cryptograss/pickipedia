@@ -79,31 +79,30 @@ check( "one is said as one", scene._tally( { fs = 1 } ):find( '"1 Full show"', 1
 check( "nothing, or not a table, is nothing", scene._tally( {} ) .. scene._tally( nil ), '' )
 check( "no Full record where there are none", t:find( 'pp-scene-mark--fr', 1, true ), nil )
 
-print( "\nA day's weather box says its night too, and whose the chance of rain is:" )
+print( "\nA day of the weather graph:" )
 -- Asheville, 22 December 2026, as the NWS gave it on the 20th: a sunny day, then a night of rain.
-local sunny = { words = 'Sunny', icon = 'few', daytime = true }
-local wet = { words = 'Rain Likely then Rain', icon = 'nra then nra', daytime = false, pop = 100 }
-local s, w, rain = scene._skyOf( { day = sunny, night = wet } )
-check( "the sun, then the rain", s, '☀ 🌧' )
-check( "the day's words", w[1], 'Sunny' )
-check( "then the night's", w[2], 'Rain Likely then Rain' )
-check( "and its rain is the night's", rain, '100% at night' )
-local _, _, both = scene._skyOf( { day = { words = 'Showers', icon = 'shra', daytime = true, pop = 40 },
-	night = { words = 'Showers Likely', icon = 'nshra', daytime = false, pop = 60 } } )
-check( "a chance by day and a greater one by night", both, '40%, 60% at night' )
-local _, _, dry = scene._skyOf( { day = { words = 'Showers', icon = 'shra', daytime = true, pop = 80 },
-	night = { words = 'Clear', icon = 'nskc', daytime = false } } )
-check( "rain by day only", dry, '80% by day' )
-local same, one, shared = scene._skyOf( { day = { words = 'Rain', icon = 'ra', daytime = true, pop = 100 },
-	night = { words = 'Rain', icon = 'nra', daytime = false, pop = 100 } } )
-check( "one sign where day and night share it", same, '🌧' )
-check( "the words once where they are the same", #one, 1 )
-check( "one chance where they share it", shared, '100%' )
-local moon, _, none = scene._skyOf( { night = { words = 'Clear', icon = 'nskc', daytime = false } } )
-check( "a night alone: the moon", moon, '☾' )
+local sunny = { name = 'Tuesday', words = 'Sunny', icon = 'few', daytime = true }
+local wet = { name = 'Tuesday Night', words = 'Rain Likely then Rain', icon = 'nra then nra', daytime = false, pop = 100 }
+local signs, rain, said = scene._glanceOf( { day = sunny, night = wet } )
+check( "the sun, then the rain", signs, '☀️🌧️' )
+check( "its chance of rain", rain, 100 )
+check( "whose it is, in words", said, 'Tuesday: Sunny. Tuesday Night: Rain Likely then Rain, 100% chance of precipitation' )
+check( "a dry night adds no sign", ( scene._glanceOf( { day = sunny,
+	night = { name = 'Tuesday Night', words = 'Clear', icon = 'nskc', daytime = false } } ) ), '☀️' )
+check( "a day that turns is told by the sign to plan round", ( scene._glanceOf( { day = { name = 'Wednesday',
+	words = 'Sunny then Chance Showers', icon = 'few then shra', daytime = true, pop = 30 } } ) ), '🌦️' )
+local showers = { name = 'Wednesday', words = 'Showers', icon = 'shra', daytime = true, pop = 100 }
+check( "rain after showers is no second sign", ( scene._glanceOf( { day = showers, night = wet } ) ), '🌦️' )
+check( "snow after them is", ( scene._glanceOf( { day = showers,
+	night = { name = 'Wednesday Night', words = 'Snow', icon = 'nsn', daytime = false, pop = 80 } } ) ), '🌦️❄️' )
+check( "the night's showers, as the NWS names their icon", ( scene._glanceOf( { night = { name = 'Tonight',
+	words = 'Chance Showers', icon = 'hi_nshwrs', daytime = false, pop = 50 } } ) ), '🌦️' )
+local moon, none = scene._glanceOf( { night = { name = 'Tonight', words = 'Clear', icon = 'nskc', daytime = false } } )
+check( "a night alone: the moon", moon, '🌙' )
 check( "and no rain is no rain", none, nil )
-local _, _, alone = scene._skyOf( { night = { words = 'Showers', icon = 'nshra', daytime = false, pop = 30 } } )
-check( "a night alone's chance, as it is", alone, '30%' )
+check( "the week's highest is at the top", scene._tenth( 77, 77, 46 ), 0 )
+check( "its lowest at the foot", scene._tenth( 46, 77, 46 ), 10 )
+check( "a week of one temperature is in the middle", scene._tenth( 60, 60, 60 ), 5 )
 
 if failures > 0 then
 	print( "\n" .. failures .. " failed" )
