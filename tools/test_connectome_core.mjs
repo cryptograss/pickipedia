@@ -2485,6 +2485,17 @@ test( 'what plays is ours and the tapes; what is shown first is that, our own sh
 	assert.equal( K.defective( { key: 'era:Band:1', kind: 'era', tier: 0 } ), false );
 	assert.equal( K.defective( { key: 'release:QmX', kind: 'record', tier: 0 } ), false );
 	assert.equal( K.defective( null ), false );
+	// Why a step that doesn't play doesn't: the best that can be said of any of it; a Full Release, a show with no tape
+	// and a lineup are never called Defective
+	const sold = { key: 'discogs:3', kind: 'record', tier: 0 }, pressed = { key: 'discogs:2', kind: 'record', tier: 1 },
+		cc0 = { key: 'discogs:1', kind: 'record', tier: 2 }, untaped = { key: 'wiki:Show:Dees', kind: 'show', tier: 0 }, era = { key: 'era:Band:1', kind: 'era', tier: 0 };
+	assert.equal( K.silence( [ sold ] ), 'defective' );
+	assert.equal( K.silence( [ sold, pressed ] ), 'full' );
+	assert.equal( K.silence( [ pressed, sold, cc0 ] ), 'permanent' );
+	assert.equal( K.silence( [ sold, untaped ] ), 'show' );
+	assert.equal( K.silence( [ era ] ), 'lineup' );
+	assert.equal( K.silence( [ era, sold ] ), 'defective' );
+	assert.equal( K.silence( [] ), '' );
 	assert.equal( K.tierSays( { key: 'discogs:3', kind: 'record', tier: 0 } ), 'Defective Release' );
 	assert.equal( K.tierSays( { key: 'discogs:2', kind: 'record', tier: 1 } ), 'Full Release' );
 	assert.equal( K.tierSays( { key: 'wiki:Show:Dees', kind: 'show', tier: 0 } ), 'not known to be DRM-free' );
