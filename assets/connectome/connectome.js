@@ -4177,7 +4177,13 @@ function fxApply() {
 	if ( !G ) {
 		return;
 	}
-	const band = bandNow();
+	// A picture says nothing of the song on now: no instrument under a name, no light round a mark (Justin, #connectome,
+	// 22 Dec 2026, 04:45Z, of options → picture: "it still shows the instrument for some pickers, if rabbithole is
+	// open. We don't want that"). What the view itself writes under a name stays, and the song's come back after it.
+	const band = PIC ? new Map() : bandNow();
+	if ( PIC ) {
+		svg.querySelectorAll( 'circle.fxs' ).forEach( ( ring ) => ring.remove() );   // a flash under way
+	}
 	cardInst();
 	svg.classList.toggle( 'fx-paused', !FX || !FX.playing );
 	const now = performance.now();
