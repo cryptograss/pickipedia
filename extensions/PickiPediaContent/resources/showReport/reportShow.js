@@ -139,7 +139,31 @@ function build( root ) {
 	}
 
 	function open( title ) {
-		location.href = mw.util.getUrl( title, { showreport: 'new' } );
+		// The box for who was on stage is open on the page a report makes; with a tape, the tape has said.
+		location.href = mw.util.getUrl( title, config.tape ? {} : { showreport: 'new' } );
+	}
+
+	// What they remember of it (Justin, #connectome, 23 Dec 2026: a "place to put reflections").
+	var remember = el( 'textarea', { id: 'pp-report-show-remember', class: 'pp-remember-words', rows: 5,
+		placeholder: mw.msg( 'pickipediacontent-remember-placeholder' ) } );
+
+	/** The way to a page the show has already, with what was written here carried over to the place for it there. */
+	function openLink( title ) {
+		var link = el( 'a', { href: mw.util.getUrl( title, { showreport: remember.value.trim() ? 'remember' : 'new' } ),
+			text: mw.msg( 'pickipediacontent-reportshow-open' ) } );
+		link.addEventListener( 'click', function () {
+			mw.storage.session.set( 'pp-remember', remember.value );
+		} );
+		return link;
+	}
+
+	// Straight from a tape's bacon graph: the day is the tape's, and so is who was on stage, which the graph has read.
+	// Names said here too would be a second show of the same night in the graph, so they aren't asked for.
+	var eightThatNight = config.day ? config.day + 'T20:00' : '';
+	if ( eightThatNight ) {
+		other.checked = true;
+		at.value = eightThatNight;
+		at.hidden = false;
 	}
 
 	/** A page for this act within half a day of this block, if there is one. */
@@ -170,7 +194,7 @@ function build( root ) {
 			create.disabled = false;
 			if ( code === 'articleexists' ) {
 				say( mw.msg( 'pickipediacontent-reportshow-exists', title ), [
-					el( 'a', { href: mw.util.getUrl( title, { showreport: 'new' } ), text: mw.msg( 'pickipediacontent-reportshow-open' ) } )
+					openLink( title )
 				] );
 				return;
 			}
@@ -198,7 +222,9 @@ function build( root ) {
 			venue: venue.value.trim(),
 			user: mw.config.get( 'wgUserName' ),
 			room: now.checked,
-			lineup: said.slice()
+			lineup: said.slice(),
+			tape: config.tape || '',
+			reflection: remember.value
 		};
 		if ( !show.artists || !show.venue ) {
 			say( mw.msg( 'pickipediacontent-reportshow-need' ) );
@@ -214,6 +240,7 @@ function build( root ) {
 		var ref = reference();
 		show.block = lineup.blockAt( moment.getTime(), ref );
 		show.estimated = !now.checked || !ref;
+		show.guessed = !!config.tape && other.checked && at.value === eightThatNight;
 		show.date = lineup.longDate( moment );
 		var title = lineup.showTitle( show.artists, show.block );
 		create.disabled = true;
@@ -229,8 +256,7 @@ function build( root ) {
 				make( show );
 			} );
 			say( mw.msg( 'pickipediacontent-reportshow-same-night', found.title ), [
-				el( 'a', { href: mw.util.getUrl( found.title, { showreport: 'new' } ),
-					text: mw.msg( 'pickipediacontent-reportshow-open' ) } ),
+				openLink( found.title ),
 				anyway
 			] );
 		}, function () {
@@ -243,19 +269,29 @@ function build( root ) {
 		root.removeChild( root.firstChild );
 	}
 	root.classList.add( 'pp-report-show' );
-	root.appendChild( el( 'p', { class: 'pp-report-show-intro', text: mw.msg( 'pickipediacontent-reportshow-intro' ) } ) );
+	if ( !config.tape ) {
+		root.appendChild( el( 'p', { class: 'pp-report-show-intro', text: mw.msg( 'pickipediacontent-reportshow-intro' ) } ) );
+	}
 	root.appendChild( field( mw.msg( 'pickipediacontent-reportshow-artists' ), artists ) );
 	root.appendChild( field( mw.msg( 'pickipediacontent-reportshow-venue' ), venue ) );
 	root.appendChild( when );
-	root.appendChild( el( 'h3', { class: 'pp-report-show-heading', text: mw.msg( 'pickipediacontent-reportshow-lineup' ) } ) );
-	root.appendChild( who.element );
-	root.appendChild( list );
+	if ( config.tape ) {
+		root.appendChild( el( 'p', { class: 'pp-report-show-tape' }, [
+			document.createTextNode( mw.msg( 'pickipediacontent-reportshow-tape' ) + ' ' ),
+			el( 'a', { href: 'https://archive.org/details/' + config.tape, target: '_blank', rel: 'noopener', text: config.tape } )
+		] ) );
+	} else {
+		root.appendChild( el( 'h3', { class: 'pp-report-show-heading', text: mw.msg( 'pickipediacontent-reportshow-lineup' ) } ) );
+		root.appendChild( who.element );
+		root.appendChild( list );
+	}
+	root.appendChild( field( mw.msg( 'pickipediacontent-remember-label' ), remember ) );
 	root.appendChild( create );
 	root.appendChild( status );
 
 	picker.suggest( api, artists, [ 'Category:Bands', 'Category:Musicians' ] );
 	picker.suggest( api, venue, [ 'Category:Venues' ] );
-	( artists.value ? venue.value ? create : venue : artists ).focus();
+	( artists.value ? venue.value ? config.tape ? remember : create : venue : artists ).focus();
 }
 
 $( function () {

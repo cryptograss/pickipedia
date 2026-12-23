@@ -692,3 +692,38 @@ test( 'a line in the middle of a claim over several lines is the claim\'s, not a
 	assert.equal( L.addToLineup( crlf, 'Bob B', [ 'vocals' ], '' ).outcome, 'proposed' );
 	assert.match( L.addToLineup( crlf, 'Zed Z', [ 'guitar' ], '' ).text, /\|by=Blu\}\}\r\n\* \[\[Zed Z\]\]: guitar\r\n/ );
 } );
+
+test( "what somebody remembers goes in a section of its own, signed, before the categories, and the stage reads as it did", () => {
+	const once = L.addReflection( DEES, 'I was by the bar.\n\nKyle broke a string.' );
+	assert.match( once, /\* \[\[Sam Leslie\]\]\n\n== Reflections ==\nI was by the bar\.\n\nKyle broke a string\.\n\n— ~~~~\n\n\[\[Category:Shows\]\]$/ );
+	assert.deepEqual( readBack( once ), readBack( DEES ) );
+	const twice = L.addReflection( once, 'So was I.' );
+	assert.equal( twice.match( /== Reflections ==/g ).length, 1 );
+	assert.match( twice, /— ~~~~\n\nSo was I\.\n\n— ~~~~\n\n\[\[Category:Shows\]\]$/ );
+	assert.deepEqual( readBack( twice ), readBack( DEES ) );
+} );
+
+test( 'a reflection goes in before the section after it, and only words are written', () => {
+	const page = 'A night.\n\n== Reflections ==\nOne.\n\n== Setlist ==\n* Shady Grove\n';
+	assert.equal( L.addReflection( page, 'Two.' ), 'A night.\n\n== Reflections ==\nOne.\n\nTwo.\n\n— ~~~~\n\n== Setlist ==\n* Shady Grove\n' );
+	assert.equal( L.addReflection( page, ' \n ' ), page );
+	assert.equal( L.addReflection( '', 'Two.' ).trim(), '== Reflections ==\nTwo.\n\n— ~~~~' );
+	assert.match( L.addReflection( '[[Category:Shows]]', 'Two.' ), /^\s*== Reflections ==\nTwo\.\n\n— ~~~~\n\n\[\[Category:Shows\]\]$/ );
+} );
+
+test( 'a reflection cannot end its own section or hide the page, and keeps out of a claim', () => {
+	const typed = L.addReflection( DEES, '== Set two ==\nloud <!-- so loud' );
+	assert.match( typed, /'''Set two'''\nloud &lt;!-- so loud/ );
+	assert.ok( !/<!--|== Set two/.test( typed ) );
+	const claim = 'X\n\n== Reflections ==\n{{Bot_proposes|It was\nloud.|by=Blu}}\n\n[[Category:Shows]]';
+	assert.match( L.addReflection( claim, 'It was.' ), /loud\.\|by=Blu\}\}\n\nIt was\.\n\n— ~~~~\n\n\[\[Category/ );
+} );
+
+test( "a page made from a tape links the tape, says its time is a guess, and has the reporter's words", () => {
+	const page = L.showPage( { artists: 'Suwannee Mountain Boys', venue: 'Cage Brewing', block: 24046000, date: 'Friday, December 19, 2025', user: 'JMyles',
+		estimated: true, guessed: true, tape: 'smb2025-12-19', reflection: 'I was there.' } );
+	assert.match( page, /\[https:\/\/archive\.org\/details\/smb2025-12-19 smb2025-12-19\]/ );
+	assert.match( page, /the day is the tape's, and the block is estimated for 8 PM that night/ );
+	assert.match( page, /== Reflections ==\nI was there\.\n\n— ~~~~\n\n\[\[Category:Shows\]\]\n$/ );
+	assert.ok( !/== Ensemble ==/.test( page ) );
+} );

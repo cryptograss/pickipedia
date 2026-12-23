@@ -407,4 +407,5 @@ function build() {
 if ( mw.config.get( 'wgAction' ) === 'view' && mw.config.get( 'wgIsArticle' ) && mw.config.get( 'wgArticleId' ) &&
 	!mw.user.isAnon() && /^Show:\s*\S/.test( page ) ) {
 	$( build );
+	$( require( './remember.js' ).build );
 }

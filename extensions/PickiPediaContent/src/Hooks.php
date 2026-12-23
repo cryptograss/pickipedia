@@ -527,7 +527,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	/**
 	 * Reporting a show, where a reader signed in is likely to want to (Justin, #connectome, 2 Dec 2026: "make
 	 * the experience of reporting a show more seamless"): on a show page, the "who's on stage" box
-	 * (resources/showReport/onStage.js); under a venue's, a band's or a picker's title, a link to
+	 * (resources/showReport/onStage.js) and the place for what somebody there remembers (remember.js); under a venue's, a band's or a picker's title, a link to
 	 * Special:ReportShow with that name already filled in. Only on the page as it is, read by someone with a
 	 * name of their own, since what either makes is an edit in that name.
 	 *
@@ -536,9 +536,19 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	private static function addShowReport( $out ): void {
 		$title = $out->getTitle();
 		$request = $out->getRequest();
-		if ( !$title || $title->getNamespace() !== NS_MAIN || !$title->exists() || !$out->getUser()->isNamed()
+		if ( !$title || $title->getNamespace() !== NS_MAIN || !$title->exists()
 			|| $request->getVal( 'action', 'view' ) !== 'view'
 			|| $request->getVal( 'oldid' ) !== null || $request->getVal( 'diff' ) !== null ) {
+			return;
+		}
+		if ( !$out->getUser()->isNamed() ) {
+			// Signed out, a show's page still says there is a place for what you remember, and the way in to it.
+			if ( ShowReport::isShowPage( $title->getText() ) ) {
+				$out->addSubtitle( '<a class="pp-report-show-link" rel="nofollow" href="'
+					. htmlspecialchars( SpecialPage::getTitleFor( 'Userlogin' )->getLocalURL( [
+						'returnto' => $title->getPrefixedDBkey(), 'returntoquery' => 'showreport=remember' ] ) ) . '">'
+					. $out->msg( 'pickipediacontent-remember-signin' )->escaped() . '</a>' );
+			}
 			return;
 		}
 		if ( ShowReport::isShowPage( $title->getText() ) ) {

@@ -35,6 +35,10 @@ function isSitInAct( title ) {
 /** What the box offers with one tap. Anything else is typed: "upright bass", "5-string banjo". */
 var COMMON_INSTRUMENTS = [ 'fiddle', 'mandolin', 'banjo', 'guitar', 'bass', 'dobro', 'vocals' ];
 
+/** The section of a show's page where people who were there say what they remember. */
+var REFLECTIONS = 'Reflections';
+var REFLECTIONS_HEADING = /^==\s*Reflections\s*==\s*$/i;
+
 var ENSEMBLE_HEADING = /^==\s*Ensemble\s*==\s*$/;
 // The store's section ends at "the next heading of its own level or above" (^==?(?!=)).
 var SECTION_END = /^==?(?!=)/;
@@ -756,6 +760,63 @@ function paramValue( text ) {
 }
 
 /**
+ * What somebody remembers of a night, as it goes into the page: their words, less what would break the page they go
+ * into. A line written as a heading would end the section the next person's go in, so it is a bold line; a comment
+ * opened and not closed would hide the rest of the page.
+ *
+ * @param {string} words
+ * @return {string} '' when nothing is left
+ */
+function reflectionText( words ) {
+	return String( words || '' ).replace( /\r\n?/g, '\n' ).replace( /<!--/g, '&lt;!--' ).split( '\n' ).map( function ( line ) {
+		var heading = line.match( /^\s*(=+)\s*(.*?)\s*=+\s*$/ );
+		return heading ? ( heading[ 2 ] ? "'''" + heading[ 2 ] + "'''" : '' ) : line.replace( /\s+$/, '' );
+	} ).join( '\n' ).replace( /\n{3,}/g, '\n\n' ).trim();
+}
+
+/** Those words and who wrote them, on a line of its own: the wiki turns the tildes into their name and the time. */
+function reflectionLines( words ) {
+	return reflectionText( words ).split( '\n' ).concat( [ '', '\u2014 ~~~~' ] );
+}
+
+/**
+ * Put what somebody remembers of a night on its page (Justin, #connectome, 23 Dec 2026: "There's no obvious way to
+ * make a page for it and/or place to put reflections"): at the end of its "== Reflections ==" section, after whoever
+ * wrote there before, or in a new one at the page's foot, before its categories. Never inside a claim waiting on a
+ * person, for the reason addToLineup() gives.
+ *
+ * @param {string} text The page's wikitext
+ * @param {string} words
+ * @return {string} the page as it was, when there is nothing to put
+ */
+function addReflection( text, words ) {
+	text = String( text || '' );
+	if ( !reflectionText( words ) ) {
+		return text;
+	}
+	var eol = /\r\n/.test( text ) ? '\r\n' : '\n';
+	var lines = text.split( /\r?\n/ );
+	var heading = -1, end = lines.length;
+	for ( var i = 0; i < lines.length; i++ ) {
+		var line = lines[ i ].trim();
+		if ( heading === -1 ) {
+			heading = REFLECTIONS_HEADING.test( line ) ? i : -1;
+		} else if ( SECTION_END.test( line ) ) {
+			end = i;
+			break;
+		}
+	}
+	var after = heading === -1 ? newSectionAt( lines ) - 1 : lastContentLine( lines, heading, end );
+	var at = after < 0 ? 0 : outsideClaims( text, after ) + 1;
+	var rest = lines.slice( at );
+	while ( rest.length && !rest[ 0 ].trim() ) {
+		rest.shift();
+	}
+	return lines.slice( 0, at ).concat( heading === -1 ? [ '', '== ' + REFLECTIONS + ' ==' ] : [ '' ], reflectionLines( words ),
+		rest.length ? [ '' ] : [], rest ).join( eol ) + ( rest.length ? '' : eol );
+}
+
+/**
  * A new show page, from the form.
  *
  * @param {Object} show
@@ -767,6 +828,10 @@ function paramValue( text ) {
  * @param {boolean} show.room Reported from the room, as it happens
  * @param {boolean} show.estimated The block was worked out from a time, not fetched
  * @param {Array<{name: string, instruments: string[], sitIn: boolean}>} [show.lineup]
+ * @param {string} [show.tape] The night's tape on archive.org, by its item's name there. The bacon graph finds the
+ *   page by this link (connectome.js, thereSay)
+ * @param {boolean} [show.guessed] Only the day was known, the tape's, and the time is the form's own 8 PM
+ * @param {string} [show.reflection] What the reporter remembers of it
  * @return {string}
  */
 function showPage( show ) {
@@ -774,7 +839,8 @@ function showPage( show ) {
 	var venue = paramValue( show.venue );
 	var user = paramValue( show.user );
 	var source = 'Reported by [[User:' + user + '|' + user + ']]' + ( show.room ? ', from the room' : '' ) +
-		( show.estimated ? '; the block is estimated from the time given' : '' );
+		( show.guessed ? '; the day is the tape\'s, and the block is estimated for 8 PM that night' :
+			show.estimated ? '; the block is estimated from the time given' : '' );
 	var out = [
 		'{{Show',
 		'|artists=' + artists,
@@ -789,6 +855,9 @@ function showPage( show ) {
 		} ).join( ' and ' ) + ' at ' + ( venue ? '[[' + venue + ']]' : 'a venue not yet named' ) +
 			( show.date ? ', ' + paramValue( show.date ) : '' ) + '.'
 	];
+	if ( show.tape ) {
+		out.push( '', 'There is a tape of it: [https://archive.org/details/' + show.tape + ' ' + show.tape + '].' );
+	}
 	var band = [], sitIns = [];
 	( show.lineup || [] ).forEach( function ( who ) {
 		var typed = splitName( who.name );
@@ -805,6 +874,9 @@ function showPage( show ) {
 			out.push( '', '=== ' + SIT_INS + ' ===' );
 			out = out.concat( sitIns );
 		}
+	}
+	if ( reflectionText( show.reflection ) ) {
+		out = out.concat( [ '', '== ' + REFLECTIONS + ' ==' ], reflectionLines( show.reflection ) );
 	}
 	out.push( '', '[[Category:Shows]]' );
 	return out.join( '\n' ) + '\n';
@@ -865,6 +937,8 @@ module.exports = {
 	showTitle: showTitle,
 	blockAt: blockAt,
 	longDate: longDate,
+	REFLECTIONS: REFLECTIONS,
+	addReflection: addReflection,
 	showPage: showPage,
 	pickerPage: pickerPage
 };

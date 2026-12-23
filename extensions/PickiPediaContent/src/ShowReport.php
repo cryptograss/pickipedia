@@ -40,6 +40,28 @@ class ShowReport {
 	}
 
 	/**
+	 * A day the form may start with, from the address: the day a tape on archive.org says it was made, or nothing.
+	 *
+	 * @param mixed $value
+	 * @return string 'YYYY-MM-DD', a day the calendar has, or ''
+	 */
+	public static function day( $value ): string {
+		return is_string( $value ) && preg_match( '/^(\d{4})-(\d\d)-(\d\d)$/D', $value, $m )
+			&& checkdate( (int)$m[2], (int)$m[3], (int)$m[1] ) ? $value : '';
+	}
+
+	/**
+	 * A tape the form may start with, from the address: an item's name on archive.org, by archive.org's own rule for
+	 * one (letters, digits, dots, dashes and underscores, a letter or a digit first), or nothing.
+	 *
+	 * @param mixed $value
+	 * @return string
+	 */
+	public static function tape( $value ): string {
+		return is_string( $value ) && preg_match( '/^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/D', $value ) ? $value : '';
+	}
+
+	/**
 	 * A value the form may start with, from the address that brought the reader: a name, as a page title would
 	 * hold it, or nothing.
 	 *

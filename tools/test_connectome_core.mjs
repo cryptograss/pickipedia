@@ -3025,3 +3025,19 @@ test( 'a show card says the day and, where a source says it, the time, on the sh
 	assert.equal( K.showWhen( null ), '' );
 	assert.equal( K.showWhen( { date: '2024-02-30' } ), '' );            // a day the calendar hasn't got
 } );
+
+test( 'who was at a show has somewhere to say so: the form filled in from its tape, or its page once it has one', () => {
+	const m = { kind: 'show', key: 'lma:smb2025-12-19', artist: 'Suwannee Mountain Boys', venue: 'Cage Brewing', date: '2025-12-19' };
+	const q = ( at ) => Object.fromEntries( new URL( at.write, 'https://pickipedia.xyz' ).searchParams );
+	assert.deepEqual( q( K.thereAt( m ) ), { title: 'Special:ReportShow', artists: 'Suwannee Mountain Boys', venue: 'Cage Brewing', day: '2025-12-19', tape: 'smb2025-12-19' } );
+	const own = 'Show:SuwanneeMountainBoys-24048300', other = 'Show:BillyStrings-26596517';
+	assert.ok( Math.abs( K.showPageTime( own ) - Date.parse( '2025-12-20T01:00Z' ) ) < 864e5 );
+	assert.equal( K.thereAt( m, [ 'Suwannee Mountain Boys', other ] ).page, '' );            // a picker's page, another night's
+	assert.deepEqual( q( K.thereAt( m, [ other, own ] ) ), { title: own, showreport: 'remember' } );
+	assert.equal( K.thereAt( { kind: 'show', key: 'wiki:Show:KyleTuttle-26482267', date: 'block 26482267' } ).page, 'Show:KyleTuttle-26482267' );
+	assert.equal( K.thereAt( { kind: 'show', key: 'arthel:x', date: 'block 1' } ), null );   // ours: justinholmes.com's
+	assert.equal( K.thereAt( { kind: 'record', key: '78:x', date: '1949' } ), null );
+	assert.equal( q( K.thereAt( { ...m, date: '2025' } ) ).day, undefined );
+	assert.equal( K.showPageTime( 'Show:TexLoganHouse-1965-06-17' ), Date.parse( '1965-06-17' ) );
+	assert.equal( K.showPageTime( 'Show:X-7624763' ), null );
+} );

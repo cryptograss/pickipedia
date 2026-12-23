@@ -6,7 +6,8 @@
  * reporting a show more seamless". The form is drawn and sent by resources/showReport/reportShow.js, which makes
  * the page in the reader's own name through the API; what it writes is resources/showReport/lineup.js's. This
  * gives it a signed-in reader, the block as it is now, and anything the link that brought them here filled in
- * (?artists=, ?venue=, from a band's, a picker's or a venue's page: Hooks::addShowReport).
+ * (?artists=, ?venue=, from a band's, a picker's or a venue's page: Hooks::addShowReport; and ?day=, ?tape=, from a
+ * tape's bacon graph, by its "I was there": Justin, #connectome, 23 Dec 2026).
  */
 
 namespace MediaWiki\Extension\PickiPediaContent;
@@ -49,6 +50,8 @@ class SpecialReportShow extends SpecialPage {
 			'block' => self::blockNow(),
 			'artists' => ShowReport::prefill( $request->getVal( 'artists' ) ),
 			'venue' => ShowReport::prefill( $request->getVal( 'venue' ) ),
+			'day' => ShowReport::day( $request->getVal( 'day' ) ),
+			'tape' => ShowReport::tape( $request->getVal( 'tape' ) ),
 		] );
 		$out->addHTML( Html::rawElement( 'div', [ 'id' => 'pp-report-show' ],
 			Html::element( 'p', [], $this->msg( 'pickipediacontent-reportshow-noscript' )->text() ) ) );

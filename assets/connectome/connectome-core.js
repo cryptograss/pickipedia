@@ -129,6 +129,38 @@ export function tapeOf( m ) {
 }
 
 /**
+ * The day a show page's name puts it on: by the block it ends in (Show:BillyStrings-26596517), or the day itself, for a
+ * night before the chain (Show:TexLoganHouse-1965-06-17), in milliseconds; null where neither is there to read. Blocks
+ * are reckoned from one whose time is known, and only from the Merge on, where they come evenly.
+ */
+export function showPageTime( title ) {
+	const day = /-(\d{4}-\d\d-\d\d)$/.exec( title ), block = /-(\d{8,})$/.exec( title );
+	return day ? Date.parse( day[ 1 ] ) : block && +block[ 1 ] >= 15537394 ? ( 1777637363 + ( +block[ 1 ] - 25000000 ) * 12.044 ) * 1000 : null;
+}
+
+/**
+ * Where somebody who was at a show can say so (Justin, #connectome, 23 Dec 2026, hearing one he had been at: "There's no
+ * obvious way to make a page for it and/or place to put reflections"): { page, write, tape }. A show the graph read from
+ * its own page on the wiki has the page, and `write` opens the place on it. A tape has the form that makes the page,
+ * filled in with who, where, which day and which tape, until `pages`, the wiki's pages that link the tape, has the page
+ * of its night. (A page may name another night's tape too: only one within two days of this one is its page.) null for
+ * a show that is neither: ours are written up on justinholmes.com.
+ */
+export function thereAt( m, pages = [] ) {
+	const own = m && m.kind === 'show' ? /^wiki:(Show:.*)$/.exec( m.key || '' ) : null, tape = own ? '' : m && m.kind === 'show' ? tapeOf( m ) : '';
+	if ( !own && !tape ) {
+		return null;
+	}
+	const night = Date.parse( m.date );
+	const page = own ? own[ 1 ] : pages.find( ( t ) => /^Show:\s*\S/.test( t ) &&
+		( showPageTime( t ) === null || !( Math.abs( showPageTime( t ) - night ) > 2 * 864e5 ) ) ) || '';
+	const day = /^\d{4}-\d\d-\d\d$/.test( m.date ) ? m.date : '';
+	const q = new URLSearchParams( page ? { title: page, showreport: 'remember' } :
+		Object.assign( { title: 'Special:ReportShow', artists: m.artist || '', venue: m.venue || '' }, day ? { day } : {}, { tape } ) );
+	return { page, tape, write: '/index.php?' + q };
+}
+
+/**
  * Where a tape plays in Rabbithole, as a path on the wiki: the tape named whole, archive.org/<item>, and the song
  * of it asked for where there is one, as the source wrote it. Rabbithole settles on the file (its wiki/archive.js): the
  * song named where the tape has it, else one of its songs. '' for what is no tape.
