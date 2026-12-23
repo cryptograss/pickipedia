@@ -705,6 +705,13 @@ a.play {
 	vertical-align: middle;
 }
 
+/* a band's music, under its name in the middle of its graph: the biggest button there is (hearButton) */
+#g .hear text { stroke: none; }
+#g .hear .hear-say { fill: #fff; font: 700 calc( 17px * var( --t, 1 ) ) var( --ui ); }
+#g .hear .hear-all text { fill: var( --link ); stroke: var( --surface ); font: 600 calc( 14px * var( --t, 1 ) ) var( --ui ); }
+#g .hear .hear-all:hover text, #g .hear .hear-all:focus text { text-decoration: underline; }
+#g .hear a:focus-visible rect { stroke: var( --ink ); stroke-width: 2; }
+
 a.play:hover,
 a.play:focus {
 	background: var( --play-on );
@@ -1525,6 +1532,13 @@ body.mini #g { cursor: pointer; }
 	font-size: clamp( 12.5px, calc( var( --card-col, 280px ) / 28 ), 14px );
 }
 #card.column:hover, #card.column:focus-within { background: var( --surface ); }
+/* A band's: all of theirs there is to hear, each with its play button (bandCard; Justin, #connectome, 23 Dec 2026,
+   05:14Z: "give that concept center stage"). On a phone, up from the graph's foot, over it, whole. */
+#card.column.foot { top: auto; right: 6px; bottom: 6px; left: 6px; max-height: 62%; background: var( --surface ); font-size: 14px; }
+body:has( #card.foot:not( [hidden] ) ) :is( #qrbox, #key, #legend ) { visibility: hidden; }
+#card.column .col-list a.col-play { flex: none; justify-content: center; width: 30px; height: 30px; margin: 0; padding: 0 0 0 2px; box-sizing: border-box; border-radius: 50%; }
+#card.column.foot .col-list a.col-play { width: 38px; height: 38px; }
+#card.column.foot .col-list li { min-height: 42px; }
 /* the name, and what they play on the track on now where they're on it, in the middle of the picture's height */
 #card.column .col-head { display: flex; gap: 10px; align-items: center; }
 #card.column .card-face img { width: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); height: clamp( 84px, calc( var( --card-col, 280px ) * .29 ), 116px ); }

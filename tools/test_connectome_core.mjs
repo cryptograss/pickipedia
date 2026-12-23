@@ -2787,6 +2787,29 @@ test( 'a band\'s eras: vectors below everything played, its own words, and the b
 	assert.deepEqual( K.bandMembers( G, band ).map( ( x ) => [ x.id, x.eras ] ), [ [ 0, [ 0, 1 ] ], [ 1, [ 0 ] ], [ 2, [ 1 ] ] ] );
 } );
 
+test( 'what there is to hear of a band: its own nights with a tape, each once, the newest first', () => {
+	// Justin, #connectome, 23 Dec 2026, 05:14Z: "If you're on the vector of a band, and they have playable shows, that
+	// needs to be really obvious."
+	const G = K.build( {
+		people: [ [ 'Ann', 1, '' ], [ 'Bo', 1, '' ] ],
+		music: [ [ 'lma:old', 'show', 'The Xs', '2016-01-01', 'An old night', 2, '', '', '' ],
+			[ 'lma:new', 'show', 'Xs', '2020-01-01', 'Xs Live at The Hall on 2020-01-01', 2, '', '', '' ],
+			[ 'arthel:show:0-1', 'show', 'The Xs', '2021-01-01', 'No tape of it', 2, '', '', '' ],
+			[ 'discogs:1', 'record', 'The Xs', '2022', 'A CD', 0, '', '', '' ],
+			[ 'lma:theirs', 'show', 'The Ys', '2023-01-01', 'Another band', 2, '', '', '' ],
+			[ 'lma:new.akg', 'show', 'Xs', '2020-01-01', 'Xs Live at The Hall on 2020-01-01', 2, '', '', '' ] ],
+		cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ] ], [ [ 0, '' ] ], [ [ 0, '' ] ], [ [ 0, '' ], [ 1, '' ] ] ],
+		ties: [],
+		bands: [ [ 'The Xs', '', -1, '', [ 'Xs' ], [ [ 0, 'guitar', '', '' ], [ 1, 'bass', '', '' ] ], [], [] ],
+			[ 'The Zs', '', -1, '', [], [ [ 1, 'bass', '', '' ] ], [], [] ] ]
+	} );
+	const heard = K.bandHeard( G, K.bandPage( G, 'The Xs' ) ).map( ( id ) => G.music[ id ].key );
+	assert.equal( heard.length, 2 );
+	assert.match( heard[ 0 ], /^lma:new/ );
+	assert.equal( heard[ 1 ], 'lma:old' );
+	assert.deepEqual( K.bandHeard( G, K.bandPage( G, 'The Zs' ) ), [] );
+} );
+
 test( 'a band at an end of a way, whole: its own way first, then each member\'s own, and the band found by the boxes', () => {
 	// Justin, #connectome, 20 Dec 2026, 23:20Z: "I'd also like to be able to connect a group vector, such as a band, to
 	// another node"; 23:36Z: "the band's node as a sort of nucleas, with the members forking off of it. If the band has
