@@ -317,10 +317,11 @@ class Wiki:
                     out[page['title']] = cuts
         return out
 
-    def song_authors(self):
-        """Who wrote each song, as its page's {{Song}} says: title (without "Song:") -> its composers as written,
-        or 'traditional' where the page says the tradition carries it (Template:Song: composer=, traditional=yes).
-        A page that says neither is left out: nobody is guessed."""
+    def song_texts(self):
+        """title (without "Song:") -> its wikitext, for every page with a {{Song}} box: read once a build."""
+        kept = getattr(self, '_song_texts', None)
+        if kept is not None:
+            return kept
         titles, cont = [], {}
         while True:
             q = self.api(action='query', list='embeddedin', eititle='Template:Song', eilimit=500,
@@ -335,10 +336,23 @@ class Wiki:
                          rvslots='main', formatversion=2)['query']
             for page in q.get('pages', []):
                 revs = page.get('revisions') or []
-                said = authors_from(revs[0]['slots']['main'].get('content', '') if revs else '')
-                if said:
-                    out[page['title'][len('Song:'):] if page['title'].startswith('Song:') else page['title']] = said
+                out[page['title'][len('Song:'):] if page['title'].startswith('Song:') else page['title']] = \
+                    revs[0]['slots']['main'].get('content', '') if revs else ''
+        self._song_texts = out
         return out
+
+    def song_authors(self):
+        """Who wrote each song, as its page's {{Song}} says: title -> its composers as written, or 'traditional' where
+        the page says the tradition carries it (Template:Song: composer=, traditional=yes). A page that says neither
+        is left out: nobody is guessed."""
+        said = {t: authors_from(text) for t, text in self.song_texts().items()}
+        return {t: by for t, by in said.items() if by}
+
+    def song_originals(self):
+        """Whose each song is, for those who cover it (Justin, #connectome, 23 Dec 2026, 23:45Z, of original= on the
+        Song page): title -> [the act, the song's other names (also=) ...]. A page that names no act is left out."""
+        said = {t: original_from(text) for t, text in self.song_texts().items()}
+        return {t: of for t, of in said.items() if of}
 
     def record_artists(self, titles):
         """Who a record page's {{Record}} names as the artist: title -> name. The recording artist of a
@@ -467,6 +481,16 @@ def authors_from(text):
         return by
     m = re.search(r'\{\{\s*Song\b[^{}]*?\|\s*traditional\s*=\s*(?:yes|true|1)\s*(?:\||\}\})', text, re.I)
     return 'traditional' if m else None
+
+
+def original_from(text):
+    """Whose song a song page says it is, [the act, the song's other names ...], by its {{Song|original=|also=}}; None
+    where it names no act. The act is one name whatever is in it ("Flatt & Scruggs"); a link is the page it names."""
+    said = {}
+    for field in ('original', 'also'):
+        m = re.search(r'\{\{\s*Song\b[^{}]*?\|\s*' + field + r'\s*=[ \t]*((?:\[\[[^\]]*\]\]|[^\n|{}\[])*)', text)
+        said[field] = re.sub(r'\[\[([^\]|]*)(?:\|[^\]]*)?\]\]', r'\1', m.group(1)).strip() if m else ''
+    return [said['original']] + [n.strip() for n in said['also'].split(',') if n.strip()] if said['original'] else None
 
 
 def featured_from(wikitext, today):
@@ -2009,6 +2033,9 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
         # keyed by the graph's own name for the song: a store's slug may say "Barlows Jig" for "Barlow's Jig"
         by_key = {song_key(s): said for s, said in heard_by.items()}
         graph['authors'] = {s: by_key[song_key(s)] for s in sorted(named) if song_key(s) in by_key}
+        # Whose song each is, for a night that covers it: every Song page that says, on a graph or not, since a tape's
+        # songs are in none of them (song_index.py writes "Loser (Grateful Dead cover)" by it).
+        graph['originals'] = dict(sorted(wiki.song_originals().items())) if hasattr(wiki, 'song_originals') else {}
         # The places and the acts of the shows, where the wiki has a page for them (Justin, #connectome, 26 Nov 2026,
         # 02:15Z: "The venue also makes sense to have a bacon vector, at least if it has a pickipedia page"): name ->
         # its page. A venue or an act with no page is drawn all the same, and goes nowhere.

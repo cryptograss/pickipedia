@@ -98,3 +98,26 @@ def test_a_song_by_its_files_name_for_a_links_card(tmp_path):
     (raw / "b.json").write_text(json.dumps(tape("plain", song("1 Loser", "Loser", "1"))))
     (raw / "c.json").write_text("not json")
     assert si.files(str(tmp_path / "raw")) == {"ttm": {"ttm-t-01": "John Way Intro", "ttm-t-02": "Loser", "05 1952": "1952"}, "plain": {}}
+
+
+def test_a_song_whose_page_says_whose_it_is_is_a_cover_of_theirs(tmp_path):
+    """Justin, 23 Dec 2026: "Loser (Grateful Dead cover)", by original= on the Song page; not on the act's own tape,
+    not where the title is only partly that song's, not where nobody can say which song of that name it is."""
+    def song(name, title, track):
+        return [f(name + ".mp3", source="original", title=title, track=track, length="300")]
+    originals = {"Loser": ["Grateful Dead"], "16 Tons": ["Merle Travis", "Sixteen Tons"],
+                 "Fire": ["One Act"], "Fire on High": ["Another", "Fire"]}
+    raw = tmp_path / "raw" / "lma" / "coll"
+    raw.mkdir(parents=True)
+    names = ["Loser", "@!=Loser", "15. Loser", "Loser +", "16 Tons", "Sixteen Tons", "I'm A Lucky Loser", "Loser > Bertha", "Fire"]
+    mine = [x for i, n in enumerate(names) for x in song(f"t{i}", n, str(i + 1))]
+    (raw / "a.json").write_text(json.dumps(tape("ttm", mine + song("08 Loser", "Loser", "30"), creator="The Travelin' McCourys")))
+    (raw / "b.json").write_text(json.dumps(tape("gd", song("t1", "Loser", "1"), creator="The Grateful Dead")))
+    (raw / "c.json").write_text(json.dumps(tape("db", song("t1", "Loser", "1"), creator="Danny Barnes")))
+    (raw / "d.json").write_text(json.dumps(tape("who", song("t1", "Loser", "1"), creator="")))
+    (raw / "e.json").write_text(json.dumps(tape("dead", song("t1", "Loser", "1"), creator="The Dead")))
+    got = si.files(str(tmp_path / "raw"), originals)
+    dead, tons = "Loser (Grateful Dead cover)", "16 Tons (Merle Travis cover)"
+    assert got["ttm"] == {"t0": dead, "t1": dead, "t2": dead, "t3": dead, "t4": tons, "t5": tons,
+                          "t6": "I'm A Lucky Loser", "t7": "Loser > Bertha", "t8": "Fire", "08 Loser": dead}
+    assert got["gd"] == got["db"] == got["who"] == got["dead"] == {"t1": "Loser"}

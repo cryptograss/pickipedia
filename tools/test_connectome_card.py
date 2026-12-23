@@ -969,14 +969,36 @@ def test_song_authors_are_read_off_every_page_with_a_song_block():
     assert Api('https://example.test/').song_authors() == {'August': ['Justin Holmes'], 'Drowsy Maggie': 'traditional'}
 
 
+def test_a_song_page_says_whose_song_it_is():
+    # Justin, #connectome, 23 Dec 2026, 23:45Z: original= on the Song page
+    assert cc.original_from('{{Song\n|status=proposed\n|composer=Jerry Garcia, Robert Hunter\n|original=Grateful Dead\n}}') == ['Grateful Dead']
+    assert cc.original_from('{{Song|original=[[Flatt & Scruggs|Flatt and Scruggs]]|also=Foggy, The Breakdown}}') == \
+        ['Flatt & Scruggs', 'Foggy', 'The Breakdown']
+    assert cc.original_from('{{Song\n|original=\n|also=Other\n}}') is None                       # nobody guessed
+    assert cc.original_from('{{Studio cut\n|original=Somebody\n}}') is None
+
+    class Api(cc.Wiki):
+        def api(self, **q):
+            if q.get('list') == 'embeddedin':
+                return {'query': {'embeddedin': [{'title': 'Song:Loser'}, {'title': 'Song:August'}]}}
+            text = {'Song:Loser': '{{Song|original=Grateful Dead}}', 'Song:August': '{{Song|composer=Justin Holmes}}'}
+            return {'query': {'pages': [{'title': t, 'revisions': [{'slots': {'main': {'content': x}}}]} for t, x in text.items()]}}
+
+    wiki = Api('https://example.test/')
+    assert wiki.song_originals() == {'Loser': ['Grateful Dead']}
+    assert wiki.song_authors() == {'August': ['Justin Holmes']}
+
+
 def test_the_graph_carries_the_authors_of_the_songs_it_names():
     pairs = [pair('Kyle Tuttle', 'Justin Holmes', 'track', 'arthel:4masks', [('u', '', 'august'), ('u', '', 'barlows-jig')])]
     whole = {'arthel:4masks': {'kind': 'record', 'title': '4masks', 'date': '', 'artist': '', 'grp': 'arthel:4masks', 'formats': []}}
     wiki = FakeWiki(pages={'Kyle Tuttle', '4masks'}, musicians=['Kyle Tuttle'])
     wiki.song_authors = lambda: {'August': ['Justin Holmes'], "Barlow's Jig": ['Justin Holmes'], 'Elsewhere': 'traditional'}
+    wiki.song_originals = lambda: {'Loser': ['Grateful Dead']}
     g = cc.build(pairs, TARGETS, GROUPS, wiki, date(2026, 11, 13), None, whole, [])['graph']
     named = {s for _, _, ev in g['ties'] for e in ev for s in e[3]}
     assert named == {'August', 'Barlows Jig'}
+    assert g['originals'] == {'Loser': ['Grateful Dead']}                                    # every one: a tape's songs are on no graph
     assert g['authors'] == {'August': ['Justin Holmes'], 'Barlows Jig': ['Justin Holmes']}   # by the graph's own spelling; Elsewhere isn't in it
 
 
