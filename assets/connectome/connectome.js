@@ -105,6 +105,8 @@ let steering = SHELL && new URLSearchParams( location.search ).get( 'steer' ) ==
 // the shell's buttons then ask for the two that are this page's work ({ rabbithole: 'bar', act: 'share' | 'faq' }).
 // A shell that doesn't say so (Rabbithole as it was before) leaves this page its bar.
 const BARLESS = SHELL && new URLSearchParams( location.search ).get( 'bar' ) === '1';
+// Come to by a link that names one thing to hear, the shell asks for it to play on arrival (autoplay=1; tellArrival).
+const ARRIVING = SHELL && new URLSearchParams( location.search ).get( 'autoplay' ) === '1';
 let freshStep = false;            // the shell opened a graph as a step of its own: this view gets a number of its own
 let MINI = new URLSearchParams( location.search ).get( 'walk' ) === 'mini';
 const trail = [];
@@ -339,7 +341,7 @@ function address( v ) {
 /** This page's address as the shell's own: without what says it is hosted. */
 function shellAddress() {
 	const q = new URLSearchParams( location.search );
-	[ 'host', 'shell', 'steer', 'bar' ].forEach( ( k ) => q.delete( k ) );
+	[ 'host', 'shell', 'steer', 'bar', 'autoplay' ].forEach( ( k ) => q.delete( k ) );
 	const query = q.toString();
 	return location.pathname + ( query ? '?' + query : '' );
 }
@@ -4384,13 +4386,7 @@ if ( HOST ) {
 			// on them; a show or a record whole, from the top
 			ev.preventDefault();
 			ev.stopPropagation();
-			if ( u.searchParams.get( 'rabbit' ) ) {
-				tell( { rabbit: u.searchParams.get( 'rabbit' ), now: true } );
-			} else if ( u.searchParams.get( 'record' ) ) {
-				tell( { way: [ { play: u.searchParams.get( 'record' ), whole: true } ], why: 'show' } );
-			} else {
-				tell( { way: String( u.searchParams.get( 'tracks' ) || '' ).split( '|' ).filter( Boolean ).map( ( cid ) => ( { play: cid } ) ), why: 'record' } );
-			}
+			tell( playSaid( u.searchParams ) );
 		} else if ( u.pathname.indexOf( '/rabbithole/' ) === 0 && u.searchParams.get( 'track' ) ) {
 			ev.preventDefault();
 			ev.stopPropagation();
@@ -5816,6 +5812,61 @@ function wholePlay( mi ) {
 		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
 	return tracks.length ? { to: '/rabbithole/?tracks=' + tracks.map( ( [ cid ] ) => cid ).join( '|' ) + '&whole=record',
 		way: tracks.map( ( [ cid, c ] ) => ( { play: cid, song: c.song } ) ), why: 'record', say: 'Play this record from the top in Rabbithole' } : null;
+}
+
+/**
+ * What a view plays from its middle, as the address its own chip would go to: a track's graph, that track; a record's
+ * or a show's, the whole of it from the top. '' for any other view (a picker's, a way, two pieces, a rabbithole), and
+ * for a record or a show with nothing of it to play.
+ */
+function middlePlay( v ) {
+	if ( !v || v.mb !== undefined || v.walk || v.b !== undefined ) {
+		return '';
+	}
+	if ( v.cut && v.a === undefined ) {
+		return v.cut.indexOf( '|' ) < 0 ? '/rabbithole/?track=' + encodeURIComponent( v.cut ) : '';   // a cut with no track is keyed by its record and song
+	}
+	const pc = v.m !== undefined ? G.pieces[ v.m ] : null;
+	if ( !pc ) {
+		return '';
+	}
+	return pc.kind === 'track' ? K.playOf( G, G.music[ pc.m ], pc.song ) : ( ( wholePlay( pc.m ) || {} ).to || '' );
+}
+
+/**
+ * A graph come to by its own link starts playing (Justin, #connectome, 23 Dec 2026, 01:05Z: "I think we need an autoplay
+ * for bacon graphs, wherein a link to a particular track plays that track (obvioulsy) and a link to a record or show
+ * starts it from the top"). The shell says when a visit is one (autoplay=1 in this frame's address: not a reload, not
+ * Back); this page says what its middle plays, as the chip there would, marked `auto` so the shell plays it without
+ * a question, and only while nothing stands.
+ */
+function tellArrival( v ) {
+	const to = ARRIVING ? middlePlay( v ) : '';
+	const said = to ? playSaid( new URL( to, location.href ).searchParams ) : null;
+	if ( said ) {
+		tell( Object.assign( { auto: true }, said ) );
+	}
+}
+
+// A browser lets no sound out of a page nobody has pressed, and a press here is one the shell doesn't see: said to it,
+// so a song that came with the link starts at the first press.
+if ( SHELL ) {
+	[ 'pointerup', 'keydown' ].forEach( ( kind ) => window.addEventListener( kind, () => tell( { pressed: true } ), true ) );
+}
+
+/** What a play address asks of Rabbithole, in the words the shell hears (its walk.js drawerDoes). */
+function playSaid( q ) {
+	if ( q.get( 'rabbit' ) ) {
+		return { rabbit: q.get( 'rabbit' ), now: true };
+	}
+	if ( q.get( 'record' ) ) {
+		return { way: [ { play: q.get( 'record' ), whole: true } ], why: 'show' };
+	}
+	if ( q.get( 'whole' ) ) {
+		return { way: String( q.get( 'tracks' ) || '' ).split( '|' ).filter( Boolean ).map( ( cid ) => ( { play: cid } ) ), why: 'record' };
+	}
+	// a tape named whole (K.tapePlay): the song of it asked for, which Rabbithole finds on the tape
+	return q.get( 'track' ) ? Object.assign( { play: q.get( 'track' ) }, q.get( 'song' ) ? { song: q.get( 'song' ) } : null ) : null;
 }
 
 /** The way into Rabbithole, on the graph: a green chip with the rabbit and a play mark, its left end at x. `said`: what it
@@ -11412,6 +11463,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 	const v = parse( q );
 	if ( v ) {
 		go( v );
+		tellArrival( v );
 	} else if ( !asked && ( !HOST || SHELL ) && !MINI && !q.get( 'cut' ) && !q.get( 'playing' ) && !lost ) {
 		oracleSay( 'explore' );                                      // nothing asked for: the Oracle
 	} else {
