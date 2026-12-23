@@ -47,6 +47,26 @@ check( "each kept two", board.most[ 2 ].kept, 2 )
 check( "a graph isn't a rabbithole's depth", #board.deepest, 3 )
 check( "deepest first", board.deepest[ 1 ].songs, 4 )
 check( "the next deepest", board.deepest[ 2 ].args.title, "Down the Station Inn" )
+-- Drawn, with as much of mw as the drawing asks for.
+print( "\nWhere the names lead:" )
+mw = {
+	text = { nowiki = function ( s ) return s end },
+	site = { server = 'https://pickipedia.xyz' },
+	language = { getContentLanguage = function () return { formatNum = function ( _, n ) return tostring( n ) end } end },
+	title = { new = function ( name )
+		return { prefixedText = name, getContent = function () return shelf end }
+	end },
+}
+local function drawn( from )
+	return trophy.case( { getParent = function () return nil end, args = { from = from } } )
+end
+local everyones = drawn( 'Trophy case/shelf' )
+local own = drawn( 'User:SkymanJenkins/Rabbitholes/shelf' )
+check( "a keeper's name goes to their shelf", everyones:find( '[[User:SkymanJenkins/Rabbitholes|SkymanJenkins]]', 1, true ) ~= nil, true )
+check( "and never to a user page they may not have", everyones:find( '[[User:SkymanJenkins|', 1, true ), nil )
+check( "a person's shelf leads to the Trophy case", own:find( '[[Trophy case]]', 1, true ) ~= nil, true )
+check( "the Trophy case doesn't lead to itself", everyones:find( '[[Trophy case]]', 1, true ), nil )
+
 
 print( failures == 0 and "\nall passed" or ( "\n" .. failures .. " failed" ) )
 os.exit( failures == 0 and 0 or 1 )

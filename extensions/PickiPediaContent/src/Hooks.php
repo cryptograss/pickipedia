@@ -592,7 +592,8 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 
 	/**
 	 * "Report a show" among a signed-in reader's own links, which a phone keeps one tap from the top of every
-	 * page (MonoBook puts the sidebar under the article there).
+	 * page (MonoBook puts the sidebar under the article there). After it "My trophies", once they have kept a
+	 * rabbithole or a graph: nothing else on the wiki led to their shelf (Skyler, #rabbithole, 23 Dec 2026).
 	 *
 	 * @param \SkinTemplate $sktemplate
 	 * @param array &$links
@@ -602,11 +603,20 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			return;
 		}
 		$page = SpecialPage::getTitleFor( 'ReportShow' );
-		$links['user-menu'] = [ 'reportshow' => [
+		$ours = [ 'reportshow' => [
 			'text' => $sktemplate->msg( 'pickipediacontent-reportshow-menu' )->text(),
 			'href' => $page->getLocalURL(),
 			'active' => $sktemplate->getTitle() && $sktemplate->getTitle()->isSpecial( 'ReportShow' ),
-		] ] + ( $links['user-menu'] ?? [] );
+		] ];
+		$shelf = $sktemplate->getUser()->getUserPage()->getSubpage( 'Rabbitholes' );
+		if ( $shelf && $shelf->exists() ) {
+			$ours['trophies'] = [
+				'text' => $sktemplate->msg( 'pickipediacontent-trophies-menu' )->text(),
+				'href' => $shelf->getLocalURL(),
+				'active' => $sktemplate->getTitle() && $sktemplate->getTitle()->equals( $shelf ),
+			];
+		}
+		$links['user-menu'] = $ours + ( $links['user-menu'] ?? [] );
 	}
 
 	/**
