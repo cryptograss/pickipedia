@@ -138,9 +138,11 @@ local function songLink( name )
 	return linked( name )
 end
 
--- Whose it is: their user page, named as they are.
+-- Whose it is: their own shelf, named as they are. It was their user page, which many have never made: a red
+-- link, and no way from the Trophy case to anybody's shelf (Skyler, #rabbithole, 23 Dec 2026). ⭐ keep writes the
+-- shelf before it posts here, so whoever has a card has one.
 local function keeper( by )
-	local t = mw.title.new( 'User:' .. by )
+	local t = mw.title.new( 'User:' .. by .. '/Rabbitholes' )
 	return t and ( '[[' .. t.prefixedText .. '|' .. plain( by ) .. ']]' ) or plain( by )
 end
 
@@ -226,6 +228,9 @@ function p.case( frame )
 	local text = page and page:getContent() or ''
 	local calls = p._calls( text )
 	local out = { '<div class="pp-trophy-case">' }
+	if from ~= '' and from ~= SHELF then
+		table.insert( out, '<div class="pp-trophy-said">Everyone\'s are in the [[Trophy case]].</div>' )
+	end
 	if #calls == 0 then
 		table.insert( out, '<div class="pp-trophy-empty">Nothing kept here yet. In Rabbithole, ⭐ keep beside your rabbithole puts it here.</div></div>' )
 		return table.concat( out, '\n' )
