@@ -534,7 +534,8 @@ REQS
                         # Every tape's songs by name, for Rabbithole's search box (song_index.py; Justin, #connectome, 16 Dec
                         # 2026, 03:51Z, of a hankering for Terrapin Station: "yes want it"). graph.json names a tape, never
                         # its songs; the store's raw answers from archive.org do. No network. Where it fails, the last stands.
-                        "${PY}" song_index.py --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" --graph "${OUT}/graph.json" --names "${OUT}/names.json" --out "${OUT}/songs-index.json" || echo "Connectome: the songs' index wasn't written; the last one stands"
+                        # And the songs by their files' names, card-songs.json: a shared link's card says which song it plays.
+                        "${PY}" song_index.py --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" --graph "${OUT}/graph.json" --names "${OUT}/names.json" --out "${OUT}/songs-index.json" --files "${OUT}/card-songs.json" || echo "Connectome: the songs' index wasn't written; the last one stands"
 
                         # What a shared /bacon link's card is called (Justin, #interfaces, 28 Nov 2026: "the
                         # social card for a link to the show needs to use the show name as the title"). A

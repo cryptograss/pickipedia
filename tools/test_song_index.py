@@ -82,3 +82,19 @@ def test_a_tape_nobody_known_is_on_is_left_out(tmp_path):
                [("lma:nobody2020", ETREE), ("lma:drawn2020", ETREE)], [("Somebody Unknown", "lma:nobody2020")],
                {"music": [["lma:drawn2020", "show"]], "people": [["Maggie Rose", 0, ""]]}, {})
     assert [t[0] for t in out["tapes"]] == ["drawn2020"]
+
+
+def test_a_song_by_its_files_name_for_a_links_card(tmp_path):
+    """A file that says its song is left out, whatever its number; one that doesn't is named, without a taper's marks."""
+    def song(name, title, track, length="300"):
+        return [f(name + ".flac", source="original", title=title, track=track, length=length),
+                f(name + ".mp3", source="derivative", original=name + ".flac", format="VBR MP3")]
+    files = (song("08 Loser", "Loser", "8") + song("ttm-t-01", "John Way Intro", "1", "45") + song("ttm-t-02", "Loser +", "2")
+             + song("d1/03. Who Knows?", "Who Knows?", "3") + song("04 Uncle Pen", "*^Uncle Pen#% >", "4") + song("24 Bird Song", "24 Bird Song", "24")
+             + song("05 1952", "1952", "5") + song("gd77t06", None, "6"))
+    raw = tmp_path / "raw" / "lma" / "coll"
+    raw.mkdir(parents=True)
+    (raw / "a.json").write_text(json.dumps(tape("ttm", files)))
+    (raw / "b.json").write_text(json.dumps(tape("plain", song("1 Loser", "Loser", "1"))))
+    (raw / "c.json").write_text("not json")
+    assert si.files(str(tmp_path / "raw")) == {"ttm": {"ttm-t-01": "John Way Intro", "ttm-t-02": "Loser", "05 1952": "1952"}, "plain": {}}
