@@ -105,7 +105,7 @@ let steering = SHELL && new URLSearchParams( location.search ).get( 'steer' ) ==
 // the shell's buttons then ask for the two that are this page's work ({ rabbithole: 'bar', act: 'share' | 'faq' }).
 // A shell that doesn't say so (Rabbithole as it was before) leaves this page its bar.
 const BARLESS = SHELL && new URLSearchParams( location.search ).get( 'bar' ) === '1';
-// Come to by a link that names one thing to hear, the shell asks for it to play on arrival (autoplay=1; tellArrival).
+// Come to by a link that asks to play (play=1), the shell asks for it to play on arrival (autoplay=1; tellArrival).
 const ARRIVING = SHELL && new URLSearchParams( location.search ).get( 'autoplay' ) === '1';
 let freshStep = false;            // the shell opened a graph as a step of its own: this view gets a number of its own
 let MINI = new URLSearchParams( location.search ).get( 'walk' ) === 'mini';
@@ -5938,14 +5938,16 @@ function middlePlay( v ) {
 }
 
 /**
- * A graph come to by its own link starts playing (Justin, #connectome, 23 Dec 2026, 01:05Z: "I think we need an autoplay
- * for bacon graphs, wherein a link to a particular track plays that track (obvioulsy) and a link to a record or show
- * starts it from the top"). The shell says when a visit is one (autoplay=1 in this frame's address: not a reload, not
- * Back); this page says what its middle plays, as the chip there would, marked `auto` so the shell plays it without
+ * A graph come to by a link that asks for it starts playing (Justin, #connectome, 23 Dec 2026, 01:05Z: "I think we need
+ * an autoplay for bacon graphs, wherein a link to a particular track plays that track (obvioulsy) and a link to a record
+ * or show starts it from the top"; and 13:49Z, not always: whoever copies the link says, linkStarts below). The shell
+ * says when a visit is one (autoplay=1 in this frame's address, from the link's play=1); this page says what its middle plays, as the chip there would, marked `auto` so the shell plays it without
  * a question, and only while nothing stands.
  */
+let arrived = false;                 // said once: a kept graph is opened again by Back
 function tellArrival( v ) {
-	const to = ARRIVING ? middlePlay( v ) : '';
+	const to = ARRIVING && !arrived ? middlePlay( v ) : '';
+	arrived = true;
 	const said = to ? playSaid( new URL( to, location.href ).searchParams ) : null;
 	if ( said ) {
 		tell( Object.assign( { auto: true }, said ) );
@@ -8138,10 +8140,36 @@ const SHARED = {
 		'Sign in to the wiki to keep this graph as it is now. A link to it as it stands today:' ]
 };
 
+/**
+ * What a link to the view in sight can start when it is opened, for whoever copies it to choose from: [ { say, track } ],
+ * the middle's own music first (middlePlay; no track named: the graph finds it), then the song on now, where that is
+ * another. A link starts nothing unless one is chosen.
+ */
+function linkStarts() {
+	const out = [], to = middlePlay( view ), on = walkNow.cid || '';
+	const own = to && new URL( to, location.href ).searchParams.get( 'track' );
+	if ( to ) {
+		const pc = view.m !== undefined ? G.pieces[ view.m ] : null, m = pc && pc.kind !== 'track' ? G.music[ pc.m ] : null;
+		out.push( { say: !m ? 'Plays this track' : m.kind === 'show' ? 'Plays the show from the top' : 'Plays the record from the top', track: '' } );
+	}
+	if ( on && on !== own ) {
+		const name = nowOfNight( view.m !== undefined ? view.m : null ) || walkNow.song || '';
+		out.push( { say: name ? 'Plays “' + K.clip( name, 40 ) + '”' : 'Plays the song that’s on', track: on } );
+	}
+	return out;
+}
+
+/** The choice in the note that says the link: quiet, unless one of linkStarts is picked. `pick` is told which. */
+function startsPick( starts, pick ) {
+	const one = ( say, st ) => h( 'label', null, h( 'input', { type: 'radio', name: 'link-starts', checked: !st, onchange: () => pick( st ) } ), ' ' + say );
+	return h( 'fieldset', { class: 'link-starts' }, h( 'legend', null, 'When it’s opened' ), one( 'Quiet', null ), starts.map( ( st ) => one( st.say, st ) ) );
+}
+
 /** 🔗: the link goes to the clipboard as the click asked (a promise of it, which Safari needs), and is shown, to copy by hand. */
 function onShare() {
 	const btn = $( 'share' ), box = $( 'shared' );
 	btn.disabled = true;
+	const starts = linkStarts();                                      // of the view the link is to, as it was pressed
 	const job = share();
 	let copied = null;
 	if ( window.ClipboardItem && navigator.clipboard && navigator.clipboard.write ) {
@@ -8155,9 +8183,21 @@ function onShare() {
 			console.error( done.reason );
 			box.replaceChildren( h( 'span', null, "Couldn't keep this graph: " + ( ( done.reason && done.reason.message ) || done.reason ) + '.' ) );
 		} else {
-			const ok = !!copied && clip.status === 'fulfilled';
-			box.replaceChildren( h( 'span', null, SHARED[ done.value.how ][ ok ? 0 : 1 ] ),
-				h( 'input', { readonly: true, value: done.value.url, 'aria-label': 'The link', onfocus: ( e ) => e.target.select() } ) );
+			const ok = !!copied && clip.status === 'fulfilled', { url, how } = done.value;
+			const said = h( 'span', null, SHARED[ how ][ ok ? 0 : 1 ] );
+			const link = h( 'input', { readonly: true, value: url, 'aria-label': 'The link', onfocus: ( e ) => e.target.select() } );
+			// Picked, the link is another, and is copied again there and then.
+			const pick = ( st ) => {
+				link.value = K.playLink( url, !!st, st ? st.track : '' );
+				const now = link.value, again = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText( now ) : Promise.reject( new Error( 'no clipboard' ) );
+				again.then( () => true, () => false ).then( ( did ) => {
+					if ( link.value === now ) {
+						said.textContent = ( did ? 'Copied: a link that ' : 'The link that ' ) + ( st ? st.say.replace( /^P/, 'p' ) : 'opens quiet' ) + ( did ? '.' : ':' );
+					}
+				} );
+				sharedSay( box );
+			};
+			box.replaceChildren( h( 'span', null, said ), link, starts.length ? startsPick( starts, pick ) : '' );
 		}
 		sharedSay( box );
 	} );
@@ -8266,10 +8306,15 @@ function sharedSay( box ) {
 		box.style.right = Math.max( 4, innerWidth - corner.right ) + 'px';
 		box.style.bottom = Math.max( 4, Math.min( innerHeight - corner.top + 6, innerHeight - box.offsetHeight - 4 ) ) + 'px';
 	}
-	clearTimeout( onShare.t );
-	onShare.t = setTimeout( () => {
-		box.hidden = true;
-	}, 15000 );
+	const away = () => {
+		clearTimeout( onShare.t );
+		onShare.t = setTimeout( () => {
+			box.hidden = true;
+		}, 15000 );
+	};
+	box.onpointerenter = () => clearTimeout( onShare.t );            // somebody is choosing: it waits for them
+	box.onpointerleave = away;
+	away();
 }
 
 /**
@@ -8345,6 +8390,7 @@ async function openKept( id ) {
 	history.replaceState( null, '', '/bacon/' + id + hosted() );
 	stepAt = 0;
 	tellAt( false );
+	tellArrival( view );
 }
 
 /**
@@ -9182,8 +9228,8 @@ function keptSay() {
 	box.hidden = !KEPT;
 	$( 'share' ).hidden = MINI || !K.kindOf( view );
 	$( 'keepg' ).hidden = $( 'share' ).hidden;
-	for ( const it of live.line.values() ) {
-		const d = it.d, st = KEPT && d && d.stands === 'tie' ? KEPT.since.state.get( K.pairName( first( d.u ), first( d.v ) ) ) : '';
+	for ( const it of live.line.values() ) {                         // between two pickers: a show's lines run to its acts too
+		const d = it.d, st = KEPT && d && d.stands === 'tie' && P( d.u ) && P( d.v ) ? KEPT.since.state.get( K.pairName( first( d.u ), first( d.v ) ) ) : '';
 		it.el.classList.toggle( 'kept-changed', st === 'changed' );
 		it.el.classList.toggle( 'kept-gone', st === 'gone' );
 	}

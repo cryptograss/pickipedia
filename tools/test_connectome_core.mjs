@@ -2689,6 +2689,17 @@ test( 'career: in order by the day, however the source wrote it: in words, by bl
 	assert.deepEqual( c.years, [ 2013, 2024 ] );
 } );
 
+test( 'a link plays only where whoever copied it asked it to (Justin, 23 Dec 2026)', () => {
+	const at = 'https://pickipedia.xyz/bacon?m=lma%3Aa2026-07-03', tape = 'archive.org/a2026-07-03/11 Running Down a Dream';
+	assert.equal( K.playLink( at, false ), at );
+	assert.equal( K.playLink( at, false, tape ), at );
+	assert.equal( K.playLink( at, true ), at + '&play=1' );
+	const q = new URL( K.playLink( at, true, tape ) ).searchParams;
+	assert.deepEqual( [ q.get( 'm' ), q.get( 'track' ), q.get( 'play' ) ], [ 'lma:a2026-07-03', tape, '1' ] );
+	assert.equal( K.playLink( 'https://pickipedia.xyz/bacon/reaxkcwcd0n', true, 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a' ),
+		'https://pickipedia.xyz/bacon/reaxkcwcd0n?track=QmS3QEZFa1c7&play=1' );
+} );
+
 test( 'a cut is said short in a link, and read back from its beginning', () => {
 	const AUGUST = 'QmS3QEZFa1c75BBa9vwNEsXkS6GBmS75Cs6RyDJBXqRx8a', PAINT = 'QmcBuh5HCvVCCdCz6KqWf891QkXeKc3T7QBaToYE8mSLtS';
 	const VIDEO = 'bafybeiavz2kvaf4rfv7q46hxse4fk2tcqpzm4mgr67jbdqa2wpdarcie5y';

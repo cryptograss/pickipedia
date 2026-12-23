@@ -4691,6 +4691,23 @@ export function shortLink( link ) {
 	return link.slice( 0, at + 1 ) + q;
 }
 
+/**
+ * A graph's link, by what it does when somebody opens it (Justin, #connectome, 23 Dec 2026, 13:49Z: "I don't think it
+ * makes sense to _always_ autoplay a link to a track; it needs to be an option when copying the link or something"):
+ * as it is, and quiet; with `play=1`, it starts what its middle plays; with a track too, it starts that one.
+ */
+export function playLink( url, starts, track = '' ) {
+	if ( !starts ) {
+		return url;
+	}
+	const to = new URL( url );
+	if ( track ) {
+		to.searchParams.set( 'track', shortCid( track ) );
+	}
+	to.searchParams.set( 'play', '1' );
+	return to.href;
+}
+
 /** A QR code as one SVG path, a module a unit, inside a quiet zone of four. */
 export function qrPath( code ) {
 	let d = '';

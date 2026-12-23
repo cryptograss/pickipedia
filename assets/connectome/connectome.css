@@ -1293,7 +1293,7 @@ body.mini #g { cursor: pointer; }
 }
 #shared[hidden] { display: none; }
 #shared.by-qr { top: auto; }
-#shared input {
+#shared input[readonly] {
 	width: 100%;
 	box-sizing: border-box;
 	padding: 4px 6px;
@@ -1303,6 +1303,17 @@ body.mini #g { cursor: pointer; }
 	color: var( --ink );
 	font: 13px ui-monospace, monospace;
 }
+#shared .link-starts {                  /* quiet, or what it starts: onShare */
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 14px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+#shared .link-starts legend { padding: 0; font-weight: 600; }
+#shared .link-starts label { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; cursor: pointer; }
+#shared .link-starts input { margin: 0; }
 #kept {                                /* over the graph's empty top corner: in the flow, it took the drawing's room */
 	position: absolute;
 	top: 10px;
