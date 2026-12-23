@@ -35,8 +35,8 @@ const TITLES = cardTitles( GRAPH );
 test( 'a show is named as the graph\'s own page names it: whose it was and where, under its name', () => {
 	assert.deepEqual( TITLES[ 'wiki:Show:KyleTuttle-26482267' ],
 		[ 'show', 'Dee\'s Country Cocktail Lounge · live · Kyle Tuttle · Nashville, Tennessee · 4 Jul 2026',
-			'Dee\'s Country Cocktail Lounge' ] );
-	assert.deepEqual( TITLES[ 'lma:sgp' ], [ 'show', 'Sam Grisman Project · live · 5 Jul 2025', 'Sam Grisman Project' ] );
+			'Dee\'s Country Cocktail Lounge', '', 1, 'Kyle Tuttle', 'Dee\'s Country Cocktail Lounge, Nashville, Tennessee 4 Jul 2026' ] );
+	assert.deepEqual( TITLES[ 'lma:sgp' ], [ 'show', 'Sam Grisman Project · live · 5 Jul 2025', 'Sam Grisman Project', '', 2, 'Sam Grisman Project', '5 Jul 2025' ] );
 } );
 
 test( 'a record is its own name, with no line under it', () => {
@@ -55,13 +55,23 @@ test( 'every key graph.json holds is named, whoever is on it', () => {
 test( 'a show with a page and a picture of its card names the picture; the rest name none', () => {
 	const pictured = cardTitles( GRAPH, { 'Show:KyleTuttle-26482267': 'd5a016f31fdb6cbc471ef2364ec3e8a5.png', 'Show:Elsewhere': 'x.png' } );
 	assert.equal( pictured[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], 'cards/d5a016f31fdb6cbc471ef2364ec3e8a5.png' );
-	assert.equal( pictured[ 'lma:sgp' ].length, 3 );
+	assert.equal( pictured[ 'lma:sgp' ][ 3 ], '' );
 	assert.equal( pictured[ 'arthel:4masks' ].length, 3 );
-	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ].length, 3 );   // and none without pictures.json
+	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], '' );   // and none without pictures.json
 } );
 
 test( 'what it writes is a map a web server can read: one JSON object, keys as graph.json has them', () => {
 	const back = JSON.parse( JSON.stringify( TITLES ) );
 	assert.deepEqual( back, TITLES );
 	assert.equal( back[ 'arthel:4masks' ][ 1 ], '4masks' );
+} );
+
+test( 'two tapes of one night have one number, and say where it was alike; another night has its own', () => {
+	const row = ( key, venue, day ) => [ key, 'show', 'The Travelin\' McCourys', day, 'A tape', 2, 'https://archive.org/details/' + key, '', '', [ '', venue, '' ] ];
+	const music = [ row( 'lma:a', 'Sandy Point Park', '2025-09-21' ), row( 'lma:b', 'Baygrass; Sandy Point (Annapolis)', '2025-09-21' ), row( 'lma:c', 'Sandy Point Park', '2025-09-20' ) ];
+	const t = cardTitles( { ...GRAPH, music, cast: music.map( () => [] ), ties: [ [ KYLE, JUSTIN, music.map( ( _, i ) => [ i, 2, 1, [] ] ) ] ] } );
+	assert.equal( t[ 'lma:a' ][ 4 ], t[ 'lma:b' ][ 4 ] );
+	assert.notEqual( t[ 'lma:a' ][ 4 ], t[ 'lma:c' ][ 4 ] );
+	assert.equal( t[ 'lma:a' ][ 6 ], t[ 'lma:b' ][ 6 ] );
+	assert.match( t[ 'lma:a' ][ 6 ], / 21 Sep 2025$/ );
 } );

@@ -11,7 +11,13 @@
  * card and the tab say the same words.
  *
  *     { "<music key>": [ "<show|record|track>", "<its name, as the page's tab says it>", "<its name alone>",
- *                        "<its picture, under assets/connectome/>"? ] }
+ *                        "<its picture, under assets/connectome/>"?, <night>, "<whose>", "<where and when>" ] }
+ *
+ * A show has three more after its picture's place ("" where it has none), for a link to one song of it (Justin,
+ * #connectome, 23 Dec 2026, 23:20Z: "The Travelin' McCourys (Live) - Loser ... - Sandy Point Park ~ Annapolis
+ * Baygrass 21 Sep 2025"): a number every tape of the same night has alike, so the server can tell a song off one
+ * tape is of the show the link names by another; whose night it was; and where and when. The songs' names are in
+ * card-songs.json (song_index.py --files).
  *
  * The picture is its card's, drawn by tools/card_picture.py (pictures.json, {page title: file}), for a show with
  * a page of its own (a key wiki:<its page>) that has one; nothing there for the rest, whose links keep the Oracle's.
@@ -43,6 +49,12 @@ export function cardTitles( g, pictures = {} ) {
 		if ( page && Object.prototype.hasOwnProperty.call( pictures, page ) ) {
 			out[ m.key ].push( 'cards/' + pictures[ page ] );
 		}
+		if ( piece.kind === 'show' ) {
+			const n = K.naming( G, { m: m.id, how: K.STAGE, songs: [] } ), own = K.naming( G, { m: piece.m, how: K.STAGE, songs: [] } );
+			out[ m.key ][ 3 ] = out[ m.key ][ 3 ] || '';
+			out[ m.key ].push( G.whole[ m.id ], own.band || n.band || '',
+				[ [ own.who !== own.band ? own.who : '', own.place ].filter( Boolean ).join( ', ' ), K.night( G.music[ piece.m ].date ) ].filter( Boolean ).join( ' ' ) );
+		}
 	}
 	return out;
 }
@@ -61,6 +73,6 @@ if ( process.argv[ 1 ] && /(^|\/)card_titles\.mjs$/.test( process.argv[ 1 ] ) ) 
 	}
 	const titles = cardTitles( JSON.parse( readFileSync( from, 'utf8' ) ), pictures );
 	writeFileSync( to, JSON.stringify( titles ) + '\n' );
-	const shown = Object.values( titles ).filter( ( t ) => t.length > 3 ).length;
+	const shown = Object.values( titles ).filter( ( t ) => t[ 3 ] ).length;
 	console.log( `Card titles: ${ Object.keys( titles ).length } pieces named, ${ shown } with a picture, in ${ to }` );
 }
