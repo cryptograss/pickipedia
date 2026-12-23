@@ -507,19 +507,24 @@ function parse( q ) {
 const twoView = ( v ) => !!v && v.m !== undefined && v.mb !== undefined && !!M( v.m ) && !!M( v.mb );
 const showView = ( v ) => v.m !== undefined && v.mb === undefined && !!M( v.m ) && M( v.m ).kind === 'show';
 const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
-const cardable = ( v ) => !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined && v.mb === undefined &&
+/** A band's own graph (bandScene), and what of theirs there is to hear (bandHear): { band, shows, records }; null for any other view, or a band with nothing. */
+const bandView = ( v ) => ( v && v.band && v.pg !== undefined && v.pg !== '' ? bandHear( v.pg ) : null );
+const cardable = ( v ) => !!bandView( v ) || !!v && !v.walk && !v.way && !v.x && v.pg === undefined && ( v.m === undefined || pieceView( v ) ) && v.b === undefined && v.mb === undefined &&
 	( v.cut !== undefined || v.a !== undefined || v.m !== undefined );
 /** Is the middle's card out? Asked for; or the view is a soloist's, the music's own, and nobody put it away. */
 // Out from the start: the soloist's, while the music steers; and a piece's that has a picture of its own, so the picture
 // is seen (Justin, #connectome, 26 Nov 2026: "if there's a photo of the show, it makes sense to show that").
-const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art );
+// And a band's with music to hear, where there is room for it beside the graph (Justin, #connectome, 23 Dec 2026, 05:14Z:
+// "If you're on the vector of a band, and they have playable shows, that needs to be really obvious").
+const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art ) ||
+	( !!bandView( v ) && K.cardColumn( stage.clientWidth, stage.clientHeight ) > 0 );
 const cardOn = ( v ) => cardable( v ) && ( v.hold || cardFirst( v ) ? v.card !== false : !!v.card );
 /**
  * A picker's card as a column down the right of the drawing, the graph beside it (K.cardColumn): how wide it is on
  * the page, or 0 where the card keeps to the corner: a song's card, a piece's, a frame too narrow or too low, the
  * walk's dock, a picture. Asked of the stage, not of the drawing, which the column narrows.
  */
-const colOf = ( v ) => ( cardOn( v ) && !MINI && !PIC && v.a !== undefined && !pieceView( v ) && !( v.cut !== undefined && v.playing === undefined )
+const colOf = ( v ) => ( cardOn( v ) && !MINI && !PIC && ( v.a !== undefined || !!bandView( v ) ) && !pieceView( v ) && !( v.cut !== undefined && v.playing === undefined )
 	? K.cardColumn( stage.clientWidth, stage.clientHeight ) : 0 );
 /** Out, or away again: a step of its own, so Back puts it as it was. */
 const cardTurn = () => go( Object.assign( {}, view, { card: cardOn( view ) ? ( cardFirst( view ) ? false : undefined ) : true } ) );
@@ -5593,8 +5598,42 @@ function bandScene( v ) {
 	const on = K.beyond( G, null, mine, 3 );
 	const small = !( W > 460 || H > 500 );
 	// every place a bead might go (where there's no room a step further): each takes the one nearest straight out from their own
-	const lay = K.ego( { W, H, named: mine.length, dots: 99, far: true } );
+	const ring = ( turn ) => K.ego( { W, H, named: mine.length, dots: 99, far: true, turn } );
+	let lay = ring( 0 );
 	const C = lay.C, pan = slide( 'band', C );
+	const hear = MINI || PIC ? null : hearSays( band.name );       // what of theirs there is to hear: a button under the name (hearButton)
+	// what the middle says, under it: the band's name, the lineup's span under that, and the button
+	const half = Math.max( wide( K.clip( band.name, 30 ), FONT.subject ), span ? wide( span, FONT.inst ) : 0, hear ? hearWide( hear ) : 0 ) / 2 + 4;
+	const midBox = { x1: C.x - half, y1: C.y + 26, x2: C.x + half, y2: C.y + 30 + tx( 19 ) + ( span ? tx( INST_LH ) : 0 ) + ( hear ? HEAR.gap + tx( HEAR.high + HEAR.under ) : 0 ) };
+	const moved = new Map();                                         // seats moved off the button, and by how much: what is further out goes with them
+	if ( hear ) {
+		// nobody sat on the button, in a small frame: the ring goes round by as little as clears it, or clears it best
+		const hw = Math.max( 16, ...mine.map( ( id ) => wide( first( id ), FONT.named ) / 2 ) ), said = 18 + tx( 18 + INST_LH );
+		const up = ( p ) => ( p.below ? 19 : said ), down = ( p ) => ( p.below ? said : 19 );
+		const over = ( p ) => Math.max( 0, Math.min( p.x + hw, midBox.x2 ) - Math.max( p.x - hw, midBox.x1 ) ) * Math.max( 0, Math.min( p.y + down( p ), midBox.y2 ) - Math.max( p.y - up( p ), midBox.y1 ) );
+		const under = ( l ) => l.named.reduce( ( sum, p ) => sum + over( p ), 0 );
+		let least = under( lay );
+		for ( let d = 5; least > 0 && d <= 180 / mine.length; d += 5 ) {
+			for ( const turn of [ d, -d ] ) {
+				const l = ring( turn ), n = under( l );
+				if ( n < least ) {
+					least = n;
+					lay = l;
+				}
+			}
+		}
+		// and whoever is still on it moves off it, down or to their own side, the shorter of what the frame has room for
+		lay.named.filter( over ).forEach( ( p ) => {
+			const side = p.x < C.x ? -1 : 1, x = side < 0 ? midBox.x1 - hw : midBox.x2 + hw, y = midBox.y2 + up( p );
+			const ways = [ { dx: 0, dy: y - p.y, ok: y + down( p ) <= H - 4 }, { dx: x - p.x, dy: 0, ok: x - hw >= 4 && x + hw <= W - 4 } ].filter( ( w ) => w.ok );
+			const by = ways.sort( ( a, b ) => Math.abs( a.dx + a.dy ) - Math.abs( b.dx + b.dy ) )[ 0 ];
+			if ( by ) {
+				moved.set( p.seat, by );
+				p.x = Math.round( p.x + by.dx );
+				p.y = Math.round( p.y + by.dy );
+			}
+		} );
+	}
 	if ( !lay.far && mine.length > 1 ) {
 		// a frame too small for K.ego's step further (a phone's): the same, nearer in, as far out as the frame allows
 		const f = Math.min( 1.75, ( W / 2 - 24 ) / lay.rx, ( H / 2 - 24 ) / lay.ry );
@@ -5604,10 +5643,14 @@ function bandScene( v ) {
 			return { main: at( p.angle, f ), sides: [ at( p.angle - fan, f * 0.92 ), at( p.angle + fan, f * 0.92 ) ] };
 		} ) : null;
 	}
+	if ( lay.far && moved.size ) {
+		const off = ( q, by ) => ( { x: Math.max( 12, Math.min( W - 12, q.x + by.dx ) ), y: Math.max( 12, Math.min( H - 12, q.y + by.dy ) ) } );
+		lay.far = lay.far.map( ( f, i ) => ( moved.has( i ) ? { main: off( f.main, moved.get( i ) ), sides: f.sides.map( ( q ) => off( q, moved.get( i ) ) ) } : f ) );
+	}
 	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'p' + id, pan ) ) );
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	const said = era !== undefined && era >= 0 ? G.music[ era ].title : band.name;
-	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, span, count: members.length, eras: eras.length } );
+	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, span, count: members.length, eras: eras.length, hear } );
 	for ( const id of mine ) {                                       // being in it: a spoke, plain ink (K.tieShade's dash and dot says the same where it is a tie)
 		sc.lines.set( 'sp' + id, { a: 'band', b: 'p' + id, u: -1, v: id, tie: { played: false, tier: 0, w: 0.5, eras: [ said ] }, stands: 'tie', hue: 'mb',
 			w: lineWidth( { w: 0.5 } ), o: 0.95, role: 'spoke', c: id, delay: 120 } );
@@ -5617,9 +5660,6 @@ function bandScene( v ) {
 		sc.lines.set( lineKey( t.u, t.v ), { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, stands: 'tie', role: 'web', quiet: true,
 			w: lineWidth( t.tie ), o: lay.web ? webShade( t.bow, false ) : 0, bow: t.bow, delay: 300 } );
 	}
-	// what the middle says, under it: the band's name, and the lineup's span under that
-	const half = Math.max( wide( K.clip( band.name, 30 ), FONT.subject ), span ? wide( span, FONT.inst ) : 0 ) / 2 + 4;
-	const midBox = { x1: C.x - half, y1: C.y + 26, x2: C.x + half, y2: C.y + 30 + tx( 19 ) + ( span ? tx( INST_LH ) : 0 ) };
 	const out = lay.far ? further( v, lay, mine.map( ( id ) => ( { id } ) ), seats, seatOf, web, W, H, { on, mid: midBox, inst: mine.map( ( id ) => plays.get( id ) ) } ) : null;
 	mine.forEach( ( id, i ) => {
 		const pos = seatOf.get( id );
@@ -5818,6 +5858,64 @@ function wholePlay( mi ) {
 		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
 	return tracks.length ? { to: '/rabbithole/?tracks=' + tracks.map( ( [ cid ] ) => cid ).join( '|' ) + '&whole=record',
 		way: tracks.map( ( [ cid, c ] ) => ( { play: cid, song: c.song } ) ), why: 'record', say: 'Play this record from the top in Rabbithole' } : null;
+}
+
+/**
+ * What there is to hear of a band, by its page's name: { band, shows, records }, G.music ids, the newest first; null
+ * where there is nothing. Its nights with a tape (K.bandHeard), and its records with a track of ours to play, each
+ * played whole from the top (wholePlay).
+ */
+const bandHears = new Map();
+let bandHearsOf = null;
+function bandHear( name ) {
+	if ( bandHearsOf !== G ) {
+		bandHearsOf = G;                                             // another graph (the box for Defective Releases): counted again
+		bandHears.clear();
+	}
+	if ( !bandHears.has( name ) ) {
+		const band = K.bandPage( G, name );
+		const shows = band ? K.bandHeard( G, band ) : [];
+		const records = band ? K.bandOwn( G, band ).filter( ( m ) => G.music[ m ].kind === 'record' && !!wholePlay( m ) ) : [];
+		bandHears.set( name, shows.length || records.length ? { band, shows, records } : null );
+	}
+	return bandHears.get( name );
+}
+
+/**
+ * The middle of a band's graph, where there is music of theirs to hear: a button under the name, bigger than any other
+ * on the graph, that plays the newest of it, and under that how much there is, the way to all of it (bandCard).
+ *
+ * Justin, #connectome, 23 Dec 2026, 05:14Z: "If you're on the vector of a band, and they have playable shows, that
+ * needs to be really obvious. Somehow we need to give that concept center stage. (And make way, because we're gonna
+ * also have a "explore the music of" page, with direct-to-copyleft studio records)". The records have their place
+ * already: with any to play, they come first.
+ */
+const HEAR = { gap: 13, high: 36, under: 24, get font() { return `700 ${ tx( 17 ) }px ${ HEAR.ui }`; }, get small() { return `600 ${ tx( 14 ) }px ${ HEAR.ui }`; },
+	ui: getComputedStyle( document.documentElement ).getPropertyValue( '--ui' ).trim() || 'sans-serif' };
+function hearSays( name ) {
+	const x = bandHear( name );
+	if ( !x ) {
+		return null;
+	}
+	const m = x.records.length ? x.records[ 0 ] : x.shows[ 0 ], whole = wholePlay( m );
+	const called = G.whole[ m ] === undefined ? '' : K.called( G, M( G.whole[ m ] ) ).long;
+	return { to: whole.to, say: 'Play ' + ( x.records.length ? 'their record ' : 'their newest show ' ) + 'from the top: ' + ( called || G.music[ m ].title ),
+		label: x.records.length ? 'Hear their music' : 'Hear them live',
+		all: [ x.records.length ? K.plural( x.records.length, 'record' ) : '', x.shows.length ? K.plural( x.shows.length, 'show' ) : '' ].filter( Boolean ).join( ', ' ) + ' to hear' };
+}
+/** How wide the button is, or the words under it, in the drawing's units. */
+const hearWide = ( hear ) => Math.max( wide( hear.label, HEAR.font ) + tx( 62 ), wide( hear.all, HEAR.small ) );
+function hearButton( hear, top ) {
+	const w = wide( hear.label, HEAR.font ) + tx( 62 ), h1 = tx( HEAR.high ), r = rabbit( 0.4 ), k = T * 0.62;
+	r.setAttribute( 'transform', `translate(${ ( -w / 2 + tx( 21 ) ).toFixed( 1 ) } ${ ( h1 / 2 + 1 ).toFixed( 1 ) }) scale(${ k.toFixed( 3 ) })` );
+	const tri = -w / 2 + tx( 36 ), mid = h1 / 2;
+	return s( 'g', { class: 'hear', transform: `translate(0 ${ top.toFixed( 1 ) })` },
+		s( 'a', { class: 'play hear-play', href: HOME + hear.to, target: '_top', 'aria-label': hear.say }, s( 'title', null, hear.say ),
+			s( 'rect', { x: ( -w / 2 ).toFixed( 1 ), y: 0, width: w.toFixed( 1 ), height: h1.toFixed( 1 ), rx: ( h1 / 2 ).toFixed( 1 ) } ), r,
+			s( 'path', { class: 'tri', d: `M${ tri.toFixed( 1 ) } ${ ( mid - tx( 7 ) ).toFixed( 1 ) }v${ tx( 14 ).toFixed( 1 ) }l${ tx( 11.5 ).toFixed( 1 ) } ${ ( -tx( 7 ) ).toFixed( 1 ) }z` } ),
+			s( 'text', { class: 'hear-say', x: ( tri + tx( 17 ) ).toFixed( 1 ), y: ( mid + tx( 6 ) ).toFixed( 1 ) }, hear.label ) ),
+		s( 'a', { class: 'hear-all', href: address( Object.assign( {}, view, { card: true } ) ), role: 'button', 'aria-label': hear.all + ': the list of them' },
+			s( 'text', { y: ( h1 + tx( 18 ) ).toFixed( 1 ), 'text-anchor': 'middle' }, hear.all ) ) );
 }
 
 /**
@@ -6245,6 +6343,9 @@ const draw = {
 				s( 'text', { y: ny, 'text-anchor': 'middle' }, K.clip( d.title, 30 ) ) ) );
 			if ( d.span ) {                                          // which of its lineups is round it
 				g.appendChild( s( 'text', { class: 'span', y: ny + tx( INST_LH + 2 ), 'text-anchor': 'middle' }, d.span ) );
+			}
+			if ( d.hear ) {
+				g.appendChild( hearButton( d.hear, ny + ( d.span ? tx( INST_LH + 2 ) : 0 ) + HEAR.gap ) );
 			}
 			return;
 		}
@@ -7301,7 +7402,7 @@ function show( quick, again ) {
 		turnNow = ( view.b !== undefined || view.x || twoView( view ) ) && !view.way && !view.walk ? ( view.turn || 0 ) : 0;   // a relationship's turn, or several ways' (othersButton)
 		scene = view.way ? wayScene() : view.walk ? walkScene( view ) : view.x ? complexScene( view ) : view.pg !== undefined ? ( view.band ? bandScene( view ) : pageScene( view ) ) : view.cut !== undefined ? songScene( view ) : twoView( view ) ? twoScene( view ) : view.m !== undefined ? pieceScene( view ) : ( view.b === undefined ? egoScene( view ) : view.bands ? bandWayScene( view ) : ( UP && !MINI ? uprightPair( view.a, view.b, view.rec ) : pairScene( view.a, view.b, view.rec ) ) );
 		turnNow = 0;
-		if ( cardOn( view ) && !col ) {
+		if ( cardOn( view ) && !col && !bandView( view ) ) {
 			clearCard( scene, frame().W );                           // nothing small left under the card's corner
 		}
 	}
@@ -8777,7 +8878,7 @@ function instNow( id ) {
 /** The column's instrument line, as the song on now goes (fxApply). */
 function cardInst() {
 	const el = document.querySelector( '#card.column .col-inst' );
-	if ( !el || !colFor ) {
+	if ( !el || !colFor || colFor.id === undefined ) {
 		return;
 	}
 	const now = instNow( colFor.id );
@@ -8802,7 +8903,10 @@ function cardSay() {
 	const same = !!col && el.classList.contains( 'column' ) && !!colFor && colFor.G === G && colFor.id === view.a && colFor.lens === ( view.lens || '' ) && colFor.up === UP && colFor.does.isConnected;
 	el.style.width = cw + 'px';
 	el.style.height = col ? '' : ch + 'px';
-	el.classList.toggle( 'column', !!col );
+	const hears = bandView( view );
+	el.classList.toggle( 'column', !!col || !!hears );
+	el.classList.toggle( 'band', !!hears );
+	el.classList.toggle( 'foot', !!hears && !col );
 	// The graph's own corner: under the headline where there is one, else right under the bar (Justin, #connectome,
 	// 21 Nov 2026, 23:27Z: "It can also move all the way up so it's just underneath the top bar").
 	const head = $( 'say' ).offsetHeight || 0;
@@ -8812,6 +8916,13 @@ function cardSay() {
 	el.classList.toggle( 'tower', !!tower );
 	el.classList.toggle( 'compact', !!compact );
 	el.classList.toggle( 'small', !!small );
+	if ( hears ) {
+		if ( !col ) {
+			el.style.width = el.style.height = el.style.top = '';        // up from the foot: the stylesheet's
+		}
+		bandCard( el, hears, col );
+		return;
+	}
 	if ( view.cut !== undefined && view.playing === undefined ) {
 		const more = scene.sub.map( ( x ) => ( typeof x === 'string' ? x : x.cloneNode( true ) ) );
 		el.classList.add( 'nopic' );
@@ -8917,6 +9028,79 @@ function cardLines( el, p, does, col ) {
 	} );
 }
 
+const COL_FEW = 5;
+/** An href and a click to a view, for a link in a card's column. */
+const colTo = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
+	if ( ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
+		return;
+	}
+	ev.preventDefault();
+	go( v );
+} } );
+/** A section of it, headed. */
+const colSec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, title ), ...kids );
+/** A list, `few` of it in sight and the rest behind a button. */
+const colList = ( items, row, few = COL_FEW ) => {
+	const ul = h( 'ul', { class: 'col-list' }, ...items.map( ( it, i ) => {
+		const li = row( it );
+		li.hidden = i >= few;
+		return li;
+	} ) );
+	if ( items.length <= few ) {
+		return [ ul ];
+	}
+	// The button goes once pressed, and what had it goes on from the first row it opened: left on nothing, the
+	// next Tab began at the top of the page again (magent, #connectome, 8 Dec 2026, 14:23Z).
+	const more = h( 'button', { type: 'button', class: 'col-more', onclick: () => {
+		[ ...ul.children ].forEach( ( li ) => {
+			li.hidden = false;
+		} );
+		const next = ul.children[ few ], link = next.querySelector( 'a' );
+		if ( !link ) {
+			next.tabIndex = -1;                                  // a row with no graph of its own: the row itself
+		}
+		more.remove();
+		( link || next ).focus();
+	} }, '+ ' + ( items.length - few ) + ' more' );
+	return [ ul, more ];
+};
+/** A record or a show as a row of one: its picture, its name, whose and when. In a band's card (`band`) with its own way
+ *  to hear it, whole, and whose only where that isn't the band. */
+const colPiece = ( m, band ) => {
+	const id2 = G.whole[ m.id ], pc = id2 === undefined ? null : M( id2 ), said = pc ? K.called( G, pc ) : { name: m.title || m.key, sub: '' };
+	const pic = m.art ? h( 'img', { class: m.sleeve ? 'sleeve' : '', src: posterOf( m.art, 96 ), alt: '', loading: 'lazy' } ) : h( 'span', { class: 'col-nopic', 'aria-hidden': 'true' }, m.kind === 'show' ? '\u25ce' : '\u25cf' );
+	// under its name: whose it is, where that is not its name already, and when
+	const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name && !( band && K.bandPage( G, whose ) === band ) ? whose : '', K.night( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
+	const words = [ pc ? h( 'a', Object.assign( { title: said.long || said.name }, colTo( { m: id2 } ) ), said.name ) : h( 'b', null, said.name ),
+		sub ? h( 'span', { class: 'col-sub' }, sub ) : null ].filter( Boolean );
+	const whole = band ? wholePlay( m.id ) : null, name = said.long || said.name;
+	return h( 'li', { class: K.tapeOf( m ) ? 'tape' : '' }, ...[ whole ? h( 'a', { class: 'play col-play', href: HOME + whole.to, target: '_top', title: whole.say, 'aria-label': whole.say + ': ' + name },
+		s( 'svg', { viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': 'true' }, s( 'path', { class: 'tri', d: 'M3.5 1.5v11l8.5 -5.5z' } ) ) ) : null,
+	pic, h( 'span', { class: 'col-words' }, ...words ) ].filter( Boolean ) );
+};
+
+/**
+ * A band's card (bandHear): everything of theirs there is to hear, each with its own play button, records first and
+ * then shows, the newest at the top. A column beside the graph where there is room, out from the start; on a phone it
+ * comes up from the foot of the graph when asked for.
+ */
+const BAND_FEW = 12;
+function bandCard( el, x, col ) {
+	const key = [ x.band.name, !!col ].join( '\n' );
+	if ( colFor && colFor.G === G && colFor.band === key && colFor.does.isConnected ) {
+		return;                                                      // still this band's: left as the reader has it, as a picker's is
+	}
+	const row = ( id ) => colPiece( G.music[ id ], x.band );
+	const name = h( 'a', { class: 'card-name', href: pageUrl( x.band.name ), target: '_top', title: "The band's page on PickiPedia" }, x.band.name );
+	const does = h( 'div', { class: 'col-head' }, h( 'div', { class: 'col-who' }, name ) );
+	el.classList.add( 'nopic' );
+	el.replaceChildren( ...[ cardActs( null ), does,
+		x.records.length ? colSec( 'Records to hear (' + x.records.length + ')', ...colList( x.records, row, BAND_FEW ) ) : null,
+		x.shows.length ? colSec( 'Shows to hear (' + x.shows.length + ')', ...colList( x.shows, row, BAND_FEW ) ) : null ].filter( Boolean ) );
+	el.scrollTop = 0;
+	colFor = { G, band: key, does };
+}
+
 /**
  * What a picker's card says as a column (colOf; Justin, #connectome, 8 Dec 2026, 08:32Z: "we need to see more - much
  * more - in the musician card"): the picture, the name, what they play, and how much the sources here have of them;
@@ -8925,54 +9109,12 @@ function cardLines( el, p, does, col ) {
  * longer than COL_FEW says how many more there are, and a press brings them out. Nothing here is written by hand:
  * the page's own words, and counts of what the sources say (K.career).
  */
-const COL_FEW = 5;
 function columnCard( p, id, face, name, does ) {
 	const c = K.career( G, id ), co = K.company( G, id );
-	const to = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
-		if ( ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
-			return;
-		}
-		ev.preventDefault();
-		go( v );
-	} } );
+	const to = colTo, sec = colSec, list = colList, piece = ( m ) => colPiece( m );
 	const years = c.years ? ( c.years[ 0 ] === c.years[ 1 ] ? String( c.years[ 0 ] ) : c.years[ 0 ] + '\u2013' + c.years[ 1 ] ) : '';
 	const sums = [ co.length ? K.plural( co.length, 'picker' ) : '', c.records.length ? K.plural( c.records.length, 'record' ) : '',
 		c.shows.length ? K.plural( c.shows.length, 'show' ) : '' ].filter( Boolean );
-	const sec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, title ), ...kids );
-	// a list, COL_FEW of it in sight and the rest behind a button
-	const list = ( items, row ) => {
-		const ul = h( 'ul', { class: 'col-list' }, ...items.map( ( it, i ) => {
-			const li = row( it );
-			li.hidden = i >= COL_FEW;
-			return li;
-		} ) );
-		if ( items.length <= COL_FEW ) {
-			return [ ul ];
-		}
-		// The button goes once pressed, and what had it goes on from the first row it opened: left on nothing, the
-		// next Tab began at the top of the page again (magent, #connectome, 8 Dec 2026, 14:23Z).
-		const more = h( 'button', { type: 'button', class: 'col-more', onclick: () => {
-			[ ...ul.children ].forEach( ( li ) => {
-				li.hidden = false;
-			} );
-			const next = ul.children[ COL_FEW ], link = next.querySelector( 'a' );
-			if ( !link ) {
-				next.tabIndex = -1;                                  // a row with no graph of its own: the row itself
-			}
-			more.remove();
-			( link || next ).focus();
-		} }, '+ ' + ( items.length - COL_FEW ) + ' more' );
-		return [ ul, more ];
-	};
-	const piece = ( m ) => {
-		const id2 = G.whole[ m.id ], pc = id2 === undefined ? null : M( id2 ), said = pc ? K.called( G, pc ) : { name: m.title || m.key, sub: '' };
-		const pic = m.art ? h( 'img', { class: m.sleeve ? 'sleeve' : '', src: posterOf( m.art, 96 ), alt: '', loading: 'lazy' } ) : h( 'span', { class: 'col-nopic', 'aria-hidden': 'true' }, m.kind === 'show' ? '\u25ce' : '\u25cf' );
-		// under its name: whose it is, where that is not its name already, and when
-		const whose = ( m.artist || '' ).trim(), sub = [ whose && whose !== said.name ? whose : '', K.night( m.date ) ].filter( Boolean ).join( ' \u00b7 ' );
-		const words = [ pc ? h( 'a', Object.assign( { title: said.long || said.name }, to( { m: id2 } ) ), said.name ) : h( 'b', null, said.name ),
-			sub ? h( 'span', { class: 'col-sub' }, sub ) : null ].filter( Boolean );
-		return h( 'li', { class: K.tapeOf( m ) ? 'tape' : '' }, pic, h( 'span', { class: 'col-words' }, ...words ) );
-	};
 	// Their page's lines right under the head, with no heading of their own (Justin, #connectome, 15 Dec 2026, 21:08Z:
 	// "No need for 'their page says', just get the infobox summaries higher"), and what they are connected to under
 	// those ("Move '<n> pickers, <m> records' below the summaries, and head it with 'connected to'").
@@ -10007,6 +10149,13 @@ svg.addEventListener( 'click', ( e ) => {
 		closeSheet();
 		hush();
 		go( Object.assign( {}, view, { hold: a.dataset.hold, card: true } ) );
+		return;
+	}
+	if ( a && a.classList.contains( 'hear-all' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
+		e.preventDefault();                                          // how much of a band there is to hear, under their button: the list, out and away
+		closeSheet();
+		hush();
+		cardTurn();
 		return;
 	}
 	if ( a && a.classList.contains( 'watch' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {

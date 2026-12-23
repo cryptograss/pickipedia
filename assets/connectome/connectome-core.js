@@ -4078,6 +4078,16 @@ export function career( G, id ) {
 }
 
 /**
+ * A band's own nights there is a tape of to hear, as G.music ids, the newest first, each night once by the tape it is
+ * drawn by (G.whole). Its own by bandOwn. A tape is played whole by Rabbithole whatever plays it (tapeOf). Pure.
+ */
+export function bandHeard( G, band ) {
+	const nights = new Set( bandOwn( G, band ).map( ( id ) => ( G.whole[ id ] === undefined ? id : G.pieces[ G.whole[ id ] ].m ) ) );
+	return [ ...nights ].map( ( id ) => G.music[ id ] ).filter( ( m ) => m.kind === 'show' && !!tapeOf( m ) )
+		.sort( ( x, y ) => ( roughly( y.date ) - roughly( x.date ) || 0 ) || ( x.id - y.id ) ).map( ( m ) => m.id );
+}
+
+/**
  * A ring of n places with one of them left empty at the upper right, for the card of the one in the middle
  * (Justin, #connectome, 20 Nov 2026, 14:16Z: "form the graph with only five spokes instead of six ... And show it
  * in the upper-right corner, where we have no sixth spoke"). Returns { turn, gap }: how far round to turn ego()'s
