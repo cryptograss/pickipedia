@@ -223,6 +223,40 @@ test( 'who both have played with: those who played with both first, a route as s
 	assert.equal( K.mutuals( G, JUSTIN, KYLE )[ 0 ].ta, tie( JUSTIN, MOLLY ) );
 } );
 
+// "Played most with" (Justin, #connectome, 23 Dec 2026): by how much of it there is, by the rule of the band's own list.
+test( 'who a picker has played with most is by weight, a night once, and the graph\'s own order stays', () => {
+	const shows = [ 1, 2, 3, 4, 5, 6, 7 ].map( ( d ) => [ 'lma:s' + d, 'show', 'Band', '2025-01-0' + d, 'Night ' + d, 2, '', '' ] );
+	const g = K.build( {
+		people: [ 'Cory', 'Maddie', 'Guest', 'Pal', 'Pressed', 'Shared' ].map( ( n ) => [ n, 0, '' ] ),
+		music: [ ...shows, [ 'arthel:r', 'record', 'X', '2024', 'Free', 2, '', '' ], [ 'discogs:1', 'record', 'Y', '2024', 'Sold', 1, '', '' ] ],
+		ties: [
+			[ 0, 1, [ ...shows.map( ( x, i ) => [ i, 2, 0.2, [] ] ), [ 8, 3, 1, [ 'a', 'b', 'c', 'd', 'e', 'f' ] ] ] ],
+			[ 0, 2, [ [ 7, 3, 1, [ 'a' ] ] ] ],
+			[ 0, 3, [ [ 0, 2, 0.2, [] ], [ 7, 3, 1, [ 'a', 'b' ] ] ] ],
+			[ 0, 4, [ [ 8, 3, 1, [ 'a', 'b' ] ] ] ],
+			[ 0, 5, [ [ 8, 1, 1, [] ] ] ]
+		]
+	} );
+	const said = ( l ) => l.map( ( c ) => g.people[ c.id ].name );
+	assert.deepEqual( said( K.company( g, 0 ) ).slice( -2 ), [ 'Maddie', 'Pressed' ] );   // the freest first: one free track over seven nights
+	const most = K.playedMost( g, 0 );
+	assert.deepEqual( said( most ), [ 'Maddie', 'Pal', 'Guest', 'Pressed' ] );             // of two 3s, company()'s order
+	assert.deepEqual( most.map( ( c ) => c.w.weight ), [ ( 7 + 6 * 1.5 ) * 1.5 * 1.25, ( 1 + 2 * 3 ) * 1.5, 3, 3 ] );
+	assert.equal( K.weightSaid( most[ 0 ].w ), '7 shows and 6 studio tracks together.\nWeight 30: (7 + 6 \u00d7 1\u00bd) \u00d7 1\u00bd for both shows and tracks, \u00d7 1\u00bc for more than five of each.' );
+	assert.equal( K.weightSaid( most[ 1 ].w ), '1 show and 2 copyleft studio tracks together.\nWeight about 11: (1 + 2 \u00d7 3) \u00d7 1\u00bd for both shows and tracks.' );
+	assert.equal( K.weightSaid( most[ 2 ].w ), '1 copyleft studio track together.\nWeight 3: 1 \u00d7 3.' );
+	// five of each is not more than five; and two tapes of one night weigh as one
+	assert.equal( K.playedWeight( { music: g.music, whole: { 0: 9, 1: 9 } }, { ev: g.adj[ 0 ].get( 1 ).ev } ).shows, 6 );
+	assert.equal( K.playedWeight( g, { ev: g.adj[ 0 ].get( 1 ).ev.filter( ( e ) => ![ 5, 6 ].includes( e.m ) ) } ).many, false );
+	// drawn from the part shown first, still weighed by all of it
+	const rows = { people: [ 'Cory', 'Maddie' ].map( ( n ) => [ n, 0, '' ] ), music: [ shows[ 0 ], [ 'discogs:2', 'record', 'ENG', '2025', 'A CD', 0, '', '' ] ],
+		ties: [ [ 0, 1, [ [ 0, 2, 0.2, [] ], [ 1, 3, 1, [ 'a', 'b' ] ] ] ] ] };
+	const part = K.build( K.shownPart( rows ) );
+	assert.equal( K.playedMost( part, 1 )[ 0 ].w.weight, 1 );
+	assert.equal( K.playedMost( part, 1, rows )[ 0 ].w.weight, ( 1 + 2 * 1.5 ) * 1.5 );
+	assert.match( K.PLAYED_SAYS, /a show counts 1, a copyleft studio track 3, any other studio track 1\u00bd\./ );
+} );
+
 // Two ends, and between them: Abe, who sat in once with each, on tape; Zeke, on tape with both and close to one;
 // Pressed, on tape with one and on four tracks of a CD with the other. Then two ways across three hops.
 const FREE = K.build( {

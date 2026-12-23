@@ -8606,6 +8606,24 @@ let colFor = null;               // the column as it stands: { G, id, lens, up, 
 const faceOf = ( p, wide ) => FACE + encodeURIComponent( p.img.replace( / /g, '_' ) ) + '&width=' + wide;
 const lineParts = ( line ) => line.map( ( x ) => ( typeof x === 'string' ? x : h( 'a', { href: HOME + x.href, target: '_top' }, x.t ) ) );
 
+/** Who a picker has played with most, weighed by all of graph.json, whatever part of it is drawn; a kept graph by its own. */
+const mostWith = ( id ) => K.playedMost( G, id, KEPT ? null : WHOLE );
+
+/**
+ * The mark by a "Played most with", and what it says: how the list is weighed (Justin, #connectome, 23 Dec 2026, 16:58Z:
+ * "add a tooltip also explaining the weight"). A tooltip over it; and a press, which is all a finger has, writes the
+ * same under the list. Each name's own tooltip has its sum (K.weightSaid).
+ */
+function mostWhy() {
+	const say = h( 'span', { class: 'most-says' }, K.PLAYED_SAYS );
+	say.hidden = true;
+	const b = h( 'button', { type: 'button', class: 'most-why', title: K.PLAYED_SAYS, 'aria-label': 'How this list is weighed', 'aria-expanded': 'false', onclick: () => {
+		say.hidden = !say.hidden;
+		b.setAttribute( 'aria-expanded', String( !say.hidden ) );
+	} }, '?' );
+	return [ b, say ];
+}
+
 /**
  * The card, closer: the picture big; the name, to their page; what they play; every line their page's box says, whole;
  * and who in the connectome they have played with most, each a way to them. Over the drawing, which stays as it is.
@@ -8615,14 +8633,14 @@ function zoomOpen( id ) {
 	const el = $( 'zoom' ), p = P( id );
 	zoomFor = id;
 	const does = h( 'ul', { class: 'zoom-does' } );
-	const most = K.company( G, id ).slice( 0, 6 );
+	const co = mostWith( id ), most = co.slice( 0, 6 ), [ whyMost, why ] = mostWhy();
 	const withThem = most.length ? h( 'p', { class: 'zoom-page' }, 'Played most with ', ...most.flatMap( ( c, i ) => [
 		i ? ( i === most.length - 1 ? ' and ' : ', ' ) : '',
-		h( 'a', { href: '#', onclick: ( ev ) => {
+		h( 'a', { href: '#', title: K.weightSaid( c.w ), onclick: ( ev ) => {
 			ev.preventDefault();
 			zoomClose();
 			go( { a: c.id } );
-		} }, P( c.id ).name ) ] ), K.company( G, id ).length > most.length ? ' (of ' + K.plural( K.company( G, id ).length, 'picker' ) + ')' : '', '.' ) : null;
+		} }, P( c.id ).name ) ] ), co.length > most.length ? ' (of ' + K.plural( co.length, 'picker' ) + ')' : '', '. ', whyMost, why ) : null;
 	const box = h( 'div', { class: 'zoom-box' + ( p.img ? '' : ' nopic' ) }, ...[
 		p.img ? h( 'img', { src: faceOf( p, 640 ), alt: p.name } ) : null,
 		h( p.page ? 'a' : 'b', p.page ? { class: 'zoom-name', href: pageUrl( p.name ), target: '_top', title: p.name + "'s page on PickiPedia" } : { class: 'zoom-name' }, p.name ),
@@ -9148,7 +9166,7 @@ const colTo = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
 	go( v );
 } } );
 /** A section of it, headed. */
-const colSec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, title ), ...kids );
+const colSec = ( title, ...kids ) => h( 'section', { class: 'col-sec' }, h( 'h3', null, ...[].concat( title ) ), ...kids );
 /** A list, `few` of it in sight and the rest behind a button. */
 const colList = ( items, row, few = COL_FEW ) => {
 	const ul = h( 'ul', { class: 'col-list' }, ...items.map( ( it, i ) => {
@@ -9220,7 +9238,7 @@ function bandCard( el, x, col ) {
  * the page's own words, and counts of what the sources say (K.career).
  */
 function columnCard( p, id, face, name, does ) {
-	const c = K.career( G, id ), co = K.company( G, id );
+	const c = K.career( G, id ), co = mostWith( id ), [ whyMost, why ] = mostWhy();
 	const to = colTo, sec = colSec, list = colList, piece = ( m ) => colPiece( m );
 	const years = c.years ? ( c.years[ 0 ] === c.years[ 1 ] ? String( c.years[ 0 ] ) : c.years[ 0 ] + '\u2013' + c.years[ 1 ] ) : '';
 	const sums = [ co.length ? K.plural( co.length, 'picker' ) : '', c.records.length ? K.plural( c.records.length, 'record' ) : '',
@@ -9243,9 +9261,9 @@ function columnCard( p, id, face, name, does ) {
 		sums.length ? sec( 'Connected to', h( 'p', { class: 'col-sums' }, sums.join( ' \u00b7 ' ), ...( years ? [ ', ', h( 'span', { class: 'col-years' }, years ) ] : [] ) ) ) : null,
 		c.roles.length ? sec( 'Credited as', h( 'p', { class: 'col-roles' }, ...c.roles.slice( 0, 8 ).flatMap( ( [ role, n ], i ) => [ i ? ' \u00b7 ' : '',
 			h( 'span', { title: 'on ' + K.plural( n, 'record or show', 'records and shows' ) }, role, ' ', h( 'i', null, String( n ) ) ) ] ) ) ) : null,
-		co.length ? sec( 'Played most with', h( 'p', { class: 'col-with' }, ...co.slice( 0, 8 ).flatMap( ( x, i ) => [ i ? ', ' : '',
-			h( 'a', Object.assign( { title: K.together( x.tie ) }, to( { a: x.id } ) ), P( x.id ).name ) ] ),
-		co.length > 8 ? ' and ' + ( co.length - 8 ) + ' more' : '' ) ) : null,
+		co.length ? sec( [ 'Played most with ', whyMost ], h( 'p', { class: 'col-with' }, ...co.slice( 0, 8 ).flatMap( ( x, i ) => [ i ? ', ' : '',
+			h( 'a', Object.assign( { title: K.weightSaid( x.w ) }, to( { a: x.id } ) ), P( x.id ).name ) ] ),
+		co.length > 8 ? ' and ' + ( co.length - 8 ) + ' more' : '' ), why ) : null,
 		c.records.length ? sec( 'Records (' + c.records.length + ')', ...list( c.records, piece ) ) : null,
 		c.shows.length ? sec( 'Shows (' + c.shows.length + ')' + ( c.tapes ? ' \u00b7 ' + K.plural( c.tapes, 'tape' ) + ' to hear' : '' ), ...list( c.shows, piece ) ) : null
 	].filter( Boolean );
