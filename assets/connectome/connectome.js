@@ -852,7 +852,7 @@ function buttonsOver() {
 		return r && r.width > 0 && r.height > 0 ? { x1: ( r.left - at.left ) * S - 3, y1: ( r.top - at.top ) * S - 3, x2: ( r.right - at.left ) * S + 3, y2: ( r.bottom - at.top ) * S + 3 } : null;
 	};
 	const key = boxOf( 'key' ), more = boxOf( 'more' );
-	out.push( key, boxOf( 'optbtn' ), more || ( key ? { x1: key.x2, y1: key.y1, x2: key.x2 + 100 * S, y2: key.y2 } : null ) );
+	out.push( key, boxOf( 'optbtn' ), boxOf( 'there' ), more || ( key ? { x1: key.x2, y1: key.y1, x2: key.x2 + 100 * S, y2: key.y2 } : null ) );
 	return out.filter( Boolean );
 }
 
@@ -7345,6 +7345,69 @@ function astraySay() {
 	$( 'astray' ).textContent = on ? lost : '';
 }
 
+/** What the wiki answers, for a question put to its API; null where it can't be asked. */
+function askWiki( q ) {
+	return fetch( HOME + '/api.php?' + new URLSearchParams( Object.assign( { action: 'query', format: 'json', formatversion: 2 }, q, HOME ? { origin: '*' } : {} ) ) )
+		.then( ( r ) => ( r.ok ? r.json() : null ) ).then( ( d ) => ( d && d.query ) || null ).catch( () => null );
+}
+
+/** The wiki's pages that link a tape on archive.org, once asked: item -> their titles. Asked again at each load. */
+const tapePages = new Map();
+/**
+ * "I was there", on a show's graph: the way to its page, or to the form that makes it one, with everything the graph
+ * knows of the night filled in (K.thereAt). In a tab of its own, so what plays goes on playing. The tape's page is asked
+ * of the wiki itself, not of the build, so a page made a minute ago is found.
+ */
+function thereSay() {
+	const el = $( 'there' );
+	if ( !el ) {
+		return;
+	}
+	const pc = SHELL && !MINI && pieceView( view ) ? M( view.m ) : null, m = pc && pc.kind === 'show' ? G.music[ pc.m ] : null;
+	const at = m ? K.thereAt( m, tapePages.get( K.tapeOf( m ) ) ) : null;
+	el.hidden = !at;
+	if ( !at ) {
+		return;
+	}
+	const out = { target: '_blank', rel: 'noopener' };
+	el.replaceChildren( h( 'a', Object.assign( { href: HOME + at.write, title: at.page ? 'Say what you remember, on the show\'s page' : 'Make this show a page, and say what you remember' }, out ), '✎ I was there' ),
+		...( at.page ? [ h( 'a', Object.assign( { class: 'page', href: pageUrl( at.page ), title: at.page }, out ), 'its page ↗' ) ] : [] ) );
+	if ( at.tape && !tapePages.has( at.tape ) ) {
+		tapePages.set( at.tape, [] );
+		askWiki( { list: 'exturlusage', euquery: 'archive.org/details/' + at.tape, eunamespace: 0, eulimit: 50 } ).then( ( q ) => {
+			if ( !q ) {
+				tapePages.delete( at.tape );                         // no answer: asked again when the show next comes round
+				return;
+			}
+			tapePages.set( at.tape, [ ...new Set( ( q.exturlusage || [] ).map( ( x ) => x.title ) ) ] );
+			if ( tapePages.get( at.tape ).length ) {
+				thereSay();
+			}
+		} );
+	}
+}
+
+/**
+ * The view for a show page the graph has no node of: its tape's, where the page links one the graph has read. A page
+ * made from a tape names nobody on stage, the tape does, so its own "This show on a bacon graph" (Template:Show) named
+ * something the graph would never hold. null where there is none, or the wiki doesn't answer in four seconds.
+ */
+async function byItsTape( asked ) {
+	const title = /^wiki:(Show:.*)$/i.exec( asked || '' );
+	if ( !title ) {
+		return null;
+	}
+	const q = await Promise.race( [ askWiki( { prop: 'extlinks', titles: title[ 1 ], ellimit: 100 } ), new Promise( ( r ) => setTimeout( r, 4000, null ) ) ] );
+	for ( const l of ( q && q.pages && q.pages[ 0 ] && q.pages[ 0 ].extlinks ) || [] ) {
+		const item = /^(?:https?:)?\/\/archive\.org\/details\/([^/?#]+)/.exec( l.url || '' ), v = item && parse( new URLSearchParams( { m: 'lma:' + item[ 1 ] } ) );
+		const at = v && pieceView( v ) ? K.thereAt( G.music[ M( v.m ).m ], [ title[ 1 ].replace( /_/g, ' ' ) ] ) : null;
+		if ( at && at.page ) {
+			return v;
+		}
+	}
+	return null;
+}
+
 /** Show the view. again: the same view, laid out afresh because the frame changed; everyone keeps the seat they had. */
 /**
  * A headline's buttons, where the graph has no headline. In Rabbithole it has none (body.shell #say: Justin, 21 Nov
@@ -7369,6 +7432,7 @@ function fitNow() {
 
 function show( quick, again ) {
 	astraySay();
+	thereSay();
 	K.lens( view.lens || null );                                     // the view's own lens: a step back is as it was
 	lensBox();
 	const kept = asDrawn;
@@ -11577,7 +11641,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 		throw new Error( r.status );
 	}
 	return r.json();
-} ).then( ( g ) => {
+} ).then( async ( g ) => {
 	WHOLE = g;
 	const q0 = new URLSearchParams( location.search );
 	RESORT = K.resortInfo( g );
@@ -11615,7 +11679,7 @@ fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
 	}
 	const q = new URLSearchParams( location.search );
 	const asked = q.get( 'm' ) || q.get( 'a' ) || q.get( 'from' ) || q.get( 'p' );
-	const v = parse( q );
+	const v = parse( q ) || await byItsTape( q.get( 'm' ) );
 	if ( v ) {
 		go( v );
 		tellArrival( v );

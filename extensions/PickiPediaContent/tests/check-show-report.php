@@ -49,6 +49,13 @@ check( 'nothing that breaks a template or a link', ShowReport::prefill( "A {{b}}
 check( 'not an array', ShowReport::prefill( [ 'x' ] ) === '' && ShowReport::prefill( null ) === '' );
 check( 'not a novel', mb_strlen( ShowReport::prefill( str_repeat( 'a', 500 ) ) ) === 200 );
 
+check( 'a tape\'s day', ShowReport::day( '2025-12-19' ) === '2025-12-19' );
+check( 'no day the calendar lacks, and nothing after one', ShowReport::day( '2025-02-30' ) === '' && ShowReport::day( "2025-12-19\n" ) === ''
+	&& ShowReport::day( '2025' ) === '' && ShowReport::day( null ) === '' );
+check( 'a tape, by its name on archive.org', ShowReport::tape( 'SGP2025-05-18.flac16-schoepsmk41' ) === 'SGP2025-05-18.flac16-schoepsmk41' );
+check( 'nothing that is no such name', ShowReport::tape( 'a b' ) === '' && ShowReport::tape( 'x]y' ) === '' && ShowReport::tape( '../x' ) === ''
+	&& ShowReport::tape( [ 'x' ] ) === '' );
+
 echo "\nThe modules carry what their scripts ask for:\n";
 $root = dirname( __DIR__ );
 $extension = json_decode( file_get_contents( "$root/extension.json" ), true );

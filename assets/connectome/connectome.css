@@ -251,6 +251,23 @@ main {
    and the options stay by the key. */
 body.shell #optbtn { left: 8px; top: 8px; bottom: auto; }
 body.shell #opts { top: 38px; bottom: auto; }
+/* "I was there", on a show, beside the options (Justin, #connectome, 23 Dec 2026: "There's no obvious way to make a
+   page for it and/or place to put reflections"), and the show's page where it has one. In a tape's green, the one
+   thing in the corner that asks for a press. */
+#there { position: absolute; left: 78px; top: 8px; z-index: 6; display: flex; gap: 6px; }
+#there[hidden] { display: none; }
+#there a {
+	padding: 2px 10px 3px;
+	border: 1px solid var( --green );
+	border-radius: 11px;
+	background: var( --surface );
+	color: var( --green );
+	font: 600 12px/1.3 var( --ui );
+	text-decoration: none;
+	white-space: nowrap;
+}
+#there a.page { border-color: var( --hair ); color: var( --link ); font-weight: 400; }
+#there a:hover, #there a:focus-visible { border-color: var( --axis ); color: var( --ink ); }
 body.shell #more { left: 58px; }
 body.shell #astray:not( [hidden] ) { padding-left: 84px; }
 /* Not in your rabbithole: what the options change (what is shown, the lens, the way's turn) is how a graph is drawn,
@@ -1045,6 +1062,20 @@ a.out:focus { text-decoration: underline; }
 	body.shell #optbtn { left: 8px; }
 	body.shell #opts { top: 50px; }
 	body.shell #more { left: 68px; }
+	#there { left: 88px; }
+	#there a { padding: 8px 12px 9px; border-radius: 18px; font-size: 13px; }
+}
+/* A phone's width has room for one: "I was there" opens the show's page itself, where it has one. In a low frame the
+   card at the other corner is wider (cardRoom's small) and reaches it: there it waits till the card is put away. */
+@media ( max-width: 520px ) {
+	#there a.page { display: none; }
+}
+@media ( max-width: 440px ) and ( max-height: 500px ) {
+	#stage.carded #there { display: none; }
+	body.shell #there { top: 4px; }
+	body.shell #there a { padding: 4px 10px 5px; font-size: 12px; }
+}
+@media ( pointer: coarse ) {
 	body.shell #astray:not( [hidden] ) { padding-left: 104px; }
 	#more button.turn { padding: 8px 14px 9px; border-radius: 18px; font-size: 13px; }
 	#opts { bottom: calc( var( --path, 0px ) + 50px ); font-size: 15px; }

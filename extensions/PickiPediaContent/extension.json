@@ -169,6 +169,7 @@
 		"ext.pickipediaContent.onStage": {
 			"packageFiles": [
 				"showReport/onStage.js",
+				"showReport/remember.js",
 				"showReport/lineup.js",
 				"showReport/picker.js"
 			],
@@ -201,10 +202,16 @@
 				"pickipediacontent-onstage-undone",
 				"pickipediacontent-onstage-make-page",
 				"pickipediacontent-onstage-made-page",
-				"pickipediacontent-onstage-offline"
+				"pickipediacontent-onstage-offline",
+				"pickipediacontent-remember-open",
+				"pickipediacontent-remember-label",
+				"pickipediacontent-remember-placeholder",
+				"pickipediacontent-remember-add",
+				"pickipediacontent-remember-adding"
 			],
 			"dependencies": [
 				"mediawiki.api",
+				"mediawiki.storage",
 				"mediawiki.util",
 				"mediawiki.user"
 			]
@@ -245,10 +252,14 @@
 				"pickipediacontent-reportshow-same-night",
 				"pickipediacontent-reportshow-open",
 				"pickipediacontent-reportshow-anyway",
-				"pickipediacontent-reportshow-exists"
+				"pickipediacontent-reportshow-exists",
+				"pickipediacontent-reportshow-tape",
+				"pickipediacontent-remember-label",
+				"pickipediacontent-remember-placeholder"
 			],
 			"dependencies": [
 				"mediawiki.api",
+				"mediawiki.storage",
 				"mediawiki.util",
 				"mediawiki.user"
 			]
