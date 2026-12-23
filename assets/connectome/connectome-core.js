@@ -1218,6 +1218,86 @@ export function company( G, id, loose = false ) {
 		G.people[ x.id ].name.localeCompare( G.people[ y.id ].name ) );
 }
 
+/**
+ * What playing together weighs in a picker's "Played most with" (playedMost): Justin's own rule, off the list of the
+ * Immutable String Band (arthel, src/build_logic/primary_builder.js: "Since studio versions happen more rarely but are
+ * heard many times, we weigh them much more strongly"), taken for this one by Justin, #connectome, 23 Dec 2026, 16:58Z.
+ * A show 1 and a studio track 3; half again for who has done both; a quarter more for who has done more than five of
+ * each. A track that isn't copyleft is half of one that is: "to give priority to public domain among them, since
+ * they're easier for us to play" (15:59Z).
+ */
+export const PLAYED = { show: 1, free: 3, other: 1.5, both: 1.5, many: 1.25, past: 5 };
+
+/**
+ * What a tie weighs so: a night once, however many tapes there are of it; each track, on each record it's on. Nothing
+ * for a record two only share, or a night one is presumed at. { shows, free, other, sum, both, many, weight }. Pure.
+ */
+export function playedWeight( G, tie ) {
+	const nights = new Set();
+	let free = 0, other = 0;
+	for ( const e of tie.ev ) {
+		const m = G.music[ e.m ];
+		if ( e.how < STAGE ) {
+			continue;
+		}
+		if ( m.kind === 'show' ) {
+			nights.add( G.whole[ e.m ] === undefined ? 'm' + e.m : G.whole[ e.m ] );
+		} else if ( m.tier === PERMANENT ) {
+			free += e.songs.length || 1;
+		} else {
+			other += e.songs.length || 1;
+		}
+	}
+	const shows = nights.size, tracks = free + other;
+	const sum = shows * PLAYED.show + free * PLAYED.free + other * PLAYED.other;
+	const both = shows > 0 && tracks > 0, many = shows > PLAYED.past && tracks > PLAYED.past;
+	return { shows, free, other, sum, both, many, weight: sum * ( both ? PLAYED.both : 1 ) * ( many ? PLAYED.many : 1 ) };
+}
+
+/**
+ * Who a picker has played with most: company(), by how much of it there is (playedWeight) and not by how free the best
+ * of it is. Only for the lists that say "Played most with"; who the graph names and seats, and the ways across, go by
+ * company() as before. What a lens takes in still comes first; of equals, company()'s order. [{ id, tie, w }]
+ *
+ * raw: graph.json as read, all of it, where G is only the part shown first (shownPart). The pickers are G's, and what
+ * they have done together is weighed whole: East Nash Grass's CDs are Defective Releases, and with only their shows
+ * counted Maddie Denton came seventh on Cory Walker's list. A piece's number is the same in both.
+ */
+export function playedMost( G, id, raw = null ) {
+	const all = new Map();
+	for ( const [ a, b, evs ] of raw ? raw.ties : [] ) {
+		if ( a === id || b === id ) {
+			all.set( a === id ? b : a, { ev: evs.map( ( [ m, how, , songs ] ) => ( { m, how, songs: songs || [] } ) ) } );
+		}
+	}
+	return company( G, id ).map( ( c ) => Object.assign( { w: playedWeight( G, all.get( c.id ) || c.tie ) }, c ) )
+		.sort( ( x, y ) => ( inTie( y.tie ) - inTie( x.tie ) ) || ( y.w.weight - x.w.weight ) );
+}
+
+/** A number as a person writes it, to the half and the quarter: 1.5 is "1½". A weight is said whole (weightSaid). */
+const halves = ( n ) => {
+	const whole = Math.floor( n ), part = { 0.25: '\u00bc', 0.5: '\u00bd', 0.75: '\u00be' }[ n - whole ];
+	return part ? ( whole || '' ) + part : String( n );
+};
+
+/** One of them, in words, for a name's tooltip: what the two have done together, and the sum it makes. */
+export function weightSaid( w ) {
+	const has = [ w.shows ? plural( w.shows, 'show' ) : '', w.free ? plural( w.free, 'copyleft studio track' ) : '',
+		w.other ? plural( w.other, w.free ? 'other studio track' : 'studio track' ) : '' ].filter( Boolean );
+	const sum = [ w.shows ? String( w.shows ) : '', w.free ? w.free + ' \u00d7 ' + halves( PLAYED.free ) : '',
+		w.other ? w.other + ' \u00d7 ' + halves( PLAYED.other ) : '' ].filter( Boolean );
+	const times = [ w.both ? '\u00d7 ' + halves( PLAYED.both ) + ' for both shows and tracks' : '',
+		w.many ? '\u00d7 ' + halves( PLAYED.many ) + ' for more than five of each' : '' ].filter( Boolean );
+	return ( has.length > 1 ? has.slice( 0, -1 ).join( ', ' ) + ' and ' : '' ) + has[ has.length - 1 ] + ' together.\nWeight ' +
+		( Number.isInteger( w.weight ) ? '' : 'about ' ) + Math.round( w.weight ) + ': ' +
+		( times.length && sum.length > 1 ? '(' + sum.join( ' + ' ) + ')' : sum.join( ' + ' ) ) + ( times.length ? ' ' + times.join( ', ' ) : '' ) + '.';
+}
+
+/** And the rule itself, for the list's own tooltip. */
+export const PLAYED_SAYS = 'In order of weight: a show counts ' + halves( PLAYED.show ) + ', a copyleft studio track ' + halves( PLAYED.free ) +
+	', any other studio track ' + halves( PLAYED.other ) + '. Those with both shows and tracks get \u00d7 ' + halves( PLAYED.both ) +
+	', and with more than five of each, \u00d7 ' + halves( PLAYED.many ) + ' more. Defective Releases count too, drawn or not.';
+
 /** How many a picker has played with, at least, for the graph to open on them (see landable). */
 export const LANDING_COMPANY = 6;
 

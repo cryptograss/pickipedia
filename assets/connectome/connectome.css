@@ -1598,6 +1598,12 @@ body:has( #card.foot:not( [hidden] ) ) :is( #qrbox, #key, #legend ) { visibility
 #card.column .card-does li:last-child { margin-bottom: 0; }
 #card.column .col-roles, #card.column .col-with { margin: 0; color: var( --ink ); line-height: 1.5; }
 #card.column .col-roles i { color: var( --ink2 ); font-style: normal; font-size: .9em; }
+/* The mark that says how "Played most with" is weighed, and its words under the list once it's pressed (mostWhy). */
+.most-why { position: relative; display: inline-block; width: 16px; height: 16px; margin: 0 0 0 3px; padding: 0; border: 1px solid var( --ink2 ); border-radius: 50%; background: none; color: var( --ink2 ); font: 600 11px/14px var( --ui ); letter-spacing: 0; text-align: center; vertical-align: 1px; cursor: help; }
+.most-why::after { content: ''; position: absolute; inset: -8px; }
+.most-why:hover, .most-why:focus-visible, .most-why[aria-expanded="true"] { color: var( --ink ); border-color: var( --ink ); }
+.most-says { display: block; margin-top: 5px; color: var( --ink2 ); font-size: .92em; line-height: 1.4; }
+.most-says[hidden] { display: none; }
 #card.column .col-with a, #card.column .col-list a { color: var( --link ); text-decoration: none; }
 #card.column .col-with a:hover, #card.column .col-with a:focus-visible, #card.column .col-list a:hover, #card.column .col-list a:focus-visible { text-decoration: underline; }
 #card.column .col-list li:focus { outline: none; }
