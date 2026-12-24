@@ -3,7 +3,7 @@
 -- A scene is a place and the people who pick there: St. Pete, Nashville, Asheville. Its page is for
 -- somebody standing in that town wondering what to do tonight, and this week (Justin, VersionControl:
 -- Contemplations/Scene metadata ingestion, 18 Dec 2026: "a focus on near-term calendar"). So the page
--- leads with tonight, and tonight's weather, then tomorrow, then the week's weather, the days ahead, the
+-- leads with the week's weather in one small graph, then tonight, then tomorrow, the days ahead, the
 -- nights that stand every week, and the rooms. What the scene is, in words, comes after all of that
 -- (Justin, #jams-and-events, 20 Dec 2026: "No need for the city description up top - lead with what's up
 -- tonight"); the strip of fourteen days that headed the page is gone ("It's nice to have a visual, but it
@@ -373,13 +373,16 @@ end
 
 -- The NWS's own icon, as a sign: its name says what it draws (forecast.weather.gov/newimages; "n" before it
 -- is the night's). Its picture is not drawn: no reader is sent to another's server for one.
-local SIGNS = { skc = '☀', few = '☀', sct = '⛅', bkn = '☁', ovc = '☁', ra = '🌧', shra = '🌦', hi_shwrs = '🌦',
-	minus_ra = '🌧', ra_fzra = '🌧', fzra = '🌧', raip = '🌧', ip = '🌧', tsra = '⛈', scttsra = '⛈', hi_tsra = '⛈',
-	sn = '❄', ra_sn = '❄', rasn = '❄', snip = '❄', blizzard = '❄', fg = '🌫', hz = '🌫', du = '🌫', fu = '🌫',
-	wind_skc = '💨', wind_few = '💨', wind_sct = '💨', wind_bkn = '💨', wind_ovc = '💨', hot = '☀', cold = '☁' }
-local NIGHT_SIGNS = { skc = '☾', few = '☾' }
+-- Each is written to be drawn in colour (U+FE0F after the ones a font may draw as a letter).
+local SIGNS = { skc = '☀️', few = '☀️', sct = '⛅', bkn = '☁️', ovc = '☁️', ra = '🌧️', shra = '🌦️', hi_shwrs = '🌦️',
+	minus_ra = '🌧️', ra_fzra = '🌧️', fzra = '🌧️', raip = '🌧️', ip = '🌧️', tsra = '⛈️', scttsra = '⛈️', hi_tsra = '⛈️',
+	sn = '❄️', ra_sn = '❄️', rasn = '❄️', snip = '❄️', blizzard = '❄️', fg = '🌫️', hz = '🌫️', du = '🌫️', fu = '🌫️',
+	wind_skc = '💨', wind_few = '💨', wind_sct = '💨', wind_bkn = '💨', wind_ovc = '💨', hot = '☀️', cold = '☁️' }
+local NIGHT_SIGNS = { skc = '🌙', few = '🌙' }
 
+-- "hi_nshwrs" is the night's hi_shwrs: there the "n" is after the "hi_".
 local function oneSign( icon, daytime )
+	icon = icon:gsub( '^hi_n', 'hi_' )
 	local bare = SIGNS[icon] and icon or ( icon:sub( 1, 1 ) == 'n' and SIGNS[icon:sub( 2 )] and icon:sub( 2 ) ) or nil
 	if not bare then return '' end
 	if not daytime and NIGHT_SIGNS[bare] then return NIGHT_SIGNS[bare] end
@@ -406,106 +409,118 @@ local function hazards( file )
 	return div( "pp-scene-hazards", table.concat( lines, ' · ' ) )
 end
 
--- The forecast for one night, in the NWS's own sentences. Tonight's is from now on: this afternoon's and
--- tonight's, or tonight's alone once evening has come. Tomorrow's is its day and its night.
-local function weatherFor( file, now, day, fromNow )
-	local periods, wanted = forecast( file, now ), {}
-	if fromNow then
-		wanted[1] = periods[1]
-		if periods[1] and periods[1].daytime then wanted[2] = periods[2] end
-	else
-		for _, period in ipairs( periods ) do
-			if period.day == day then wanted[#wanted + 1] = period end
+-- The weather for one night, in a line: its signs, its low, the NWS's few words for it, its chance of rain,
+-- and the way to the NWS's own page. It was the NWS's sentences for the day and the night, four lines and
+-- more, until Justin asked for "a much shorter summary with a link" (#jams-and-events, 22 Dec 2026). It is
+-- the night's, since the page is about nights; the day's is in the graph above. A day whose night the
+-- forecast does not reach has its day.
+local function weatherFor( file, now, day )
+	local at
+	for _, period in ipairs( forecast( file, now ) ) do
+		if period.day == day and ( not at or not period.daytime ) then at = period end
+	end
+	if not at then return '' end
+	local s = sign( at.icon, at.daytime )
+	local bits = { ( s ~= '' and s .. ' ' or '' )
+		.. ( at.temp ~= '' and span( "pp-scene-weather-temp", esc( at.temp ) .. '°' ) .. ( at.daytime and ' by day' or ' at night' ) or '' ) }
+	if at.words ~= '' then bits[#bits + 1] = esc( at.words ) end
+	if at.pop and at.pop > 0 then bits[#bits + 1] = '☂ ' .. at.pop .. '%' end
+	bits[#bits + 1] = extlink( file.weather.page, 'forecast' )
+	return div( "pp-scene-weather", table.concat( bits, ' · ' ) )
+end
+
+-- Which of two signs a day is told by, when it has more than one: the one to plan round.
+local WEIGHT = { ['☀️'] = 1, ['🌙'] = 1, ['⛅'] = 2, ['☁️'] = 3, ['💨'] = 4, ['🌫️'] = 5, ['🌦️'] = 6, ['🌧️'] = 7,
+	['❄️'] = 8, ['⛈️'] = 9 }
+local WET, HARD = 6, 8 -- from here up something falls; from here up it is snow or a storm
+
+local function mainSign( period )
+	local best = ''
+	for name in tostring( period and period.icon or '' ):gmatch( '[%a_]+' ) do
+		local s = name ~= 'then' and oneSign( name, period.daytime ) or ''
+		if ( WEIGHT[s] or 0 ) > ( WEIGHT[best] or 0 ) then best = s end
+	end
+	return best
+end
+
+-- One day of the graph, from its day's period and its night's (either may be missing). @return: its signs
+-- (the day's; and the night's too where that is wet after a dry day, or is snow or a storm after rain, so that
+-- a sunny day before a night of rain is not "☀️ 100%", as Asheville's 22 December 2026 was), the higher of
+-- the two chances of rain or nil, and both halves in the NWS's words, which the column says when it is
+-- pointed at.
+local function glanceOf( d )
+	local signs = { mainSign( d.day or d.night ) }
+	if d.day and d.night then
+		local s = mainSign( d.night )
+		local wet, day = WEIGHT[s] or 0, WEIGHT[signs[1]] or 0
+		if wet >= WET and ( day < WET or wet >= HARD and wet > day ) then signs[2] = s end
+	end
+	local rain = math.max( d.day and d.day.pop or 0, d.night and d.night.pop or 0 )
+	local said = {}
+	for _, half in ipairs( { d.day or false, d.night or false } ) do
+		if half then
+			said[#said + 1] = half.name .. ': ' .. half.words
+				.. ( ( half.pop or 0 ) > 0 and ', ' .. half.pop .. '% chance of precipitation' or '' )
 		end
 	end
-	local lines = {}
-	for _, period in ipairs( wanted ) do
-		local s = sign( period.icon, period.daytime )
-		lines[#lines + 1] = div( "pp-scene-weather-line",
-			span( "pp-scene-weather-name", ( s ~= '' and s .. ' ' or '' ) .. esc( period.name ) )
-			.. ' ' .. esc( period.text ~= '' and period.text or period.words ) )
-	end
-	if #lines == 0 then return '' end
-	return div( "pp-scene-weather", table.concat( lines ) )
+	return table.concat( signs ), rain > 0 and rain or nil, table.concat( said, '. ' )
 end
 
-local function whoseWeather( file )
-	local weather = file.weather
-	local said = { 'The ' .. extlink( weather.page, 'National Weather Service' ) .. '\'s forecast' }
-	if weather.where and weather.where ~= '' then said[#said + 1] = ' for ' .. esc( weather.where ) end
-	if weather.issued and weather.issued ~= '' then
-		local day = dayOf( weather.issued )
-		local hh, mm = tostring( weather.issued ):match( ' (%d%d):(%d%d)$' )
-		said[#said + 1] = ', issued ' .. ( hh and clock( hh .. ':' .. mm ) .. ' ' or '' ) .. ( day and dayWords( day ) or '' )
-	end
-	if weather.office and weather.office ~= '' then said[#said + 1] = ' by its office in ' .. esc( weather.office ) end
-	return div( "pp-scene-hint", table.concat( said ) .. '.' )
+-- Where a day's bar begins under the top of the graph and ends above its foot, in tenths of its height.
+local FROM = { [0] = "pp-scene-from--0", "pp-scene-from--1", "pp-scene-from--2", "pp-scene-from--3", "pp-scene-from--4",
+	"pp-scene-from--5", "pp-scene-from--6", "pp-scene-from--7", "pp-scene-from--8", "pp-scene-from--9", "pp-scene-from--10" }
+local TO = { [0] = "pp-scene-to--0", "pp-scene-to--1", "pp-scene-to--2", "pp-scene-to--3", "pp-scene-to--4",
+	"pp-scene-to--5", "pp-scene-to--6", "pp-scene-to--7", "pp-scene-to--8", "pp-scene-to--9", "pp-scene-to--10" }
+
+-- How many tenths down from the week's highest a temperature is.
+local function tenth( temp, highest, lowest )
+	if highest <= lowest then return 5 end
+	return math.floor( ( highest - temp ) / ( highest - lowest ) * 10 + .5 )
 end
 
--- One day's box, from its day's period and its night's (either may be missing): its signs, its words, and
--- its chance of rain, each the day's then the night's, as its high and its low are. A box that took the
--- day's words and the higher of the two chances said "Sunny ☂ 100%" of Asheville's 22 December 2026, a
--- sunny day before a night of rain. A chance is said of the half it belongs to: "100% at night", "40% by
--- day", "40%, 60% at night"; one the two share, or the only half's, as it is. Plain text: the caller
--- escapes it. @return: signs, { words, the night's words where they differ }, rain or nil
-local function skyOf( d )
-	local halves = {}
-	if d.day then halves[#halves + 1] = d.day end
-	if d.night then halves[#halves + 1] = d.night end
-	local signs = {}
-	for _, half in ipairs( halves ) do
-		for name in tostring( half.icon or '' ):gmatch( '[%a_]+' ) do
-			local s = name ~= 'then' and oneSign( name, half.daytime ) or ''
-			if s ~= '' and s ~= signs[#signs] then signs[#signs + 1] = s end
-		end
-	end
-	local words = { ( d.day or d.night ).words }
-	if d.day and d.night and d.night.words ~= '' and d.night.words ~= d.day.words then words[2] = d.night.words end
-	local dayPop = d.day and d.day.pop and d.day.pop > 0 and d.day.pop or nil
-	local nightPop = d.night and d.night.pop and d.night.pop > 0 and d.night.pop or nil
-	local rain
-	if not ( d.day and d.night ) or dayPop == nightPop then
-		rain = ( dayPop or nightPop ) and ( dayPop or nightPop ) .. '%' or nil
-	elseif dayPop and nightPop then
-		rain = dayPop .. '%, ' .. nightPop .. '% at night'
-	elseif nightPop then
-		rain = nightPop .. '% at night'
-	else
-		rain = dayPop .. '% by day'
-	end
-	return table.concat( signs, ' ' ), words, rain
-end
-
--- The week's weather: a box a day, its high and low and its weather in the NWS's few words.
-local function week( file, now )
-	local periods = forecast( file, now )
-	if #periods == 0 then return '' end
-	local days, order = {}, {}
-	for _, period in ipairs( periods ) do
+-- The week's weather, at the head of the page: a column a day, with its signs, a bar from its high to its low
+-- on one scale for the week, and its chance of rain (Justin, #jams-and-events, 22 Dec 2026: "a really simple
+-- wunderground-ish icon graph at the top"). Under it, any warning in force, and whose forecast it is.
+local function glance( file, now )
+	local days, order, highest, lowest = {}, {}, nil, nil
+	for _, period in ipairs( forecast( file, now ) ) do
 		local day = period.day
 		if not days[day] then
 			days[day] = {}
 			order[#order + 1] = day
 		end
 		days[day][period.daytime and 'day' or 'night'] = period
+		local t = tonumber( period.temp )
+		if t then
+			highest, lowest = math.max( highest or t, t ), math.min( lowest or t, t )
+		end
 	end
-	local boxes = {}
+	if #order == 0 or not highest then return '' end
+	local columns = {}
 	for _, day in ipairs( order ) do
 		local d = days[day]
-		local temps = {}
-		if d.day and d.day.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-high", esc( d.day.temp ) .. '°' ) end
-		if d.night and d.night.temp ~= '' then temps[#temps + 1] = span( "pp-scene-sky-low", esc( d.night.temp ) .. '°' ) end
-		local s, words, rain = skyOf( d )
-		local said = {}
-		for _, w in ipairs( words ) do said[#said + 1] = span( "pp-scene-sky-words", esc( w ) ) end
-		boxes[#boxes + 1] = div( classes( "pp-scene-sky", day == now.night and "pp-scene-sky--tonight" ),
-			span( "pp-scene-sky-day", day == now.night and 'TONIGHT' or DAYS[weekday( day )]:sub( 1, 3 ):upper() .. ' ' .. select( 3, civilFromDays( day ) ) )
-			.. span( "pp-scene-sky-sign", s ~= '' and s or '·' )
-			.. span( "pp-scene-sky-temps", table.concat( temps, ' ' ) )
-			.. table.concat( said )
-			.. ( rain and span( "pp-scene-sky-pop", '☂ ' .. rain ) or '' ) )
+		local high, low = d.day and tonumber( d.day.temp ), d.night and tonumber( d.night.temp )
+		local signs, rain, said = glanceOf( d )
+		local bar = ''
+		if high or low then
+			local top, foot = tenth( high or low, highest, lowest ), tenth( low or high, highest, lowest )
+			if foot < top then top, foot = foot, top end -- a night warmer than its day
+			bar = span( classes( "pp-scene-glance-bar", FROM[top], TO[10 - foot] ),
+				( high and span( "pp-scene-glance-high", high .. '°' ) or '' )
+				.. ( low and span( "pp-scene-glance-low", low .. '°' ) or '' ) )
+		end
+		columns[#columns + 1] = '<div class="' .. classes( "pp-scene-glance-day", day == now.night and "pp-scene-glance-day--tonight" )
+			.. '" title="' .. esc( said ) .. '">'
+			.. span( "pp-scene-glance-name", DAYS[weekday( day )]:sub( 1, 3 ) .. ' ' .. select( 3, civilFromDays( day ) ) )
+			.. span( "pp-scene-glance-sign", signs ~= '' and signs or '·' )
+			.. span( "pp-scene-glance-range", bar )
+			.. span( "pp-scene-glance-rain", rain and '☂ ' .. rain .. '%' or '' )
+			.. '</div>'
 	end
-	return '\n== The week\'s weather ==\n' .. div( "pp-scene-skies", table.concat( boxes ) ) .. hazards( file ) .. whoseWeather( file )
+	local hh, mm = tostring( file.weather.issued or '' ):match( ' (%d%d):(%d%d)$' )
+	return hazards( file ) .. div( "pp-scene-glance", table.concat( columns ) )
+		.. div( "pp-scene-glance-whose", extlink( file.weather.page, 'National Weather Service' )
+			.. ( hh and ', ' .. clock( hh .. ':' .. mm ) or '' ) )
 end
 
 ---------------------------------------------------------------------------------------------------------
@@ -596,7 +611,7 @@ local function oneNight( frame, file, now, offset )
 		out[#out + 1] = div( classes( "pp-scene-aside", "pp-scene-now" ),
 			'It\'s ' .. dayWords( now.day ) .. ', the small hours: tonight lasts until three.' )
 	end
-	out[#out + 1] = weatherFor( file, now, day, offset == 0 )
+	out[#out + 1] = weatherFor( file, now, day )
 	if #on == 0 then
 		out[#out + 1] = div( "pp-scene-note", offset == 0
 			and 'Nothing on the calendars we read for tonight. That is not the same as nothing on: see the rooms below.'
@@ -908,9 +923,9 @@ function p.page( frame )
 				.. 'Nothing is shown for tonight until [[PickiPedia:Scene Dumb|the Scene Dumb]] reads them again.' )
 		else
 			local days = math.max( 1, math.min( tonumber( args.days ) or 14, left ) )
+			out[#out + 1] = glance( file, now )
 			out[#out + 1] = oneNight( frame, file, now, 0 )
 			if days > 1 then out[#out + 1] = oneNight( frame, file, now, 1 ) end
-			out[#out + 1] = week( file, now )
 			out[#out + 1] = ahead( file, now, days )
 		end
 		out[#out + 1] = standing( file, now )
@@ -959,7 +974,7 @@ end
 
 -- For the tests, and for anything that wants the arithmetic.
 p._tally = tally
-p._skyOf = skyOf
+p._glanceOf, p._tenth = glanceOf, tenth
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,
 	weekday, offsetAt, nowIn, clock
 
