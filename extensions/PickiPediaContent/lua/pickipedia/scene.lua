@@ -3,7 +3,7 @@
 -- A scene is a place and the people who pick there: St. Pete, Nashville, Asheville. Its page is for
 -- somebody standing in that town wondering what to do tonight, and this week (Justin, VersionControl:
 -- Contemplations/Scene metadata ingestion, 18 Dec 2026: "a focus on near-term calendar"). So the page
--- leads with the week's weather in one small graph, then tonight, then tomorrow, the days ahead, the
+-- leads with the week's weather in one small row, then tonight, then tomorrow, the days ahead, the
 -- nights that stand every week, and the rooms. What the scene is, in words, comes after all of that
 -- (Justin, #jams-and-events, 20 Dec 2026: "No need for the city description up top - lead with what's up
 -- tonight"); the strip of fourteen days that headed the page is gone ("It's nice to have a visual, but it
@@ -399,21 +399,31 @@ local function sign( icon, daytime )
 	return table.concat( signs, ' ' )
 end
 
+-- The watches and warnings in force. The NWS's statements and advisories are left to its own page (Justin,
+-- #jams-and-events, 24 Dec 2026: "No need for weather statements, but if there's a watch or warning, that's
+-- fine"): St. Pete's page wore a Rip Current Statement most of that week.
+local function isAlert( name )
+	return name:find( '%f[%a]Watch%f[%A]' ) ~= nil or name:find( '%f[%a]Warning%f[%A]' ) ~= nil
+end
+
 local function hazards( file )
 	local weather = file.weather
 	local lines = {}
 	for _, hazard in ipairs( list( weather and weather.hazards ) ) do
-		lines[#lines + 1] = span( "pp-nowrap", '⚠ ' .. extlink( hazard[2], esc( hazard[1] ) ) )
+		local name = tostring( hazard[1] or '' )
+		if isAlert( name ) then
+			lines[#lines + 1] = span( "pp-nowrap", '⚠ ' .. extlink( hazard[2], esc( name ) ) )
+		end
 	end
 	if #lines == 0 then return '' end
 	return div( "pp-scene-hazards", table.concat( lines, ' · ' ) )
 end
 
--- The weather for one night, in a line: its signs, its low, the NWS's few words for it, its chance of rain,
--- and the way to the NWS's own page. It was the NWS's sentences for the day and the night, four lines and
--- more, until Justin asked for "a much shorter summary with a link" (#jams-and-events, 22 Dec 2026). It is
--- the night's, since the page is about nights; the day's is in the graph above. A day whose night the
--- forecast does not reach has its day.
+-- The weather for one night, in a line: its signs, its low, the NWS's few words for it, its chance of rain.
+-- It stands under Tonight, under Tomorrow, and on each of the days ahead that the forecast reaches (Justin,
+-- #jams-and-events, 24 Dec 2026: "I like the really brief statement for Today and Tomorrow - you can also add
+-- those to the days ahead"). It is the night's, since the page is about nights; a day whose night the forecast
+-- does not reach has its day. The way to the NWS's own page is in the row at the head of the page, once.
 local function weatherFor( file, now, day )
 	local at
 	for _, period in ipairs( forecast( file, now ) ) do
@@ -421,11 +431,15 @@ local function weatherFor( file, now, day )
 	end
 	if not at then return '' end
 	local s = sign( at.icon, at.daytime )
-	local bits = { ( s ~= '' and s .. ' ' or '' )
-		.. ( at.temp ~= '' and span( "pp-scene-weather-temp", esc( at.temp ) .. '°' ) .. ( at.daytime and ' by day' or ' at night' ) or '' ) }
+	local bits = {}
+	if at.temp ~= '' then
+		bits[1] = ( s ~= '' and s .. ' ' or '' ) .. span( "pp-scene-weather-temp", esc( at.temp ) .. '°' )
+			.. ( at.daytime and ' by day' or ' at night' )
+	elseif s ~= '' then
+		bits[1] = s
+	end
 	if at.words ~= '' then bits[#bits + 1] = esc( at.words ) end
 	if at.pop and at.pop > 0 then bits[#bits + 1] = '☂ ' .. at.pop .. '%' end
-	bits[#bits + 1] = extlink( file.weather.page, 'forecast' )
 	return div( "pp-scene-weather", table.concat( bits, ' · ' ) )
 end
 
@@ -443,10 +457,10 @@ local function mainSign( period )
 	return best
 end
 
--- One day of the graph, from its day's period and its night's (either may be missing). @return: its signs
+-- One day of the row, from its day's period and its night's (either may be missing). @return: its signs
 -- (the day's; and the night's too where that is wet after a dry day, or is snow or a storm after rain, so that
 -- a sunny day before a night of rain is not "☀️ 100%", as Asheville's 22 December 2026 was), the higher of
--- the two chances of rain or nil, and both halves in the NWS's words, which the column says when it is
+-- the two chances of rain or nil, and both halves in the NWS's words, which the day says when it is
 -- pointed at.
 local function glanceOf( d )
 	local signs = { mainSign( d.day or d.night ) }
@@ -466,23 +480,12 @@ local function glanceOf( d )
 	return table.concat( signs ), rain > 0 and rain or nil, table.concat( said, '. ' )
 end
 
--- Where a day's bar begins under the top of the graph and ends above its foot, in tenths of its height.
-local FROM = { [0] = "pp-scene-from--0", "pp-scene-from--1", "pp-scene-from--2", "pp-scene-from--3", "pp-scene-from--4",
-	"pp-scene-from--5", "pp-scene-from--6", "pp-scene-from--7", "pp-scene-from--8", "pp-scene-from--9", "pp-scene-from--10" }
-local TO = { [0] = "pp-scene-to--0", "pp-scene-to--1", "pp-scene-to--2", "pp-scene-to--3", "pp-scene-to--4",
-	"pp-scene-to--5", "pp-scene-to--6", "pp-scene-to--7", "pp-scene-to--8", "pp-scene-to--9", "pp-scene-to--10" }
-
--- How many tenths down from the week's highest a temperature is.
-local function tenth( temp, highest, lowest )
-	if highest <= lowest then return 5 end
-	return math.floor( ( highest - temp ) / ( highest - lowest ) * 10 + .5 )
-end
-
--- The week's weather, at the head of the page: a column a day, with its signs, a bar from its high to its low
--- on one scale for the week, and its chance of rain (Justin, #jams-and-events, 22 Dec 2026: "a really simple
--- wunderground-ish icon graph at the top"). Under it, any warning in force, and whose forecast it is.
+-- The week's weather, at the head of the page, in one small row: a day's name and signs, its high and its low,
+-- its chance of rain, and at the end the way to the NWS's own page. For two days it was a graph, with a bar a
+-- day (Justin, #jams-and-events, 24 Dec 2026: "I want it to be a tiny bit of advice; we're not making a
+-- weather page here ... make this a sleek little row ... just high, low, and precip %").
 local function glance( file, now )
-	local days, order, highest, lowest = {}, {}, nil, nil
+	local days, order = {}, {}
 	for _, period in ipairs( forecast( file, now ) ) do
 		local day = period.day
 		if not days[day] then
@@ -490,37 +493,25 @@ local function glance( file, now )
 			order[#order + 1] = day
 		end
 		days[day][period.daytime and 'day' or 'night'] = period
-		local t = tonumber( period.temp )
-		if t then
-			highest, lowest = math.max( highest or t, t ), math.min( lowest or t, t )
-		end
 	end
-	if #order == 0 or not highest then return '' end
-	local columns = {}
+	if #order == 0 then return '' end
+	local cells = {}
 	for _, day in ipairs( order ) do
 		local d = days[day]
 		local high, low = d.day and tonumber( d.day.temp ), d.night and tonumber( d.night.temp )
 		local signs, rain, said = glanceOf( d )
-		local bar = ''
-		if high or low then
-			local top, foot = tenth( high or low, highest, lowest ), tenth( low or high, highest, lowest )
-			if foot < top then top, foot = foot, top end -- a night warmer than its day
-			bar = span( classes( "pp-scene-glance-bar", FROM[top], TO[10 - foot] ),
-				( high and span( "pp-scene-glance-high", high .. '°' ) or '' )
-				.. ( low and span( "pp-scene-glance-low", low .. '°' ) or '' ) )
-		end
-		columns[#columns + 1] = '<div class="' .. classes( "pp-scene-glance-day", day == now.night and "pp-scene-glance-day--tonight" )
+		local temps = {}
+		if high then temps[#temps + 1] = span( "pp-scene-glance-high", high .. '°' ) end
+		if low then temps[#temps + 1] = span( "pp-scene-glance-low", low .. '°' ) end
+		cells[#cells + 1] = '<div class="' .. classes( "pp-scene-glance-day", day == now.night and "pp-scene-glance-day--tonight" )
 			.. '" title="' .. esc( said ) .. '">'
-			.. span( "pp-scene-glance-name", DAYS[weekday( day )]:sub( 1, 3 ) .. ' ' .. select( 3, civilFromDays( day ) ) )
-			.. span( "pp-scene-glance-sign", signs ~= '' and signs or '·' )
-			.. span( "pp-scene-glance-range", bar )
-			.. span( "pp-scene-glance-rain", rain and '☂ ' .. rain .. '%' or '' )
+			.. span( "pp-nowrap", span( "pp-scene-glance-name", DAYS[weekday( day )]:sub( 1, 3 ) ) .. ' ' .. signs ) .. ' '
+			.. span( "pp-nowrap", table.concat( temps, ' ' ) )
+			.. ( rain and ' ' .. span( classes( "pp-nowrap", "pp-scene-glance-rain" ), '☂' .. rain .. '%' ) or '' )
 			.. '</div>'
 	end
-	local hh, mm = tostring( file.weather.issued or '' ):match( ' (%d%d):(%d%d)$' )
-	return hazards( file ) .. div( "pp-scene-glance", table.concat( columns ) )
-		.. div( "pp-scene-glance-whose", extlink( file.weather.page, 'National Weather Service' )
-			.. ( hh and ', ' .. clock( hh .. ':' .. mm ) or '' ) )
+	return hazards( file ) .. div( "pp-scene-glance", div( "pp-scene-glance-days", table.concat( cells ) )
+		.. div( "pp-scene-glance-whose", extlink( file.weather.page, 'Weather Service' ) ) )
 end
 
 ---------------------------------------------------------------------------------------------------------
@@ -638,6 +629,7 @@ local function ahead( file, now, days )
 				.. div( "pp-scene-card-head",
 					span( "pp-scene-card-day", dayWords( day ) )
 					.. kicker( plural( #on, 'event' ) ) )
+				.. weatherFor( file, now, day )
 				.. table.concat( lines ) )
 		end
 	end
@@ -974,7 +966,7 @@ end
 
 -- For the tests, and for anything that wants the arithmetic.
 p._tally = tally
-p._glanceOf, p._tenth = glanceOf, tenth
+p._glanceOf, p._isAlert = glanceOf, isAlert
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,
 	weekday, offsetAt, nowIn, clock
 

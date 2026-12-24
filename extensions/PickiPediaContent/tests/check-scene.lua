@@ -79,7 +79,7 @@ check( "one is said as one", scene._tally( { fs = 1 } ):find( '"1 Full show"', 1
 check( "nothing, or not a table, is nothing", scene._tally( {} ) .. scene._tally( nil ), '' )
 check( "no Full record where there are none", t:find( 'pp-scene-mark--fr', 1, true ), nil )
 
-print( "\nA day of the weather graph:" )
+print( "\nA day of the weather row:" )
 -- Asheville, 22 December 2026, as the NWS gave it on the 20th: a sunny day, then a night of rain.
 local sunny = { name = 'Tuesday', words = 'Sunny', icon = 'few', daytime = true }
 local wet = { name = 'Tuesday Night', words = 'Rain Likely then Rain', icon = 'nra then nra', daytime = false, pop = 100 }
@@ -100,9 +100,13 @@ check( "the night's showers, as the NWS names their icon", ( scene._glanceOf( { 
 local moon, none = scene._glanceOf( { night = { name = 'Tonight', words = 'Clear', icon = 'nskc', daytime = false } } )
 check( "a night alone: the moon", moon, '🌙' )
 check( "and no rain is no rain", none, nil )
-check( "the week's highest is at the top", scene._tenth( 77, 77, 46 ), 0 )
-check( "its lowest at the foot", scene._tenth( 46, 77, 46 ), 10 )
-check( "a week of one temperature is in the middle", scene._tenth( 60, 60, 60 ), 5 )
+
+print( "\nWhat is in force, said only where it is a watch or a warning:" )
+check( "a statement is not", scene._isAlert( 'Rip Current Statement' ), false )
+check( "nor an advisory", scene._isAlert( 'Small Craft Advisory' ), false )
+check( "a watch is", scene._isAlert( 'Flood Watch' ), true )
+check( "a warning is", scene._isAlert( 'Tornado Warning' ), true )
+check( "a name that only holds the letters is not", scene._isAlert( 'Watching Brief' ), false )
 
 if failures > 0 then
 	print( "\n" .. failures .. " failed" )

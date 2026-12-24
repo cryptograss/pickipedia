@@ -540,11 +540,17 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	background: #6b6560;
 }
 
-/* The weather: a line under Tonight and under Tomorrow, and at the head of the page the week's, a column a
-   day: its name, its signs, a bar from its high to its low on the week's scale, its chance of rain. */
+/* The weather: a line under Tonight, under Tomorrow and on a day ahead, and at the head of the page the week's,
+   in one small row: a day's name and sign, its high and low, its chance of rain. */
 .pp-scene-weather {
 	margin: 0 0 .5em;
 	color: var( --scene-soft );
+}
+
+.pp-scene-card .pp-scene-weather {
+	margin-bottom: .3em;
+	font-size: .85em;
+	line-height: 1.35;
 }
 
 .pp-scene-weather-temp {
@@ -552,113 +558,68 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	color: var( --scene-ink );
 }
 
+/* The days keep one row, each on one line where the page is wide and folded in its own column where it is not;
+   the link stands at the row's end, or under it on a phone. */
 .pp-scene-glance {
 	display: flex;
-	max-width: 46em;
-	margin: .5em 0 .2em;
-	text-align: center;
-	line-height: 1.3;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 1em;
+	margin: .2em 0 .4em;
+	font-size: .85em;
+	line-height: 1.35;
+}
+
+.pp-scene-glance-days {
+	display: flex;
+	flex: 0 1 auto;
+	gap: 1.4em;
 }
 
 .pp-scene-glance-day {
-	flex: 1 1 0;
-	min-width: 0;
-	padding: .3em 0;
-	border-top: 3px solid var( --scene-line );
+	flex: 0 1 auto;
+	text-align: center;
+	color: var( --scene-soft );
 }
 
-.pp-scene-glance-day--tonight {
-	border-top-color: var( --scene-rust );
+@media ( max-width: 60em ) {
+	.pp-scene-glance-days {
+		flex: 1 1 100%;
+		gap: .4em;
+	}
+
+	.pp-scene-glance-day {
+		flex: 1 1 0;
+		min-width: 0;
+	}
 }
 
 .pp-scene-glance-name {
-	display: block;
-	font: 600 .75em/1.5 var( --scene-mono );
+	font: 600 .9em/1 var( --scene-mono );
 	color: var( --scene-muted );
-	white-space: nowrap;
 }
 
-.pp-scene-glance-sign {
-	display: block;
-	font-size: 1.35em;
-	line-height: 1.4;
-	white-space: nowrap;
-}
-
-/* The scale: its padding is the room the highest high and the lowest low have for their figures. */
-.pp-scene-glance-range {
-	display: block;
-	position: relative;
-	height: 3.6em;
-	margin: 1.4em 0;
-}
-
-.pp-scene-glance-bar {
-	position: absolute;
-	left: 50%;
-	width: .5em;
-	min-height: .5em;
-	margin-left: -.25em;
-	border-radius: .25em;
-	background: var( --scene-rust );
-}
-
-.pp-scene-glance-high,
-.pp-scene-glance-low {
-	position: absolute;
-	left: 50%;
-	width: 3em;
-	margin-left: -1.5em;
-	font-size: .9em;
+.pp-scene-glance-day--tonight .pp-scene-glance-name {
+	color: var( --scene-rust );
 }
 
 .pp-scene-glance-high {
-	bottom: 100%;
 	font-weight: 700;
 	color: var( --scene-ink );
 }
 
 .pp-scene-glance-low {
-	top: 100%;
 	color: var( --scene-soft );
 }
 
 .pp-scene-glance-rain {
-	display: block;
-	min-height: 1.3em;
-	font-size: .85em;
 	color: var( --scene-ink );
-	white-space: nowrap;
 }
 
 .pp-scene-glance-whose {
-	font-size: .82em;
+	font-size: .95em;
 	color: var( --scene-muted );
 }
-
-.pp-scene-from--0 { top: 0%; }
-.pp-scene-from--1 { top: 10%; }
-.pp-scene-from--2 { top: 20%; }
-.pp-scene-from--3 { top: 30%; }
-.pp-scene-from--4 { top: 40%; }
-.pp-scene-from--5 { top: 50%; }
-.pp-scene-from--6 { top: 60%; }
-.pp-scene-from--7 { top: 70%; }
-.pp-scene-from--8 { top: 80%; }
-.pp-scene-from--9 { top: 90%; }
-.pp-scene-from--10 { top: 100%; }
-
-.pp-scene-to--0 { bottom: 0%; }
-.pp-scene-to--1 { bottom: 10%; }
-.pp-scene-to--2 { bottom: 20%; }
-.pp-scene-to--3 { bottom: 30%; }
-.pp-scene-to--4 { bottom: 40%; }
-.pp-scene-to--5 { bottom: 50%; }
-.pp-scene-to--6 { bottom: 60%; }
-.pp-scene-to--7 { bottom: 70%; }
-.pp-scene-to--8 { bottom: 80%; }
-.pp-scene-to--9 { bottom: 90%; }
-.pp-scene-to--10 { bottom: 100%; }
 
 .pp-scene-hazards {
 	margin: 0 0 .3em;

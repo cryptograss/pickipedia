@@ -104,6 +104,19 @@ keep everything please
 """
 
 
+def test_a_calendars_line_that_calls_itself_an_open_mic_or_a_jam_is_one():
+    # As the three scenes' calendars wrote them, 24 Dec 2026.
+    for title in ("Open mic with Delaran", "Hanah Selby open mic", "Sober Open Mic", "Open-Mic", "Open Jam Mic Night"):
+        assert sd.kind_of(title) == "open mic", title
+    for title in ("Open Jam", "Jake's Open Jam", "Cajun Jam", "Rudy's Jazz Jam", "Jazz Jam Sundays | Celebrating 3 years!",
+                  "Open Electric Jam ft. the King Street House Band", "Live Bluegrass Weekly Jam with host Fil Pate",
+                  "NYE at Leveller with an Old-Time Jam, toast, and pickle drop! Open late."):
+        assert sd.kind_of(title) == "jam", title
+    for title in ("One Weird World West Super Jam", "Easy Green Jams", "Pearl Jam Tribute", "Songteller Sessions",
+                  "Mike and the Mechanics", "Opening Night", "live music", ""):
+        assert sd.kind_of(title) == "show", title
+
+
 def test_a_templates_parameters_are_read_from_the_source():
     calls = sd.template_calls(PAGE, ["Venue"])
     assert len(calls) == 1
