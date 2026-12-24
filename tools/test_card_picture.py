@@ -1,11 +1,19 @@
 """Tests for card_picture.py: a card as the picture a shared link carries."""
 import hashlib
+import http.client
 import os
 import shutil
-import struct
+import signal
+import socket
+import subprocess
 import sys
-import zlib
+import threading
+import time
+import urllib.parse
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 import card_picture as cp  # noqa: E402
@@ -66,117 +74,6 @@ def test_its_type_is_stood_in_for_by_liberation_serif_and_its_labels_keep_their_
     assert '.cc-lab' in root.find(f'.//{SVG}style').text
 
 
-def ink(cmd, input, check, timeout):
-    """rsvg-convert's part, in a PNG written by hand: the branches agent may have no Pillow, as the build may not."""
-    def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-    with open(cmd[cmd.index('--output') + 1], 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 1, 8, 2, 0, 0, 0))
-                + chunk(b'IDAT', zlib.compress(b'\0' + b'\xfc' * 6)) + chunk(b'IEND', b''))
-
-
-class Made:
-    """A build's --out with a card for each key, and the cache that outlives it."""
-    def __init__(self, tmp, words):
-        self.out, self.cache = str(tmp / 'out'), str(tmp / 'cache')
-        shutil.rmtree(self.out, ignore_errors=True)
-        os.makedirs(os.path.join(self.out, 'cards'))
-        self.todo, self.drawn = [], []
-        for key, word in words.items():
-            card = 'cards/' + hashlib.md5(key.encode()).hexdigest() + '.html'
-            with open(os.path.join(self.out, card), 'w') as f:
-                f.write(CARD.replace('Kyle Tuttle</text>', word + '</text>'))
-            self.todo.append([key, card])
-
-    def draw(self, budget=100, today='2026-12-24', fetch=None, clock=None):
-        def run(cmd, input, check, timeout):
-            self.drawn.append(input.decode())
-            ink(cmd, input, check, timeout)
-        got = fetch or type('F', (), {'missed': 0, '__call__': lambda s, href: None})()
-        return cp.pictures(self.todo, self.out, self.cache, got, budget, today, run=run,
-                           **({'clock': clock} if clock else {}))
-
-
-def test_a_card_is_drawn_once_and_again_only_when_it_changes(tmp_path):
-    first = Made(tmp_path, {'p:A': 'one', 'p:B': 'two'})
-    named, drawn, waiting = first.draw()
-    assert (sorted(named), drawn, waiting) == (['p:A', 'p:B'], 2, 0)
-    assert os.path.exists(os.path.join(first.out, 'cards', named['p:A']))
-    again = Made(tmp_path, {'p:A': 'one', 'p:B': 'two, now'})
-    assert again.draw()[1:] == (1, 0)
-    assert 'two, now' in again.drawn[0]
-
-
-def test_what_only_a_pointer_sees_changing_draws_nothing_again(tmp_path):
-    Made(tmp_path, {'p:A': 'one'}).draw()
-    b = Made(tmp_path, {'p:A': 'one'})
-    path = os.path.join(b.out, b.todo[0][1])
-    with open(path) as f:
-        html = f.read()
-    with open(path, 'w') as f:
-        f.write(html.replace('led by Kyle Tuttle', 'led by nobody'))
-    assert b.draw()[1:] == (0, 0)
-
-
-def test_out_of_time_the_new_ones_go_first_and_a_changed_one_keeps_the_picture_it_had(tmp_path):
-    Made(tmp_path, {'p:A': 'one'}).draw()
-    b = Made(tmp_path, {'p:A': 'one, now', 'p:B': 'two', 'p:C': 'three'})
-    ticks = iter([0, 0, 5, 20, 20, 20])                              # B, then no time for C or A
-    named, drawn, waiting = b.draw(budget=10, clock=lambda: next(ticks))
-    assert (drawn, waiting) == (2, 1)
-    assert sorted(named) == ['p:A', 'p:B', 'p:C']
-    assert 'one, now' not in ''.join(b.drawn)
-    c = Made(tmp_path, {'p:A': 'one, now', 'p:B': 'two', 'p:C': 'three'})
-    assert c.draw()[1:] == (1, 0)                                     # the next build has it
-
-
-def test_a_picture_short_of_a_photo_is_tried_again_another_day(tmp_path):
-    fetch_ = cp.fetcher('https://pickipedia.xyz/', str(tmp_path / 'photos'), opener=lambda r, timeout: (_ for _ in ()).throw(OSError('offline')))
-    assert Made(tmp_path, {'p:A': 'one'}).draw(fetch=fetch_)[1] == 1
-    asked = []
-
-    def opener(request, timeout):
-        asked.append(request.full_url)
-        raise OSError('offline')
-    for day, times in (('2026-12-24', 0), ('2026-12-25', 1)):
-        Made(tmp_path, {'p:A': 'one'}).draw(today=day, fetch=cp.fetcher('https://pickipedia.xyz/', str(tmp_path / 'photos'), opener=opener))
-        assert len(asked) == times
-
-
-def test_a_picture_nothing_asks_for_goes_but_not_at_once(tmp_path):
-    Made(tmp_path, {'p:A': 'one', 'p:B': 'two'}).draw(today='2026-12-01')
-    kept = tmp_path / 'cache' / 'kept'
-    Made(tmp_path, {'p:A': 'one'}).draw(today='2026-12-10')
-    assert len(os.listdir(kept)) == 2
-    Made(tmp_path, {'p:A': 'one'}).draw(today='2026-12-24')
-    assert len(os.listdir(kept)) == 1
-
-
-def test_a_kept_picture_keeps_its_time_so_an_rsync_sends_it_once(tmp_path):
-    a = Made(tmp_path, {'p:A': 'one'})
-    name = a.draw()[0]['p:A']
-    os.utime(tmp_path / 'cache' / 'kept' / name, (1000, 1000))
-    b = Made(tmp_path, {'p:A': 'one'})
-    b.draw()
-    assert os.path.getmtime(os.path.join(b.out, 'cards', name)) == 1000
-
-
-def test_a_thin_line_keeps_its_colour_in_the_small_file(tmp_path):
-    # Gold means a Permanent track and nothing else: it can't come out tan because there is little of it.
-    image = __import__('pytest').importorskip('PIL.Image')
-
-    def busy(cmd, input, check, timeout):
-        im = image.new('RGB', (1200, 630), '#fcfcfb')
-        im.paste(image.effect_noise((200, 200), 90).convert('RGB'), (500, 200))          # a photo's worth of other colours
-        im.paste('#eda100', (100, 100, 400, 103))
-        im.save(cmd[cmd.index('--output') + 1], format='PNG')
-    cp.draw('<svg/>', str(tmp_path / 'a.png'), run=busy)
-    with image.open(tmp_path / 'a.png') as im:
-        assert im.mode == 'P'
-        r, g, b = im.convert('RGB').getpixel((200, 101))
-    assert abs(r - 0xed) + abs(g - 0xa1) + abs(b) < 40
-
-
 def test_a_song_cut_more_than_once_is_pictured_by_its_first_drawing():
     two = CARD + CARD.replace('Kyle Tuttle', 'Somebody Else')
     assert cp.svg_of(two) == cp.svg_of(CARD)
@@ -184,21 +81,131 @@ def test_a_song_cut_more_than_once_is_pictured_by_its_first_drawing():
     assert cp.svg_of(inside) == inside[5:-6]
 
 
-def test_only_the_wikis_files_and_archive_orgs_covers_are_fetched(tmp_path):
+def test_only_the_wikis_files_and_archive_orgs_covers_are_fetched_and_each_once(tmp_path):
     asked = []
+
+    class Photo:
+        headers = type('H', (), {'get_content_type': staticmethod(lambda: 'image/jpeg')})
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *a: None
+        read = lambda self, n: b'\xff\xd8\njpeg'
 
     def opener(request, timeout):
         asked.append(request.full_url)
-        raise OSError('offline')
+        if 'gone' in request.full_url:
+            raise OSError('offline')
+        return Photo()
 
     fetch_ = cp.fetcher('https://pickipedia.xyz/', str(tmp_path), opener=opener)
     assert fetch_('https://elsewhere.example/x.jpg') is None
     assert fetch_('http://iiif.archive.org/x.jpg') is None
-    assert fetch_('/images/a.jpg') is None                            # tried, and it said why
-    assert fetch_('/images/a.jpg') is None                            # and isn't tried twice in a build
+    assert fetch_('/images/gone.jpg') is None
+    for _ in (1, 2):
+        assert fetch_('/images/a.jpg') == (b'\xff\xd8\njpeg', 'image/jpeg')     # the second time from what was kept, whole
     fetch_('https://iiif.archive.org/image/iiif/3/x.jpg')
-    assert asked == ['https://pickipedia.xyz/images/a.jpg', 'https://iiif.archive.org/image/iiif/3/x.jpg']
-    assert fetch_.missed == 3
-    for n in 'bcdef':                                                 # a site that doesn't answer is left be after three
-        fetch_(f'/images/{n}.jpg')
-    assert [u for u in asked if 'pickipedia' in u] == [f'https://pickipedia.xyz/images/{n}.jpg' for n in 'abc']
+    assert asked == ['https://pickipedia.xyz/images/gone.jpg', 'https://pickipedia.xyz/images/a.jpg', 'https://iiif.archive.org/image/iiif/3/x.jpg']
+
+
+def test_a_photo_that_is_slow_is_not_waited_for_and_one_that_is_not_there_is_not_late():
+    held = threading.Event()
+
+    def slow(href):
+        held.wait(10)
+    svg = cp.svg_of(CARD)
+    assert cp.photos(svg, slow, patience=0.05) == ({}, True)
+    held.set()
+    assert cp.photos(svg, lambda href: None) == ({}, False)
+    got, late = cp.photos(svg, fetch)
+    assert list(got) == ['/index.php?title=Special:Redirect/file/Dees.jpg&width=304'] and not late
+
+
+# assets/connectome/picture.php, as a link's reader meets it: PHP's own server, on a tree as deployed.
+
+PNG = b'\x89PNG\r\n\x1a\n'
+
+
+@pytest.fixture
+def site(tmp_path):
+    """The address of picture.php, and the folder its drawing writes a line in each time it is run. rsvg-convert is a
+    stand-in: the branches agent may have none."""
+    if not shutil.which('php'):
+        pytest.skip('no php')
+    tools = os.path.dirname(os.path.abspath(cp.__file__))
+    here = tmp_path / 'www' / 'assets' / 'connectome'
+    (here / 'cards').mkdir(parents=True)
+    (tmp_path / 'www' / 'tools').symlink_to(tools)
+    shutil.copy(os.path.join(tools, '..', 'assets', 'connectome', 'picture.php'), here)
+    name = hashlib.md5(b'Song:Victory').hexdigest() + '.html'
+    (here / 'cards' / name).write_text(CARD.replace('<image href="/index.php', '<image href="https://elsewhere.example/index.php'))
+    (tmp_path / 'bin').mkdir()
+    rsvg = tmp_path / 'bin' / 'rsvg-convert'
+    rsvg.write_text(f"""#!/bin/sh
+echo drawn >> '{tmp_path}/runs'
+[ -e '{tmp_path}/broken' ] && exit 1
+while [ $# -gt 1 ]; do [ "$1" = --output ] && printf '\\211PNG\\r\\n\\032\\n' > "$2"; shift; done
+""")
+    rsvg.chmod(0o755)
+    (tmp_path / 'tmp').mkdir()
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    env = dict(os.environ, PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", TMPDIR=str(tmp_path / 'tmp'), PHP_CLI_SERVER_WORKERS='4')
+    php = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', '-t', str(tmp_path / 'www')], env=env,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(100):
+        try:
+            socket.create_connection(('127.0.0.1', port), 1).close()
+            break
+        except OSError:
+            time.sleep(0.05)
+
+    def ask(of):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+        c.request('GET', '/assets/connectome/picture.php?' + urllib.parse.urlencode({'of': of}))
+        r = c.getresponse()
+        return r.status, r.getheader('Location') or r.getheader('Content-Type'), r.read()
+    yield ask, tmp_path
+    os.killpg(php.pid, signal.SIGTERM)
+    php.wait()
+
+
+def runs(tmp):
+    return len((tmp / 'runs').read_text().split()) if (tmp / 'runs').exists() else 0
+
+
+def test_a_shared_links_picture_is_drawn_once_and_kept(site):
+    ask, tmp = site
+    with ThreadPoolExecutor(6) as pool:                               # six readers at once, as a link in a busy chat gets
+        got = list(pool.map(ask, ['s:Victory'] * 6))
+    assert {g[:2] for g in got} == {(200, 'image/png')} and all(g[2] == PNG for g in got)
+    assert runs(tmp) <= 2                                             # two may start before either is done; no more
+    before = runs(tmp)
+    assert ask('s:Victory')[0] == 200 and runs(tmp) == before
+
+
+def test_a_name_nobody_has_and_a_drawing_that_fails_get_the_oracles_picture(site):
+    ask, tmp = site
+    oracle = (302, '/rabbithole/cards/oracle.png')
+    for of in ('s:Nothing', 's:../../../secret', '--help', "s:'; touch pwned; '", '', 'x' * 400, 's:\x00', 's:\n'):
+        assert ask(of)[:2] == oracle, of
+    assert runs(tmp) == 0
+    (tmp / 'broken').touch()
+    assert ask('s:Victory')[:2] == oracle
+
+
+def test_a_picture_a_day_old_is_drawn_again_and_stands_where_that_fails(site):
+    ask, tmp = site
+    assert ask('s:Victory')[0] == 200 and runs(tmp) == 1
+    kept, = (tmp / 'tmp' / 'bacon-pictures' / 'drawn').glob('*.png')
+    os.utime(kept, (time.time() - 90000,) * 2)
+    (tmp / 'broken').touch()
+    assert ask('s:Victory') == (200, 'image/png', PNG) and runs(tmp) == 2
+    (tmp / 'broken').unlink()
+    assert ask('s:Victory')[0] == 200 and runs(tmp) == 3
+    assert ask('s:Victory')[0] == 200 and runs(tmp) == 3
+
+
+def test_what_it_copies_to_run_elsewhere_is_all_it_needs():
+    names = subprocess.run([sys.executable, '-I', '-B', cp.__file__, '--imports'], capture_output=True, text=True, check=True).stdout.split()
+    assert {'card_picture.py', 'card_store.py', 'connectome_card.py', 'connectome_graph.py'} <= set(names)
+    assert not [n for n in names if n.startswith('test_')]

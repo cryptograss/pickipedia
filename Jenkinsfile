@@ -494,36 +494,10 @@ REQS
                         # pages write, from releases.json. A chain that doesn't answer leaves those shows their year.
                         rm -rf "${CACHE}/cards.part"
                         "${PY}" connectome_card.py --db "${STORE}/connectome.sqlite" --pairs "${STORE}/pairs.json" --wiki https://pickipedia.xyz/ --out "${CACHE}/cards.part" --arthel "${CACHE}/arthel/src/data" --releases "${CACHE}/releases.json" --blocks "${CACHE}/blocks.json"
-                        # Each card as a picture, for a shared link (Justin, #interfaces, 29 Nov 2026: the card "still
-                        # doesn't show a pic of the show graph"; #connectome, 24 Dec 2026: "every card getting its own
-                        # picture is a good idea"): every show, record, picker and song there is a card of.
-                        # cards/<md5>.png beside the .html, and pictures.json saying which. rsvg-convert draws them and
-                        # Pillow makes them small, some 25 KB each; 30 seconds of it a build, so some thousands of
-                        # them come in over some hours, and after that only a card that changed is drawn. A link
-                        # without its own yet keeps the Oracle's, as all of them do where the agent has no rsvg-convert.
-                        # Nothing that goes wrong here stops the build.
-                        # Pillow is in the same venv, pinned by hash (PyPI's, 12.3.0, 24 Dec 2026); without it only the
-                        # wiki's own show pages are drawn, as before.
-                        if ! "${PY}" -c 'import PIL' 2>/dev/null; then
-                            cat > "${CACHE}/pillow.txt" <<'REQS'
-pillow==12.3.0 \
-    --hash=sha256:23d27a3e0307ec2244cc51e7287b919aa68d097504ebe19df4e76a98a3eea5bd \
-    --hash=sha256:bcb46e2f9feff8d06323983bd83ed00c201fdcab3d74973e7072a889b3979fcd \
-    --hash=sha256:78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91 \
-    --hash=sha256:d9c7f76c0673154f044e9d78c8655fb4213f6ca31a836df48b40fe5d187717b9 \
-    --hash=sha256:0847a763afefb695bc912d7c131e7e0632d4edc1d8698f58ddabec8e46b8b6d3 \
-    --hash=sha256:f7401aebd7f581d7f83a439d87d474999317ee099218e5ad25d125290990ba65 \
-    --hash=sha256:251bf95b67017e27b13d82f5b326234ca62d70f9cf4c2b9032de2358a3b12c7b \
-    --hash=sha256:e9aeb04d6aef139de265b29683e119b638208f88cf73cdd1658aa07221165321
-REQS
-                            timeout 60 "${VENV}/bin/pip" install -q --only-binary :all: --require-hashes -r "${CACHE}/pillow.txt" || echo "Connectome: Pillow didn't install; only the show pages' pictures"
-                        fi
-                        echo '{}' > "${CACHE}/cards.part/pictures.json"
-                        if command -v rsvg-convert >/dev/null 2>&1; then
-                            timeout 120 "${PY}" card_picture.py --out "${CACHE}/cards.part" --cache "${CACHE}/pictures" --wiki https://pickipedia.xyz/ --budget 30 || echo "Connectome: the cards' pictures weren't drawn; their links keep the Oracle's"
-                        else
-                            echo "rsvg-convert not installed; no pictures of the cards"
-                        fi
+                        # No pictures here: a shared link's is drawn when somebody shares it (assets/connectome/picture.php;
+                        # Justin, #connectome, 24 Dec 2026, 19:14Z), from cards.sqlite, which connectome_card.py wrote.
+                        # For some hours that day a build drew one of every card, and kept them here.
+                        rm -rf "${CACHE}/pictures" "${CACHE}/pillow.txt"
                         cp "${STORE}/connectome.sqlite" "${OUT}/connectome.sqlite"
                         # The sleeves of the records Folkways has a picture of (Justin, #connectome, 29 Nov 2026: "Can we
                         # put the actual graphic of the record sleeve in the bacon graphs?"): small copies, fetched
@@ -543,7 +517,8 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
-                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/pictures.json" "${OUT}/"
+                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/cards.sqlite" "${OUT}/"
+                        rm -f "${OUT}/pictures.json"
                         # How the sources spell each picker, on the picker's talk page (connectome_spellings.py; Justin,
                         # #connectome, 20 Dec 2026, 12:03Z: "Yeah, go"): the spellings already drawn as them and whether
                         # each one's music hangs together with the rest (the company check), and names the tapes may
@@ -565,7 +540,7 @@ REQS
                         # no node, as the check above allows, the map says nothing and such a link gets the
                         # Oracle's card, as before.
                         if command -v node >/dev/null 2>&1; then
-                            node card_titles.mjs "${OUT}/graph.json" "${OUT}/card-titles.json" "${OUT}/pictures.json"
+                            node card_titles.mjs "${OUT}/graph.json" "${OUT}/card-titles.json"
                         else
                             echo "node not installed; /bacon cards keep the Oracle's title"
                             echo '{}' > "${OUT}/card-titles.json"
@@ -697,6 +672,15 @@ REQS
                         --include='podcast_*' \
                         --exclude='*' \
                         "${WORKSPACE}/tools/" "${MW_DIR}/tools/"
+
+                    # What draws a shared bacon link's picture, when it is asked for: assets/connectome/picture.php runs
+                    # card_picture.py in the wiki's container. It and all it imports, asked of Python itself, so the
+                    # list can't fall behind; then run once from where it landed, as it will be there: -I, nothing but
+                    # the standard library and what was copied.
+                    cd "${WORKSPACE}/tools"
+                    python3 -I -B card_picture.py --imports | rsync -a --checksum --files-from=- "${WORKSPACE}/tools/" "${MW_DIR}/tools/"
+                    cd "${WORKSPACE}"
+                    python3 -I -B "${MW_DIR}/tools/card_picture.py" --imports > /dev/null
 
                     echo "Tools copied:"
                     ls -1 "${MW_DIR}/tools/"

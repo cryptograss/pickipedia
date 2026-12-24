@@ -10,6 +10,7 @@ from datetime import date
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+import card_store  # noqa: E402
 import connectome_card as cc  # noqa: E402
 
 FEATURED = """{{Bot_proposes|intro|by=Blu}}
@@ -1075,27 +1076,32 @@ def test_a_show_is_drawn_in_the_colours_the_big_graph_gives_a_show():
     assert f'stroke="{cc.GREEN}"' in drawing and f'stroke="{cc.GOLD}"' not in drawing
 
 
-def test_every_other_show_and_record_is_drawn_for_its_links_picture(tmp_path):
+def test_a_card_drawn_from_the_file_is_the_card_drawn_in_a_build(tmp_path):
+    # card_store.py: a show's, a record's and a picker's, with nothing in memory but what the file is asked for.
     three = ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings')
-    pairs = [pair(a, b, 'record', 'discogs:9') for i, a in enumerate(three) for b in three[i + 1:]] + [pair('Kyle Tuttle', 'Dominick Leslie', 'show', 'wiki:Show:K')]
+    pairs = [pair(a, b, 'record', 'discogs:9') for i, a in enumerate(three) for b in three[i + 1:]] + \
+        [pair('Kyle Tuttle', 'Dominick Leslie', 'show', 'wiki:Show:K'), pair('Kyle Tuttle', 'Dominick Leslie', 'track', 'discogs:9')]
     whole = {'wiki:Show:K': {'kind': 'show', 'title': 'Show:K', 'date': '2026', 'artist': 'Kyle Tuttle', 'grp': 'wiki:Show:K', 'formats': []},
              'discogs:9': {'kind': 'record', 'title': 'Kyle Tuttle Live at Aisle 5', 'date': '2024-02-18', 'artist': 'Kyle Tuttle', 'grp': 'discogs:9', 'formats': []}}
     res = cc.build(pairs, dict(TARGETS, **{t: (d['title'], d['date'], d['artist']) for t, d in whole.items()}),
                    {**GROUPS, **{t: t for t in whole}}, FakeWiki(pages={'Kyle Tuttle'}, musicians=['Kyle Tuttle']), date(2026, 12, 24), None, whole,
                    [(n, '', 'discogs:9', 'release', 'v') for n in three] + [(n, '', 'wiki:Show:K', 'show', 'u') for n in three[:2]])
-    assert list(res['piece_cards']) == ['discogs:9']                           # the show has a page, and its card there
-    html = res['piece_cards']['discogs:9']
+    cc.write(res, str(tmp_path), {})
+    cards = card_store.Cards(str(tmp_path / 'cards.sqlite'))
+    assert cards.html('p:Kyle Tuttle') == res['cards']['Kyle Tuttle'] and cards.html('p:Dominick Leslie') == res['search_cards']['Dominick Leslie']
+    assert cards.html('p:Billy Strings') is None                               # on a record with them, and played with nobody
+    assert cards.html('p:kyle tuttle') == cards.html('p:Kyle Tuttle')         # however a link spells them
+    assert cards.html('wiki:Show:K') == res['show_cards']['Show:K'].replace('data-show="Show:K"', 'data-show="wiki:Show:K"')
+    graph = res['graph']
+    mi = [m[0] for m in graph['music']].index('discogs:9')
+    html = cards.html('discogs:9')
+    assert html == cc.show_card('discogs:9', mi, graph, res['store'], lambda n: n in res['exists'], res['icons'])
     assert cc.DISC in html and cc.TICKET not in html                           # a record, marked as one
     assert '>Kyle Tuttle Live at Aisle 5</text>' in html and '>Kyle Tuttle · 2024</text>' in html
-    for n in ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings'):
+    for n in three:
         assert f'>{n}</text>' in html
-    cc.write(res, str(tmp_path), {})
-    todo = __import__('json').load(open(tmp_path / 'to-picture.json'))
-    assert todo[0] == ['wiki:Show:K', 'cards/' + cc.card_file('Show:K')]
-    assert ['p:Kyle Tuttle', 'cards/' + cc.card_file('Kyle Tuttle')] in todo
-    assert ['discogs:9', 'pieces/' + cc.card_file('discogs:9')] in todo
-    assert len({k for k, _ in todo}) == len(todo) and all((tmp_path / f).exists() for _, f in todo)
-    assert not (tmp_path / 'cards' / cc.card_file('discogs:9')).exists()       # not among the pages' cards
+    for none in ('p:Nobody', 'discogs:10', '', 'p:', "p:' OR 1=1 --"):
+        assert cards.html(none) is None
 
 
 def test_a_stage_too_big_to_name_names_those_with_a_page_first():
@@ -1105,7 +1111,8 @@ def test_a_stage_too_big_to_name_names_those_with_a_page_first():
     res = cc.build(pairs, dict(TARGETS, **{'discogs:9': ('Everybody', '2024', 'Various')}), {**GROUPS, 'discogs:9': 'discogs:9'},
                    FakeWiki(pages={'Zed Pagely'}, musicians=['Kyle Tuttle']), date(2026, 12, 24), None, whole,
                    [(n, '', 'discogs:9', 'release', 'v') for n in many])
-    html = res['piece_cards']['discogs:9']
+    html = cc.show_card('discogs:9', [m[0] for m in res['graph']['music']].index('discogs:9'), res['graph'], res['store'],
+                        lambda n: n in res['exists'], res['icons'])
     assert '>Zed Pagely</text>' in html and '(5 more not named)' in html
 
 
