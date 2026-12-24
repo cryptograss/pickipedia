@@ -293,6 +293,26 @@ def clean(text, limit=0):
     return text
 
 
+# What a calendar's own words call a night: an open mic, or a jam. The words must say it whole. "Jam" alone does not:
+# "Super Jam", "Pearl Jam" and "Easy Green Jams" are bands and shows.
+OPEN_MIC = re.compile(r"\b(open mic|mic night)\b")
+JAM = re.compile(r"\b(open|weekly|community|bluegrass|old time|irish|celtic|cajun|blues|jazz|folk|acoustic|electric|"
+                 r"gypsy|swing|country|funk) jams?\b|\bjam (session|night)s?\b")
+
+
+def kind_of(title):
+    """
+    The kind of night a calendar's line says it is, from its title: "open mic", "jam", or "show" where it says
+    neither. Until 24 Dec 2026 only a night with a page of its own had a kind, so the North End Taphouse's "Open mic
+    with Delaran" wore no badge (Justin, #jams-and-events: "why doesn't the taphouse mic on Tuesdays have an open
+    mic badge?").
+    """
+    words = fold(title)
+    if OPEN_MIC.search(words):
+        return "open mic"
+    return "jam" if JAM.search(words) else "show"
+
+
 def known_in(title, artists, names):
     """
     The pages whose names an event carries. `names` is {folded name: page title}.
@@ -2700,7 +2720,8 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
                          "end": item["end"].strftime("%H:%M")
                          if item["end"] and item["timed"] and item["end"] != item["start"] else "",
                          "title": item["title"], "venue": written, "venue_page": page, "url": item["url"],
-                         "price": item["price"], "kind": kind, "status": item["status"], "src": index,
+                         "price": item["price"], "kind": kind_of(item["title"]) if kind == "show" else kind,
+                         "status": item["status"], "src": index,
                          "known": known_in(item["title"], item["artists"], wiki.get("names", {})), "page": ""})
             kept += 1
         return kept

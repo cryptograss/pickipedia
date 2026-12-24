@@ -33,9 +33,8 @@ const ENOUGH = 4.5;
 const DAY_PAGE = '#ffffff';
 
 // Parts of the page with a ground and no words on it: a picker's marks, each a square in the bacon graph key's
-// colour with its count beside it, in ink, on the page; and the bar of a day's high and low, whose figures stand
-// above it and below it, on the page.
-const NO_WORDS = [ '.pp-scene-glance-bar', '.pp-scene-mark--pr', '.pp-scene-mark--ps', '.pp-scene-mark--fr', '.pp-scene-mark--fs' ];
+// colour with its count beside it, in ink, on the page.
+const NO_WORDS = [ '.pp-scene-mark--pr', '.pp-scene-mark--ps', '.pp-scene-mark--fr', '.pp-scene-mark--fs' ];
 
 $root = dirname( __DIR__ );
 $failures = 0;
