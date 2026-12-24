@@ -28,6 +28,7 @@ import os
 import re
 import sqlite3
 import sys
+import unicodedata
 
 import connectome_graph
 
@@ -101,11 +102,50 @@ def by_file(file):
     return "" if re.fullmatch(r"\S*[0-9]\S*", name) else name
 
 
-def files_of(item):
-    """{file: the song's name} for a tape's files whose own names don't say it (by_file). An address names a song by
-    its file, "archive.org/<item>/TravelinMcCourys2025-09-21-t-08", and the server has nothing else to go on."""
+# Two songs with one name, and nothing on the tape says which: no cover is said of it. Danny Barnes's Loser, Horning's
+# Hideout, 27 June 2004, may be the Dead's or Beck's; whoever knows by ear takes the line out.
+UNSURE = {("loser", "dannybarnes")}
+
+
+def song_key(name):
+    """As connectome_card.song_key: lower case, no accents, letters and digits only."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name or "").lower()) if not unicodedata.combining(c))
+    return re.sub(r"[\W_]+", "", plain)
+
+
+def act_key(name):
+    """An act's name as two spellings of it agree: "The Grateful Dead" is "Grateful Dead"."""
+    return song_key(re.sub(r"^\s*the\s+", "", str(name or ""), flags=re.I))
+
+
+def covers_by(originals):
+    """{a song's name, as song_key has it: (its page's name, whose song it is)} from graph.json's originals. A name two
+    pages claim is nobody's: which song it is, a title can't say."""
     out = {}
+    for title, (act, *also) in (originals or {}).items():
+        for name in {song_key(n) for n in (title, *also)} - {""}:
+            out[name] = None if name in out else (title, act)
+    return {name: whose for name, whose in out.items() if whose}
+
+
+def files_of(item, covers=None):
+    """{file: the song's name} for a tape's files whose own names don't say it (by_file). An address names a song by
+    its file, "archive.org/<item>/TravelinMcCourys2025-09-21-t-08", and the server has nothing else to go on.
+
+    A song whose page says whose it is (covers, of covers_by) has that said after its name, "Loser (Grateful Dead
+    cover)", unless the tape is that act's own (Justin, #connectome, 23 Dec 2026, 23:20Z and 23:45Z). It goes by the
+    whole title and nothing less: "Scarlet > Fire" and "Lucky Loser" are not Loser."""
+    out = {}
+    act = act_key(one((item.get("metadata") or {}).get("creator")))
     for file, title in songs_of(item, between=True):
+        # "16 Tons" is a name and "15. Loser" a number and one: as written first, then less the number
+        keys = [k for k in (song_key(title), song_key(NUMBERED.sub("", LEADING.sub("", title)))) if k in (covers or {})]
+        song, whose = covers[keys[0]] if keys else ("", "")
+        # its own act by a shorter name or a longer one ("The Dead" of 2003, the Jerry Garcia Band) covers nobody
+        own = act in act_key(whose) or act_key(whose) in act
+        if whose and act and not own and (song_key(song), act) not in UNSURE:
+            out[file] = f"{song} ({whose} cover)"
+            continue
         if title == re.sub(r"^.*/", "", file):
             continue                                            # named after its file: the file's name is all there is
         title = MARKS.sub("", LEADING.sub("", title)) or title
@@ -171,10 +211,10 @@ def build(raw, db, graph, names):
     return {"built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "tapes": tapes}
 
 
-def files(raw):
+def files(raw, originals=None):
     """Every tape held, {item: files_of}: what a shared link's card calls the song it plays (card-songs.json; Justin,
     #connectome, 23 Dec 2026, 23:20Z). A tape whose files all say their songs is there too, with nothing in it."""
-    out = {}
+    out, covers = {}, covers_by(originals)
     for fn in sorted(glob.glob(os.path.join(raw, "lma", "*", "*.json"))):
         try:
             with open(fn, encoding="utf-8") as f:
@@ -182,7 +222,7 @@ def files(raw):
         except (OSError, ValueError):
             continue
         if isinstance(item, dict):
-            out[one((item.get("metadata") or {}).get("identifier")) or os.path.basename(fn)[:-len(".json")]] = files_of(item)
+            out[one((item.get("metadata") or {}).get("identifier")) or os.path.basename(fn)[:-len(".json")]] = files_of(item, covers)
     return out
 
 
@@ -208,7 +248,7 @@ def main(argv):
     index = build(a.raw, a.db, graph, names)
     write(a.out, index)
     if a.files:
-        write(a.files, files(a.raw))
+        write(a.files, files(a.raw, graph.get("originals")))
     songs = sum(len(t[2]) for t in index["tapes"])
     print(f"Songs: {songs} songs on {len(index['tapes'])} tapes, {os.path.getsize(a.out)} bytes")
     return 0
