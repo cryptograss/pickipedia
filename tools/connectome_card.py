@@ -11,6 +11,8 @@ Writes, into DIR:
   pairs.json                           the store's pairs, each name as the wiki knows it
   names.json                           each of those names -> the spellings the sources used
   cards.json                           what was built, and from what
+  pieces/<md5 of the key>.html         every other show and record, for its shared link's picture (card_picture.py)
+  to-picture.json                      what to draw a picture of, and the card it is drawn from, first things first
 
 Justin, #connectome, 13 Nov 2026: the card on every musician page, from the Kyle Tuttle mock.
 
@@ -1310,6 +1312,16 @@ def picture(file, wide):
     return file if file.startswith('https://') else FACE.format(urllib.parse.quote(file.replace(' ', '_')), wide)
 
 
+def first_of(roles, n):
+    """As many of what a picker played, whole, as go into n letters, and … for the rest: "Percussion; Shaker…"."""
+    said = [r.strip() for r in (roles or '').split(';') if r.strip()]
+    for k in range(len(said), 0, -1):
+        line = '; '.join(said[:k]) + ('…' if k < len(said) else '')
+        if len(line) <= n:
+            return line
+    return clip(said[0], n) if said else ''
+
+
 def act_rest(title, name):
     """The rest of an act's name past its leader's ("and the Immutable String Band"), or '' (connectome-core.js actRest)."""
     t, short = (title or '').strip(), connectome_graph.band_short(title)
@@ -1339,8 +1351,10 @@ def seat_angles(wants, step, lo, span):
 
 
 def show_card(title, mi, graph, store, has_page, icons=()):
-    """The card for one Show: page: the show at graph.json's music index mi (its key wiki:<title>). None when nobody
-    is on its stage."""
+    """The card for one piece at graph.json's music index mi: a Show: page's own show (its key wiki:<title>), or any
+    show or record, for the picture its shared link carries (card_picture.py; Justin, #connectome, 24 Dec 2026, 18:00Z:
+    "every card getting its own picture is a good idea"). A record is drawn the same way: its sleeve in the middle,
+    whole, and who played on it round it. None when nobody is on its stage."""
     people, music = graph.get('people') or [], graph.get('music') or []
     if mi is None or mi >= len(music):
         return None
@@ -1348,6 +1362,9 @@ def show_card(title, mi, graph, store, has_page, icons=()):
     key, tier, art = m[0], m[5], (m[8] if len(m) > 8 else '')
     place = m[9] if len(m) > 9 and m[9] else ['', '', '']
     own, venue, city = place[0], place[1], place[2]
+    record = m[1] == 'record'
+    if record:
+        own, venue, city = m[4], '', ''
     cast = [(pid, roles or '') for pid, roles in (graph.get('cast') or [])[mi] if 0 <= pid < len(people)]
     if not cast:
         return None
@@ -1369,6 +1386,9 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         for p in a['members']:
             act_of.setdefault(p, i)
     ring = sorted((p for p, _ in cast if p not in leaders), key=lambda p: (act_of.get(p, 99), name[p]))
+    if len(ring) > SHOW_RING:                              # more than it names: those with a page, then the best connected
+        first = sorted(ring, key=lambda p: (act_of.get(p, 99), not people[p][1], -len(store.by.get(name[p], ())), name[p]))[:SHOW_RING]
+        ring = [p for p in ring if p in first] + [p for p in ring if p not in first]
     cx, cy = C
     act_at = [(cx - SHOW_DX, cy - SHOW_DY * 0.12), (cx + SHOW_DX, cy - SHOW_DY * 0.12),
               (cx - SHOW_DX * 0.62, cy - SHOW_DY * 0.95), (cx + SHOW_DX * 0.62, cy - SHOW_DY * 0.95)]
@@ -1416,12 +1436,17 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         boxes.append(box)
     show_line = clip(own, 28) if own else year_of(m[3])
     show_sub = year_of(m[3]) if own else ''
+    if record:
+        show_sub = ' · '.join(x for x in (clip(m[2], 34), show_sub) if x)
     sy = cy + SHOW_R + FS * 0.95
     if show_line:
         boxes.append(two_lines(cx, cy, sy - FS * 0.8, show_line, show_sub))
     if venue:
         vy = venue_at[1] + VENUE_R + FS * 0.95
         boxes.append(two_lines(venue_at[0], venue_at[1], vy - FS * 0.8, clip(venue, 34), clip(city, 40), bold1=False))
+
+    # Under a name, what fits by the next one: the more on the ring, the less of a long list; the note says it all.
+    under = {p: first_of(roles[p], max(18, 44 - 2 * len(named_ring))) for p in named_ring}
 
     def label(p, below=None):
         """Where a picker on the ring is named: [x, the name's baseline, under the mark?, its box, the instrument's
@@ -1430,7 +1455,7 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         x, y = pos[p]
         if below is None:
             below = y > cy + 1
-        n, r = name[p], roles[p]
+        n, r = name[p], under[p]
         w = max(tw(n, bold=True), tw(r) * 0.62 if r else 0)
         if below:
             ny = y + 17 + FS * 0.8
@@ -1441,11 +1466,25 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         bottom = (rl + 4) if r else ny + 5
         return [x, ny, below, (x - w / 2, ny - FS * 0.8, x + w / 2, bottom), rl]
 
+    def beside(p):
+        """The same, at the outer side of their mark: for where neither over it nor under it is free."""
+        x, y = pos[p]
+        n, r = name[p], under[p]
+        w = max(tw(n, bold=True), tw(r) * 0.62 if r else 0)
+        x += (w / 2 + 20) * (1 if x >= cx else -1)
+        ny = y + (0 if r else FS * 0.3)
+        rl = ny + sub if r else None
+        return [x, ny, True, (x - w / 2, ny - FS * 0.8, x + w / 2, (rl + 4) if r else ny + 5), rl]
+
     labels = {}
     for p in named_ring:
         lb = label(p)
-        if any(hits(lb[3], b) for b in boxes + [L[3] for L in labels.values()]):
-            lb = label(p, below=not lb[2])
+        taken = boxes + [L[3] for L in labels.values()]
+        if any(hits(lb[3], b) for b in taken):
+            # nor by another's mark, where it reads as theirs
+            taken += [(x - 14, y - 14, x + 14, y + 14) for q, (x, y) in pos.items() if q != p]
+            flipped = label(p, below=not lb[2])
+            lb = next((t for t in (flipped, beside(p)) if not any(hits(t[3], b) for b in taken)), flipped)
         labels[p] = lb
 
     # Where each of the stage is drawn: the ring's, or a leader's act.
@@ -1473,14 +1512,14 @@ def show_card(title, mi, graph, store, has_page, icons=()):
     def styled(e, spoke=False):
         if e['tier'] == 0:
             return {'stroke': SHUT, 'stroke-width': 1.4 if spoke else 1.2, 'stroke-dasharray': '1 5', 'stroke-linecap': 'round'}
-        return {'stroke': GOLD if e['tier'] == 2 else INK2, 'stroke-width': (2.2 if spoke else 1.4) if e['kind'] != 'record' else 1.2,
+        return {'stroke': hue(e['tier'], a_show(e)), 'stroke-width': (2.2 if spoke else 1.4) if e['kind'] != 'record' else 1.2,
                 'stroke-linecap': 'round'}
 
     def path_svg(a, b, ctrl, st):
         attrs = ' '.join(f'{k}="{attr(v)}"' for k, v in st.items())
         return f'<path d="M{a[0]:.1f} {a[1]:.1f} Q{ctrl[0]:.1f} {ctrl[1]:.1f} {b[0]:.1f} {b[1]:.1f}" fill="none" {attrs}/>'
 
-    lines, notes = [], []
+    lines, notes, arcs = [], [], []
     # the acts, from the show: who it was billed to
     for i, a in enumerate(acts):
         s, t = trim_svg((cx, cy), act_at[i], SHOW_R + 3, (ACT_R if i == 0 else ACT_R2) + 3)
@@ -1503,7 +1542,7 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         if also:
             lines.append(line_svg(s, t, **{k.replace('-', '_'): v for k, v in styled(also[0], spoke=True).items()}))
         else:
-            lines.append(strokes_svg(s, t, tier, False, False))
+            lines.append(strokes_svg(s, t, tier, False, False, show=not record))
     # between the rest of them, wherever they have played together anywhere else
     stage = named_ring + [a['lead'] for a in acts if a['lead'] is not None]
     for i, x in enumerate(stage):
@@ -1517,13 +1556,14 @@ def show_card(title, mi, graph, store, has_page, icons=()):
             s, t = trim_svg(a, b, 15, 15)
             lines.append(path_svg(s, t, bow(s, t), styled(also[0])))
             mx, my = bow(s, t)
+            arcs += [tuple((1 - k) ** 2 * s[i] + 2 * k * (1 - k) * (mx, my)[i] + k * k * t[i] for i in (0, 1)) for k in (0.25, 0.5, 0.75)]
             tail = f' (+{len(also) - 1} more)' if len(also) > 1 else ''
             hit = path_svg(s, t, (mx, my), {'class': 'cc-hit'})
             notes.append(([f'{name[x]} & {name[y]}', 'also: ' + also[0]['text'] + tail], mx, my, hit))
 
-    xs = [cx - SHOW_R, cx + SHOW_R] + [p[0] for p in pos.values()] + [b[0] for b in boxes] + [b[2] for b in boxes] + \
+    xs = [cx - SHOW_R, cx + SHOW_R] + [p[0] for p in pos.values()] + [p[0] for p in arcs] + [b[0] for b in boxes] + [b[2] for b in boxes] + \
          [L[3][0] for L in labels.values()] + [L[3][2] for L in labels.values()]
-    ys = [cy - SHOW_R, cy + SHOW_R] + [p[1] for p in pos.values()] + [b[1] for b in boxes] + [b[3] for b in boxes] + \
+    ys = [cy - SHOW_R, cy + SHOW_R] + [p[1] for p in pos.values()] + [p[1] for p in arcs] + [b[1] for b in boxes] + [b[3] for b in boxes] + \
          [L[3][1] for L in labels.values()] + [L[3][3] for L in labels.values()]
     x0, y0, x1, y1 = min(xs) - 14, min(ys) - 14, max(xs) + 14, max(ys) + 14
     if x1 - x0 < PAGE_WIDE:
@@ -1568,7 +1608,7 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         o(f'<a href="{attr(viewer(p=name[p]))}">{mark(p, x, y, 14)}<text class="cc-lab" x="{x_lab:.1f}" y="{ny:.1f}" '
           f'text-anchor="middle" fill="{INK}" font-weight="bold">{escape(name[p])}</text>'
           + (f'<text class="cc-lab" x="{x_lab:.1f}" y="{rl:.1f}" text-anchor="middle" '
-             f'fill="{INK2}" font-size="0.62em">{escape(roles[p])}</text>' if roles[p] else '') + '</a>')
+             f'fill="{INK2}" font-size="0.62em">{escape(under[p])}</text>' if under[p] else '') + '</a>')
     # the acts
     for i, a in enumerate(acts):
         x, y = act_at[i]
@@ -1586,11 +1626,15 @@ def show_card(title, mi, graph, store, has_page, icons=()):
             o(f'<a href="{attr(page)}">{band}{texts}</a>' if page else f'<g>{band}{texts}</g>')
     # the show
     pic = picture(art, 2 * int(4 * SHOW_R)) if art else ''
-    middle = ((f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{SHOW_R:.1f}" fill="{PAPER}" stroke="{INK}" stroke-width="2.5"/>'
+    ticket = f'<g transform="translate({cx:.1f} {cy:.1f}) scale({SHOW_R / 21:.3f})">{DISC if record else TICKET}</g>'
+    middle = ((ticket +                                   # under its picture, for where that can't be had
                f'<image href="{attr(pic)}" x="{cx - SHOW_R:.1f}" y="{cy - SHOW_R:.1f}" width="{2 * SHOW_R:.1f}" height="{2 * SHOW_R:.1f}" '
                f'preserveAspectRatio="xMidYMid slice" clip-path="circle({SHOW_R:.1f}px at {SHOW_R:.1f}px {SHOW_R:.1f}px)"></image>'
                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{SHOW_R:.1f}" fill="none" stroke="{INK}" stroke-width="2.5"/>') if pic else
-              f'<g transform="translate({cx:.1f} {cy:.1f}) scale({SHOW_R / 21:.3f})">{TICKET}</g>')
+              ticket)
+    if record and pic:                                    # a sleeve is drawn whole, in its own shape: never cropped round
+        middle = (f'<rect x="{cx - SHOW_R:.1f}" y="{cy - SHOW_R:.1f}" width="{2 * SHOW_R:.1f}" height="{2 * SHOW_R:.1f}" fill="{PAPER}"/>'
+                  f'<image href="{attr(pic)}" x="{cx - SHOW_R:.1f}" y="{cy - SHOW_R:.1f}" width="{2 * SHOW_R:.1f}" height="{2 * SHOW_R:.1f}"></image>')
     o(f'<a href="{here}">{middle}' + (f'<text class="cc-lab" x="{cx:.1f}" y="{sy:.1f}" text-anchor="middle" fill="{INK}" '
                                       f'font-weight="bold">{escape(show_line)}</text>' if show_line else '')
       + (f'<text class="cc-lab" x="{cx:.1f}" y="{sy + sub:.1f}" text-anchor="middle" fill="{INK2}" '
@@ -1634,12 +1678,7 @@ def show_card(title, mi, graph, store, has_page, icons=()):
         o(f'<g class="cc-h">' + (f'<a href="{attr(go)}">{hit}</a>' if go else hit) + f'{tip(lns, x, y)}</g>')
     o('</svg>')
 
-    legend = ('<div class="cc-legend">'
-              '<span class="cc-key cc-gold"></span> <a href="/wiki/PickiPedia:Release_Types">Permanent Release</a>: '
-              "an etree tape or Creative Commons<br>"
-              '<span class="cc-key cc-ink"></span> Full Release: no DRM '
-              '<span class="cc-key cc-rest"></span> the rest<br>'
-              'a spoke: on its stage with their act · a line between two: they have played together elsewhere'
+    legend = (KEY_LINES + 'a spoke: on its stage with their act · a line between two: they have played together elsewhere'
               '</div>')
     on_stage = len(cast)
     foot = f'{on_stage} on its stage' + (', billed to ' + ', then '.join(billed) if billed else '') + \
@@ -1660,6 +1699,8 @@ TICKET = ('<circle r="21" fill="%s" stroke="%s" stroke-width="1.5"/>' % (PAPER, 
           '<path d="M-11 -7 h22 v4 a3 3 0 0 0 0 6 v4 h-22 v-4 a3 3 0 0 0 0 -6 z" fill="none" stroke="%s" stroke-width="1.8" '
           'stroke-linejoin="round"/>' % INK +
           '<path d="M-3 -7 v14" stroke="%s" stroke-width="1.2" stroke-dasharray="2 2"/>' % INK)
+DISC = ('<circle r="21" fill="%s" stroke="%s" stroke-width="1.5"/>' % (PAPER, INK) +
+        '<circle r="11" fill="none" stroke="%s" stroke-width="2"/><circle r="2.6" fill="%s"/>' % (INK, INK))
 BAND = ('<g fill="%s">' % INK +
         '<circle cx="-8" cy="-5" r="4"/><circle cx="8" cy="-5" r="4"/><circle cx="0" cy="-8" r="4.4"/>'
         '<path d="M-14 9 q6 -11 12 0 z"/><path d="M2 9 q6 -11 12 0 z"/><path d="M-7 10 q7 -13 14 0 z"/></g>')
@@ -2095,6 +2136,15 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             html = show_card(t, mi, graph, store, has_page, icons)
             if html:
                 show_cards[t] = html
+    # Every other show and record, drawn the same way: no page shows one, but a shared link's picture is made of it
+    # (Justin, #connectome, 24 Dec 2026, 18:00Z; card_picture.py). A lineup by a band's page is neither, and isn't.
+    piece_cards = {}
+    if graph is not None and not only:
+        for mi, row in enumerate(graph.get('music') or []):
+            if row[1] in ('show', 'record') and not row[0].startswith('wiki:'):
+                html = show_card(row[0], mi, graph, store, has_page, icons)
+                if html:
+                    piece_cards[row[0]] = html
     # Each picker's page in words: what the graph just made knows of them, in the graphs' own order (Justin, by voice
     # in #ramp, 11 Dec 2026, 18:05Z: picker pages "include ... all that we know from bacon graphs"; connectome_words.py).
     # The tapes of one night are one line there, by the store's own groups.
@@ -2106,7 +2156,22 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
             'words': words, 'epoch': epoch,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
+            'piece_cards': piece_cards,
             'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
+
+
+def to_picture(result):
+    """What a shared link may name and there is a card of: [[the link's key, the card's file under --out], ...], the
+    ones likelier to be shared first, since a build draws as many as it has time for (card_picture.py). A show or a
+    record goes by its key in graph.json's music; a picker, a song and a page by p:, s: and page: and their name, as
+    /bacon's ?p=, ?s= and ?page= say them. No key of the music's starts with any of those."""
+    out = [['wiki:' + t, 'cards/' + card_file(t)] for t in sorted(result.get('show_cards', {}))]
+    out += [['s:' + t.removeprefix('Song:'), 'cards/' + card_file(t)] for t in sorted(result.get('song_cards', {}))]
+    out += [['page:' + t, 'cards/' + card_file(t)] for t in sorted(result.get('page_cards', {}))]
+    out += [['p:' + n, 'cards/' + card_file(n)] for n in sorted(result['cards'])]
+    out += [[k, 'pieces/' + card_file(k)] for k in sorted(result.get('piece_cards', {}), key=lambda k: (not k.startswith('arthel:'), k))]
+    out += [['p:' + n, 'cards/' + card_file(n)] for n in sorted(result.get('search_cards', {})) if n not in result['cards']]
+    return out
 
 
 def write(result, out_dir, built_from):
@@ -2127,6 +2192,13 @@ def write(result, out_dir, built_from):
     for title, html in result.get('show_cards', {}).items():
         with open(os.path.join(out_dir, 'cards', card_file(title)), 'w') as f:
             f.write(html)
+    # The shows and records no page shows: beside the cards, not among them, so only their pictures are published.
+    os.makedirs(os.path.join(out_dir, 'pieces'), exist_ok=True)
+    for key, html in result.get('piece_cards', {}).items():
+        with open(os.path.join(out_dir, 'pieces', card_file(key)), 'w') as f:
+            f.write(html)
+    with open(os.path.join(out_dir, 'to-picture.json'), 'w') as f:
+        json.dump(to_picture(result), f, ensure_ascii=False)
     # Each cut its own file, named as Connectome::cutFileFor names it: the page's title and the cut's own
     # params, as {{Studio cut}} passes them (Justin, #connectome, 15 Nov 2026: the graph lives with the block).
     for title, cuts in result.get('cut_cards', {}).items():
@@ -2197,6 +2269,7 @@ def main(argv):
           f"{len(result.get('song_cards', {}))} song cards; "
           f"{len(result.get('page_cards', {}))} page cards; "
           f"{len(result.get('show_cards', {}))} show cards; "
+          f"{len(result.get('piece_cards', {}))} other shows and records drawn for their links; "
           f"{len(result.get('search_cards', {}))} cards for the search; "
           f"{len(result.get('words', {}))} pickers in words; "
           f"no card for {len(result['skipped'])} pages", file=sys.stderr)

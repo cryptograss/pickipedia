@@ -19,8 +19,14 @@
  * tape is of the show the link names by another; whose night it was; and where and when. The songs' names are in
  * card-songs.json (song_index.py --files).
  *
- * The picture is its card's, drawn by tools/card_picture.py (pictures.json, {page title: file}), for a show with
- * a page of its own (a key wiki:<its page>) that has one; nothing there for the rest, whose links keep the Oracle's.
+ * The picture is its card's, drawn by tools/card_picture.py (pictures.json, {a link's key: file}), for every piece
+ * that has one yet; nothing there for the rest, whose links keep the Oracle's.
+ *
+ * A picker, a song and a page are no piece of music, and their links name them: they are here only for their picture
+ * (Justin, #connectome, 24 Dec 2026, 18:00Z: "every card getting its own picture is a good idea"), by the key
+ * tools/connectome_card.py's to_picture gives them, which no piece's key begins like:
+ *
+ *     "p:<a picker>" | "s:<a song>" | "page:<a page>": [ "<picker|song|page>", "<its name>", "<its name>", "<its picture>" ]
  *
  * Built at deploy from graph.json, beside it (Jenkinsfile, the Connectome stage). The repo's own copy is
  * empty: a build that doesn't get this far leaves a map that parses and says nothing, and such a link gets
@@ -31,7 +37,7 @@ import * as K from '../assets/connectome/connectome-core.js';
 
 /**
  * @param {Object} g graph.json, as read.
- * @param {Object} pictures pictures.json, as read: {page title: file in cards/}.
+ * @param {Object} pictures pictures.json, as read: {a link's key: file in cards/}.
  * @return {Object} Every music key the graph holds, in its order: [ kind, name, the name alone, picture? ].
  */
 export function cardTitles( g, pictures = {} ) {
@@ -45,15 +51,20 @@ export function cardTitles( g, pictures = {} ) {
 		// As label() does for { m }: a show says whose it was and where, under its name, on one line. Its
 		// own name comes too, for a line of words to be written round ("Who played at <name>").
 		out[ m.key ] = [ piece.kind, c.name + ( c.glyph === 'show' && c.sub ? ' · ' + c.sub : '' ), c.name ];
-		const page = m.key.startsWith( 'wiki:' ) ? m.key.slice( 'wiki:'.length ) : null;
-		if ( page && Object.prototype.hasOwnProperty.call( pictures, page ) ) {
-			out[ m.key ].push( 'cards/' + pictures[ page ] );
+		if ( Object.prototype.hasOwnProperty.call( pictures, m.key ) ) {
+			out[ m.key ].push( 'cards/' + pictures[ m.key ] );
 		}
 		if ( piece.kind === 'show' ) {
 			const n = K.naming( G, { m: m.id, how: K.STAGE, songs: [] } ), own = K.naming( G, { m: piece.m, how: K.STAGE, songs: [] } );
 			out[ m.key ][ 3 ] = out[ m.key ][ 3 ] || '';
 			out[ m.key ].push( G.whole[ m.id ], own.band || n.band || '',
 				[ [ own.who !== own.band ? own.who : '', own.place ].filter( Boolean ).join( ', ' ), K.night( G.music[ piece.m ].date ) ].filter( Boolean ).join( ' ' ) );
+		}
+	}
+	for ( const [ key, file ] of Object.entries( pictures ) ) {
+		const named = /^(p|s|page):(.+)$/.exec( key );
+		if ( named && !out[ key ] ) {
+			out[ key ] = [ { p: 'picker', s: 'song', page: 'page' }[ named[ 1 ] ], named[ 2 ], named[ 2 ], 'cards/' + file ];
 		}
 	}
 	return out;
@@ -74,5 +85,5 @@ if ( process.argv[ 1 ] && /(^|\/)card_titles\.mjs$/.test( process.argv[ 1 ] ) ) 
 	const titles = cardTitles( JSON.parse( readFileSync( from, 'utf8' ) ), pictures );
 	writeFileSync( to, JSON.stringify( titles ) + '\n' );
 	const shown = Object.values( titles ).filter( ( t ) => t[ 3 ] ).length;
-	console.log( `Card titles: ${ Object.keys( titles ).length } pieces named, ${ shown } with a picture, in ${ to }` );
+	console.log( `Card titles: ${ Object.keys( titles ).length } links named, ${ shown } with a picture, in ${ to }` );
 }

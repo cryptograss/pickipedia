@@ -1046,6 +1046,54 @@ def test_a_show_with_two_bands_marks_each_and_links_one_with_a_page():
     assert html.count('href="/bacon?p=Kyle+Tuttle"') >= 1
 
 
+def test_a_show_is_drawn_in_the_colours_the_big_graph_gives_a_show():
+    # Its spokes and its lines are nights: a Permanent one green, never the gold of a Permanent track (Justin, 28 Nov).
+    html = show_build([{'title': '', 'members': ['Kyle Tuttle', 'Geoff Saunders', 'Dominick Leslie']}])['show_cards']['Show:K']
+    drawing = html[:html.index('</svg>')]
+    assert f'stroke="{cc.GREEN}"' in drawing and f'stroke="{cc.GOLD}"' not in drawing
+
+
+def test_every_other_show_and_record_is_drawn_for_its_links_picture(tmp_path):
+    three = ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings')
+    pairs = [pair(a, b, 'record', 'discogs:9') for i, a in enumerate(three) for b in three[i + 1:]] + [pair('Kyle Tuttle', 'Dominick Leslie', 'show', 'wiki:Show:K')]
+    whole = {'wiki:Show:K': {'kind': 'show', 'title': 'Show:K', 'date': '2026', 'artist': 'Kyle Tuttle', 'grp': 'wiki:Show:K', 'formats': []},
+             'discogs:9': {'kind': 'record', 'title': 'Kyle Tuttle Live at Aisle 5', 'date': '2024-02-18', 'artist': 'Kyle Tuttle', 'grp': 'discogs:9', 'formats': []}}
+    res = cc.build(pairs, dict(TARGETS, **{t: (d['title'], d['date'], d['artist']) for t, d in whole.items()}),
+                   {**GROUPS, **{t: t for t in whole}}, FakeWiki(pages={'Kyle Tuttle'}, musicians=['Kyle Tuttle']), date(2026, 12, 24), None, whole,
+                   [(n, '', 'discogs:9', 'release', 'v') for n in three] + [(n, '', 'wiki:Show:K', 'show', 'u') for n in three[:2]])
+    assert list(res['piece_cards']) == ['discogs:9']                           # the show has a page, and its card there
+    html = res['piece_cards']['discogs:9']
+    assert cc.DISC in html and cc.TICKET not in html                           # a record, marked as one
+    assert '>Kyle Tuttle Live at Aisle 5</text>' in html and '>Kyle Tuttle · 2024</text>' in html
+    for n in ('Kyle Tuttle', 'Dominick Leslie', 'Billy Strings'):
+        assert f'>{n}</text>' in html
+    cc.write(res, str(tmp_path), {})
+    todo = __import__('json').load(open(tmp_path / 'to-picture.json'))
+    assert todo[0] == ['wiki:Show:K', 'cards/' + cc.card_file('Show:K')]
+    assert ['p:Kyle Tuttle', 'cards/' + cc.card_file('Kyle Tuttle')] in todo
+    assert ['discogs:9', 'pieces/' + cc.card_file('discogs:9')] in todo
+    assert len({k for k, _ in todo}) == len(todo) and all((tmp_path / f).exists() for _, f in todo)
+    assert not (tmp_path / 'cards' / cc.card_file('discogs:9')).exists()       # not among the pages' cards
+
+
+def test_a_stage_too_big_to_name_names_those_with_a_page_first():
+    many = [f'Picker {i:02d}' for i in range(20)] + ['Zed Pagely']
+    pairs = [pair(a, b, 'record', 'discogs:9') for i, a in enumerate(many) for b in many[i + 1:]]
+    whole = {'discogs:9': {'kind': 'record', 'title': 'Everybody', 'date': '2024', 'artist': 'Various', 'grp': 'discogs:9', 'formats': []}}
+    res = cc.build(pairs, dict(TARGETS, **{'discogs:9': ('Everybody', '2024', 'Various')}), {**GROUPS, 'discogs:9': 'discogs:9'},
+                   FakeWiki(pages={'Zed Pagely'}, musicians=['Kyle Tuttle']), date(2026, 12, 24), None, whole,
+                   [(n, '', 'discogs:9', 'release', 'v') for n in many])
+    html = res['piece_cards']['discogs:9']
+    assert '>Zed Pagely</text>' in html and '(5 more not named)' in html
+
+
+def test_what_a_picker_played_is_said_whole_as_far_as_it_fits():
+    assert cc.first_of('Percussion; Shaker; Tambourine', 40) == 'Percussion; Shaker; Tambourine'
+    assert cc.first_of('Percussion; Shaker; Tambourine', 20) == 'Percussion; Shaker…'
+    assert cc.first_of('Acoustic Guitar; Fiddle', 18) == 'Acoustic Guitar…'
+    assert cc.first_of('An instrument of very many words', 12) == 'An instrume…' and cc.first_of('', 12) == ''
+
+
 def test_seats_keep_their_order_and_room():
     a = cc.seat_angles([180, 180, 180], 40, 110, 320)
     assert a == sorted(a) and min(b - a_ for a_, b in zip(a, a[1:])) >= 40 - 1e-9 and all(110 <= x < 430 for x in a)
