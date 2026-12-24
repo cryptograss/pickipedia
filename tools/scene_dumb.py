@@ -2320,6 +2320,27 @@ def standing_days(weekday, recurrence, first, last):
     return sorted(set(days))
 
 
+def displaced(name, start, day, lines, room=""):
+    """
+    Whether a room's own calendar has something else on in a standing night's place. @return: (what it has on
+    that day, the day it names the night), or ("", None)
+
+    The Ale and The Witch, 30 Dec 2026: its calendar has a New Year's Eve Eve concert at half past seven, the
+    Wednesday jam's page laid the jam at seven, and the scene's page said both (Justin, #jams-and-events, 24 Dec
+    2026: the concert "is happening instead"). Hours do not settle it. The jam and the concert overlap, and the
+    Station Inn's Sunday gospel show, off on 27 Dec, overlaps nothing. What settles it is that the calendar is
+    one that names this night, on its own weekday and at its hour (or with no hour), on another date, and on
+    this date lists something and not this. A calendar that never names the night says nothing about it: many
+    leave their jams off. Nor does a day it lists nothing for.
+    """
+    here = [title for when, _, title in lines if when == day]
+    if not here or any(alike(name, title, room) for title in here):
+        return "", None
+    usual = [when for when, hour, title in lines if when != day and when.weekday() == day.weekday()
+             and (not hour or not start or hour == start) and alike(name, title, room)]
+    return (here[0], min(usual, key=lambda when: (abs(when - day), when))) if usual else ("", None)
+
+
 def block_time(block, head, zone):
     """A block's local time by the newest block's: twelve seconds a block. Good to minutes over days."""
     stamp = dt.datetime(1970, 1, 1) + dt.timedelta(seconds=head["timestamp"] + (block - head["number"]) * 12)
@@ -2666,6 +2687,7 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
     listed = {}        # a calendar's place in sources: every line it lists in these days, kept or not (stays)
     own_read = set()   # rooms whose own calendar was read: a listing's lines for them are left out
     shut = {}          # (room, day): what the room's own calendar says of a day it is closed
+    own_lines = {}     # room: every line its own calendar gave, whatever its rules keep: (day, hour or "", title)
 
     def rules_of(page):
         return [tuple(rule) for rule in (venues[page].get("rules") or [])] if page in venues else []
@@ -2727,13 +2749,15 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
                 readers[own] = got["reader"]
                 if got["reader"] and got["entries"]:
                     own_read.add(own)
+                    own_lines[own] = [(item["start"].date(), item["start"].strftime("%H:%M") if item["timed"] else "",
+                                       item["title"]) for item in got["entries"]]
             for strange in venues.get(own, {}).get("strange_rules", []) if own else []:
                 log.append("%s: a calendar rule not understood: %s" % (own, strange))
         for strange in wiki["scenes"][scene].get("strange_rules", []):
             log.append("%s: a calendar rule not understood: %s" % (scene, strange))
 
     # Standing nights, from their own pages.
-    standing = []
+    standing, moved = [], []
     for title in sorted(wiki["recurring"]):
         page = wiki["recurring"][title]["params"]
         room = leads_to.get(unlink(page.get("venue", "")), unlink(page.get("venue", "")))
@@ -2762,6 +2786,14 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
                 # better about one day: where that says the room is closed, the night is left off that day.
                 log.append("%s is left off %s: %s's own calendar says \"%s\"" % (title, day.isoformat(), room,
                                                                                  clean(shut[(room, day)], 60)))
+                continue
+            words = "%s %s" % (room, unlink(page.get("venue", "")))
+            instead, usual = displaced(page.get("name") or title, parse_clock(page.get("start", "")), day,
+                                       own_lines.get(room, ()), words)
+            if instead:
+                log.append("%s is left off %s: %s's own calendar has \"%s\" that day and not this, which it names on %s"
+                           % (title, day.isoformat(), room, clean(instead, 60), usual.isoformat()))
+                moved.append((title, page.get("name") or title, kind, room, day, words))
                 continue
             rows.append({"date": day.isoformat(), "start": parse_clock(page.get("start", "")),
                          "end": parse_clock(page.get("end", "")), "title": page.get("name") or title,
@@ -2829,6 +2861,18 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
             same["kind"] = row["kind"]
         same["page"] = same["page"] or row["page"]
         same["known"] = sorted(set(same["known"]) | set(row["known"]))
+
+    # A night left off its day may be on another day of that week, and its room's calendar says so ("Special
+    # year end edition of Witchgrass Wednesday on a Tuesday"). That line is the night, moved: it keeps the
+    # calendar's own words, and leads to the night's page.
+    for title, name, kind, room, day, words in moved:
+        monday = day - dt.timedelta(days=day.weekday())
+        week = {(monday + dt.timedelta(days=number)).isoformat() for number in range(7)}
+        for row in kept:
+            if row["venue_page"] == room and row["date"] in week and not row["page"] and alike(name, row["title"], words):
+                row["page"] = title
+                if row["kind"] == "show":
+                    row["kind"] = kind
 
     def order(row):
         return (row["date"], row["start"] or "99:99", fold(row["title"]), fold(row["venue"]), row["src"])

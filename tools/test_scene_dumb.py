@@ -1023,14 +1023,43 @@ def test_a_standing_night_does_not_take_another_nights_line_at_its_hour():
     wiki, net = residency_wiki([
         {"title": "New Monday with Val Storey, Larry Cordle & Carl Jackson", "begin_time": "2026-12-21T20:00:00-06:00", "permalink": "/event/new-monday/"},
         {"title": "Songteller Sessions with Dani Flowers & Friends", "begin_time": "2026-12-28T20:00:00-06:00", "permalink": "/event/songteller/"}])
-    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    data, log = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
     got = [(row["date"], row["start"], row["title"], row["page"], row["url"]) for row in rows(data)]
     assert got == [
         # the same night, named a little differently: one row, the page's, with the calendar's link
         ("2026-12-21", "20:00", "Val Storey, Larry Cordle, Carl Jackson & New Monday", "Monday residency at The Station Inn", "https://inn.example/event/new-monday/"),
-        # another night at the same hour: a row of its own, under its own name and link
-        ("2026-12-28", "20:00", "Songteller Sessions with Dani Flowers & Friends", "", "/event/songteller/"),
-        ("2026-12-28", "20:00", "Val Storey, Larry Cordle, Carl Jackson & New Monday", "Monday residency at The Station Inn", "")]
+        # another night in its place: a row of its own, under its own name and link, and the residency is off that
+        # day, since the calendar names it on the 21st (until 24 Dec 2026 both rows stood)
+        ("2026-12-28", "20:00", "Songteller Sessions with Dani Flowers & Friends", "", "/event/songteller/")]
+    assert "Monday residency at The Station Inn is left off 2026-12-28: The Station Inn's own calendar has \"Songteller " \
+           "Sessions with Dani Flowers & Friends\" that day and not this, which it names on 2026-12-21" in log
+
+
+def test_a_standing_night_is_off_a_day_its_calendar_gives_to_something_else():
+    """The Ale and The Witch, 30 Dec 2026: the jam moved to Tuesday for a New Year's Eve Eve concert, and both stood on Wednesday."""
+    page = "Monday residency at The Station Inn"
+    named = {"title": "New Monday Weekly Live Session w/ Val Storey", "begin_time": "2026-12-28T20:00:00-06:00", "permalink": "/event/usual/"}
+    concert = {"title": "Holiday Concert with Some Band", "begin_time": "2026-12-21T20:30:00-06:00", "permalink": "/event/concert/"}
+    moved = {"title": "Special edition of New Monday on a Tuesday, with Val Storey", "begin_time": "2026-12-22T20:00:00-06:00", "permalink": "/event/moved/"}
+
+    def on(events, rules=()):
+        wiki, net = residency_wiki(events, rules)
+        return [(row["date"], row["title"][:15], row["page"], row["kind"])
+                for row in rows(sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)[0]) if row["date"] < "2026-12-28"]
+    the_night, the_concert = ("2026-12-21", "Val Storey, Lar", page, "residency"), ("2026-12-21", "Holiday Concert", "", "show")
+    assert on([concert, named]) == [the_concert]
+    # Moved within its week: the calendar's line, in its own words, leads to the night's page.
+    assert on([concert, moved, named]) == [the_concert, ("2026-12-22", "Special edition", page, "residency")]
+    # The hours settle nothing: something that overlaps it not at all says as much (the Station Inn, 27 Dec 2026).
+    assert on([dict(concert, begin_time="2026-12-21T12:00:00-06:00"), named]) == [the_concert]
+    # What the room's rules keep off the page is still its calendar's word.
+    assert on([concert, named], (("skip", "title", "holiday"),)) == []
+    # A calendar that never names the night says nothing of it, nor one that names it on another weekday or at another hour.
+    assert on([concert]) == [the_night, the_concert]
+    assert on([concert, moved]) == [the_night, the_concert, ("2026-12-22", "Special edition", "", "show")]
+    assert on([concert, dict(named, begin_time="2026-12-28T15:00:00-06:00")]) == [the_night, the_concert]
+    # Nor does a day it lists nothing for.
+    assert on([named]) == [the_night]
 
 
 def test_a_calendars_line_with_no_hour_is_its_standing_nights_line_when_named_alike():
