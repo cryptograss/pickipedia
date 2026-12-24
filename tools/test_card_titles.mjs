@@ -52,22 +52,10 @@ test( 'every key graph.json holds is named, whoever is on it', () => {
 	}
 } );
 
-test( 'a piece with a picture of its card names it, whatever kind it is; the rest name none', () => {
-	const pictured = cardTitles( GRAPH, { 'wiki:Show:KyleTuttle-26482267': 'd5a016f31fdb6cbc471ef2364ec3e8a5.png', 'arthel:4masks': 'aa.png', 'wiki:Show:Elsewhere': 'x.png' } );
-	assert.equal( pictured[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], 'cards/d5a016f31fdb6cbc471ef2364ec3e8a5.png' );
-	assert.deepEqual( pictured[ 'arthel:4masks' ], [ 'record', '4masks', '4masks', 'cards/aa.png' ] );
-	assert.equal( pictured[ 'lma:sgp' ][ 3 ], '' );
-	assert.equal( pictured[ 'wiki:Show:Elsewhere' ], undefined );         // a picture of nothing the graph holds
-	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], '' );   // and none without pictures.json
-} );
-
-test( 'a picker, a song and a page are there only for their picture, by the key their link makes', () => {
-	const t = cardTitles( GRAPH, { 'p:Kyle Tuttle': 'k.png', 's:Shady Grove': 's.png', 'page:69th Annual Grammy Awards': 'g.png', 'q:nothing': 'n.png' } );
-	assert.deepEqual( t[ 'p:Kyle Tuttle' ], [ 'picker', 'Kyle Tuttle', 'Kyle Tuttle', 'cards/k.png' ] );
-	assert.deepEqual( t[ 's:Shady Grove' ], [ 'song', 'Shady Grove', 'Shady Grove', 'cards/s.png' ] );
-	assert.deepEqual( t[ 'page:69th Annual Grammy Awards' ], [ 'page', '69th Annual Grammy Awards', '69th Annual Grammy Awards', 'cards/g.png' ] );
-	assert.equal( t[ 'q:nothing' ], undefined );
-	assert.equal( Object.keys( t ).length, Object.keys( TITLES ).length + 3 );
+test( 'a show keeps an empty place where its picture was, so what comes after it is where the reader looks', () => {
+	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ][ 3 ], '' );
+	assert.equal( TITLES[ 'wiki:Show:KyleTuttle-26482267' ].length, 7 );
+	assert.deepEqual( TITLES[ 'arthel:4masks' ], [ 'record', '4masks', '4masks' ] );
 } );
 
 test( 'what it writes is a map a web server can read: one JSON object, keys as graph.json has them', () => {

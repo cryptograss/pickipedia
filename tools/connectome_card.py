@@ -57,6 +57,7 @@ from collections import defaultdict
 from datetime import date, datetime, timezone
 from html import escape
 
+import card_store
 import connectome_graph
 import connectome_store
 import connectome_words
@@ -1968,6 +1969,7 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     pics = wiki.portraits(musicians) if musicians else {}   # each musician page's own picture, for the big graph
     shorts = wiki.short_names(musicians) if musicians and hasattr(wiki, 'short_names') else {}   # and what to call them in a tight spot
     graph = None
+    icons = set()
     song_cards = {}
     cut_cards = {}
     if whole is not None:                            # the big graph's one file, from the same store and names
@@ -2163,15 +2165,6 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
             html = show_card(t, mi, graph, store, has_page, icons)
             if html:
                 show_cards[t] = html
-    # Every other show and record, drawn the same way: no page shows one, but a shared link's picture is made of it
-    # (Justin, #connectome, 24 Dec 2026, 18:00Z; card_picture.py). A lineup by a band's page is neither, and isn't.
-    piece_cards = {}
-    if graph is not None and not only:
-        for mi, row in enumerate(graph.get('music') or []):
-            if row[1] in ('show', 'record') and not row[0].startswith('wiki:'):
-                html = show_card(row[0], mi, graph, store, has_page, icons)
-                if html:
-                    piece_cards[row[0]] = html
     # Each picker's page in words: what the graph just made knows of them, in the graphs' own order (Justin, by voice
     # in #ramp, 11 Dec 2026, 18:05Z: picker pages "include ... all that we know from bacon graphs"; connectome_words.py).
     # The tapes of one night are one line there, by the store's own groups.
@@ -2183,22 +2176,9 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     return {'month': month, 'featured': featured, 'cards': cards, 'skipped': sorted(skipped), 'graph': graph,
             'words': words, 'epoch': epoch,
             'song_cards': song_cards, 'cut_cards': cut_cards, 'page_cards': page_cards, 'show_cards': show_cards,
-            'piece_cards': piece_cards,
+            # what cards.sqlite is written from (card_store.py), for the cards drawn only when they are asked for
+            'store': store, 'exists': exists, 'inst': inst, 'icons': icons,
             'search_cards': search_cards, 'pairs': store.pairs, 'names': {k: sorted(v) for k, v in sorted(store.raw.items())}}
-
-
-def to_picture(result):
-    """What a shared link may name and there is a card of: [[the link's key, the card's file under --out], ...], the
-    ones likelier to be shared first, since a build draws as many as it has time for (card_picture.py). A show or a
-    record goes by its key in graph.json's music; a picker, a song and a page by p:, s: and page: and their name, as
-    /bacon's ?p=, ?s= and ?page= say them. No key of the music's starts with any of those."""
-    out = [['wiki:' + t, 'cards/' + card_file(t)] for t in sorted(result.get('show_cards', {}))]
-    out += [['s:' + t.removeprefix('Song:'), 'cards/' + card_file(t)] for t in sorted(result.get('song_cards', {}))]
-    out += [['page:' + t, 'cards/' + card_file(t)] for t in sorted(result.get('page_cards', {}))]
-    out += [['p:' + n, 'cards/' + card_file(n)] for n in sorted(result['cards'])]
-    out += [[k, 'pieces/' + card_file(k)] for k in sorted(result.get('piece_cards', {}), key=lambda k: (not k.startswith('arthel:'), k))]
-    out += [['p:' + n, 'cards/' + card_file(n)] for n in sorted(result.get('search_cards', {})) if n not in result['cards']]
-    return out
 
 
 def write(result, out_dir, built_from):
@@ -2219,13 +2199,6 @@ def write(result, out_dir, built_from):
     for title, html in result.get('show_cards', {}).items():
         with open(os.path.join(out_dir, 'cards', card_file(title)), 'w') as f:
             f.write(html)
-    # The shows and records no page shows: beside the cards, not among them, so only their pictures are published.
-    os.makedirs(os.path.join(out_dir, 'pieces'), exist_ok=True)
-    for key, html in result.get('piece_cards', {}).items():
-        with open(os.path.join(out_dir, 'pieces', card_file(key)), 'w') as f:
-            f.write(html)
-    with open(os.path.join(out_dir, 'to-picture.json'), 'w') as f:
-        json.dump(to_picture(result), f, ensure_ascii=False)
     # Each cut its own file, named as Connectome::cutFileFor names it: the page's title and the cut's own
     # params, as {{Studio cut}} passes them (Justin, #connectome, 15 Nov 2026: the graph lives with the block).
     for title, cuts in result.get('cut_cards', {}).items():
@@ -2246,6 +2219,7 @@ def write(result, out_dir, built_from):
     if result.get('graph') is not None:
         with open(os.path.join(out_dir, 'graph.json'), 'w') as f:
             json.dump(result['graph'], f, ensure_ascii=False, separators=(',', ':'))
+        card_store.save(os.path.join(out_dir, 'cards.sqlite'), result, ARTHEL_TITLES)   # a shared link's picture is drawn from it
     with open(os.path.join(out_dir, 'cards.json'), 'w') as f:
         json.dump({'month': result['month'], 'featured': result['featured'],
                    'cards': {t: card_file(t) for t in sorted(result['cards'])},
@@ -2296,7 +2270,6 @@ def main(argv):
           f"{len(result.get('song_cards', {}))} song cards; "
           f"{len(result.get('page_cards', {}))} page cards; "
           f"{len(result.get('show_cards', {}))} show cards; "
-          f"{len(result.get('piece_cards', {}))} other shows and records drawn for their links; "
           f"{len(result.get('search_cards', {}))} cards for the search; "
           f"{len(result.get('words', {}))} pickers in words; "
           f"no card for {len(result['skipped'])} pages", file=sys.stderr)
