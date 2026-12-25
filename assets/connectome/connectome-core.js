@@ -171,13 +171,27 @@ export function tapePlay( m, song ) {
 }
 
 /**
+ * The videos of a piece of music, each { cid, title, by }: a video Release that is a night of its own is its own
+ * (`video:<cid>`); a show has those that say they are of it (graph.json's `videos`; tools/connectome_store.py
+ * hang_videos). An address is made of the cid, so nothing but letters and numbers is one.
+ */
+export function videosOf( m ) {
+	const own = /^video:([A-Za-z0-9]+)$/.exec( ( m && m.key ) || '' );
+	return own ? [ { cid: own[ 1 ], title: '', by: '' } ] : ( ( m && m.videos ) || [] );
+}
+function videosFrom( g, id ) {
+	return ( ( g.videos && g.videos[ id ] ) || [] ).filter( ( v ) => /^[A-Za-z0-9]+$/.test( v[ 0 ] ) )
+		.map( ( [ cid, title, by ] ) => ( { cid, title: title || '', by: by || '' } ) );
+}
+
+/**
  * Is there something of this to play, or to watch, here: a record or a track of cryptograss's own (arthel's, or a
- * Release off the wiki), a video Release, a tape on archive.org. Not a show of ours with no recording up, and nothing
+ * Release off the wiki), a video Release or a show with one, a tape on archive.org. Not a show of ours with no recording up, and nothing
  * a source only lists: a CD on Discogs is a fact about who played with whom, and no music anyone can press play on.
  */
 export function plays( m ) {
 	const key = ( m && m.key ) || '';
-	return /^(release|video):/.test( key ) || ( /^arthel:/.test( key ) && m.kind !== 'show' ) || !!tapeOf( m );
+	return /^(release|video):/.test( key ) || ( /^arthel:/.test( key ) && m.kind !== 'show' ) || !!tapeOf( m ) || videosOf( m ).length > 0;
 }
 
 /**
@@ -487,7 +501,7 @@ function bandTurns( G, x, y, most ) {
  * (catalogue), and an address that names one asks for the whole graph.
  */
 export function shownPart( g ) {
-	const stays = g.music.map( ( row ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ] } ) );
+	const stays = g.music.map( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ], videos: videosFrom( g, id ) } ) );
 	const ties = g.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.filter( ( e ) => stays[ e[ 0 ] ] ) ] ).filter( ( t ) => t[ 2 ].length );
 	const tied = new Set(), was = new Set();
 	ties.forEach( ( [ a, b ] ) => tied.add( a ).add( b ) );
@@ -520,7 +534,7 @@ export function resortInfo( g ) {
 		return up.map( ( _, i ) => ( tied[ i ] ? top( i ) : -1 ) );
 	};
 	const gone = new Set();
-	( g.music || [] ).forEach( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ] } ) || gone.add( id ) );
+	( g.music || [] ).forEach( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ], videos: videosFrom( g, id ) } ) || gone.add( id ) );
 	return { away: new Set( part.away ), part: joined( part.ties ), whole: joined( g.ties || [] ), gone };
 }
 
@@ -556,6 +570,7 @@ export function build( g ) {
 			sleeve: sleeveOf( g, id, art ),                                // a record drawn with its own sleeve: its shape, and Folkways' notes
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
+			videos: videosFrom( g, id ),                                   // what there is to watch of a show (videosOf)
 			// the Creative Commons licence a source states for it, and the page that states it; null where none does
 			licence: licenceFrom( g, id ),
 			night: ( g.nights && g.nights[ id ] ) || null,               // when a show was, for its card (showWhen; tools/show_nights.py)
@@ -4404,8 +4419,14 @@ export function keep( g, pickers, musics = [], hubs = [] ) {
 		} ) ] ) ),
 		plays: pick( g.plays, ( [ , cid ] ) => cids.has( cid ) ),
 		// a kept show keeps its set stones, as read then; a graph with none is kept as it always was, so its ID stands
-		...stonesKept( g, mn )
+		...stonesKept( g, mn ),
+		...videosKept( g, mn )                                          // and what there is to watch of it, the same way
 	};
+}
+
+function videosKept( g, mn ) {
+	const kept = Object.entries( g.videos || {} ).filter( ( [ m ] ) => mn.has( +m ) ).map( ( [ m, list ] ) => [ mn.get( +m ), list ] );
+	return kept.length ? { videos: Object.fromEntries( kept ) } : {};
 }
 
 function stonesKept( g, mn ) {

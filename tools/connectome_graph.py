@@ -110,6 +110,10 @@ PERMANENT = ('arthel:',)
 # A video off the wiki is the same (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just like audio
 # recordings"): its Release is there by torrent and IPFS.
 RELEASE = ('release:', 'video:')
+# And a video that says which show it is of hangs on that show (connectome_store.hang_videos), among its formats: the
+# show is then as free as its video is, since a night is drawn by the best there is of it. "video: <cid>", then the
+# licence that video's Release states, where it states one.
+VIDEO = 'video: '
 ETREE = 'archive.org collection: etree'
 STREAM_ONLY = 'archive.org collection: stream_only'
 KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
@@ -245,6 +249,10 @@ def tier(target_id, formats=(), date='', epoch=''):
     counts only from before that period (in_drm_period)."""
     if target_id.startswith(PERMANENT) or licence_of(formats)[0]:
         return 2
+    videos = [f for f in formats or () if f.startswith(VIDEO)]
+    if videos:                              # a show with a video of it: as free as that, or as its own source makes it
+        return max(tier(target_id, [f for f in formats if f not in videos], date, epoch),
+                   2 if any(CC.match(f.rpartition(' ')[2]) for f in videos) else 1)
     if target_id.startswith(RELEASE):
         return 1
     if target_id.startswith(G78):
@@ -278,11 +286,13 @@ def tier(target_id, formats=(), date='', epoch=''):
 
 
 def source_url(target_id, sources=()):
-    """Where a reader can check a record or a show: its own page at the source."""
+    """Where a reader can check a record or a show: its own page at the source. A show's is never the Release of a
+    video of it (connectome_store.hang_videos), which vouches for whom the video names and not for the night."""
     kind, _, ident = target_id.partition(':')
     if kind in SOURCE:
         return SOURCE[kind] + ident
-    return sorted(sources)[0] if sources else ''
+    own = [s for s in sources if '/wiki/Release:' not in s]
+    return sorted(own or sources)[0] if sources else ''
 
 
 def band_short(band):
@@ -596,6 +606,11 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
                 if licence_of(targets.get(t, {}).get('formats'))[0]}
     if licences:
         out['licences'] = licences
+    # music -> [[cid, title, who filmed it], ...]: the videos of a show, each a Release to watch
+    videos = {str(i): [[v['cid'], v.get('title') or '', v.get('by') or ''] for v in targets[t]['videos']]
+              for i, t in enumerate(used) if targets.get(t, {}).get('videos')}
+    if videos:
+        out['videos'] = videos
     return out
 
 

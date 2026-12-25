@@ -252,6 +252,7 @@ def tape_poster(item):
 # changes (the file is in the stage's KEY). A track arthel already holds as a studio cut (August, Paint Exchange:
 # a song of that name in songs_and_tunes) is left to arthel, or the graph would have it twice.
 RELEASE_PAGE = "https://pickipedia.xyz/wiki/Release:"
+VIDEO = "video: "                                               # among a show's formats: a video of it, and that video's licence
 LICENCE, LICENCE_SOURCE = "licence: ", "licence source: "      # among a target's formats (connectome_graph.licence_of)
 WIKI_PAGE = "https://pickipedia.xyz/wiki/"
 READY = "production"
@@ -260,7 +261,7 @@ READY = "production"
 def fetch_releases(wiki, get=None):
     """What the wiki itself says was played, for the store: every Release whose /Metadata says `state: production`
     ({cid, title, ensemble}); every video Release that names two or more performers ({video: cid, title, performers,
-    venue, block}); every Show: page ({show: title, artist, venue, block, day, ensemble}); and every band's page
+    venue, block}), or that says which show it is of ({..., of: the show's id, by: who filmed it}); every Show: page ({show: title, artist, venue, block, day, ensemble}); and every band's page
     ({band: title, kind, leader, offshoot_of, billed_as, stints}), as far as a person has verified it. By cid, then
     by title."""
     import yaml
@@ -317,18 +318,22 @@ def fetch_releases(wiki, get=None):
     # A video is a source like a recording (Justin, #connectome, 24 Nov 2026, 19:27Z: "videos can be a source just
     # like audio recordings. They aren't a specific _type_ of source ... the video is either (or both) evidence that
     # such a thing occurred, or its intended outcome"). Its Release says who is in it (`performers`, as uploaded);
-    # one with fewer than two ties nobody to anybody.
+    # one with fewer than two ties nobody to anybody, unless it says which show it is of (`show:`, that show's id here,
+    # "arthel:show:0-15735471": magenta's drop-off writes it, and a person checks it there; magent, #interfaces.other-web,
+    # 25 Dec 2026, 21:28Z). Then it hangs on that night (hang_videos), whoever it names.
     for t in sorted(texts):
         if "/" in t:
             continue
         rel = yml(texts[t])
         who = rel.get("performers") if isinstance(rel.get("performers"), list) else []
         who = list(dict.fromkeys(said(n) for n in who if said(n)))
-        if str(rel.get("release_type") or "").lower() != "video" or len(who) < 2:
+        of = said(rel.get("show"))
+        if str(rel.get("release_type") or "").lower() != "video" or (len(who) < 2 and not of):
             continue
         block = str(rel.get("blockheight") or "").strip()
         out.append({"video": t[len("Release:"):], "title": said(rel.get("title")), "performers": who,
-                    "venue": said(rel.get("venue")), "block": block if block.isdigit() else ""})
+                    "venue": said(rel.get("venue")), "block": block if block.isdigit() else "",
+                    **({"of": of, "by": said(rel.get("filmed_by"))} if of else {})})
         if licensed(out[-1]["video"])[0]:
             out[-1]["licence"], out[-1]["licence_source"] = licensed(out[-1]["video"])
     # Who's in a video is typed in at upload ("Your mom", "skylergolden.eth"): a name stands only where the wiki has a
@@ -336,7 +341,7 @@ def fetch_releases(wiki, get=None):
     pages = person_pages(get, {n for v in out if v.get("video") for n in v["performers"]})
     for v in [v for v in out if v.get("video")]:
         v["performers"] = list(dict.fromkeys(pages[n] for n in v["performers"] if n in pages))
-    out = [v for v in out if not v.get("video") or len(v["performers"]) >= 2]
+    out = [v for v in out if not v.get("video") or v.get("of") or len(v["performers"]) >= 2]
     out += fetch_show_pages(get)
     out += fetch_band_pages(get)
     out += fetch_spellings(get)
@@ -729,6 +734,37 @@ def stated(rel):
     return ([LICENCE_SOURCE + rel["licence_source"]] if rel.get("licence_source") else []) + [LICENCE + rel["licence"]]
 
 
+def hang_videos(rows, releases):
+    """The videos that say which show they are of, each on that show: among its target's `videos` (cid, title, who
+    filmed it), and among its formats, for the tier (connectome_graph.VIDEO). Whoever a video names whom no credit has
+    on the show is credited there, by the video's Release. One whose show isn't here is a night of its own, as a video
+    that says none is, where it names two or more. Returns (rows, [the videos whose show isn't here])."""
+    shows, lost = {}, []
+    for r in rows:
+        if r["target"]["kind"] == "show":
+            shows.setdefault(r["target"]["id"], []).append(r)
+    rows = list(rows)
+    for v in [v for v in releases if v.get("video") and v.get("of")]:
+        on = shows.get(v["of"])
+        if not on:
+            lost.append(v)
+            if len(v["performers"]) >= 2:
+                rows += from_releases([{k: x for k, x in v.items() if k != "of"}])
+            continue
+        target = on[0]["target"]
+        videos = (target.get("videos") or []) + [{"cid": v["video"], "title": v.get("title") or "", "by": v.get("by") or ""}]
+        formats = (target.get("formats") or []) + [" ".join(x for x in (VIDEO + v["video"], v.get("licence")) if x)]
+        for r in on:                                   # a show's credits may each have a target of their own, or share one
+            r["target"]["videos"], r["target"]["formats"] = videos, formats
+        there = {plain(r["person"]) for r in on if r["scope"] in ON_STAGE}
+        for name in v["performers"]:
+            if plain(name) not in there:
+                new = credit(name, [], target, "show", [], RELEASE_PAGE + v["video"], "pickipedia", "connectome_store.hang_videos")
+                on.append(new)
+                rows.append(new)
+    return rows, lost
+
+
 def from_releases(releases, arthel=None):
     """The ready tracks' ensembles, each a credit on its track: a record of its own, `release:<cid>`. One whose Release
     states a licence carries it (stated), as a video does."""
@@ -743,6 +779,8 @@ def from_releases(releases, arthel=None):
     for rel in releases:
         if rel.get("band"):
             continue                                   # a band's page puts nobody on a stage: to_sqlite keeps it
+        if rel.get("video") and rel.get("of"):
+            continue                                   # it says which show it is of: hang_videos, once every show is read
         if rel.get("video"):
             # a video: a night of its own on the graph, `video:<cid>`, everyone in it on stage together
             target = {"kind": "show", "id": "video:" + rel["video"], "title": rel.get("title") or "a video",
@@ -1233,6 +1271,9 @@ def build(raw, arthel=None, lma_names=(), releases=()):
             rows += from_78(item, banded)
         else:
             rows += from_lma(item, lma_names, keepable(raw, tape_says(item)[0]), lineup_only, acts)
+    rows, lost = hang_videos(rows, releases)
+    for v in lost:
+        print(f"video {v['video']} ({v.get('title') or 'no title'}): no show here is {v['of']}, so it hangs on none")
     return bandcamp_says(rows, raw)
 
 
@@ -1546,7 +1587,8 @@ CREATE TABLE targets (id TEXT PRIMARY KEY, kind TEXT, title TEXT, date TEXT, art
                       poster TEXT,             -- a show's poster: a wiki file, or a small picture's address
                       sleeve TEXT,             -- a record's sleeve, as JSON: {w, h, notes} (folkways.py); '' for none
                       bands TEXT,              -- a show page's bands, as JSON: [{title, members}], in its order
-                      fetched TEXT);           -- when its source was read (stamp_fetched): ISO 8601, UTC
+                      fetched TEXT,            -- when its source was read (stamp_fetched): ISO 8601, UTC
+                      videos TEXT);            -- the videos of a show, as JSON: [{cid, title, by}] (hang_videos)
 CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT, target TEXT REFERENCES targets(id),
                       scope TEXT, source TEXT, source_kind TEXT, read_by TEXT, excerpt TEXT);
 CREATE TABLE credit_tracks (credit INTEGER REFERENCES credits(n), position TEXT, title TEXT);
@@ -1598,11 +1640,12 @@ def to_sqlite(rows, path, bands=(), works=()):
                     w["title"], w.get("part", ""), w["source"], w["source_kind"], w["read_by"]))
     for i, r in enumerate(rows):
         t = r["target"]
-        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (t["id"], t["kind"], t["title"], t["date"], t.get("artist", ""), t.get("group", t["id"]),
                     "; ".join(t.get("formats") or []), t.get("venue", ""), t.get("city", ""), t.get("poster", ""),
                     json.dumps(t["sleeve"], sort_keys=True) if t.get("sleeve") else "",
-                    json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", "")))
+                    json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", ""),
+                    json.dumps(t["videos"], ensure_ascii=False) if t.get("videos") else ""))
         db.execute("INSERT INTO credits VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (i, r["person"], r.get("mbid"), "; ".join(r["roles"]), t["id"], r["scope"], r["source"],
                     r["source_kind"], r["read_by"], r.get("excerpt")))
@@ -1759,7 +1802,7 @@ def main(argv):
         videos = [r for r in rels if r.get("video")]
         shows = [r for r in rels if r.get("show")]
         print(f"{len(tracks)} tracks ready: " + "; ".join(r["title"] or r["cid"] for r in tracks))
-        print(f"{len(videos)} videos of two or more: " + "; ".join(r["title"] or r["video"] for r in videos))
+        print(f"{len(videos)} videos of two or more, or of a show they name: " + "; ".join(r["title"] or r["video"] for r in videos))
         print(f"{len(shows)} show pages: " + "; ".join(r["show"] for r in shows))
         bands = [r for r in rels if r.get("band")]
         print(f"{len(bands)} band pages with something verified: "

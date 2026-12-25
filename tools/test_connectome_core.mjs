@@ -2491,6 +2491,21 @@ test( 'a tape on archive.org plays in Rabbithole, whole or by the song a source 
 	assert.equal( K.playOf( G, G.music[ 4 ] ), '/rabbithole/?track=archive.org%2Fold' );   // with no song named: one of its songs
 } );
 
+test( 'a show has the videos that say they are of it, and is there to watch, and is shown first, for having one', () => {
+	const g = { music: [ [ 'wiki:Show:Dees-1', 'show', 'A Band', '', 'Show:Dees-1', 0, '' ], [ 'wiki:Show:Dees-2', 'show', 'A Band', '', 'Show:Dees-2', 0, '' ],
+		[ 'video:QmAlone', 'show', '', '', 'Alone', 1, '' ] ],
+	people: [ [ 'One' ], [ 'Two' ] ], cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ] ], [] ], ties: [ [ 0, 1, [ [ 0, 2, 0.1, [] ], [ 1, 2, 0.1, [] ] ] ] ],
+	videos: { 0: [ [ 'QmA', 'Night one', 'Sam Sample' ], [ 'QmB', '', '' ], [ '../evil', 'no address', '' ] ] } };
+	const V = K.build( g );
+	assert.deepEqual( V.music.map( ( m ) => K.videosOf( m ).map( ( v ) => v.cid ) ), [ [ 'QmA', 'QmB' ], [], [ 'QmAlone' ] ] );
+	assert.deepEqual( K.videosOf( V.music[ 0 ] )[ 0 ], { cid: 'QmA', title: 'Night one', by: 'Sam Sample' } );
+	assert.deepEqual( K.videosOf( null ), [] );
+	assert.deepEqual( V.music.map( K.plays ), [ true, false, true ] );
+	assert.deepEqual( K.shownPart( g ).ties, [ [ 0, 1, [ [ 0, 2, 0.1, [] ] ] ] ] );
+	assert.equal( K.resortInfo( g ).gone.has( 0 ), false );
+	assert.equal( K.resortInfo( g ).gone.has( 1 ), true );
+} );
+
 test( 'what plays is ours and the tapes; what is shown first is that, our own shows and every Full Release', () => {
 	assert.deepEqual( G.music.map( K.plays ), [ true, true, false, false, true, false ] );
 	assert.deepEqual( G.music.map( K.shownFirst ), [ true, true, true, false, true, true ] );

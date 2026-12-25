@@ -766,7 +766,9 @@ a.play:focus {
 #watch[ hidden ] { display: none; }
 #watch .watch-top { display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 14px; color: var( --ink ); }
 #watch .watch-top b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#watch .watch-top a { color: var( --link ); font-size: 14px; white-space: nowrap; }
+#watch .watch-top a, #watch .watch-top .next { color: var( --link ); font-size: 14px; white-space: nowrap; }
+#watch .watch-top .next { font-family: inherit; background: none; border: 0; padding: 6px 4px; cursor: pointer; }
+#watch .watch-top .next:hover, #watch .watch-top .next:focus { text-decoration: underline; }
 #watch .x { width: 42px; height: 42px; border: 0; background: none; color: var( --ink ); font: 28px/1 var( --ui ); cursor: pointer; }
 #watch iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 #drop .drop-head { margin: 0 12px 4px; font-size: 12px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

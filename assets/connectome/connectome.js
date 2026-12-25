@@ -4547,8 +4547,9 @@ function showScene( v ) {
 	const whose = ( acts[ 0 ] && acts[ 0 ].title ) || m.artist || '';
 	const called = named.named ? named.who : ( whose ? whose + ' live' : 'Live' ) + ( atVenue ? ' at ' + m.venue : ( night ? ' · ' + night : '' ) );
 	const whole = MINI ? null : wholePlay( me.m );                   // the whole night, from the top, by its name
-	addPiece( sc, v.m, S, 'subject', { below: true, big: posterR, label: K.clip( called, narrowFrame ? ( whole ? 28 : 34 ) : 56 ),
-		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: whole ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '' } );
+	const watch = MINI || whole ? '' : videoOf( m ), chip = !!( whole || watch );   // or, with no tape to play, a video of it
+	addPiece( sc, v.m, S, 'subject', { below: true, big: posterR, label: K.clip( called, narrowFrame ? ( chip ? 28 : 34 ) : 56 ),
+		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: chip ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '', watch } );
 	// Nobody sits in the row of the show's name closer than its ends: the name is as long as who played and where
 	// ("Kyle Tuttle live at Dee's Country Cocktail Lounge"), and a seat the ring gave beside the poster was inside it.
 	// Out past the end on their side; where the frame has no room there, up over the row or down under it. The same
@@ -4566,7 +4567,7 @@ function showScene( v ) {
 		sc.pills.set( 'nowsong', { stands: 'nowsong', label, w, x: S.x, y, lit: walkNow.playing, o: 1, delay: 20 } );
 		K.clearRow( seatsOf, { x: S.x, half: w / 2, y1: y - 18, y2: y + 6 }, 26, { W, H } );
 	}
-	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
+	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( chip ? 20 : 0 ), y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
 		K.clearRow( seatsOf, { x: venueAt.x, half: venueHalf - 8, y1: venueAt.y + 18, y2: venueAt.y + 18 + tx( m.city ? 34 : 19 ) }, 26, { W, H } );
@@ -4610,7 +4611,7 @@ function showScene( v ) {
 	// acts, and those of the stage it doesn't end at; a strand with no clear way is left out
 	const most = narrowFrame ? 5 : 9, gap = narrowFrame ? 4.5 : 6;
 	const halfOf = ( text, px ) => Math.max( 34, String( text || '' ).length * px / 2 + 6 );   // a name's half width, roughly, px a letter
-	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( whole ? 20 : 0 ) );   // each mark's circle, and its name under it (as written), a box each
+	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( chip ? 20 : 0 ) );   // each mark's circle, and its name under it (as written), a box each
 	const ownR = posterR + 4;
 	const marks = [ { k: 'q' + v.m, x1: S.x - ownR, x2: S.x + ownR, y1: S.y - ownR, y2: S.y + ownR },
 		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: S.y + ownR - 6, y2: S.y + posterR + tx( own.sub ? 44 : 28 ) } ];   // as tall as it is written
@@ -4887,10 +4888,14 @@ function pieceScene( v ) {
 	if ( whole ) {
 		Object.assign( own, pieceLabel( v.m, { x: lay.C.x, y: lay.C.y }, W - 40, true ), { play: whole.to, playSay: whole.say } );
 	}
+	const watch = MINI || whole || own.play ? '' : videoOf( G.music[ me.m ] );   // or a video of it, where that is what there is
+	if ( watch ) {
+		Object.assign( own, pieceLabel( v.m, { x: lay.C.x, y: lay.C.y }, W - 40, true ), { watch } );
+	}
 	addPiece( sc, v.m, lay.C, 'subject', Object.assign( { below: true }, own ) );
 	// The middle's name and the line under it (whose a cut is, its record's artist: Justin, #connectome, 15 Nov
 	// 2026), as drawPiece sets them: no tag goes on them.
-	const ownHalf = Math.max( wide( own.label, FONT.own ), own.sub ? wide( own.sub, FONT.sub ) : 0 ) / 2 + ( own.play ? 40 : 0 ) + 8;
+	const ownHalf = Math.max( wide( own.label, FONT.own ), own.sub ? wide( own.sub, FONT.sub ) : 0 ) / 2 + ( own.play || own.watch ? 40 : 0 ) + 8;
 	const middle = { x1: lay.C.x - ownHalf, y1: lay.C.y + 26, x2: lay.C.x + ownHalf, y2: lay.C.y + 26 + tx( own.sub ? 38 : 24 ) };
 	const tags = [];                                                 // the tags set down so far: none goes on a name, or on another
 	all.forEach( ( x, i ) => {
@@ -5991,9 +5996,20 @@ function playChip( x, y, to, song, said ) {
  * video Release that names who is in it is a night of its own in the connectome, `video:<cid>` (connectome_store.py);
  * its pill has a ▶, and the ▶ opens the video's own Release page over the graph, its player and all, the graph
  * staying where it is under it. One player, the wiki's: its formats, its warnings, its subtitles.
+ *
+ * A video that says which show it is of is no night of its own: it hangs on that show (K.videosOf; magent,
+ * #interfaces.other-web, 25 Dec 2026, 21:28Z), whose ▶ opens the first; where it has several, the next is a press away
+ * in the player's top line, round to the first again.
  */
 function videoOf( m ) {
-	return m && /^video:[A-Za-z0-9]+$/.test( m.key ) ? m.key.slice( 6 ) : '';
+	return ( K.videosOf( m )[ 0 ] || { cid: '' } ).cid;
+}
+/** What the first of them is called: by its own title, else as the piece is. */
+const watchName = ( m, name ) => ( K.videosOf( m )[ 0 ] || {} ).title || name;
+/** A piece's videos as lines of its menu: "Watch it" for one with no title of its own. `name`: what the piece is called. */
+function watchActs( m, name ) {
+	return K.videosOf( m ).map( ( v ) => act( v.title ? 'Watch ' + K.clip( v.title, 40 ) + ( v.by ? ', filmed by ' + K.clip( v.by, 24 ) : '' ) : 'Watch it',
+		() => watchOpen( v.cid, v.title || name ) ) );
 }
 function watchChip( x, y, cid, name ) {
 	const say = 'Watch ' + name;
@@ -6003,8 +6019,12 @@ function watchChip( x, y, cid, name ) {
 }
 function watchOpen( cid, name ) {
 	const el = $( 'watch' ), page = HOME + '/wiki/Release:' + cid;
+	const all = K.videosOf( G.music.find( ( m ) => K.videosOf( m ).some( ( v ) => v.cid === cid ) ) ), at = all.findIndex( ( v ) => v.cid === cid );
+	const next = all[ ( at + 1 ) % all.length ], by = ( all[ at ] || {} ).by;
 	el.replaceChildren(
-		h( 'div', { class: 'watch-top' }, h( 'b', null, name || 'A video' ),
+		h( 'div', { class: 'watch-top' }, h( 'b', null, ( name || 'A video' ) + ( by ? ' · filmed by ' + by : '' ) ),
+			...( all.length > 1 ? [ h( 'button', { type: 'button', class: 'next', title: 'The next video of this show' + ( next.title ? ': ' + next.title : '' ),
+				onclick: () => watchOpen( next.cid, next.title || name ) }, ( at + 1 ) + ' of ' + all.length + ' · next ›' ) ] : [] ),
 			h( 'a', { href: page, target: '_blank', rel: 'noopener', title: 'Its page on PickiPedia, in a new tab' }, 'its page ↗' ),
 			h( 'button', { type: 'button', class: 'x', 'aria-label': 'Back to the graph', title: 'Back to the graph', onclick: watchClose }, '×' ) ),
 		h( 'iframe', { src: page, title: name || 'A video', allow: 'autoplay; fullscreen; picture-in-picture', allowfullscreen: '',
@@ -6268,6 +6288,8 @@ function drawPiece( g, d ) {
 	g.appendChild( name );
 	if ( d.play ) {
 		g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( said, d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
+	} else if ( d.watch ) {                                      // no tape of it, and a video: watched here, over the graph
+		g.appendChild( watchChip( ( d.dx || 0 ) + drawnWide( said, d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.watch, watchName( G.music[ pc.m ], c.name ) ) );
 	}
 }
 
@@ -6580,7 +6602,7 @@ const draw = {
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
 			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song, d.glyph === 'record' ? 'Play this record from the top in Rabbithole' : undefined ) );
 		} else if ( d.watch ) {                                      // a video of it: watched here, over the graph
-			g.appendChild( watchChip( d.w / 2 - 37, 0, d.watch, K.called( G, M( K.pieceFor( G, d.e ) ) ).name ) );
+			g.appendChild( watchChip( d.w / 2 - 37, 0, d.watch, watchName( G.music[ d.e.m ], K.called( G, M( K.pieceFor( G, d.e ) ) ).name ) ) );
 		}
 		// inside the pill, at its right end, as tall as it is (pillsFor gave them the room)
 		const n = d.piece !== undefined ? K.stonesOf( G, d.piece ).length : 0;
@@ -6698,7 +6720,7 @@ function playButton( m, song ) {
 }
 
 const sig = {
-	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.note,
+	node: ( d ) => [ d.stands, d.kind, d.lit, d.below, d.rabbit, d.side, d.anchor, d.up, d.bare, d.kind === 'dot' ? d.r.toFixed( 1 ) + ( d.tight ? 't' : '' ) : '', d.label, d.label2, d.grows, d.dx, d.sub, d.sdx, d.play, d.watch, d.note,
 		d.at ? d.at.x + ' ' + d.at.y + d.at.anchor : '', d.title, d.cut, d.above, d.clip, d.say, d.of,   // a song's: which, and its name over or under it
 		!!d.ahead, d.here || 0,                                      // a walk's: ahead of you, or where you are
 		// A piece, a song or a page sets its name down by how big words are (T: drawPiece's down() and tx()), so it is
@@ -9777,9 +9799,7 @@ function aPiece( d ) {
 		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
 		w.acts.push( act( `All ${ d.e.songs.length } tracks ${ first( d.u ) } & ${ first( d.v ) } share on it`, () => spreadOut( d ) ) );
 	}
-	if ( videoOf( m ) ) {                                             // a video of it: watched here
-		w.acts.push( act( 'Watch it', () => watchOpen( videoOf( m ), K.called( G, pc ).name ) ) );
-	}
+	w.acts.push( ...watchActs( m, K.called( G, pc ).name ) );         // a video of it: watched here
 	for ( const song of d.e.songs.slice( 0, 3 ) ) {
 		const to = K.playOf( G, m, song );
 		if ( to ) {
@@ -9817,9 +9837,7 @@ function aPieceAmong( d ) {
 		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
 	}
 	w.lines.push( stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
-	if ( videoOf( m ) ) {                                             // a video of it: watched here
-		w.acts.push( act( 'Watch it', () => watchOpen( videoOf( m ), c.name ) ) );
-	}
+	w.acts.push( ...watchActs( m, c.name ) );                         // a video of it: watched here
 	w.acts.push( ...waysOut( pc ) );
 	return w;
 }
