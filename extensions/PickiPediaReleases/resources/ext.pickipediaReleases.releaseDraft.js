@@ -395,6 +395,12 @@
 			( vidContent.performers || [] ).forEach( function ( p ) {
 				lines.push( '        - ' + quoteYamlValue( p ) );
 			} );
+			// From magenta's drop-off: its night (a show's id in the connectome), who filmed it, where it came from.
+			[ 'show', 'filmed_by', 'source_url' ].forEach( function ( key ) {
+				if ( vidContent[ key ] ) {
+					lines.push( '    ' + key + ': ' + quoteYamlValue( vidContent[ key ] ) );
+				}
+			} );
 			if ( vidContent.trim_start_seconds !== null && vidContent.trim_start_seconds !== undefined ) {
 				lines.push( '    trim_start_seconds: ' + vidContent.trim_start_seconds );
 			}
