@@ -756,6 +756,43 @@ def test_a_scene_is_built_from_its_pages_and_calendars():
     assert data["meta"] == {"read": "2026-12-18T20:00:00Z", "block": 26659500, "from": "2026-12-18", "days": 14}
 
 
+PUB, PUB_FEED = "https://pub.example/whats-on/", "https://pub.example/functions/music"
+PUB_PATTERN = (r'"name": "(?P<title>[^"]+)",\n"start": "(?P<year>\d{4})-(?P<month>\d\d)-(?P<day>\d\d)T(?P<start>\d\d:\d\d)",\n'
+               r'"end": "[\d-]+T(?P<end>\d\d:\d\d)"')
+
+
+def test_a_page_its_own_script_fills_in_is_read_from_the_address_its_room_names():
+    """Mary Margaret's, 26 Dec 2026: "Live music" in the page's words, and who plays in a list its script asks for."""
+    page = "<p>Friday</p><p>Live music 9pm</p><script src=/js/music.js></script>"
+    shows = r'{"shows":[{"name":"Cage O\u2019Hanlon","start":"2026-12-20T19:00","end":"2026-12-20T22:00"},' \
+            r'{"name":"Karaoke","start":"2026-12-21T21:30","end":"2026-12-21T23:55"}]}'
+    net = FakeNet({PUB: page, PUB_FEED: (shows, "application/json")})
+    window = ("America/New_York", D(2026, 12, 18), D(2026, 12, 31))
+    got = sd.read_calendar(net, PUB, *window, PUB_PATTERN, PUB_FEED)
+    assert (got["reader"], got["feed"], got["notes"]) == ("pattern", PUB_FEED, [])
+    assert [(e["start"], e["end"], e["title"], e["url"]) for e in got["entries"]] == [
+        (T(2026, 12, 20, 19, 0), T(2026, 12, 20, 22, 0), "Cage O\u2019Hanlon", PUB),      # each links the page people read
+        (T(2026, 12, 21, 21, 30), T(2026, 12, 21, 23, 55), "Karaoke", PUB)]
+    assert net.asked == [PUB_FEED]
+    changed = sd.read_calendar(FakeNet({PUB: page, PUB_FEED: "[]"}), PUB, *window, PUB_PATTERN, PUB_FEED)
+    assert (changed["reader"], changed["notes"]) == ("", ["the room's own pattern met nothing in its feed"])
+    assert sd.read_calendar(FakeNet({PUB: page}), PUB, *window, PUB_PATTERN, PUB_FEED)["notes"] == ["not fetched"]
+    # A feed with no pattern to read it by, or one that is no web address, leaves the page read as any other.
+    for pattern, feed in (("", PUB_FEED), (PUB_PATTERN, "/functions/music")):
+        plain = FakeNet({PUB: page, PUB_FEED: shows})
+        assert sd.read_calendar(plain, PUB, *window, pattern, feed)["feed"] == PUB and PUB_FEED not in plain.asked
+
+
+def test_a_rooms_feed_goes_from_its_page_to_the_scene():
+    wiki = inn_wiki()
+    wiki["venues"]["The Station Inn"].update(pattern=PUB_PATTERN, feed=PUB_FEED)
+    net = FakeNet({PUB_FEED: '{"shows":[{"name":"A Band","start":"2026-12-19T20:00","end":"2026-12-19T22:00"}]}'})
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    assert nights(data) == [("2026-12-19", "20:00", "A Band")]
+    source = inn_of(data)
+    assert (source["url"], source["feed"], source["kept"]) == (INN, PUB_FEED, 1)
+
+
 def test_the_same_pages_and_calendars_give_the_same_bytes():
     one = sd.dump(sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0])
     two = sd.dump(sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0])
