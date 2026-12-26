@@ -4547,7 +4547,13 @@ function showScene( v ) {
 	const whose = ( acts[ 0 ] && acts[ 0 ].title ) || m.artist || '';
 	const called = named.named ? named.who : ( whose ? whose + ' live' : 'Live' ) + ( atVenue ? ' at ' + m.venue : ( night ? ' · ' + night : '' ) );
 	const whole = MINI ? null : wholePlay( me.m );                   // the whole night, from the top, by its name
-	addPiece( sc, v.m, S, 'subject', { below: true, big: posterR, label: K.clip( called, narrowFrame ? ( whole ? 28 : 34 ) : 56 ),
+	// The song on now, where it is one of this night's, has the place under the tape, and the show's own name goes over
+	// it (Justin, #connectome, 25 Dec 2026, 23:57Z: "the name of the song is tough to see. Let's move the song below the
+	// tape, and the show above it"). It had been over the tape since 17 Dec ("it's not immediately obvious what track is
+	// playing"), with the strands between those either side running through it: now they keep off it, as off any name.
+	const onNow = MINI ? '' : nowOfNight( v.m );
+	const over = !!onNow && acts.length < 2;                          // two acts stand either side of the show, their names where its own would go
+	addPiece( sc, v.m, S, 'subject', { below: !over, big: posterR, label: K.clip( called, narrowFrame ? ( whole ? 28 : 34 ) : 56 ),
 		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: whole ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '' } );
 	// Nobody sits in the row of the show's name closer than its ends: the name is as long as who played and where
 	// ("Kyle Tuttle live at Dee's Country Cocktail Lounge"), and a seat the ring gave beside the poster was inside it.
@@ -4555,18 +4561,18 @@ function showScene( v ) {
 	// for the row of the venue's name (and its town's). K.clearRow.
 	const own0 = sc.nodes.get( 'q' + v.m );
 	const seatsOf = lay.named.concat( lay.dots );
-	// The song on now, over the show, where it is one of this night's (Justin, #connectome, 17 Dec 2026, 01:09Z: "it's
-	// not immediately obvious what track is playing. The centered node is the show ... let's show the track name above
-	// the show name"). Over its poster, clear of its stones, and nobody seated in its row.
-	const onNow = MINI ? '' : nowOfNight( v.m );
+	// where the show's name is written, and the song's (drawPiece's and the pill's own sums)
+	const nameRow = over ? { y1: S.y - posterR - ( own0.sub ? 7 + tx( 14 ) : 8 ) - tx( 17 ), y2: S.y - posterR - 2 } :
+		{ y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) };
+	let songRow = null;
 	if ( onNow ) {
 		const label = ( walkNow.playing ? '▶ ' : '' ) + K.clip( onNow, narrowFrame ? 30 : 48 );
-		const w = wide( label, FONT.own );
-		const y = S.y - posterR - 26;
+		const w = wide( label, FONT.own ), y = over ? S.y + posterR + 17 + down( 17 ) : S.y - posterR - 26;
 		sc.pills.set( 'nowsong', { stands: 'nowsong', label, w, x: S.x, y, lit: walkNow.playing, o: 1, delay: 20 } );
-		K.clearRow( seatsOf, { x: S.x, half: w / 2, y1: y - 18, y2: y + 6 }, 26, { W, H } );
+		songRow = { half: w / 2, y1: y - tx( 17 ), y2: y + tx( 6 ) };
+		K.clearRow( seatsOf, { x: S.x, half: songRow.half, y1: songRow.y1, y2: songRow.y2 }, 26, { W, H } );
 	}
-	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: S.y + posterR + 2, y2: S.y + posterR + tx( own0.sub ? 44 : 28 ) },
+	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: nameRow.y1, y2: nameRow.y2 },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
 		K.clearRow( seatsOf, { x: venueAt.x, half: venueHalf - 8, y1: venueAt.y + 18, y2: venueAt.y + 18 + tx( m.city ? 34 : 19 ) }, 26, { W, H } );
@@ -4613,7 +4619,10 @@ function showScene( v ) {
 	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( whole ? 20 : 0 ) );   // each mark's circle, and its name under it (as written), a box each
 	const ownR = posterR + 4;
 	const marks = [ { k: 'q' + v.m, x1: S.x - ownR, x2: S.x + ownR, y1: S.y - ownR, y2: S.y + ownR },
-		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: S.y + ownR - 6, y2: S.y + posterR + tx( own.sub ? 44 : 28 ) } ];   // as tall as it is written
+		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: nameRow.y1 - ( over ? 0 : 4 ), y2: nameRow.y2 } ];   // as tall as it is written
+	if ( songRow ) {
+		marks.push( { k: 'q' + v.m, x1: S.x - songRow.half - 6, x2: S.x + songRow.half + 6, y1: songRow.y1, y2: songRow.y2 } );
+	}
 	if ( sc.nodes.has( 'venue' ) ) {
 		marks.push( { k: 'venue', x1: venueAt.x - 20, x2: venueAt.x + 20, y1: venueAt.y - 20, y2: venueAt.y + 20 },
 			{ k: 'venue', x1: venueAt.x - venueHalf, x2: venueAt.x + venueHalf, y1: venueAt.y + 18, y2: venueAt.y + tx( m.city ? 50 : 36 ) } );   // its town under it
@@ -4627,14 +4636,20 @@ function showScene( v ) {
 	// where that clears it, else, from the act under the show to one sitting up past its name, swung out round the
 	// end of the name on their side. { bow, clear }: clear false, it runs straight, through what's in its way.
 	const showName = marks[ 1 ];
+	// with a song under the tape: round the end of that, of the show's name over it, or of the two together
+	const rows = songRow ? [ marks[ 2 ], showName, { x1: Math.min( marks[ 2 ].x1, showName.x1 ), x2: Math.max( marks[ 2 ].x2, showName.x2 ),
+		y1: Math.min( marks[ 2 ].y1, showName.y1 ), y2: Math.max( marks[ 2 ].y2, showName.y2 ) } ] : [ showName ];
 	const spokeBow = ( pa, pb, boxes ) => {
 		const k = K.clearSteps( pa, pb, STRAIGHT, 1, 2 * gap, boxes, { W, H } )[ 0 ];
 		if ( k !== null ) {
 			return { bow: k ? K.strandBow( pa, pb, STRAIGHT, k, 2 * gap ) : STRAIGHT, clear: true };
 		}
 		const [ act, them ] = pa.y > pb.y ? [ pa, pb ] : [ pb, pa ];
-		if ( stack && act.y > showName.y2 && them.y < showName.y2 ) {
-			const round = K.roundEnd( act, them, showName, S.x );
+		for ( const row of stack ? rows : [] ) {
+			if ( act.y <= row.y2 || them.y >= row.y2 ) {
+				continue;
+			}
+			const round = K.roundEnd( act, them, row, S.x );
 			const j = K.clearSteps( pa, pb, round, 1, 2 * gap, boxes, { W, H } )[ 0 ];
 			if ( j !== null ) {
 				return { bow: j ? K.strandBow( pa, pb, round, j, 2 * gap ) : round, clear: true };
@@ -6518,7 +6533,7 @@ const draw = {
 			drawTag( g, d );
 			return;
 		}
-		if ( d.stands === 'nowsong' ) {                              // the song on now, over its show (showScene)
+		if ( d.stands === 'nowsong' ) {                              // the song on now, under its show's tape (showScene)
 			g.textContent = '';
 			g.setAttribute( 'class', 'pill nowsong' + ( d.lit ? ' lit' : '' ) );
 			g.setAttribute( 'aria-label', 'On now: ' + d.label.replace( /^▶ /, '' ) );
