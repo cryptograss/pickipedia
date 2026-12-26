@@ -2184,6 +2184,38 @@ test( 'a trunk in the rainbow: its pickers one over another, clear of each other
 	assert.ok( stub.tM > K.fork( 1014, 668, 110, 110, 157, 157 ).tM );
 } );
 
+test( 'the other shows at the place a show was: the same name, in the same town', () => {
+	// Justin, #connectome, 26 Dec 2026, 18:04Z, of a venue's card: "including other shows that have happened there?"
+	const row = ( key, band, date, venue, city ) => [ key, 'show', band, date, '', 2, '', '', '', [ '', venue, city ] ];
+	const g = {
+		people: [ [ 'A', 1, '' ] ],
+		music: [ row( 'lma:a', 'Band', '2026-07-03', 'Grassfire Festival', 'Garrettsville, OH' ),
+			row( 'lma:b', 'Other', '2025-07-04', 'Grassfire Festival', 'Nelson Ledges Quarry Park, Garrettsville, OH' ),
+			row( 'lma:c', 'Third', '2024-07-05', 'The Grassfire Festival', 'Nelson Ledges, OH' ),
+			row( 'lma:a2', 'Band', '2026-07-03', 'Grassfire Festival', 'Garrettsville, OH' ),
+			row( 'lma:d', 'Band', '2026-01-01', 'City Winery', 'Boston, MA' ),
+			row( 'lma:e', 'Band', '2026-02-01', 'City Winery', 'Nashville, TN' ),
+			row( 'lma:f', 'Band', '2026-03-01', 'City Winery', '' ),
+			row( 'lma:g', 'Other', '2026-04-01', 'City Winery, Boston', 'Boston' ),
+			row( 'lma:h', 'Band', '2026-05-01', 'Station Inn', '' ),
+			row( 'lma:i', 'Other', '2026-06-01', 'The Station Inn', 'Nashville, Tn' ),
+			[ 'rec', 'record', 'Band', '2024', 'Rec' ] ],
+		cast: [ ...Array( 10 ).fill( [ [ 0, '' ] ] ), [] ],
+		ties: [],
+	};
+	const G = K.build( g ), at = ( m ) => K.showsAt( G, m ).map( ( x ) => G.music[ x.m ].key );
+	assert.deepEqual( at( 0 ), [ 'lma:b', 'lma:c' ], 'the newest first; not itself, nor the night\'s other tape; a third spelling of the town joined by the one between' );
+	assert.deepEqual( at( 2 ), [ 'lma:a', 'lma:b' ], 'a leading The, and a town two others join' );
+	assert.deepEqual( at( 3 ), [ 'lma:b', 'lma:c' ], 'a night\'s second tape is that night' );
+	assert.deepEqual( at( 4 ), [ 'lma:g' ], 'the same name in another town is another place; what follows the name\'s comma is not its name' );
+	assert.deepEqual( at( 5 ), [], 'Nashville\'s has no other' );
+	assert.deepEqual( at( 6 ), [], 'no town said, and the name is of two places: none guessed' );
+	assert.deepEqual( at( 8 ), [ 'lma:i' ], 'no town said, and the name is of one place' );
+	assert.deepEqual( at( 9 ), [ 'lma:h' ] );
+	assert.deepEqual( at( 10 ), [], 'a record was nowhere' );
+	assert.deepEqual( K.showsAt( G, 99 ), [] );
+} );
+
 test( 'who holds a show\'s stones, each once, and every stone one of them holds', () => {
 	// Justin, #connectome, 16 Dec 2026, 23:30Z: "I wanted their holders to be nodes on the graph ... I can't, for
 	// example, click one and get an infobox about it."

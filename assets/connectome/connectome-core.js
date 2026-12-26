@@ -766,6 +766,58 @@ export function stoneParts( st ) {
 		st.message ? '“' + st.message + '”' : '', st.paid ? st.paid + ' ETH' : '' ].filter( Boolean ) };
 }
 
+/** A name as it is told from another: its letters and digits, small; a venue's without a leading "The" or what follows its first comma. */
+const lettersOf = ( text ) => String( text || '' ).toLowerCase().replace( /[^a-z0-9]+/g, '' );
+const venueKey = ( name ) => lettersOf( String( name || '' ).split( ',' )[ 0 ].trim().replace( /^the\s+/i, '' ) );
+/**
+ * A town as its source writes it, in the parts that say where: each part between commas, without the last where there
+ * are two or more (the state, the country) and without any of three letters or fewer ("TN", "USA"). "Nelson Ledges
+ * Quarry Park, Garrettsville, OH" is the park and the town; "North Plains OR" is itself.
+ */
+function townParts( town ) {
+	const parts = String( town || '' ).split( ',' ).map( lettersOf ).filter( Boolean );
+	return ( parts.length > 1 ? parts.slice( 0, -1 ) : parts ).filter( ( x ) => x.length > 3 );
+}
+const sameTown = ( a, b ) => a.some( ( x ) => b.some( ( y ) => x.includes( y ) || y.includes( x ) ) );
+
+/**
+ * The other nights at the place a show was (Justin, #connectome, 26 Dec 2026, 18:04Z, of a venue's card: "including
+ * other shows that have happened there?"): the shows whose source names the same venue, the newest first, a night once
+ * however many tapes of it. The same venue is the same name (venueKey: tapers write "The Station Inn" and "Station
+ * Inn", "Capitol Theatre" and "Capitol Theatre, Port Chester, NY") in the same town. Tapers spell a town many ways
+ * ("Garrettsville, OH", "Nelson Ledges Quarry Park, Garrettsville, OH", "Nelson Ledges, OH"), so two are the same town
+ * where a part of one is in a part of the other, and so are any two that a third joins; two that nothing joins are two
+ * places (City Winery in Boston and in Nashville), and a show whose source names no town is counted only where the
+ * name is of one place. Left out rather than guessed. Pure.
+ */
+export function showsAt( G, m ) {
+	const here = G.music[ m ];
+	if ( !here || here.kind !== 'show' || !here.venue ) {
+		return [];
+	}
+	const want = venueKey( here.venue ), rows = G.music.filter( ( x ) => x.kind === 'show' && x.venue && venueKey( x.venue ) === want );
+	// the towns that are one town: each row with a town starts as its own, and two that agree are joined
+	const towns = rows.map( ( x ) => townParts( x.city ) ), group = rows.map( ( x, i ) => i );
+	const top = ( i ) => ( group[ i ] === i ? i : ( group[ i ] = top( group[ i ] ) ) );
+	rows.forEach( ( x, i ) => rows.forEach( ( y, j ) => {
+		if ( j > i && towns[ i ].length && towns[ j ].length && sameTown( towns[ i ], towns[ j ] ) ) {
+			group[ top( j ) ] = top( i );
+		}
+	} ) );
+	const placed = rows.map( ( x, i ) => i ).filter( ( i ) => towns[ i ].length ), places = new Set( placed.map( top ) );
+	const at = rows.indexOf( here ), mine = towns[ at ].length ? top( at ) : null;
+	const same = ( i ) => ( places.size < 2 ? true : mine !== null && towns[ i ].length > 0 && top( i ) === mine );
+	const night = ( id ) => ( G.whole && G.whole[ id ] !== undefined ? G.whole[ id ] : id );
+	const seen = new Set( [ night( m ) ] ), out = [];
+	rows.forEach( ( x, i ) => {
+		if ( same( i ) && !seen.has( night( x.id ) ) && G.pieces[ night( x.id ) ] ) {
+			seen.add( night( x.id ) );
+			out.push( G.pieces[ night( x.id ) ] );
+		}
+	} );
+	return out.sort( ( a, b ) => String( G.music[ b.m ].date || '' ).localeCompare( String( G.music[ a.m ].date || '' ) ) );
+}
+
 /**
  * Who holds a show's set stones, each once, as marks on its own graph: [{ holder, name, stones }], holder the address
  * in small letters (or the stone's own number, where the build had no address), name as bearerOf says, stones in the
