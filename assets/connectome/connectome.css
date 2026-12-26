@@ -439,8 +439,9 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 
 /* Presumed on a show's stage by its band's page alone: billed to the band, the tape naming nobody in it (Justin,
    #connectome, 17 Dec 2026, 04:52Z: "clearly marked"). Ink, never gold or green, in dash and dot: a guess, said so. */
-/* Being in a band: the spoke from a band in the middle to each of its members (bandScene). Plain ink, the darkest. */
-.core.mb { stroke: var( --ink ); }
+/* Being on the song or the show in the middle, or in the band: its spoke to each of them (connectome.js, ON_IT).
+   A braid in ink (plait): a colour is for what two pickers share, and one line is for a tie. */
+.core.mb { stroke: var( --ink2 ); }
 
 .core.pd {
 	stroke: var( --ink2 );

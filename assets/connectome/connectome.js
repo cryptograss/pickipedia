@@ -906,6 +906,40 @@ function addEnds( sc, a, b, lay, en, W ) {
 	addNode( sc, b, lay.B, 'subject', { side: en.sb, label: nb.label, dx: nb.dx } );
 }
 
+/*
+ * The hue of a line from the song, the show or the band in the middle to one who is on it, or in it: a braid of two
+ * strands, in ink, where a tie between two pickers is one line (Justin, #connectome, 26 Dec 2026, 07:38Z: "if I'm listening to a track, it doesn't
+ * make sense for the connections from that track's center node to the pickers who are _on the track_ to be the same
+ * color (ie, orange or green) as though connected by track of that same type. Those are two different pieces of
+ * knowledge."). A colour is kept for what two pickers share; how free the middle one is, its own ring says.
+ * It was a plain ink line for ten minutes, and a Full show two pickers share is nearly that (07:47Z: "Is there something
+ * similarly neutral to plain ink, but also distinguished?  Like a braided line or something?").
+ */
+const ON_IT = 'mb';
+const PLAIT = { half: 9, high: 2.3, under: 0.16 };                // from one crossing to the next, how far a strand swings out (px), and how much of a half turn the one beneath is broken for
+
+/**
+ * One strand (side 1 or -1) of a braid along the curve from a to b that bows q: over the other at every second
+ * crossing, broken where it goes under. A whole number of crossings, so both ends of it look alike.
+ */
+function plait( a, b, q, side, k = 1 ) {
+	const cx = ( a.x + b.x ) / 2 + q.x, cy = ( a.y + b.y ) / 2 + q.y, long = Math.hypot( b.x - a.x, b.y - a.y ) + 0.5 * Math.hypot( q.x, q.y );
+	const turns = Math.max( 2, Math.round( long / ( PLAIT.half * k ) ) ), per = 8;
+	let out = '', on = false;
+	for ( let i = 0; i <= turns * per; i++ ) {
+		const at = i / per, near = Math.round( at ), t = at / turns, u = 1 - t;
+		if ( Math.abs( at - near ) < PLAIT.under && ( near % 2 ? 1 : -1 ) === side && near > 0 && near < turns ) {
+			on = false;                                              // beneath, here
+			continue;
+		}
+		const tx0 = 2 * u * ( cx - a.x ) + 2 * t * ( b.x - cx ), ty0 = 2 * u * ( cy - a.y ) + 2 * t * ( b.y - cy ), n = Math.hypot( tx0, ty0 ) || 1;
+		const off = side * PLAIT.high * k * Math.sin( Math.PI * at );
+		out += ( on ? 'L' : 'M' ) + ( u * u * a.x + 2 * u * t * cx + t * t * b.x - ty0 / n * off ).toFixed( 1 ) + ' ' + ( u * u * a.y + 2 * u * t * cy + t * t * b.y + tx0 / n * off ).toFixed( 1 );
+		on = true;
+	}
+	return out;
+}
+
 function addLine( sc, u, v, tie, more ) {
 	sc.lines.set( lineKey( u, v ), Object.assign( { a: 'p' + u, b: 'p' + v, u, v, tie, stands: 'tie', w: lineWidth( tie ), o: 1 }, more ) );
 }
@@ -3379,7 +3413,7 @@ function egoScene( v ) {
 		const tier = cuts.length ? Math.max( ...cuts.map( ( c ) => c.tier ) ) : 0;
 		sc.nodes.set( 'song', { stands: 'song', is: 'song', x: songAt.x, y: songAt.y, kind: 'song', o: 1, title: playing.song, tier,
 			cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.playing, above: true, dx: songDx, label: songName.label } );
-		sc.lines.set( 'sp' + a, { a: 'song', b: 'p' + a, u: -1, v: a, tie: { played: true, tier, w: 1 }, stands: 'tie',
+		sc.lines.set( 'sp' + a, { a: 'song', b: 'p' + a, u: -1, v: a, tie: { played: true, tier, w: 1 }, stands: 'tie', hue: ON_IT,
 			w: lineWidth( { w: 1 } ), o: 1, role: 'spoke', c: a, quiet: true, delay: 120 } );
 	}
 	// What stands in the drawing before any line says what it is: the middle and its name, each named face, and the
@@ -3440,7 +3474,7 @@ function egoScene( v ) {
 			Object.assign( { r: dotRadius( c.tie.w ), delay: named ? 80 + i * 40 : 300, tie: c.apart ? undefined : c.tie }, named ? names[ i ] : null ) );
 		if ( c.apart ) {                                             // on the song, and tied to the soloist by nothing the sources name: the song's line says so
 			if ( songAt ) {
-				sc.lines.set( 'sp' + c.id, { a: 'song', b: 'p' + c.id, u: -1, v: c.id, tie: { played: true, tier: 0, w: 0.35 }, stands: 'tie',
+				sc.lines.set( 'sp' + c.id, { a: 'song', b: 'p' + c.id, u: -1, v: c.id, tie: { played: true, tier: 0, w: 0.35 }, stands: 'tie', hue: ON_IT,
 					w: lineWidth( { w: 0.35 } ), o: named ? 0.6 : 0, role: 'spoke', c: c.id, quiet: true, fine: !named, delay: 300 } );
 			}
 			return;
@@ -4594,14 +4628,14 @@ function showScene( v ) {
 			sc.nodes.set( 'act' + i, { stands: 'act', is: 'act' + i, x: at.x, y: at.y, kind: a.main ? 'subject' : 'named', o: 1, delay: 60, above: !stack,
 				title: a.title || 'the band', members: a.members, main: a.main, page: G.wikipages[ a.title ] || '' } );
 		}
-		sc.lines.set( 'sa' + i, { a: 'q' + v.m, b: actKey[ i ], u: -1, v: -1, tie: { played: true, tier: m.tier, w: 1, show: true }, stands: 'tie',
+		sc.lines.set( 'sa' + i, { a: 'q' + v.m, b: actKey[ i ], u: -1, v: -1, tie: { played: true, tier: m.tier, w: 1, show: true }, stands: 'tie', hue: ON_IT,
 			w: a.main ? 3.2 : 2.2, o: 0.95, role: 'spoke', quiet: true, delay: 80 } );
 	} );
 	// The venue, where the source says one
 	if ( m.venue ) {
 		sc.nodes.set( 'venue', { stands: 'venue', is: 'venue', x: venueAt.x, y: venueAt.y, kind: 'named', o: 1, delay: 90,
 			title: m.venue, city: m.city || '', page: G.wikipages[ m.venue ] || '', clip: venueClip } );
-		sc.lines.set( 'sv', { a: stack ? actKey[ 0 ] : 'q' + v.m, b: 'venue', u: -1, v: -1, tie: { played: true, tier: m.tier, w: 0.5, show: true }, stands: 'tie',
+		sc.lines.set( 'sv', { a: stack ? actKey[ 0 ] : 'q' + v.m, b: 'venue', u: -1, v: -1, tie: { played: true, tier: m.tier, w: 0.5, show: true }, stands: 'tie', hue: ON_IT,
 			w: 1.4, o: 0.8, role: 'spoke', quiet: true, delay: 90 } );
 	}
 	// Who else was on stage, round them, each as near their act's side as the ring allows
@@ -4719,7 +4753,7 @@ function showScene( v ) {
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
 		const sure = !( presumed && presumed.who.has( id ) );
-		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie',
+		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd',
 			w: lineWidth( { w: 0.35 } ), o: 0.9, role: 'spoke', c: id, quiet: true, delay: 120 } );
 		addNode( sc, id, seatOf.get( id ), 'named', Object.assign( { delay: 180, act: i !== undefined ? acts[ i ].title : '' },
 			playsAs( first( id ), roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
@@ -4765,7 +4799,7 @@ function showScene( v ) {
 	// Each thing two of them share besides this night is a strand of its own, a rainbow between them (Justin,
 	// #connectome, 27 Nov 2026, 02:13Z: "still looks very bare ... Rainbow graphs between the existing pickers might
 	// help?"): the freest where one line alone would lie, the rest beside it by turns (K.elsewhere, K.besides). A
-	// spoke from a leader is the first already: what else they share lies beside it.
+	// spoke from a leader has the straight way (it says they are in the act): what the two share lies beside it.
 	const drawn = new Set( [ ...mine, ...leaders ] );
 	const posOf = ( id ) => seatOf.get( id ) || ( sc.nodes.get( 'p' + id ) ) || C;
 	const keepOff = ( ...ends ) => marks.filter( ( b ) => !ends.includes( b.k ) );
@@ -4779,10 +4813,12 @@ function showScene( v ) {
 		let base = STRAIGHT, taken = false;
 		if ( spoke( t.u, t.v ) || spoke( t.v, t.u ) ) {
 			const who = leaders.has( t.u ) ? t.v : t.u, sp = sc.lines.get( 'sp' + who );
-			if ( sp ) {                                               // the spoke from their leader says it: what else they share
-				// and bends round the show's name where the straight way runs through it
+			if ( sp ) {
+				// the spoke from their leader: the braid still, being in their act; pressed, it answers for all the two share, each
+				// thing of which lies beside it in its own colour. It bends round the show's name where the straight way
+				// runs through it
 				base = spokeBow( pa, pb, boxes ).bow;
-				Object.assign( sp, { tie: t.tie, quiet: false, u: t.u, v: t.v, role: 'shared', w: Math.max( sp.w, lineWidth( t.tie ) * 0.7 ), o: 1, bow: base } );
+				Object.assign( sp, { tie: t.tie, quiet: false, u: t.u, v: t.v, role: 'shared', bow: base } );
 				taken = true;
 			}
 		} else if ( seatOf.has( t.u ) && seatOf.has( t.v ) ) {
@@ -5760,9 +5796,9 @@ function songScene( v ) {
 	const pan = slide( 'c' + v.cut, lay.C );
 	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'c' + v.cut + '·' + id, pan ) ) );
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
-	for ( const id of mine ) {						// a spoke to each of the cast: it says nothing itself, the picker does
+	for ( const id of mine ) {						// a spoke to each of the cast: they are on it (ON_IT), which is not a tie between two
 		sc.lines.set( 'sp' + id, { a: 'song', b: 'p' + id, u: -1, v: id, tie: { played: true, tier, w: 0.35 },
-			stands: 'tie', w: lineWidth( { w: 0.35 } ), o: 0.95, role: 'spoke', c: id, quiet: true, delay: 120 } );
+			stands: 'tie', hue: ON_IT, w: lineWidth( { w: 0.35 } ), o: 0.95, role: 'spoke', c: id, quiet: true, delay: 120 } );
 	}
 	// The web: who of the cast have played together. What brought them here is the ring itself, so a line
 	// stands only where they share something else as well.
@@ -6499,7 +6535,7 @@ const draw = {
 		// track blue, a Full show ink, the rest dotted; each kind a little lighter than the one before it, so what comes
 		// first is still what is seen first. Gold is a step further ahead of the rest than it was (Justin, 28 Nov 2026,
 		// 00:52Z: "make the gold lines a little bolder"): a quarter heavier, thick and thin
-		// hue: a line that is no tie, given its own (a band's spoke, being in it: plain ink, bandScene)
+		// hue: a line that is no tie, given its own (who is on the song or show, or in the band, in the middle: a braid in ink, ON_IT)
 		const hue = d.hue || ( d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music ) );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
@@ -6509,7 +6545,14 @@ const draw = {
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
-		if ( fine ) {                                                // the web, the ways on, the rest of the company: the same marks, half as heavy
+		if ( hue === ON_IT && !d.pts ) {                             // on it, or in it: two strands of ink, braided (plait; put() gives each its shape)
+			const k = d.w > 2.5 && !fine ? 1.3 : 1, st = { style: '--w:' + ( fine ? 0.8 : k > 1 ? 1.3 : 1 ) };
+			for ( const side of [ 1, -1 ] ) {
+				const strand = s( 'path', Object.assign( { class: 'core t1 mb tw' }, st ) );
+				strand.plait = { side, k };
+				g.appendChild( strand );
+			}
+		} else if ( fine ) {                                         // the web, the ways on, the rest of the company: the same marks, half as heavy
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
@@ -6902,8 +6945,9 @@ function put( next, quick ) {
 					const p = pathOf( it, e );
 					if ( p && it.wd !== p ) {
 						it.wd = p;
+						const a = live.node.get( it.d.a ), b = live.node.get( it.d.b );
 						for ( const c of it.el.children ) {
-							c.setAttribute( 'd', p );
+							c.setAttribute( 'd', c.plait && a && b ? plait( a, b, it.q, c.plait.side, c.plait.k ) : p );
 						}
 					}
 				} else {
@@ -10746,7 +10790,7 @@ const PIC_KEY_ROW = 60, PIC_KEY_PAD = 14, PIC_KEY_SW = 56, PIC_KEY_MARKS = 10, P
 // The key's kinds, each a word and the marks it stands beside, in the order the graph puts them first: a line's hue
 // (draw.line, K.shade: gold and blue a track, green and ink a show, dashed a record, dotted not known to be free), and
 // inside out a piece's ring (drawPiece: its tier, and whether it is a show), then the line between two pieces
-const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'by a band\'s page', [ 'pd' ] ], [ 'others', [ 't0' ] ] ];
+const PIC_KEY_LINES = [ [ 'tracks', [ 'pt', 'ft' ] ], [ 'shows', [ 'ps', 'fs' ] ], [ 'records', [ 'pr', 'fr' ] ], [ 'by a band\'s page', [ 'pd' ] ], [ 'on it, or in it', [ ON_IT ] ], [ 'others', [ 't0' ] ] ];
 const PIC_KEY_RINGS = [ [ 'records', [ 't2', 't1', 't0' ] ], [ 'shows', [ 't2 sh', 't1 sh', 't0 sh' ] ] ];
 const PIC_KEY_BETWEEN = 'shared musicians', PIC_KEY_NOTE = 'copyleft sources have priority';
 /*
@@ -10873,7 +10917,7 @@ function picUnseen() {
 function picKeyFound() {
 	const unseen = picUnseen(), lines = new Map(), rings = new Map();
 	for ( const el of svg.querySelectorAll( '.ln path:not(.hit)' ) ) {
-		const c = el.classList, hue = c.contains( 'th' ) ? 'th' : [ 'pt', 'ps', 'ft', 'fs', 'pr', 'fr', 'pd', 't0' ].find( ( x ) => c.contains( x ) );
+		const c = el.classList, hue = c.contains( 'th' ) ? 'th' : [ 'pt', 'ps', 'ft', 'fs', 'pr', 'fr', 'pd', ON_IT, 't0' ].find( ( x ) => c.contains( x ) );
 		// a lit gold line is its glow and an ink core: the glow says its kind. A glow is only taken where nothing plainer is
 		if ( hue && ( !lines.has( hue ) || lines.get( hue ).classList.contains( 'glow' ) ) && !unseen( el ) && el.getTotalLength && el.getTotalLength() > 0 ) {
 			lines.set( hue, el );
@@ -10888,7 +10932,7 @@ function picKeyFound() {
 	}
 	const mark = ( el, ring ) => {
 		const cs = getComputedStyle( el ), dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray.split( /[\s,]+/ ).map( parseFloat ).filter( ( x ) => x >= 0 ) : [];
-		return { ring, stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
+		return { ring, plait: !ring && el.classList.contains( ON_IT ), stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
 	};
 	const kinds = ( list, found, ring ) => list.map( ( [ say, of ] ) => ( { say, marks: of.filter( ( x ) => found.has( x ) ).map( ( x ) => mark( found.get( x ), ring ) ) } ) )
 		.filter( ( e ) => e.marks.length );
@@ -10942,6 +10986,8 @@ function pictureKey( cx, rows, top, left, right, u, ink ) {
 					if ( m.fill && m.fill !== 'none' ) {
 						cx.fill();
 					}
+				} else if ( m.plait ) {
+					cx.stroke( new Path2D( [ 1, -1 ].map( ( side ) => plait( { x: at + 4, y }, { x: at + PIC_KEY_SW - 4, y }, STRAIGHT, side, 1.6 ) ).join( '' ) ) );
 				} else {
 					cx.moveTo( at + 4, y );
 					cx.lineTo( at + PIC_KEY_SW - 4, y );
