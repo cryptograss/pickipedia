@@ -1140,11 +1140,13 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
 .pill.rn { pointer-events: none; }
-/* The song on now, over its show (connectome.js showScene; Justin, #connectome, 17 Dec 2026, 01:09Z) */
+/* The song on now, under its show's tape (connectome.js showScene; Justin, #connectome, 17 Dec 2026, 01:09Z) */
 .pill.nowsong { pointer-events: none; }
 .pill.nowsong text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 5px;
 	paint-order: stroke; stroke-linejoin: round; }
 .pill.nowsong.lit text { fill: var( --play ); }
+/* by night the player's green is dim for words: a lighter one (Justin, 25 Dec 2026: "tough to see") */
+@supports ( color: light-dark( #000, #fff ) ) { .pill.nowsong.lit text { fill: light-dark( #4a7c59, #86c79a ); } }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 
 /* In the player, the graph sits right under the player's own bar, with no search or "connect to" over it
