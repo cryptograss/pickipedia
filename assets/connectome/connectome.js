@@ -907,13 +907,38 @@ function addEnds( sc, a, b, lay, en, W ) {
 }
 
 /*
- * The hue of a line from the song, the show or the band in the middle to one who is on it, or in it: plain ink, as a
- * band's to its members was already (Justin, #connectome, 26 Dec 2026, 07:38Z: "if I'm listening to a track, it doesn't
+ * The hue of a line from the song, the show or the band in the middle to one who is on it, or in it: a braid of two
+ * strands, in ink, where a tie between two pickers is one line (Justin, #connectome, 26 Dec 2026, 07:38Z: "if I'm listening to a track, it doesn't
  * make sense for the connections from that track's center node to the pickers who are _on the track_ to be the same
  * color (ie, orange or green) as though connected by track of that same type. Those are two different pieces of
  * knowledge."). A colour is kept for what two pickers share; how free the middle one is, its own ring says.
+ * It was a plain ink line for ten minutes, and a Full show two pickers share is nearly that (07:47Z: "Is there something
+ * similarly neutral to plain ink, but also distinguished?  Like a braided line or something?").
  */
 const ON_IT = 'mb';
+const PLAIT = { half: 9, high: 2.3, under: 0.16 };                // from one crossing to the next, how far a strand swings out (px), and how much of a half turn the one beneath is broken for
+
+/**
+ * One strand (side 1 or -1) of a braid along the curve from a to b that bows q: over the other at every second
+ * crossing, broken where it goes under. A whole number of crossings, so both ends of it look alike.
+ */
+function plait( a, b, q, side, k = 1 ) {
+	const cx = ( a.x + b.x ) / 2 + q.x, cy = ( a.y + b.y ) / 2 + q.y, long = Math.hypot( b.x - a.x, b.y - a.y ) + 0.5 * Math.hypot( q.x, q.y );
+	const turns = Math.max( 2, Math.round( long / ( PLAIT.half * k ) ) ), per = 8;
+	let out = '', on = false;
+	for ( let i = 0; i <= turns * per; i++ ) {
+		const at = i / per, near = Math.round( at ), t = at / turns, u = 1 - t;
+		if ( Math.abs( at - near ) < PLAIT.under && ( near % 2 ? 1 : -1 ) === side && near > 0 && near < turns ) {
+			on = false;                                              // beneath, here
+			continue;
+		}
+		const tx0 = 2 * u * ( cx - a.x ) + 2 * t * ( b.x - cx ), ty0 = 2 * u * ( cy - a.y ) + 2 * t * ( b.y - cy ), n = Math.hypot( tx0, ty0 ) || 1;
+		const off = side * PLAIT.high * k * Math.sin( Math.PI * at );
+		out += ( on ? 'L' : 'M' ) + ( u * u * a.x + 2 * u * t * cx + t * t * b.x - ty0 / n * off ).toFixed( 1 ) + ' ' + ( u * u * a.y + 2 * u * t * cy + t * t * b.y + tx0 / n * off ).toFixed( 1 );
+		on = true;
+	}
+	return out;
+}
 
 function addLine( sc, u, v, tie, more ) {
 	sc.lines.set( lineKey( u, v ), Object.assign( { a: 'p' + u, b: 'p' + v, u, v, tie, stands: 'tie', w: lineWidth( tie ), o: 1 }, more ) );
@@ -4789,7 +4814,7 @@ function showScene( v ) {
 		if ( spoke( t.u, t.v ) || spoke( t.v, t.u ) ) {
 			const who = leaders.has( t.u ) ? t.v : t.u, sp = sc.lines.get( 'sp' + who );
 			if ( sp ) {
-				// the spoke from their leader: ink still, being in their act; pressed, it answers for all the two share, each
+				// the spoke from their leader: the braid still, being in their act; pressed, it answers for all the two share, each
 				// thing of which lies beside it in its own colour. It bends round the show's name where the straight way
 				// runs through it
 				base = spokeBow( pa, pb, boxes ).bow;
@@ -6510,7 +6535,7 @@ const draw = {
 		// track blue, a Full show ink, the rest dotted; each kind a little lighter than the one before it, so what comes
 		// first is still what is seen first. Gold is a step further ahead of the rest than it was (Justin, 28 Nov 2026,
 		// 00:52Z: "make the gold lines a little bolder"): a quarter heavier, thick and thin
-		// hue: a line that is no tie, given its own (who is on the song or show, or in the band, in the middle: plain ink, ON_IT)
+		// hue: a line that is no tie, given its own (who is on the song or show, or in the band, in the middle: a braid in ink, ON_IT)
 		const hue = d.hue || ( d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music ) );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
@@ -6520,7 +6545,14 @@ const draw = {
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
-		if ( fine ) {                                                // the web, the ways on, the rest of the company: the same marks, half as heavy
+		if ( hue === ON_IT && !d.pts ) {                             // on it, or in it: two strands of ink, braided (plait; put() gives each its shape)
+			const k = d.w > 2.5 && !fine ? 1.3 : 1, st = { style: '--w:' + ( fine ? 0.8 : k > 1 ? 1.3 : 1 ) };
+			for ( const side of [ 1, -1 ] ) {
+				const strand = s( 'path', Object.assign( { class: 'core t1 mb tw' }, st ) );
+				strand.plait = { side, k };
+				g.appendChild( strand );
+			}
+		} else if ( fine ) {                                         // the web, the ways on, the rest of the company: the same marks, half as heavy
 			// each kind a little lighter than the one before it, the thinnest of them too: a blue line is never the lesser of
 			// an ink one. The stylesheet draws every .core 2px wide whatever is asked here; a Full line's width is handed
 			// to it as --w (.core.tw), so the order holds among the lines that have a colour
@@ -6913,8 +6945,9 @@ function put( next, quick ) {
 					const p = pathOf( it, e );
 					if ( p && it.wd !== p ) {
 						it.wd = p;
+						const a = live.node.get( it.d.a ), b = live.node.get( it.d.b );
 						for ( const c of it.el.children ) {
-							c.setAttribute( 'd', p );
+							c.setAttribute( 'd', c.plait && a && b ? plait( a, b, it.q, c.plait.side, c.plait.k ) : p );
 						}
 					}
 				} else {
@@ -10899,7 +10932,7 @@ function picKeyFound() {
 	}
 	const mark = ( el, ring ) => {
 		const cs = getComputedStyle( el ), dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray.split( /[\s,]+/ ).map( parseFloat ).filter( ( x ) => x >= 0 ) : [];
-		return { ring, stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
+		return { ring, plait: !ring && el.classList.contains( ON_IT ), stroke: cs.stroke, width: parseFloat( cs.strokeWidth ) || 2, dash, cap: cs.strokeLinecap, fill: ring ? cs.fill : 'none' };
 	};
 	const kinds = ( list, found, ring ) => list.map( ( [ say, of ] ) => ( { say, marks: of.filter( ( x ) => found.has( x ) ).map( ( x ) => mark( found.get( x ), ring ) ) } ) )
 		.filter( ( e ) => e.marks.length );
@@ -10953,6 +10986,8 @@ function pictureKey( cx, rows, top, left, right, u, ink ) {
 					if ( m.fill && m.fill !== 'none' ) {
 						cx.fill();
 					}
+				} else if ( m.plait ) {
+					cx.stroke( new Path2D( [ 1, -1 ].map( ( side ) => plait( { x: at + 4, y }, { x: at + PIC_KEY_SW - 4, y }, STRAIGHT, side, 1.6 ) ).join( '' ) ) );
 				} else {
 					cx.moveTo( at + 4, y );
 					cx.lineTo( at + PIC_KEY_SW - 4, y );
