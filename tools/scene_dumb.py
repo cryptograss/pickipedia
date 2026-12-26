@@ -19,7 +19,9 @@ What it reads, all of it on the wiki, so adding a room needs no pull request (as
                              A <pre class="calendar-pattern"> block is the room's own parser: one regular
                              expression, written when the room was learned, that finds a night in the
                              words of its calendar page, or a day's line and the nights under it
-                             (read_pattern).
+                             (read_pattern). A <pre class="calendar-feed"> block beside it is the address
+                             the page's own script gets its nights from, where the page's words hold none:
+                             the pattern is laid over what that address gives (read_fed).
   Category:Recurring events  {{Jam}} and {{Recurring event}}: a weekday and a time, laid on the days ahead.
   Category:Festival editions and Category:Shows: what people wrote down themselves.
 
@@ -621,6 +623,7 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
         rules, strange = parse_rules(pre_block(page["source"], "calendar-rules"))
         wiki["venues"][title] = {"params": page["params"], "rules": rules, "strange_rules": strange,
                                  "pattern": (pre_block(page["source"], "calendar-pattern") or [""])[0],
+                                 "feed": (pre_block(page["source"], "calendar-feed") or [""])[0],
                                  "also": pre_block(page["source"], "also-called"), "proposed": page["proposed"]}
 
     wiki["recurring"] = {}
@@ -2060,14 +2063,48 @@ def as_json(fetched):
         return None
 
 
-def read_calendar(net, url, zone, first, last, pattern=""):
+def read_fed(net, url, feed, pattern, first):
+    """
+    A room whose calendar page is filled in by a script of its own, from an address on its site: the room's
+    pattern laid over what that address gives. @return: as read_calendar's
+
+    Mary Margaret's (St. Pete, 26 Dec 2026) says "Live music" for every night in its page's words, and who is
+    playing only in a list its script asks for. The room's page here names that address in a calendar-feed
+    block, so calendar= is still the page people read, and each night links there. JSON is written out one
+    value to a line first, with its escapes read, so a pattern need not know how the site spaces it. An address
+    that gives nothing is said so: the page is not read in its place, since its words are not the nights.
+    """
+    result = {"reader": "", "feed": feed, "read": "", "entries": [], "notes": []}
+    page = net.get(feed)
+    if page is None:
+        miss = net.missed(feed)
+        result["notes"].append("not fetched: %s" % miss["why"] if miss and miss.get("answered") and miss.get("why")
+                               else "not fetched")
+        return result
+    result["read"] = page.fetched
+    if page.stale:
+        result["notes"].append("an older copy: the newer fetch failed or waited")
+    data = as_json(page) if page.text.lstrip()[:1] in ("{", "[") else None
+    text = page.text if data is None else json.dumps(data, ensure_ascii=False, indent=0)
+    entries, note = read_pattern(text, pattern, first, url)
+    if entries:
+        result.update(reader="pattern", entries=entries)
+    else:
+        result["notes"].append(note or "the room's own pattern met nothing in its feed")
+    return result
+
+
+def read_calendar(net, url, zone, first, last, pattern="", feed=""):
     """
     Read one calendar address. @return: dict(reader, feed, read, entries, notes)
 
     reader is '' when the address gave nothing a machine can read; notes says why, in words. `pattern` is
     the room's own, from its wiki page: where it meets something it is the reader, and where it meets
-    nothing (the site has changed its ways) that is said, and the address is read as any other.
+    nothing (the site has changed its ways) that is said, and the address is read as any other. `feed` is
+    the address the room's page here says its calendar is filled in from (read_fed).
     """
+    if pattern and re.match(r"^https?://", feed):
+        return read_fed(net, url, feed, pattern, first)
     result = {"reader": "", "feed": url, "read": "", "entries": [], "notes": []}
     page = net.get(url)
     if page is None:
@@ -2529,17 +2566,18 @@ def fetch(wiki, net, today=None, days=14, only=None):
         venues = rooms_of(scene, wiki)
         for _, address, own, _, _ in wanted_of(scene, wiki, venues, []):
             if re.match(r"^https?://", address):
-                jobs.append((net.asked_at(address), scene, address, zone, first,
-                             venues[own].get("pattern", "") if own else ""))
+                pattern, feed = (venues[own].get("pattern", ""), venues[own].get("feed", "")) if own else ("", "")
+                jobs.append((net.asked_at(feed if pattern and feed else address), scene, address, zone, first,
+                             pattern, feed))
     jobs.sort(key=lambda job: job[:3])
     # The weather first: one address a scene, asked once an hour, and a forecast is worth least when late.
     for scene in sorted(wiki["scenes"]):
         if (not only or scene in only) and weather_url(scene, wiki) and not net.spent():
             net.get(weather_url(scene, wiki), WEATHER_FRESH * 3600)
-    for _, _, address, zone, first, pattern in jobs:
+    for _, _, address, zone, first, pattern, feed in jobs:
         if net.spent():
             break
-        read_calendar(net, address, zone, first, first + dt.timedelta(days=days - 1), pattern)
+        read_calendar(net, address, zone, first, first + dt.timedelta(days=days - 1), pattern, feed)
     return len(jobs)
 
 
@@ -2735,7 +2773,8 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
             if not re.match(r"^https?://", address):
                 log.append("%s: calendar is not a web address" % name)
                 continue
-            got = read_calendar(net, address, zone, first, last, venues[own].get("pattern", "") if own else "")
+            got = read_calendar(net, address, zone, first, last, venues[own].get("pattern", "") if own else "",
+                                venues[own].get("feed", "") if own else "")
             index = len(sources)
             kept = take(got["entries"], index, own, [tuple(rule) for rule in rules],
                         known_only=known_only) if got["reader"] else 0
