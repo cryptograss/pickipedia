@@ -1754,12 +1754,14 @@ def load_whole(db_path):
     fetched = 'fetched' if 'fetched' in cols else "''"                        # or when each source was read
     sleeve = 'sleeve' if 'sleeve' in cols else "''"                           # or a record's sleeve
     videos = 'videos' if 'videos' in cols else "''"                           # or a show's videos
+    tape = 'tape' if 'tape' in cols else "''"                                 # or how a tape was made
     whole = {r[0]: {'kind': r[1], 'title': r[2], 'date': r[3], 'artist': r[4], 'grp': r[5],
                     'formats': [f for f in (r[6] or '').split('; ') if f], 'venue': r[7] or '', 'city': r[8] or '',
                     'poster': r[9] or '', 'bands': json.loads(r[10]) if r[10] else [], 'fetched': r[11] or '',
-                    'sleeve': json.loads(r[12]) if r[12] else None, 'videos': json.loads(r[13]) if r[13] else []}
+                    'sleeve': json.loads(r[12]) if r[12] else None, 'videos': json.loads(r[13]) if r[13] else [],
+                    'tape': json.loads(r[14]) if r[14] else {}}
              for r in db.execute(f'SELECT id, kind, title, date, artist, grp, {formats}, {venue}, {city}, {poster}, {bands}, '
-                                 f'{fetched}, {sleeve}, {videos} FROM targets')}
+                                 f'{fetched}, {sleeve}, {videos}, {tape} FROM targets')}
     credits = db.execute('SELECT person, roles, target, scope, source FROM credits').fetchall()
     return whole, credits
 
@@ -2221,6 +2223,10 @@ def write(result, out_dir, built_from):
     with open(os.path.join(out_dir, 'names.json'), 'w') as f:
         json.dump(result['names'], f)
     if result.get('graph') is not None:
+        # What each tape's taper wrote of how it was made goes in a file of its own, asked for when a show's card
+        # opens (connectome_graph.tapes): graph.json, which every reader fetches whole, carries one letter a tape.
+        with open(os.path.join(out_dir, 'tapes.json'), 'w') as f:
+            json.dump(result['graph'].pop('tapes', {}), f, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
         with open(os.path.join(out_dir, 'graph.json'), 'w') as f:
             json.dump(result['graph'], f, ensure_ascii=False, separators=(',', ':'))
         card_store.save(os.path.join(out_dir, 'cards.sqlite'), result, ARTHEL_TITLES)   # a shared link's picture is drawn from it
