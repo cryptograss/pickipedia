@@ -3151,3 +3151,40 @@ test( 'who was at a show has somewhere to say so: the form filled in from its ta
 	assert.equal( K.showPageTime( 'Show:TexLoganHouse-1965-06-17' ), Date.parse( '1965-06-17' ) );
 	assert.equal( K.showPageTime( 'Show:X-7624763' ), null );
 } );
+
+test( 'a show off the soundboard: its own tape, a night by any of its tapes, a tie by the best of its nights; only where it is green', () => {
+	// Justin, #connectome, 27 Dec 2026, 19:37Z: "If a show is from a soundboard, I even think it makes sense for to be a subtly different color"
+	const g = { music: [
+		[ 'lma:board', 'show', 'A Band', '2024-01-01', 'A', 2, 'https://archive.org/details/board' ],   // 0 Permanent, off the board
+		[ 'lma:room', 'show', 'A Band', '2024-01-02', 'B', 2, '' ],                                    // 1 Permanent, microphones
+		[ 'lma:room2', 'show', 'B Band', '2024-02-01', 'C', 2, '' ],                                   // 2 a night taped twice: from the room
+		[ 'lma:board2', 'show', 'B Band', '2024-02-01', 'D', 2, '' ],                                  // 3 and off the board
+		[ 'lma:stream', 'show', 'C Band', '2024-03-01', 'E', 1, '' ],                                  // 4 a Full show off the board
+		[ 'mb:rec', 'record', 'A Band', '2020', 'R', 2, '' ],                                          // 5 a record is no tape
+		[ 'lma:unsaid', 'show', 'D Band', '2024-04-01', 'F', 2, '' ] ],                                // 6 a tape that doesn't say
+	people: [ [ 'One' ], [ 'Two' ], [ 'Three' ] ],
+	cast: [ [ [ 0, '' ], [ 1, '' ] ], [ [ 0, '' ], [ 1, '' ], [ 2, '' ] ], [ [ 0, '' ] ], [ [ 0, '' ] ], [ [ 1, '' ], [ 2, '' ] ], [], [ [ 0, '' ] ] ],
+	ties: [ [ 0, 1, [ [ 0, 2, 0.1, [] ], [ 1, 2, 0.1, [] ] ] ], [ 0, 2, [ [ 1, 2, 0.1, [] ] ] ], [ 1, 2, [ [ 4, 2, 0.1, [] ] ] ] ],
+	taped: { 0: 'b', 1: 'm', 2: 'm', 3: 'b', 4: 'b', 5: 'b' } };
+	const V = K.build( g ), night = ( m ) => V.pieces.find( ( p ) => p.kind === 'show' && p.m === m );
+	assert.deepEqual( V.music.map( ( m ) => m.taped ), [ 'b', 'm', 'm', 'b', 'b', 'b', '' ] );
+	assert.deepEqual( V.music.map( K.offBoard ), [ true, false, false, true, true, false, false ] );
+	assert.deepEqual( [ 0, 1, 2, 4, 6 ].map( ( m ) => K.boardNight( V, night( m ) ) ), [ true, false, true, false, false ] );   // 2 by its other tape; 4 is ink, and stays ink
+	assert.equal( K.boardNight( V, V.pieces.find( ( p ) => p.m === 5 ) ), false );
+	assert.equal( K.boardNight( V, null ), false );
+	assert.equal( K.boardTie( V.adj[ 0 ].get( 1 ), V.music ), true );            // two nights, one off the board
+	assert.equal( K.boardTie( V.adj[ 0 ].get( 2 ), V.music ), false );           // one night, from the room
+	assert.equal( K.boardTie( V.adj[ 1 ].get( 2 ), V.music ), false );           // off the board, and Full: not green at all
+	// a tie that is gold by a track stays gold, whatever board tape the two also share
+	const golden = { played: true, tier: 2, ev: [ { m: 5, how: K.TRACK, w: 1, songs: [ 'S' ] }, { m: 0, how: K.STAGE, w: 0.1, songs: [] } ] };
+	assert.equal( K.tieShade( golden, V.music ), 'pt' );
+	assert.equal( K.boardTie( golden, V.music ), false );
+	assert.equal( K.tapedSays( V, night( 0 ) ), 'taped off the soundboard' );
+	assert.equal( K.tapedSays( V, night( 2 ) ), '2 tapes, one off the soundboard' );   // a night of several, by its best
+	assert.deepEqual( K.tapesBest( V, night( 2 ) ), [ 3, 2 ] );                  // the board's tape first, though the room's is the night's own
+	assert.deepEqual( K.tapesBest( V, night( 6 ) ), [ 6 ] );
+	assert.equal( K.tapedSays( V, night( 6 ) ), '' );
+	assert.ok( K.showSays( V, night( 0 ), false ).includes( 'taped off the soundboard' ) );
+	assert.ok( !K.showSays( V, night( 6 ), false ).some( ( line ) => /taped/.test( String( line ) ) ) );
+	assert.equal( K.build( Object.assign( {}, g, { taped: undefined } ) ).music[ 0 ].taped, '' );   // a graph built before tapes said
+} );

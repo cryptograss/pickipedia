@@ -953,6 +953,65 @@ def keepable(raw, ident):
     return [i for i in found if isinstance(i, str) and i != ident] if isinstance(found, list) else []
 
 
+# How a tape was made, as its taper filled it in (Justin, #connectome, 27 Dec 2026, 19:37Z: "let's capture all of the
+# provenance data we can. If a show is from a soundboard, I even think it makes sense for to be a subtly different
+# color ... And so many tapes have provenance data; let's show that in the card."). archive.org's etree form has four
+# fields for it: `source` (what the sound went into: "SBD > HD-P2", "Schoeps MK4 > Nbox+ > iHP-120"), `lineage`
+# (what was done to it since), `taper` and `transferer`. Each is kept as written, on the tape's target as `tape`.
+# `made` is one word read off `source`, and only where its own words say it: nothing is read off the lineage, the
+# notes or the band. A source that names gear this doesn't know, or none, gets no word: an empty field is honest.
+#   soundboard  it names the board and no second source ("SBD", "soundboard feed > ...")
+#   matrix      it says matrix, or names the board beside microphones or another source ("SBD + Schoeps ...",
+#               "(1) LSD2 > R-44 (2) SBD > R-44"): part board, part room
+#   broadcast   off the air ("FM", "pre-FM", "radio broadcast", "webcast")
+#   mics        microphones and no board: a make of microphone, a pattern or a way of pointing them (ORTF, DIN,
+#               hypercardioid, point at stacks), or the taper's own "AUD"
+TAPE_FIELDS = ("source", "lineage", "taper", "transferer")
+_END, _START = r"(?![a-z])", r"(?<![a-z])"
+BOARD = re.compile(_START + r"(?:d?sbd|sound ?board|board (?:feed|mix|patch|recording|tape)|(?:from|off|out of) the "
+                   r"(?:sound ?)?board|mixing (?:desk|board|console)|(?:foh|desk|console|mixer) (?:feed|mix|outs?))" + _END, re.I)
+MATRIX = re.compile(_START + r"(?:matrix(?:ed)?|mtx)" + _END, re.I)
+ON_AIR = re.compile(_START + r"(?:pre-?fm|fm|broadcast|radio|webcast|simulcast)" + _END, re.I)
+MICS = re.compile(_START + r"(?:aud|audience|mics?|microphones?|room|ambient|fob|dfc|ortf|dina?|nos|pas|binaurals?|"
+                  r"(?:hyper|sub|super)?-?card(?:ioid)?s?|omnis?|shotguns?|schoeps|neumann|akg|dpa|sennheiser|"
+                  r"church audio|busman|mbho|milab|audio[- ]technica|earthworks|gefell|beyerdynamic|core ?sound|"
+                  r"sonic studios|nakamichi|naks?|shure|r[oø]de|line audio|oktava|telefunken|studio projects|lsd-?2|"
+                  r"ca-?1[14]|mk-?\d+[a-z]*|km-?\d+[a-z]*|ck-?\d+[a-z]*|tlm-?\d+|c4[18]\d[a-z]*|at-?\d{3,4}[a-z]*|"
+                  r"ecm-?\d+[a-z]*|cmc-?\d+[a-z]*|sp-cmc-?\d*|406[01]s?|internal mics?)" + _END, re.I)
+SECOND = re.compile(r"\+|&|\(\s*2\s*\)|\bsource\s*(?:2|two|b)\b|\band\b", re.I)
+
+
+def tape_made(source):
+    """One word for how a tape was made, read off its `source` as the taper wrote it: 'soundboard', 'matrix',
+    'broadcast', 'mics', or '' where its words don't say."""
+    s = str(source or "")
+    board, mics = bool(BOARD.search(s)), bool(MICS.search(s))
+    if MATRIX.search(s) or (board and (mics or SECOND.search(s))):
+        return "matrix"
+    if board:
+        return "soundboard"
+    if ON_AIR.search(s):
+        return "broadcast"
+    return "mics" if mics else ""
+
+
+def tape_provenance(item):
+    """What an archive.org item says of how its tape was made: {source, lineage, taper, transferer, made}, each as
+    written (a list's lines joined), only the ones it fills in; {} where it fills in none."""
+    m = item.get("metadata", {})
+    out = {}
+    for field in TAPE_FIELDS:
+        value = m.get(field)
+        lines = [said(v) for v in (value if isinstance(value, list) else [value])]
+        text = "; ".join(v for v in lines if v)
+        if text:
+            out[field] = text
+    made = tape_made(out.get("source"))
+    if made:
+        out["made"] = made
+    return out
+
+
 def plain(name):
     """A name's letters, without case or accents: 'Béla Fleck' and 'BELA FLECK' are one."""
     return "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(c))
@@ -973,6 +1032,9 @@ def from_lma(item, names, keep=(), lineup_only=(), acts=()):
               "artist": creator, "group": f"lma-show:{creator}|{m.get('date', '')}",
               "formats": [f"archive.org collection: {c}" for c in collections] + [KEEPABLE + k for k in list(keep)[:1]],
               "venue": said(m.get("venue")), "city": said(m.get("coverage")), "poster": tape_poster(item)}
+    made = tape_provenance(item)
+    if made:
+        target["tape"] = made                     # how the tape was made, as its taper wrote it (tape_provenance)
     rows = []
     # Justin, #connectome, 17 Dec 2026, 06:12Z: "if we are capturing a show, we don't want to fail to credit the
     # pickers on that show under any circumstances." The names list says whom to look for everywhere on a tape; a
@@ -1669,7 +1731,8 @@ CREATE TABLE targets (id TEXT PRIMARY KEY, kind TEXT, title TEXT, date TEXT, art
                       sleeve TEXT,             -- a record's sleeve, as JSON: {w, h, notes} (folkways.py); '' for none
                       bands TEXT,              -- a show page's bands, as JSON: [{title, members}], in its order
                       fetched TEXT,            -- when its source was read (stamp_fetched): ISO 8601, UTC
-                      videos TEXT);            -- the videos of a show, as JSON: [{cid, title, by}] (hang_videos)
+                      videos TEXT,             -- the videos of a show, as JSON: [{cid, title, by}] (hang_videos)
+                      tape TEXT);              -- how a tape was made, as JSON: {source, lineage, taper, transferer, made}
 CREATE TABLE credits (n INTEGER PRIMARY KEY, person TEXT, mbid TEXT, roles TEXT, target TEXT REFERENCES targets(id),
                       scope TEXT, source TEXT, source_kind TEXT, read_by TEXT, excerpt TEXT);
 CREATE TABLE credit_tracks (credit INTEGER REFERENCES credits(n), position TEXT, title TEXT);
@@ -1721,12 +1784,13 @@ def to_sqlite(rows, path, bands=(), works=()):
                     w["title"], w.get("part", ""), w["source"], w["source_kind"], w["read_by"]))
     for i, r in enumerate(rows):
         t = r["target"]
-        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR IGNORE INTO targets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (t["id"], t["kind"], t["title"], t["date"], t.get("artist", ""), t.get("group", t["id"]),
                     "; ".join(t.get("formats") or []), t.get("venue", ""), t.get("city", ""), t.get("poster", ""),
                     json.dumps(t["sleeve"], sort_keys=True) if t.get("sleeve") else "",
                     json.dumps(t["bands"], ensure_ascii=False) if t.get("bands") else "", t.get("fetched", ""),
-                    json.dumps(t["videos"], ensure_ascii=False) if t.get("videos") else ""))
+                    json.dumps(t["videos"], ensure_ascii=False) if t.get("videos") else "",
+                    json.dumps(t["tape"], ensure_ascii=False, sort_keys=True) if t.get("tape") else ""))
         db.execute("INSERT INTO credits VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (i, r["person"], r.get("mbid"), "; ".join(r["roles"]), t["id"], r["scope"], r["source"],
                     r["source_kind"], r["read_by"], r.get("excerpt")))

@@ -4849,7 +4849,7 @@ function showScene( v ) {
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
 		const sure = !( presumed && presumed.who.has( id ) );
-		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd', kin: K.shade( m, K.STAGE ),
+		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd', kin: K.shade( m, K.STAGE ), board: K.boardNight( G, M( v.m ) ),
 			w: lineWidth( { w: 0.35 } ), o: 0.9, role: 'spoke', c: id, quiet: true, delay: 120 } );
 		addNode( sc, id, seatOf.get( id ), 'named', Object.assign( { delay: 180, act: i !== undefined ? acts[ i ].title : '' },
 			playsAs( first( id ), roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
@@ -6383,11 +6383,25 @@ function hereRing( g, d, R ) {
 	}
 }
 
+/**
+ * Is a line's green the soundboard's (K.boardNight)? A strand is one show, and goes by that show's tape; a whole tie by
+ * the best of its nights (K.boardTie); a spoke of a show, which is no tie, says for itself (`board`).
+ */
+function boardLine( d ) {
+	if ( d.board !== undefined || d.stands === 'thread' || !d.tie ) {
+		return !!d.board;
+	}
+	if ( d.hue ) {
+		return false;
+	}
+	return d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) === 'ps' && K.offBoard( G.music[ d.e.m ] ) : K.boardTie( d.tie, G.music );
+}
+
 /** A circle that is a piece of music: a ring as free as the piece is, and inside it what kind of piece. */
 function drawPiece( g, d ) {
 	const pc = M( d.piece ), c = K.called( G, pc );
 	g.textContent = '';
-	g.setAttribute( 'class', 'pk mu ' + d.kind + ' t' + G.music[ pc.m ].tier + ( pc.kind === 'show' ? ' sh' : '' ) + ( d.lit ? ' lit' : '' ) );
+	g.setAttribute( 'class', 'pk mu ' + d.kind + ' t' + G.music[ pc.m ].tier + ( pc.kind === 'show' ? ' sh' : '' ) + ( K.boardNight( G, pc ) ? ' sb' : '' ) + ( d.lit ? ' lit' : '' ) );
 	g.setAttribute( 'aria-label', [ c.name, c.sub ].filter( Boolean ).join( ', ' ) );
 	( d.kind === 'dot' ? layers.dots : layers.nodes ).appendChild( g );
 	if ( d.kind === 'dot' ) {
@@ -6659,12 +6673,13 @@ const draw = {
 		// hue: a line that is no tie, given its own (who is on the song or show, or in the band, in the middle: a braid in ink, ON_IT)
 		const hue = d.hue || ( d.strand ? K.shade( G.music[ d.e.m ], d.e.how ) : K.tieShade( d.tie, G.music ) );
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
+		const board = boardLine( d );                                // a show off the soundboard: its green a little yellower (.sb)
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
 		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42, mb: 0.6, rl: 0.6 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
-		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
+		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) + ( board ? ' sb' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
 		if ( hue === RAIL ) {                                        // the show, whose it was and where: two rules side by side, of a piece (RAIL)
 			g.appendChild( s( 'path', { class: 'core t1 rl tw', style: '--w:' + ( d.w > 2.5 ? 4.6 : 3.8 ) } ) );
@@ -6728,7 +6743,7 @@ const draw = {
 		}
 		g.textContent = '';
 		g.setAttribute( 'class', 'pill ' + ( d.more ? 'more' : 't' + d.tier ) + ( d.piece !== undefined && M( d.piece ) && M( d.piece ).kind === 'show' ? ' sh' : '' )
-			+ ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) + ( d.piece !== undefined && M( d.piece ) && K.inLens( G.music[ M( d.piece ).m ] ) ? ' inl' : '' ) );
+			+ ( d.piece !== undefined && K.boardNight( G, M( d.piece ) ) ? ' sb' : '' ) + ( d.lit ? ' lit' : '' ) + ( d.shy ? ' shy' : '' ) + ( d.piece !== undefined && M( d.piece ) && K.inLens( G.music[ M( d.piece ).m ] ) ? ' inl' : '' ) );
 		layers.pills.appendChild( g );
 		const half = pillHalf( d ), up = d.byline ? 0.4 * half : 0;  // two lines: its name moves up, whose it is goes under
 		if ( d.byline ) {
@@ -6896,7 +6911,7 @@ const sig = {
 		// player buttons sometimes overlaps the name of the central node - only the central node - when it's playable").
 		d.stands === 'picker' && d.kind !== 'subject' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o, !!d.warp, !!d.ahead ] :
-		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o, d.kin || '' ] ).join( '|' ),
+		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o, d.kin || '', boardLine( d ) ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
 		!!d.ahead ].join( '|' )
 };
@@ -8982,6 +8997,9 @@ function pieceCard( el ) {
 		sleeveFit( el );
 		cardFit( el );
 	} );
+	if ( pc.kind === 'show' ) {                                    // its tape's own words, when they come (tapeSaid)
+		tapeSaid( pc, does, () => cardFit( el ) );
+	}
 }
 
 /**
@@ -9035,6 +9053,74 @@ function pieceName( pc, cls ) {
 	const host = K.hostOf( href, HOME );
 	return h( 'a', Object.assign( { class: cls, href, title: host ? c.name + ' at ' + host : c.name + "'s page on PickiPedia" }, outward( host ) ),
 		c.name, host ? h( 'span', { class: 'host' }, ' (' + host + ')' ) : null );
+}
+
+/*
+ * How a tape was made, in its taper's own words (Justin, #connectome, 27 Dec 2026, 19:37Z: "so many tapes have
+ * provenance data; let's show that in the card"). tapes.json, beside graph.json (tools/connectome_graph.py, tapes):
+ * tape key -> [source, lineage, taper, transferer], as archive.org's form has them. It is asked for once, the first
+ * time a show's card or closer look wants it, and by nobody who opens no show: graph.json carries only the one letter
+ * the colour goes by (K.TAPED).
+ */
+let TAPES = null;
+function tapesSaid() {
+	TAPES = TAPES || fetch( new URL( 'tapes.json', import.meta.url ) ).then( ( r ) => ( r.ok ? r.json() : {} ) ).catch( () => ( {} ) );
+	return TAPES;
+}
+const TAPE_WORDS = [ 'Taped with', 'Lineage', 'Taper', 'Transfer' ];
+
+/** What one tape's taper wrote, as [what, words] pairs: only what was filled in. */
+function tapeLines( said ) {
+	return TAPE_WORDS.map( ( what, i ) => [ what, String( ( said || [] )[ i ] || '' ) ] ).filter( ( [ , words ] ) => words );
+}
+
+/**
+ * A show card's line of its tape, with the taper's own words on it: what the best of the night's tapes was taped with,
+ * and by whom ("taped off the soundboard: SBD > HD-P2 · taper Jon Koch"). It is the line the card has already where
+ * the graph says how the tape was made (K.tapedSays), now saying more, so the card is no taller for it; else a line of
+ * its own, above who was on stage. All four of its words are in its title, and a press on it opens the closer look,
+ * which has every tape of the night's (tapeZoom): a tape with no picture had no way there.
+ */
+async function tapeSaid( pc, does, then ) {
+	const all = await tapesSaid();
+	const best = K.tapesBest( G, pc ).find( ( m ) => tapeLines( all[ G.music[ m ].key ] ).length );
+	if ( best === undefined || !does.isConnected ) {
+		return;
+	}
+	const said = all[ G.music[ best ].key ], [ source, , taper ] = said, kind = K.tapedSays( G, pc );
+	const words = [ source, taper ? 'taper ' + taper : '' ].filter( Boolean ).join( ' · ' ) || tapeLines( said ).map( ( [ what, w ] ) => what + ': ' + w ).join( ' · ' );
+	// the kind's line is the best tape's only where that tape says its kind: else the words go on a line of their own
+	const mine = kind && G.music[ best ].taped ? [ ...does.children ].find( ( li ) => li.textContent === kind ) : null;
+	const li = mine || h( 'li', null );
+	li.textContent = mine ? kind + ': ' + words : 'Taped with: ' + words;
+	li.className = 'tape-said';
+	li.title = tapeLines( said ).map( ( [ what, w ] ) => what + ': ' + w ).join( '\n' ) + '\nPress for every tape of the night';
+	li.tabIndex = 0;
+	li.setAttribute( 'role', 'button' );
+	li.onclick = () => pieceZoom( pc.id );
+	li.onkeydown = ( ev ) => {
+		if ( ev.key === 'Enter' || ev.key === ' ' ) {
+			ev.preventDefault();
+			pieceZoom( pc.id );
+		}
+	};
+	if ( !mine ) {
+		does.insertBefore( li, [ ...does.children ].find( ( x ) => / on stage, of those /.test( x.textContent ) ) || null );
+	}
+	then();
+}
+
+/** The closer look's: every tape of the night that says how it was made, the best first, each by its own name where there are several, line by line. */
+async function tapeZoom( pc, into ) {
+	const all = await tapesSaid();
+	const tapes = K.tapesBest( G, pc ).filter( ( m ) => tapeLines( all[ G.music[ m ].key ] ).length );
+	if ( !tapes.length || !into || !into.isConnected ) {
+		return;
+	}
+	into.replaceChildren( ...tapes.flatMap( ( m ) => [
+		...( tapes.length > 1 ? [ h( 'li', { class: 'tape-of' }, [ G.music[ m ].key.replace( /^lma:/, '' ), K.TAPED[ G.music[ m ].taped ] ].filter( Boolean ).join( ', taped ' ) ) ] : [] ),
+		...tapeLines( all[ G.music[ m ].key ] ).map( ( [ what, words ] ) => h( 'li', null, h( 'b', null, what + ': ' ), words ) ) ] ) );
+	into.hidden = false;
 }
 
 /** Where a link opens: another site's in a tab of its own, so the graph (and what plays) stays; the wiki's over it, as before. */
@@ -9149,9 +9235,13 @@ function pieceZoom( id ) {
 		sources.length ? h( 'ul', { class: 'zoom-src' }, ...sources.map( ( s ) => h( 'li', null, 'Source: ', sourceLink( s ), s.fetched ? ' · fetched ' + s.fetched : '' ) ),
 			...( m.licence && m.licence.at ? [ h( 'li', null, 'Licence: ', h( 'a', { href: m.licence.url, title: m.licence.url, target: '_blank', rel: 'noopener' }, K.licenceName( m.licence.url ) ),
 				', as stated at ', licenceAt( m ), ' (' + K.hostOf( m.licence.at, HOME ) + ')' ) ] : [] ),
-			...( supportAt( m ) ? [ h( 'li', null, supportAt( m ) ) ] : [] ) ) : null ),
+			...( supportAt( m ) ? [ h( 'li', null, supportAt( m ) ) ] : [] ) ) : null,
+		pc.kind === 'show' ? h( 'ul', { class: 'zoom-src zoom-tape', hidden: '' } ) : null ),
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Close', title: 'Close', onclick: zoomClose }, '\u00d7' ) ].filter( Boolean ) );
 	el.replaceChildren( box );
+	if ( pc.kind === 'show' ) {
+		tapeZoom( pc, box.querySelector( '.zoom-tape' ) );
+	}
 	el.onclick = ( ev ) => {
 		if ( ev.target === el ) {
 			zoomClose();

@@ -37,6 +37,9 @@ graph.json:
   fetched   beside each music: when its source was read, as the store says (connectome_store.py stamp_fetched):
             ISO 8601, UTC; '' where it doesn't. The key is absent while no music says (Justin, #connectome, 29 Nov
             2026, 19:25Z: a card's bottom line says "what source was used and when it was fetched")
+  taped     music (its place in the list, as a string) -> b, x, a or m: how a tape was made, where its taper's
+            `source` says: off the soundboard, a matrix, off the air, microphones (tapes, below). What the taper
+            wrote, whole, is in tapes.json beside this file: tape key -> [source, lineage, taper, transferer]
   sleeves   music (its place in the list, as a string) -> [width, height, notes]: a record whose art is the sleeve
             Folkways shows for it (folkways.py), the picture's own size, so it is drawn in its own shape and never
             cut to a circle, and where Folkways' liner notes for it are, '' for none (Justin, #connectome, 29 Nov
@@ -637,7 +640,34 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     aka = {'wiki:' + page: i for i, t in enumerate(used) for page in show_pages(targets.get(t, {}).get('formats'))}
     if aka:
         out['aka'] = dict(sorted(aka.items()))
+    taped, said = tapes(targets, used)
+    if taped:
+        out['taped'] = taped
+    if said:
+        out['tapes'] = said             # not for graph.json: connectome_card.py writes it as tapes.json
     return out
+
+
+# How a tape was made (connectome_store.tape_provenance), for the big graph. `taped` is in graph.json: music (its
+# place in the list, as a string) -> one letter, where the taper's `source` says which: b off the soundboard, x a
+# matrix of board and room, a off the air, m microphones. It is what a show from a soundboard is drawn a yellower
+# green by (Justin, #connectome, 27 Dec 2026, 19:37Z). `tapes` is every word of it, tape (its key) -> [source,
+# lineage, taper, transferer], for a show's card: 233 KB for 1,439 tapes on the day this was written, which is why
+# it is a file of its own (tapes.json), asked for by the card and not by every reader of graph.json.
+TAPED = {'soundboard': 'b', 'matrix': 'x', 'broadcast': 'a', 'mics': 'm'}
+
+
+def tapes(targets, used):
+    """(taped, said): graph.json's `taped` and tapes.json's whole, for the music in `used`."""
+    taped, said = {}, {}
+    for i, t in enumerate(used):
+        tape = targets.get(t, {}).get('tape') or {}
+        if TAPED.get(tape.get('made')):
+            taped[str(i)] = TAPED[tape['made']]
+        words = [tape.get(k) or '' for k in ('source', 'lineage', 'taper', 'transferer')]
+        if any(words):
+            said[t] = words
+    return taped, said
 
 
 def sleeves_of(targets, used):

@@ -573,6 +573,7 @@ export function build( g ) {
 			stones: ( ( g.stones && g.stones[ id ] ) || [] ).length,       // how many set stones were bought at it (byProminence, loudness)
 			fetched: ( g.fetched && g.fetched[ id ] ) || '',               // when its source was read (tools/connectome_graph.py fetched)
 			videos: videosFrom( g, id ),                                   // what there is to watch of a show (videosOf)
+			taped: ( g.taped && g.taped[ id ] ) || '',                     // how a tape was made, where its taper says: b, x, a or m (TAPED)
 			// the Creative Commons licence a source states for it, and the page that states it; null where none does
 			licence: licenceFrom( g, id ),
 			night: ( g.nights && g.nights[ id ] ) || null,               // when a show was, for its card (showWhen; tools/show_nights.py)
@@ -1078,6 +1079,59 @@ export function shade( m, how ) {
 	}
 	const show = m.kind === 'show';
 	return m.tier === PERMANENT ? ( show ? 'ps' : 'pt' ) : ( show ? 'fs' : 'ft' );
+}
+
+/**
+ * How a tape was made, in words, by graph.json's `taped` (tools/connectome_graph.py, tapes): what its taper wrote as its
+ * `source` says the sound came off the soundboard, off a matrix of the board and microphones, off the air, or through
+ * microphones. A tape whose source says none of them, or says nothing, has no letter and no word.
+ */
+export const TAPED = { b: 'off the soundboard', x: 'as a matrix of board and room', a: 'off the air', m: 'with microphones' };
+
+/** Is this a show whose own tape came off the soundboard, by its taper's word? */
+export function offBoard( m ) {
+	return !!m && m.kind === 'show' && m.taped === 'b';
+}
+
+/**
+ * Is a night drawn the soundboard's green (Justin, #connectome, 27 Dec 2026, 19:37Z: "If a show is from a soundboard,
+ * I even think it makes sense for to be a subtly different color, maybe more yellowish green?"): a Permanent show,
+ * one of whose tapes came off the board. A night is drawn by its best tape (11 Dec 2026), and so by its board tape
+ * where it has one beside a taper's from the room. Only green is made yellower: a Full show stays ink.
+ */
+export function boardNight( G, piece ) {
+	if ( !piece || piece.kind !== 'show' || !G.music[ piece.m ] || G.music[ piece.m ].tier !== PERMANENT ) {
+		return false;
+	}
+	return [ piece.m, ...( piece.also || [] ) ].some( ( m ) => offBoard( G.music[ m ] ) );
+}
+
+/**
+ * Is a whole tie's green the soundboard's: it is green (tieShade), and one of the Permanent shows the two share is off
+ * the board. As a night is drawn by its best tape, a tie is by the best of its nights.
+ */
+export function boardTie( tie, music ) {
+	return tieShade( tie, music ) === 'ps' &&
+		( tie.ev || [] ).some( ( e ) => e.how >= STAGE && shade( music[ e.m ], e.how ) === 'ps' && offBoard( music[ e.m ] ) );
+}
+
+/**
+ * A night's tapes, the best first: off the board, a matrix, off the air, microphones, then the ones that don't say; as
+ * they stand in the graph within each. What a night is drawn by, and whose words its card leads with.
+ */
+export function tapesBest( G, piece ) {
+	const rank = ( m ) => ( ( Object.keys( TAPED ).indexOf( G.music[ m ] && G.music[ m ].taped ) + 1 ) || 9 );
+	return [ piece.m, ...( piece.also || [] ) ].filter( ( m ) => G.music[ m ] ).map( ( m, i ) => [ rank( m ), i, m ] )
+		.sort( ( a, b ) => a[ 0 ] - b[ 0 ] || a[ 1 ] - b[ 1 ] ).map( ( x ) => x[ 2 ] );
+}
+
+/**
+ * How a night was taped, for its card: "taped off the soundboard"; a night of several tapes by its best, and how many
+ * there are ("3 tapes, one off the soundboard"). '' where no tape of it says.
+ */
+export function tapedSays( G, piece ) {
+	const tapes = tapesBest( G, piece ), way = tapes.length ? TAPED[ G.music[ tapes[ 0 ] ].taped ] : '';
+	return !way ? '' : tapes.length > 1 ? tapes.length + ' tapes, one ' + way : 'taped ' + way;
 }
 
 /**
@@ -2733,6 +2787,7 @@ export function showSays( G, piece, all ) {
 	return [ n.band && n.band !== n.who ? n.band : '', n.place, day ? [ day, block ].filter( Boolean ).join( ' · ' ) : night( m.date, true ),
 		...said.map( ( st ) => ( { stone: st } ) ),
 		said.length < stones.length ? '◆ and ' + ( stones.length - said.length ) + ' more' : '',
+		tapedSays( G, piece ),
 		plural( piece.cast.length, 'picker' ) + ' on stage, of those the sources name',
 		presumed ? plural( presumed.who.size, 'of them', 'of them' ) + ' presumed: billed to ' + presumed.band +
 			', ' + presumedWhy( G, piece.m, piece.cast ) + ', so its members are as ' + presumed.band + '\'s page has them' : '' ].filter( Boolean );

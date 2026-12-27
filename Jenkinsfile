@@ -517,7 +517,7 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
-                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/cards.sqlite" "${OUT}/"
+                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/tapes.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/cards.sqlite" "${OUT}/"
                         rm -f "${OUT}/pictures.json"
                         # How the sources spell each picker, on the picker's talk page (connectome_spellings.py; Justin,
                         # #connectome, 20 Dec 2026, 12:03Z: "Yeah, go"): the spellings already drawn as them and whether

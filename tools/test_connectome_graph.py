@@ -437,3 +437,14 @@ def test_a_78s_side_plays_from_archive_org_and_is_permanent_once_in_the_public_d
     assert cg.tier('78:78_dying-cowboy_hb', side + ['public domain in the US (published 1925)']) == 2
     assert cg.tier('discogs:1', side + ['public domain in the US (published 1925)']) == 0      # the words alone are no tier
     assert cg.source_url('78:78_two-timed_walt') == 'https://archive.org/details/78_two-timed_walt'
+
+
+def test_how_a_tape_was_made_is_one_letter_in_the_graph_and_its_words_are_kept_apart():
+    targets = {"lma:a": {"kind": "show", "tape": {"source": "SBD", "taper": "Jon Koch", "made": "soundboard"}},
+               "lma:b": {"kind": "show", "tape": {"source": "Tascam DR-05", "lineage": "x > flac"}},
+               "lma:c": {"kind": "show", "tape": {"source": "sbd + aud", "made": "matrix"}},
+               "lma:d": {"kind": "show"}, "mb:r": {"kind": "record"}}
+    taped, said = cg.tapes(targets, ["mb:r", "lma:a", "lma:b", "lma:c", "lma:d", "lma:gone"])
+    assert taped == {"1": "b", "3": "x"}                       # by its place among the music; a tape with no word has no letter
+    assert said == {"lma:a": ["SBD", "", "Jon Koch", ""], "lma:b": ["Tascam DR-05", "x > flac", "", ""], "lma:c": ["sbd + aud", "", "", ""]}
+    assert set(cg.TAPED.values()) == {"b", "x", "a", "m"}

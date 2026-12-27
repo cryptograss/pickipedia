@@ -1474,3 +1474,32 @@ def test_a_show_pages_time_is_read_as_its_pages_write_it():
                         ("12 pm", "12:00"), ("19:30", "19:30"), (" 8:00 PM ", "20:00"), ("13 pm", ""),
                         ("doors at 7", ""), ("TBA", ""), ("", ""), ("25:00", ""), ("7:75 PM", "")]:
         assert S.clock_said(said) == clock, said
+
+
+def test_a_tape_says_how_it_was_made_in_its_tapers_words_and_one_word_is_read_off_its_source(tmp_path):
+    # Justin, #connectome, 27 Dec 2026, 19:37Z: "let's capture all of the provenance data we can."
+    made = {"SBD": "soundboard", "sbd > CA-9100 > Sony D-50 @ 24/48": "soundboard", "Soundboard feed > Tascam DR-40": "soundboard",
+            "Soundboard;Dick Latvala;Charlie Miller": "soundboard", "CD - unknown SBD source": "soundboard",
+            "SBD (Zoom R16) + Room (Q3HD) > .wav": "matrix", "sbd+aud matrix mix": "matrix",
+            "(1) Studio Projects LSD2 > Edirol R-44 (2) SBD > Edirol R-44": "matrix",          # the board beside another source
+            "AKG CK1x (ORTF) > Zoom F8 + SBD > Zoom F8": "matrix",
+            "FM Broadcast > master cassette": "broadcast", "pre-FM": "broadcast",
+            "Schoeps MK4 > active cables > Nbox+ > iHP-120": "mics", "AUD": "mics", "sE7 (PAS) > Zoom F3": "mics",
+            # what its words don't say stays unsaid: a recorder alone, a make this doesn't know, a keyboard, nothing
+            "Tascam DR-05": "", "ADK A51 TLs > UA5 > Sony D8": "", "keyboard feed": "", "Multi-Track": "", "78": "", "": "", None: ""}
+    for source, want in made.items():
+        assert S.tape_made(source) == want, source
+    tape = {"metadata": {"identifier": "eng2026-07-16", "creator": "East Nash Grass", "date": "2026-07-16", "collection": ["etree"],
+                         "source": "SBD > HD-P2", "lineage": ["HD-P2 > USB", " Audacity  > flac "], "taper": "Jon Koch",
+                         "transferer": "unknown", "description": "Harry Clark - mandolin"}}
+    rows = S.from_lma(tape, ["Harry Clark"])
+    assert rows[0]["target"]["tape"] == {"source": "SBD > HD-P2", "lineage": "HD-P2 > USB; Audacity > flac", "taper": "Jon Koch",
+                                         "made": "soundboard"}                                  # a placeholder is nobody
+    db = S.to_sqlite(rows, str(tmp_path / "t.sqlite"))
+    assert json.loads(db.execute("SELECT tape FROM targets WHERE id = 'lma:eng2026-07-16'").fetchone()[0])["made"] == "soundboard"
+    tape["metadata"].update(source="Tascam DR-05", lineage=None, taper="", transferer=None)     # gear it can't read: the words, no word of its own
+    assert S.from_lma(tape, ["Harry Clark"])[0]["target"]["tape"] == {"source": "Tascam DR-05"}
+    del tape["metadata"]["source"]                                                              # and a tape that says nothing has nothing
+    rows = S.from_lma(tape, ["Harry Clark"])
+    assert "tape" not in rows[0]["target"]
+    assert S.to_sqlite(rows, str(tmp_path / "u.sqlite")).execute("SELECT tape FROM targets").fetchone()[0] == ""

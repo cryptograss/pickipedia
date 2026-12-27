@@ -24,6 +24,12 @@
 	   green, the nearest two, are 11 apart for a protanope by day and 10 by night (8 is the floor; ember was 16). */
 	--green: #2a9441;
 	--green-wash: #dff2e2;
+	/* A show whose tape came off the soundboard: the same green, a little yellower (Justin, #connectome, 27 Dec 2026,
+	   19:37Z: "a subtly different color, maybe more yellowish green?"). It is 6.7 from the green by day and 6.6 by
+	   night, which is the subtle; and a yellower green nears the gold for a protanope: 7.6 here, under the floor of 8
+	   that two kinds are held to, so it is as yellow as it goes. Gold is a quarter heavier, which tells them apart. */
+	--board: #6f9a22;
+	--board-wash: #e9f2d3;
 	--blue: #2f6fb3;
 	--link: #0645ad;
 	--play: #4a7c59;
@@ -59,6 +65,7 @@
 		--gold-wash: light-dark( #fdf1cf, #4a3a12 );
 		--green: light-dark( #2a9441, #259a52 );
 		--green-wash: light-dark( #dff2e2, #173622 );
+		--board-wash: light-dark( #e9f2d3, #26341a );
 		--blue: light-dark( #2f6fb3, #4f94d4 );
 		--leather: light-dark( #85522b, #d6a877 );
 		--link: light-dark( #0645ad, #8fb1f2 );
@@ -426,6 +433,8 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 /* a Full studio track; a Full show keeps the ink. Their widths are the script's (--w), each kind lighter than the one before */
 .core.ft { stroke: var( --blue ); }
 .core.tw { stroke-width: calc( var( --w, 2 ) * 1px ); }
+/* Off the soundboard: whatever is green on it, or inside it, is the board's green (connectome.js boardLine, K.boardNight). */
+.sb { --green: var( --board ); --green-wash: var( --board-wash ); }
 .glow.ps { stroke: var( --green ); }
 
 .core.t0 {
@@ -1780,6 +1789,13 @@ body:has( #card.foot:not( [hidden] ) ) :is( #qrbox, #key, #legend ) { visibility
 #card .card-does { grid-area: does; display: flex; flex-direction: column; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
 #card .card-does li { display: -webkit-box; flex: none; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var( --n, 1 ); line-clamp: var( --n, 1 ); overflow-wrap: anywhere; }
 #card .card-does li[hidden] { display: none; }
+/* A show card's line of its tape: a press on it opens the closer look, where every tape of the night says its own. */
+#card .card-does li.tape-said { cursor: pointer; }
+#card .card-does li.tape-said:hover, #card .card-does li.tape-said:focus-visible { text-decoration: underline; text-decoration-color: var( --muted ); }
+/* A tape's own words, in the closer look: each tape's name where a night has several, then what its taper wrote. */
+#zoom .zoom-tape[hidden] { display: none; }
+#zoom .zoom-tape li { overflow-wrap: anywhere; }
+#zoom .zoom-tape .tape-of { margin-top: 4px; color: var( --ink2 ); }
 #card .card-does a { color: inherit; text-decoration: underline; text-decoration-color: var( --axis ); }
 #card .card-does a:hover, #card .card-does a:focus { color: var( --link ); }
 /* a track's record, a way to the record's own graph: said as the link it is, as the card's source is */
