@@ -555,6 +555,51 @@ def test_videos_and_show_pages_put_their_people_on_stage_together():
     assert kinds == {("Justin Myles Holmes", "Tristan Scroggins"): "show", ("Geoff Saunders", "Kyle Tuttle"): "show"}
 
 
+def test_a_video_that_says_which_show_it_is_of_hangs_on_that_night(tmp_path):
+    by_sa = "https://creativecommons.org/licenses/by-sa/4.0/"
+    pages = {
+        "Release:QmN": "release_type: video\ntitle: Night one\nblockheight: 15735471\nshow: arthel:show:0-15735471\nfilmed_by: Sam Sample\n"
+                       "performers:\n- Ann One\n- Guest Three\n- Your mom\n",
+        "Release:QmO": "release_type: video\ntitle: From the bar\nshow: arthel:show:0-15735471\n",                    # names nobody
+        "Release:QmW": "release_type: video\ntitle: At Dee's\nshow: 'wiki:Show:Dees-1'\nperformers: [Guest Three]\nlicense: " + by_sa + "\n",
+        "Release:QmX": "release_type: video\ntitle: No such night\nshow: arthel:show:0-9\nperformers: [Ann One, Guest Three]\n",
+        "Release:QmY": "release_type: video\ntitle: Nor this\nshow: arthel:show:0-9\nperformers: [Ann One]\n",
+    }
+    got = [r for r in S.fetch_releases("https://wiki.example/", get=_wiki(pages, people={"Ann One", "Guest Three"})) if r.get("video")]
+    assert got[0] == {"video": "QmN", "title": "Night one", "performers": ["Ann One", "Guest Three"], "venue": "", "block": "15735471",
+                      "of": "arthel:show:0-15735471", "by": "Sam Sample"}
+    assert [r["video"] for r in got] == ["QmN", "QmO", "QmW", "QmX", "QmY"]
+    assert S.from_releases(got) == []                                       # none is a night of its own yet
+    night = {"kind": "show", "id": "arthel:show:0-15735471", "title": "devcon VI night 1", "date": "block 15735471", "artist": "The Band"}
+    dees = {"kind": "show", "id": "wiki:Show:Dees-1", "title": "Show:Dees-1", "date": "", "artist": ""}
+    arthel, page = "https://github.com/cryptograss/arthel/x.yaml", "https://pickipedia.xyz/wiki/Show:Dees-1"
+    held = [S.credit("Ann One", ["banjo"], night, "show", [], arthel, "arthel", "t"), S.credit("Bob Two", [], night, "show", [], arthel, "arthel", "t"),
+            S.credit("Ann One", [], dees, "show", [], page, "pickipedia", "t"), S.credit("Bob Two", [], dees, "show", [], page, "pickipedia", "t")]
+    rows, lost = S.hang_videos(held, got)
+    on = lambda t: sorted((r["person"], r["source"]) for r in rows if r["target"]["id"] == t)
+    # whoever the show has already is not credited twice; whom only the video names is there by its Release
+    assert on(night["id"]) == [("Ann One", arthel), ("Bob Two", arthel), ("Guest Three", "https://pickipedia.xyz/wiki/Release:QmN")]
+    assert {r["target"]["id"] for r in rows} == {night["id"], dees["id"], "video:QmX"}
+    assert [v["video"] for v in lost] == ["QmX", "QmY"]                      # their show isn't here: the one that names two is a night of its own
+    # into the store and out of it, and on into graph.json
+    rows = [json.loads(json.dumps(r)) for r in rows]
+    db = str(tmp_path / "c.sqlite")
+    S.to_sqlite(rows, db).close()
+    import connectome_card
+    import connectome_graph as cg
+    whole, credits = connectome_card.load_whole(db)
+    assert whole[night["id"]]["videos"] == [{"cid": "QmN", "title": "Night one", "by": "Sam Sample"}, {"cid": "QmO", "title": "From the bar", "by": ""}]
+    # a show page's night is as free as the video of it; ours is Permanent as it was; neither says the video's licence is its own
+    tier = lambda t: cg.tier(t, whole[t]["formats"], whole[t]["date"])
+    assert (tier(night["id"]), tier(dees["id"]), cg.tier(dees["id"], ["video: QmO"]), cg.tier(dees["id"], [])) == (2, 2, 1, 0)
+    assert cg.licence_of(whole[dees["id"]]["formats"]) == ("", "")
+    g = cg.export(S.pairs(rows), whole, credits, lambda n: True, {}, [], "", lambda t, x: "", {}, "")
+    at = {m[0]: i for i, m in enumerate(g["music"])}
+    assert g["videos"] == {str(at[night["id"]]): [["QmN", "Night one", "Sam Sample"], ["QmO", "From the bar", ""]],
+                           str(at[dees["id"]]): [["QmW", "At Dee's", ""]]}
+    assert (g["music"][at[night["id"]]][6], g["music"][at[dees["id"]]][6]) == (arthel, page)   # where to check the night: never its video
+
+
 def test_a_ready_track_is_read_with_its_ensemble_and_its_release_title():
     pages = {
         "Release:QmA": "title: Immutable Strings - Reuben's Train (from web3summit 2024)\n",
