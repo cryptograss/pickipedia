@@ -108,6 +108,33 @@ def test_stones_sit_beside_the_graphs_own_show_and_nowhere_else():
                                 [7, 1, [1, 2, 3], 'b', '', '0.1', '0xb', '', [266351073, 21018565, 1729569306, '0xt'], '']]
 
 
+def test_a_stone_lands_on_a_night_whose_band_only_its_show_page_names(tmp_path):
+    # Dee's (magent, #merch.table, 27 Dec 2026): arthel's file names no band, the Show: page does. The store makes them
+    # one night under arthel's key (connectome_store.one_night), the key a stone is struck under.
+    import connectome_card as cc
+    import connectome_graph as cg
+    import connectome_store as cs
+    d = tmp_path / 'shows'
+    d.mkdir()
+    (d / '0-26983638.yaml').write_text('title: "Justin Holmes\' immutable strings at Dee\'s"\nvenue: "Dee\'s Country Cocktail Lounge"\n')
+    page = {'show': 'Show:JustinHolmes-26983638', 'block': '26983638', 'artist': "Justin Holmes' immutable strings", 'venue': '',
+            'ensemble': {'Justin Holmes': ['guitar'], 'Skyler Golden': ['bass']},
+            'bands': [{'title': "Justin Holmes' immutable strings", 'members': ['Justin Holmes', 'Skyler Golden']}]}
+    assert cs.from_arthel(str(tmp_path)) == []                                # the file alone puts nobody on stage
+    rows = cs.one_night(cs.from_releases([page]), [page], str(tmp_path), say=lambda *a: None)
+    targets = {r['target']['id']: dict(r['target'], grp=r['target']['group']) for r in rows}
+    assert list(targets) == ['arthel:show:0-26983638']
+    people = sorted({r['person'] for r in rows})
+    pairs = [{'a': people[0], 'b': people[1], 'kind': 'show', 'target': 'arthel:show:0-26983638', 'tracks': []}]
+    g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-12', cc.song, {}, '2026-12-27')
+    got = {'read': {'block': 1, 'total': 1}, 'stones': [
+        {'show': '0-26983638', 'set': 0, 'token': 6, 'color': [1, 2, 3], 'message': 'at the table', 'favorite': '', 'paid': '0.1', 'holder': '0xf'}]}
+    assert ss.attach(g, got) == 1
+    i = [m[0] for m in g['music']].index('arthel:show:0-26983638')
+    assert g['stones'] == {str(i): [[6, 0, [1, 2, 3], 'at the table', '', '0.1', '0xf', '', [], '']]}
+    assert g['aka'] == {'wiki:Show:JustinHolmes-26983638': i}
+
+
 def test_a_chain_that_cannot_be_read_leaves_the_graph_as_it_was(tmp_path):
     (tmp_path / 'shows').mkdir()
     (tmp_path / 'shows' / '0-21940657.yaml').write_text('title: x\n')

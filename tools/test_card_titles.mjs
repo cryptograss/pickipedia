@@ -73,3 +73,15 @@ test( 'two tapes of one night have one number, and say where it was alike; anoth
 	assert.equal( t[ 'lma:a' ][ 6 ], t[ 'lma:b' ][ 6 ] );
 	assert.match( t[ 'lma:a' ][ 6 ], / 21 Sep 2025$/ );
 } );
+
+test( 'a night that answers to its show page\'s key too is named the same by either', () => {
+	// graph.json's aka (connectome_store.one_night): the page and arthel's file are one night, by arthel's key
+	const music = MUSIC.concat( [ [ 'arthel:show:0-25254342', 'show', 'Justin Holmes', 'block 25254342', 'Justin Holmes at The Bundy Museum', 2, 'gh/0-25254342.yaml',
+		'/wiki/Show%3AJustinHolmes-25254342', '', [ 'Justin Holmes at The Bundy Museum', 'The Bundy Museum', '' ] ] ] );
+	const titles = cardTitles( { ...GRAPH, music, cast: music.map( () => [] ), aka: { 'wiki:Show:JustinHolmes-25254342': 4, 'wiki:Show:Lost-1': 99, 'lma:sgp': 0 } } );
+	assert.ok( titles[ 'arthel:show:0-25254342' ] );
+	assert.deepEqual( titles[ 'wiki:Show:JustinHolmes-25254342' ], titles[ 'arthel:show:0-25254342' ] );
+	assert.equal( titles[ 'wiki:Show:Lost-1' ], undefined );                       // a place the graph has no music at
+	assert.deepEqual( titles[ 'lma:sgp' ], TITLES[ 'lma:sgp' ] );                   // a key the graph holds is its own piece's
+	assert.deepEqual( cardTitles( GRAPH ), TITLES );                               // and a graph that says no such thing reads as it did
+} );

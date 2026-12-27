@@ -303,6 +303,22 @@ def test_a_show_says_its_own_name_and_where_it_was_and_a_record_says_neither():
     assert rows['lma:tape1'][9] == ['', 'Grassfire', 'Boone, NC'] and len(rows['arthel:4masks']) == 9
 
 
+def test_a_night_that_is_a_show_page_too_answers_to_the_pages_key_and_names_its_page():
+    # connectome_store.one_night: the Bundy night goes by arthel's key, and says its Show: page among its formats
+    bundy = {'kind': 'show', 'title': 'Justin Holmes at The Bundy Museum', 'date': 'block 25254342', 'grp': 'arthel:show:0-25254342',
+             'artist': 'Justin Holmes and the Immutable String Band', 'formats': ['show page: Show:JustinHolmes-25254342']}
+    targets = dict(TARGETS, **{'arthel:show:0-25254342': bundy})
+    pairs = [pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'arthel:show:0-25254342'), pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1')]
+    g = cg.export(pairs, targets, [], lambda n: True, {}, [], '2026-12', cc.song, {}, '2026-12-27')
+    keys = [m[0] for m in g['music']]
+    i = keys.index('arthel:show:0-25254342')
+    assert g['aka'] == {'wiki:Show:JustinHolmes-25254342': i} and 'wiki:Show:JustinHolmes-25254342' not in keys
+    assert g['music'][i][7] == '/wiki/Show%3AJustinHolmes-25254342'           # the night's own page on the wiki
+    assert g['music'][i][5] == 2 and g['music'][keys.index('lma:tape1')][7] == ''    # as free as it was; a tape names no page
+    assert cg.show_pages(['archive.org collection: etree', 'show page: Show:A-1', 'show page: Show:B-1']) == ['Show:A-1', 'Show:B-1']
+    assert 'aka' not in _export([pair('Kyle Tuttle', 'Molly Tuttle', 'show', 'lma:tape1')])       # nothing said where no night has two keys
+
+
 # ---- who a show is billed to: its acts, the main one first (Justin, #connectome, 26 Nov 2026, 02:15Z) ----
 
 def test_an_act_is_led_by_the_one_its_name_names():

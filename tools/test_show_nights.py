@@ -85,6 +85,25 @@ def test_each_show_says_when_it_was_as_far_as_its_sources_do(tmp_path):
     }
 
 
+def test_a_night_that_goes_by_arthels_key_takes_the_day_its_show_page_writes(tmp_path):
+    # connectome_store.one_night: the Bundy night is arthel:show:0-25254342 and answers to its page's key (graph.json's aka)
+    d = tmp_path / 'data' / 'shows'
+    d.mkdir(parents=True)
+    (d / '0-25254342.yaml').write_text('title: "Justin Holmes at The Bundy Museum"\ntimezone: "America/New_York"\n')
+    rel = tmp_path / 'releases.json'
+    rel.write_text(json.dumps([{'show': 'Show:JustinHolmes-25254342', 'said_day': '2026-06-05', 'said_clock': '20:00'},
+                               {'show': 'Show:KyleTuttle-26482267', 'said_day': '2026-11-23', 'said_clock': ''}]))
+    g = {'music': [show('arthel:show:0-25254342', 'block 25254342'), show('wiki:Show:KyleTuttle-26482267', 'block 26482267')],
+         'aka': {'wiki:Show:JustinHolmes-25254342': 0}}
+    times = {25254342: 1780704011, 26482267: 1795490243}
+    got = N.into(g, str(tmp_path / 'data'), str(rel), str(tmp_path / 'blocks.json'), call=chain(times), urls=('a',))
+    assert got['0'] == [1780704011, 'America/New_York', '2026-06-05', '20:00', 'page', 0]     # the file's clock, the page's day and time
+    assert got['1'] == [1795490243, '', '2026-11-23', '', 'page', 0]
+    del g['aka']                                                    # no page of its own: the block, as before
+    assert N.into(g, str(tmp_path / 'data'), str(rel), str(tmp_path / 'blocks.json'), call=chain(times), urls=('a',))['0'] == \
+        [1780704011, 'America/New_York', '', '', 'block', 0]
+
+
 def test_a_mined_block_is_asked_for_once_and_one_to_come_every_build(tmp_path):
     data, rel = arthel(tmp_path)
     blocks, asked = str(tmp_path / 'blocks.json'), []

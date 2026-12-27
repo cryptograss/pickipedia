@@ -126,11 +126,16 @@ def pages_of(releases):
 def nights(graph, zones, pages, times, head):
     """graph.json's nights (see the notes above), for the shows its music has."""
     out = {}
+    # a night that is a Show: page and one of arthel's files at once goes by the file's key, and graph.json's aka
+    # says which page's key is it too (connectome_store.one_night): the page's written day is that night's
+    also = {}
+    for alias, i in sorted((graph.get('aka') or {}).items()):
+        also.setdefault(i, []).append(alias)
     for i, m in enumerate(graph.get('music') or []):
         if len(m) < 4 or m[1] != 'show':
             continue
         key, b = m[0], re.fullmatch(r'block (\d+)', str(m[3] or '').strip())
-        day, clock = pages.get(key, ('', ''))
+        day, clock = next((pages[k] for k in [key] + also.get(i, []) if k in pages), ('', ''))
         if not b and not day:
             continue                                                # a tape's day says itself
         at, ahead = 0, 0

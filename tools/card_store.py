@@ -23,6 +23,7 @@ CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
 CREATE TABLE people (id INTEGER PRIMARY KEY, row TEXT);
 CREATE TABLE music (id INTEGER PRIMARY KEY, key TEXT UNIQUE, row TEXT, cast_ TEXT, acts TEXT);
 CREATE TABLE wikipages (name TEXT PRIMARY KEY, url TEXT) WITHOUT ROWID;
+CREATE TABLE aka (key TEXT PRIMARY KEY, id INTEGER) WITHOUT ROWID;
 CREATE TABLE names (name TEXT PRIMARY KEY, page INTEGER, plays TEXT) WITHOUT ROWID;
 CREATE TABLE spelled (said TEXT PRIMARY KEY COLLATE NOCASE, name TEXT) WITHOUT ROWID;
 CREATE TABLE targets (id TEXT PRIMARY KEY, title TEXT, date TEXT, artist TEXT, grp TEXT, tier INTEGER, show INTEGER, made TEXT) WITHOUT ROWID;
@@ -50,6 +51,8 @@ def save(path, result, titles):
     db.executemany('INSERT INTO music VALUES (?, ?, ?, ?, ?)',
                    ((i, m[0], _json(m), _json(cast[i]), _json(acts.get(str(i), []))) for i, m in enumerate(graph.get('music') or [])))
     db.executemany('INSERT INTO wikipages VALUES (?, ?)', (graph.get('wikipages') or {}).items())
+    # the other key a piece answers to (graph.json's aka): a Show: page's, of a night that goes by arthel's
+    db.executemany('INSERT INTO aka VALUES (?, ?)', (graph.get('aka') or {}).items())
     db.executemany('INSERT INTO names VALUES (?, ?, ?)',
                    ((n, int(n in exists), inst.get(n)) for n in sorted(set(store.by) | {p[0] for p in graph.get('people') or []})))
     # A name goes before another's spelling of itself, and either is found whatever its capitals.
@@ -150,6 +153,11 @@ class Cards:
                 return None
             return self.cc.card(who, self.store, lambda n: bool(self.has_page.get(n)), self.inst, made=self.made, wrote=self.wrote)
         row = self.db.execute('SELECT id FROM music WHERE key = ?', (key,)).fetchone()
+        if row is None:
+            try:                                           # a night's other key; a store made before it kept any has none
+                row = self.db.execute('SELECT id FROM aka WHERE key = ?', (key,)).fetchone()
+            except sqlite3.OperationalError:
+                row = None
         if row is None or self.graph['music'][row[0]][1] not in ('show', 'record'):
             return None
         return self.cc.show_card(key, row[0], self.graph, self.store, lambda n: bool(self.has_page.get(n)), self.icons)

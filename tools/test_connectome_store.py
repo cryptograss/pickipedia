@@ -282,6 +282,83 @@ def test_an_arthel_show_is_its_bands_where_the_id_is_known(tmp_path):
                       "ETHPrague 2025 First Show": ""}                      # an id nobody has named: no band, no venue
 
 
+def test_a_show_page_and_the_arthel_file_of_one_number_are_one_night(tmp_path):
+    # magent, #merch.table, 27 Dec 2026: the Bundy Museum night stood on /bacon/ twice, as arthel:show:0-25254342 and
+    # wiki:Show:JustinHolmes-25254342, and its set stones hung on the first alone. The page's own block is 25247741:
+    # the number in the two names is what says they are one.
+    (tmp_path / "shows").mkdir()
+    (tmp_path / "shows" / "0-25254342.yaml").write_text(
+        'title: "Justin Holmes at The Bundy Museum"\nvenue: "The Bundy Museum"\nlocality: "Binghamton"\nregion1: "New York"\n'
+        'ensemble:\n  "Justin Holmes": ["guitar"]\n  "Skyler Golden": ["bass"]\n')
+    # a show to come: its file names nobody, so by itself it is no night at all
+    (tmp_path / "shows" / "0-26983638.yaml").write_text(
+        'title: "Justin Holmes\' immutable strings at Dee\'s"\nvenue: "Dee\'s Country Cocktail Lounge"\nlocality: "Madison"\nregion1: "Tennessee"\n')
+    for stem in ("0-22575700", "0_7-22575700"):                             # one number, two files: which is the page's?
+        (tmp_path / "shows" / (stem + ".yaml")).write_text('title: "Prague"\nensemble:\n  "Justin Holmes": ["guitar"]\n  "Skyler Golden": ["bass"]\n')
+    releases = [
+        {"show": "Show:JustinHolmes-25254342", "artist": "Justin Myles Holmes", "venue": "The Bundy", "block": "25247741",
+         "poster": "BUNDY POSTER.png", "ensemble": {"Justin Holmes": [], "Christina Docenko": ["fiddle"]},
+         "bands": [{"title": "The String Band", "members": ["Justin Holmes", "Christina Docenko"]}]},
+        {"show": "Show:JustinHolmes-26983638", "artist": "Justin Myles Holmes", "venue": "Dee's", "block": "26983638",
+         "ensemble": {"Justin Holmes": ["guitar"], "Gabe Zinser": ["mandolin"]}},
+        {"show": "Show:ETHPrague-22575700", "artist": "", "venue": "", "block": "22575700", "ensemble": {"Justin Holmes": [], "Skyler Golden": []}},
+        {"show": "Show:KyleTuttle-26482267", "artist": "Kyle Tuttle", "venue": "Dee's", "block": "26482267",
+         "ensemble": {"Kyle Tuttle": [], "Geoff Saunders": ["bass"]}}]
+    before = S.from_arthel(str(tmp_path)) + S.from_releases(releases)
+    assert {r["target"]["id"] for r in before} >= {"wiki:Show:JustinHolmes-25254342", "arthel:show:0-25254342"}     # twice, as it was
+    assert "arthel:show:0-26983638" not in {r["target"]["id"] for r in before}
+    said = []
+    rows = S.one_night(before, releases, str(tmp_path), say=said.append)
+    on = {}
+    for r in rows:
+        on.setdefault(r["target"]["id"], set()).add(r["person"])
+    assert on == {"arthel:show:0-25254342": {"Justin Holmes", "Skyler Golden", "Christina Docenko"},      # both sources' pickers
+                  "arthel:show:0-26983638": {"Justin Holmes", "Gabe Zinser"},                             # the page's, on the file's night
+                  "arthel:show:0-22575700": {"Justin Holmes", "Skyler Golden"}, "arthel:show:0_7-22575700": {"Justin Holmes", "Skyler Golden"},
+                  "wiki:Show:ETHPrague-22575700": {"Justin Holmes", "Skyler Golden"},                     # two files end in its number: left alone
+                  "wiki:Show:KyleTuttle-26482267": {"Kyle Tuttle", "Geoff Saunders"}}                     # no file: a night of its own, as before
+    bundy = [r["target"] for r in rows if r["target"]["id"] == "arthel:show:0-25254342"]
+    assert len(bundy) == 4 and all(t == bundy[0] for t in bundy)             # the file's credits and the page's, on one target
+    assert bundy[0] == {"kind": "show", "id": "arthel:show:0-25254342", "group": "arthel:show:0-25254342",
+                        "title": "Justin Holmes at The Bundy Museum", "date": "block 25254342",        # the file's name and block
+                        "artist": "Justin Holmes and the Immutable String Band", "venue": "The Bundy Museum", "city": "Binghamton, New York",
+                        "poster": "BUNDY POSTER.png",                                                    # the file names none: the page's
+                        "bands": [{"title": "The String Band", "members": ["Justin Holmes", "Christina Docenko"]}],
+                        "formats": ["show page: Show:JustinHolmes-25254342"]}
+    by = {(r["person"], r["source_kind"]): r["source"] for r in rows if r["target"]["id"] == "arthel:show:0-25254342"}
+    assert by[("Christina Docenko", "pickipedia")] == "https://pickipedia.xyz/wiki/Show:JustinHolmes-25254342"   # each credit by its own source
+    assert by[("Skyler Golden", "arthel")].endswith("shows/0-25254342.yaml")
+    dees = next(r["target"] for r in rows if r["target"]["id"] == "arthel:show:0-26983638")
+    assert (dees["title"], dees["date"], dees["venue"], dees["city"]) == \
+        ("Justin Holmes' immutable strings at Dee's", "block 26983638", "Dee's Country Cocktail Lounge", "Madison, Tennessee")
+    assert dees["formats"] == ["show page: Show:JustinHolmes-26983638"] and "bands" not in dees
+    assert sorted(said) == ["Show:ETHPrague-22575700: 2 of arthel's shows end in 22575700 (0-22575700, 0_7-22575700), so it stays a night of its own",
+                            "Show:JustinHolmes-25254342 and arthel's 0-25254342 are one night: arthel:show:0-25254342",
+                            "Show:JustinHolmes-26983638 and arthel's 0-26983638 are one night: arthel:show:0-26983638"]
+    # the pairs: Christina, whom only the page names, is on stage with Skyler, whom only the file names
+    assert ("Christina Docenko", "Skyler Golden") in {(p["a"], p["b"]) for p in S.pairs(rows) if p["target"] == "arthel:show:0-25254342"}
+    # the store keeps the page among the night's formats, where the graph reads it
+    S.to_sqlite(rows, str(tmp_path / "c.sqlite"))
+    import sqlite3
+    kept = dict(sqlite3.connect(str(tmp_path / "c.sqlite")).execute("SELECT id, formats FROM targets WHERE kind = 'show'"))
+    assert kept["arthel:show:0-25254342"] == "show page: Show:JustinHolmes-25254342" and "wiki:Show:JustinHolmes-25254342" not in kept
+    # with no arthel to read, nothing is paired
+    alone = S.from_releases(releases)
+    assert S.one_night(alone, releases) is alone and {r["target"]["id"] for r in alone} >= {"wiki:Show:JustinHolmes-25254342"}
+
+
+def test_build_makes_the_page_and_the_file_one_night(tmp_path, capsys):
+    arthel, raw = tmp_path / "arthel", tmp_path / "raw"
+    (arthel / "shows").mkdir(parents=True)
+    raw.mkdir()
+    (arthel / "shows" / "0-26983638.yaml").write_text('title: "At Dee\'s"\nvenue: "Dee\'s Country Cocktail Lounge"\n')
+    releases = [{"show": "Show:JustinHolmes-26983638", "artist": "Justin Myles Holmes", "venue": "Dee's", "block": "26983638",
+                 "ensemble": {"Justin Holmes": ["guitar"], "Gabe Zinser": ["mandolin"]}}]
+    rows = S.build(str(raw), str(arthel), releases=releases)
+    assert {r["target"]["id"] for r in rows} == {"arthel:show:0-26983638"} and {r["person"] for r in rows} == {"Justin Holmes", "Gabe Zinser"}
+    assert "are one night: arthel:show:0-26983638" in capsys.readouterr().out
+
+
 def test_a_show_keeps_where_it_was_as_its_source_says(tmp_path):
     # Justin, #connectome, 21 Nov 2026: "if the name of the show (festival or if the show itself has a name), city
     # and venue are available, display them in various relevant places."
@@ -598,6 +675,23 @@ def test_a_video_that_says_which_show_it_is_of_hangs_on_that_night(tmp_path):
     assert g["videos"] == {str(at[night["id"]]): [["QmN", "Night one", "Sam Sample"], ["QmO", "From the bar", ""]],
                            str(at[dees["id"]]): [["QmW", "At Dee's", ""]]}
     assert (g["music"][at[night["id"]]][6], g["music"][at[dees["id"]]][6]) == (arthel, page)   # where to check the night: never its video
+
+
+def test_a_video_finds_a_night_that_is_a_page_and_a_file_by_either_id(tmp_path):
+    # one_night gives the Bundy night arthel's id; a video's Release may say `show:` by the page's
+    (tmp_path / "shows").mkdir()
+    (tmp_path / "shows" / "0-25254342.yaml").write_text('title: "Justin Holmes at The Bundy Museum"\nensemble:\n  "Justin Holmes": ["guitar"]\n')
+    page = {"show": "Show:JustinHolmes-25254342", "artist": "", "venue": "", "block": "25247741", "ensemble": {"Justin Holmes": [], "Skyler Golden": []}}
+    videos = [{"video": "QmP", "title": "By the page", "performers": ["Paul Sanna"], "venue": "", "block": "", "of": "wiki:Show:JustinHolmes-25254342", "by": ""},
+              {"video": "QmF", "title": "By the file", "performers": [], "venue": "", "block": "", "of": "arthel:show:0-25254342", "by": "Sam Sample"}]
+    rows = S.one_night(S.from_arthel(str(tmp_path)) + S.from_releases([page] + videos), [page], str(tmp_path), say=lambda *a: None)
+    rows, lost = S.hang_videos(rows, videos)
+    assert lost == [] and {r["target"]["id"] for r in rows} == {"arthel:show:0-25254342"}
+    night = rows[0]["target"]
+    assert night["videos"] == [{"cid": "QmP", "title": "By the page", "by": ""}, {"cid": "QmF", "title": "By the file", "by": "Sam Sample"}]
+    assert night["formats"] == ["show page: Show:JustinHolmes-25254342", "video: QmP", "video: QmF"]
+    assert sorted({r["person"] for r in rows}) == ["Justin Holmes", "Paul Sanna", "Skyler Golden"]    # whom only the video names is there too
+    assert sum(r["person"] == "Paul Sanna" for r in rows) == 1
 
 
 def test_a_ready_track_is_read_with_its_ensemble_and_its_release_title():
