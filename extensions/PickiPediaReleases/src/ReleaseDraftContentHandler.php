@@ -495,6 +495,14 @@ class ReleaseDraftContentHandler extends TextContentHandler {
 		] );
 		$html .= Html::closeElement( 'div' );
 
+		// What magenta's drop-off was told: read here, kept through a save (releaseDraft.js), changed in the YAML.
+		foreach ( [ 'show' => 'Show', 'filmed_by' => 'Filmed by', 'source_url' => 'From' ] as $key => $label ) {
+			if ( is_string( $content[$key] ?? null ) && $content[$key] !== '' ) {
+				$html .= Html::rawElement( 'div', [ 'class' => 'uc-field' ],
+					Html::element( 'label', [], $label ) . Html::element( 'span', [], $content[$key] ) );
+			}
+		}
+
 		// Description
 		$html .= Html::openElement( 'div', [ 'class' => 'uc-field' ] );
 		$html .= Html::element( 'label', [ 'for' => 'rd-content-description' ], 'Description' );
