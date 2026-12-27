@@ -958,6 +958,7 @@ const RAIL = 'rl';
  * middle (Justin, #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings - sound qual and show qual - over to there,
  * right under the song in the middle of the graph"); a press is said to the player, which keeps it, and says back.
  */
+let shellSignsIn = false;                                           // the player signs a listener in over the graph (its walk message says so): a way to the wiki's sign-in asks for that
 let walkRate = null, toldDials;                                    // toldDials: the last said to the player of whose dials are in sight; the first drawing says it, whatever it is
 const rateSig = () => ( walkRate ? [ walkRate.track, walkRate.sound, walkRate.awesome, walkRate.end || '' ].join( '|' ) : '' );
 const RATE_DIALS = [ [ 'sound', '🎧', 'Sound', [ 'mud', 'rough', 'fair', 'clear', 'pristine' ] ],
@@ -4450,6 +4451,7 @@ window.addEventListener( 'message', ( ev ) => {
 	} catch ( err ) {
 		rateTo = null;
 	}
+	shellSignsIn = d.signin === true;
 	walkRate = rt ? { track: rt.track, sound: grade( rt.sound ), awesome: grade( rt.awesome ), end: [ 'signin', 'retry', 'mine' ].includes( rt.end ) ? rt.end : null, href: rateTo } : null;
 	const wasAt = walkAt, wasCid = walkNow.cid, wasSong = nowOfNight( view && view.m !== undefined ? view.m : null );
 	walkNow = { cid: d.now || null, playing: !!d.playing, song: typeof d.nowSong === 'string' && d.nowSong ? d.nowSong : null,
@@ -4536,10 +4538,27 @@ if ( HOST ) {
 				tell( Object.assign( { play: cid }, song ) );
 			}
 		} else if ( u.pathname.indexOf( '/wiki/' ) === 0 || ( u.pathname.indexOf( '/index.php' ) === 0 && u.searchParams.get( 'title' ) ) ) {
-			ev.preventDefault();
-			ev.stopPropagation();
-			const title = u.pathname.indexOf( '/wiki/' ) === 0 ? decodeURIComponent( u.pathname.slice( 6 ) ) : u.searchParams.get( 'title' );
-			tell( { page: title.replace( /_/g, ' ' ) } );
+			const title = ( u.pathname.indexOf( '/wiki/' ) === 0 ? decodeURIComponent( u.pathname.slice( 6 ) ) : u.searchParams.get( 'title' ) ).replace( /_/g, ' ' );
+			const does = K.paneTakes( title, u.searchParams );
+			if ( does === 'signin' && shellSignsIn ) {
+				// The wiki's sign-in, where the player has one of its own to put over the graph (Justin, #connectome,
+				// 27 Dec 2026, 20:22Z: "a sign-in modal pop up right over the graph"): asked of it, and nobody leaves
+				// the song. `why`: what waits on it -- the dials' "sign in", or the ⭐'s.
+				ev.preventDefault();
+				ev.stopPropagation();
+				tell( { signin: true, why: a.classList.contains( 'rate-end' ) ? 'ratings' : 'keep' } );
+			} else if ( does === 'page' ) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				tell( { page: title } );
+			} else if ( does === 'wiki' || !a.getAttribute( 'target' ) ) {
+				// A page the pane cannot hold (a Special page, a form, an edit, a search): the wiki's own, in a tab of
+				// its own, so what plays goes on playing. Told as a page it ended in "Could not load
+				// Special:UserLogin" (the same day), and in this frame or over the player it would end the song. The
+				// sign-in under a player that has none of its own goes where its link says: it comes back to the song.
+				a.setAttribute( 'target', '_blank' );
+				a.setAttribute( 'rel', 'noopener' );
+			}
 		}
 	}, true );
 }

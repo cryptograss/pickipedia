@@ -4987,6 +4987,26 @@ export function qrPath( code ) {
 
 export const TROPHY_CASE = 'Trophy case';
 
+/**
+ * What a link to the wiki, pressed in a graph inside the player, comes to: 'page', one the player's pane can hold (an
+ * article, by its name alone); 'signin', the wiki's sign-in page under any of its names; or 'wiki', one only the wiki
+ * itself can show -- a Special page, or a page asked for with more than its name (an edit, a form filled in, a
+ * search), which the pane would open bare or not at all.
+ *
+ * @param {string} title The page's name, spaces for underscores.
+ * @param {URLSearchParams} [query] The link's query.
+ */
+export function paneTakes( title, query ) {
+	const name = String( title || '' ).trim();
+	if ( /^special:(userlogin|login|log in)(\/|$)/i.test( name ) ) {
+		return 'signin';
+	}
+	if ( !name || /^special:/i.test( name ) ) {
+		return 'wiki';
+	}
+	return [ ...( query ? query.keys() : [] ) ].some( ( k ) => k !== 'title' ) ? 'wiki' : 'page';
+}
+
 /** Whose shelf: the page in front, whose lines are on its /shelf. */
 export function shelfOf( user ) {
 	return 'User:' + user + '/Rabbitholes';
