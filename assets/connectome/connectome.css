@@ -27,6 +27,10 @@
 	--blue: #2f6fb3;
 	--link: #0645ad;
 	--play: #4a7c59;
+	/* The song on now, by its name under the tape, and the dials lit under it: leather (Justin, #connectome, 26 Dec 2026,
+	   18:04Z: "I'm not sure I love the green color for 'playing' - maybe like a leathery brown?"). Green stays the button
+	   that plays; this is the thing playing. 6.3 to 1 on the day's paper, 7.8 to 1 on the night's. */
+	--leather: #85522b;
 	--play-on: #3c6749;
 	--ui: system-ui, -apple-system, "Segoe UI", sans-serif;
 	--name: Georgia, "Times New Roman", serif;
@@ -56,6 +60,7 @@
 		--green: light-dark( #2a9441, #259a52 );
 		--green-wash: light-dark( #dff2e2, #173622 );
 		--blue: light-dark( #2f6fb3, #4f94d4 );
+		--leather: light-dark( #85522b, #d6a877 );
 		--link: light-dark( #0645ad, #8fb1f2 );
 		--hover: light-dark( #f0efec, #2f2832 );
 		--halo: light-dark( rgba( 11, 11, 11, 0.07 ), rgba( 236, 227, 216, 0.12 ) );
@@ -442,6 +447,16 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 /* Being on the song or the show in the middle, or in the band: its spoke to each of them (connectome.js, ON_IT).
    A braid in ink (plait): a colour is for what two pickers share, and one line is for a tie. */
 .core.mb { stroke: var( --ink2 ); }
+/* with a hint of the colour of what they are on (Justin, 26 Dec 2026, 18:04Z): half its colour, half the ink. A browser
+   with no color-mix() keeps the ink. */
+@supports ( color: color-mix( in srgb, red, blue ) ) {
+	.core.mb.k-pt, .core.mb.k-pr { stroke: color-mix( in srgb, var( --gold ) 58%, var( --ink2 ) ); }
+	.core.mb.k-ps { stroke: color-mix( in srgb, var( --green ) 58%, var( --ink2 ) ); }
+	.core.mb.k-ft, .core.mb.k-fr { stroke: color-mix( in srgb, var( --blue ) 58%, var( --ink2 ) ); }
+}
+/* The show, whose it was and where it was: a rail, two fine rules side by side (connectome.js, RAIL). */
+.core.rl { stroke: var( --ink2 ); stroke-linecap: butt; }
+.core.rl.in { stroke: var( --surface ); }
 
 .core.pd {
 	stroke: var( --ink2 );
@@ -513,8 +528,13 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 .pk.mark .heads circle,
 .pk.mark .heads path { fill: var( --ink ); stroke: none; }
 .pk.mark .roof { fill: none; stroke: var( --ink ); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
-.pk.mark.venue .ring { stroke-dasharray: 3 2.5; }
-.pk.mark.nopage text { fill: var( --ink2 ); }
+.pk.mark.act.nopage text { fill: var( --ink2 ); }
+/* where it was: a mark of the same make as the band's, pressed for its card (venueCard), heavier while that is out */
+.pk.mark.venue { cursor: pointer; }
+.pk.mark.venue.lit .ring { stroke-width: 2.8px; }
+#card .card-venue .card-roof { flex: none; }
+#card .card-venue .card-roof circle { fill: none; stroke: var( --ink ); stroke-width: 1.4; }
+#card .card-venue .card-roof path { fill: none; stroke: var( --ink ); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 
 /* Who holds a show's set stones (showScene): their stone's gem, big, named as a picker is; how many, where more than one.
    The line to the show is dotted, in the stone's own colour: holding it, never playing it. */
@@ -1145,9 +1165,22 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .pill.nowsong { pointer-events: none; }
 .pill.nowsong text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 5px;
 	paint-order: stroke; stroke-linejoin: round; }
-.pill.nowsong.lit text { fill: var( --play ); }
-/* by night the player's green is dim for words: a lighter one (Justin, 25 Dec 2026: "tough to see") */
-@supports ( color: light-dark( #000, #fff ) ) { .pill.nowsong.lit text { fill: light-dark( #4a7c59, #86c79a ); } }
+.pill.nowsong.lit text { fill: var( --leather ); }
+/* What the listener makes of it, right under it (connectome.js addDials): five pips for how it sounds, five for how
+   awesome it is, lit in the song's own leather as far as the one pressed. */
+.pill.rate { cursor: default; }
+.pill.rate text.mk { font: 400 calc( 12px * var( --t, 1 ) ) var( --ui ); stroke: none; }
+.pill.rate .rate-pip { cursor: pointer; outline: none; }
+.pill.rate rect.hit { fill: transparent; stroke: none; }
+.pill.rate .rate-pip circle { fill: var( --surface ); stroke: var( --muted ); stroke-width: 1.3px; }
+.pill.rate .rate-pip.on circle { fill: var( --leather ); stroke: var( --leather ); }
+.pill.rate .dial:hover .rate-pip circle { stroke: var( --leather ); }
+.pill.rate .rate-pip:hover ~ .rate-pip:not( .on ) circle { stroke: var( --muted ); }
+.pill.rate .rate-pip:focus-visible circle { stroke: var( --ink ); stroke-width: 2.2px; }
+.pill.rate .rate-end { cursor: pointer; outline: none; }
+.pill.rate .rate-end text { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 3px; paint-order: stroke;
+	text-decoration: underline; }
+.pill.rate .rate-end.wrong text { fill: #b3261e; }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 
 /* In the player, the graph sits right under the player's own bar, with no search or "connect to" over it

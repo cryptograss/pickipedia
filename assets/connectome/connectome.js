@@ -456,7 +456,7 @@ function rawAddress0( v ) {
 		const pc = M( v.m ), two = v.mb !== undefined ? M( v.mb ) : null;   // two: the other of two pieces (twoScene)
 		return '?' + new URLSearchParams( Object.assign( { m: G.music[ pc.m ].key }, pc.song ? { s: pc.song } : null,
 			two ? { m2: G.music[ two.m ].key } : null, two && two.song ? { s2: two.song } : null, two && v.turn ? { turn: v.turn } : null,
-			!two && v.hold ? { hold: v.hold } : null ) );
+			!two && v.hold ? { hold: v.hold } : null, !two && v.venue ? { venue: 1 } : null ) );
 	}
 	if ( v.b === undefined ) {
 		const q = { p: first( v.a ) };
@@ -518,7 +518,7 @@ const cardable = ( v ) => !!bandView( v ) || !!v && !v.walk && !v.way && !v.x &&
 // "If you're on the vector of a band, and they have playable shows, that needs to be really obvious").
 const cardFirst = ( v ) => v.playing !== undefined || ( pieceView( v ) && !!G.music[ M( v.m ).m ].art ) ||
 	( !!bandView( v ) && K.cardColumn( stage.clientWidth, stage.clientHeight ) > 0 );
-const cardOn = ( v ) => cardable( v ) && ( v.hold || cardFirst( v ) ? v.card !== false : !!v.card );
+const cardOn = ( v ) => cardable( v ) && ( v.hold || v.venue || cardFirst( v ) ? v.card !== false : !!v.card );
 /**
  * A picker's card as a column down the right of the drawing, the graph beside it (K.cardColumn): how wide it is on
  * the page, or 0 where the card keeps to the corner: a song's card, a piece's, a frame too narrow or too low, the
@@ -599,7 +599,8 @@ function parse0( q ) {
 		const mb = q.get( 'm2' ) ? K.findPiece( G, q.get( 'm2' ), q.get( 's2' ) ) : null, round = parseInt( q.get( 'turn' ) || '', 10 );
 		// who holds one of a show's stones, their card out (holderCard)
 		const hold = String( q.get( 'hold' ) || '' ).toLowerCase(), held = hold && K.holdersOf( G, m ).some( ( x ) => x.holder === hold );
-		return mb !== null && mb !== undefined && mb !== m ? Object.assign( { m, mb }, round > 0 ? { turn: round } : null ) : Object.assign( { m }, held ? { hold } : null );
+		return mb !== null && mb !== undefined && mb !== m ? Object.assign( { m, mb }, round > 0 ? { turn: round } : null ) :
+			Object.assign( { m }, held ? { hold } : null, !held && q.get( 'venue' ) && M( m ) && G.music[ M( m ).m ].venue ? { venue: true } : null );   // or where it was, its card out (venueCard)
 	}
 	// Rabbithole's traverse (Justin, #connectome, 18 Nov 2026): a picker taking a solo, the song on now beside them.
 	// A soloist the graph doesn't know (a name it has under another, a guest): the song stays, in its own view.
@@ -916,7 +917,10 @@ function addEnds( sc, a, b, lay, en, W ) {
  * similarly neutral to plain ink, but also distinguished?  Like a braided line or something?").
  */
 const ON_IT = 'mb';
-const PLAIT = { half: 9, high: 2.3, under: 0.16 };                // from one crossing to the next, how far a strand swings out (px), and how much of a half turn the one beneath is broken for
+// Smaller and tighter, with a hint of the colour of what they are on (Justin, 26 Dec 2026, 18:04Z: "too much grayscale -
+// the lettering of the show name, and especially the date, clash a bit with the braid. Can we make the braid smaller and
+// tighter, and have just a hint of the color of its connection type?"): `kin` on such a line is that kind (K.shade).
+const PLAIT = { half: 5.5, high: 1.5, under: 0.2 };                // from one crossing to the next, how far a strand swings out (px), and how much of a half turn the one beneath is broken for
 
 /**
  * One strand (side 1 or -1) of a braid along the curve from a to b that bows q: over the other at every second
@@ -924,7 +928,7 @@ const PLAIT = { half: 9, high: 2.3, under: 0.16 };                // from one cr
  */
 function plait( a, b, q, side, k = 1 ) {
 	const cx = ( a.x + b.x ) / 2 + q.x, cy = ( a.y + b.y ) / 2 + q.y, long = Math.hypot( b.x - a.x, b.y - a.y ) + 0.5 * Math.hypot( q.x, q.y );
-	const turns = Math.max( 2, Math.round( long / ( PLAIT.half * k ) ) ), per = 8;
+	const turns = Math.max( 2, Math.round( long / ( PLAIT.half * k ) ) ), per = 6;
 	let out = '', on = false;
 	for ( let i = 0; i <= turns * per; i++ ) {
 		const at = i / per, near = Math.round( at ), t = at / turns, u = 1 - t;
@@ -938,6 +942,78 @@ function plait( a, b, q, side, k = 1 ) {
 		on = true;
 	}
 	return out;
+}
+
+/*
+ * A show, whose it was and where it was are one thing said three ways, not three things that happen to be tied (Justin,
+ * #connectome, 26 Dec 2026, 18:04Z: "we have three different nodes - show, band, and venue, and they need to feel more
+ * programmatically connected instead of feeling like they're just bacon-graph-happenstance"). The line from the show to
+ * its act, and on to its venue, is a rail: two fine rules side by side, as no tie and no braid is drawn.
+ */
+const RAIL = 'rl';
+
+/*
+ * The listener's own word on the song on now, as Rabbithole holds it (its ratings store): { track, sound, awesome, end,
+ * href }, or null where the song can't be rated or the graph is in no player. The dials are drawn under the song in the
+ * middle (Justin, #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings - sound qual and show qual - over to there,
+ * right under the song in the middle of the graph"); a press is said to the player, which keeps it, and says back.
+ */
+let walkRate = null, toldDials;                                    // toldDials: the last said to the player of whose dials are in sight; the first drawing says it, whatever it is
+const rateSig = () => ( walkRate ? [ walkRate.track, walkRate.sound, walkRate.awesome, walkRate.end || '' ].join( '|' ) : '' );
+const RATE_DIALS = [ [ 'sound', '🎧', 'Sound', [ 'mud', 'rough', 'fair', 'clear', 'pristine' ] ],
+	[ 'awesome', '🔥', 'Awesome', [ 'not for me', 'meh', 'good', 'great', 'awesome' ] ] ];
+/** The track whose dials a view draws: the song on now, where that is the song in its middle (a night's, or the cut itself). */
+function dialsOf( v ) {
+	if ( !HOST || MINI || PIC || !G || !v || !walkRate || walkRate.track !== walkNow.cid ) {
+		return null;
+	}
+	if ( v.m !== undefined ) {
+		return showView( v ) && nowOfNight( v.m ) ? walkRate.track : null;
+	}
+	return v.cut !== undefined && v.playing === undefined && v.a === undefined && v.cut === walkRate.track ? walkRate.track : null;
+}
+/** The dials, set down at x, y in a scene: how wide they are, by the pointer (a finger's are further apart). */
+function addDials( sc, x, y ) {
+	const step = coarse ? 21 : 14, each = 17 + 5 * step, half = each + 6;
+	sc.pills.set( 'rate', { stands: 'rate', label: rateSig(), w: 2 * half, x, y, step, each, r: coarse ? 6 : 4.4, rate: Object.assign( {}, walkRate ), o: 1, delay: 30 } );
+	return { half: half + ( walkRate.end ? 46 : 0 ), y1: y - 11, y2: y + 11 };
+}
+function drawDials( g, d ) {
+	g.textContent = '';
+	g.setAttribute( 'class', 'pill rate' );
+	g.setAttribute( 'role', 'group' );
+	g.setAttribute( 'aria-label', 'What you make of the song on now' );
+	layers.pills.appendChild( g );
+	RATE_DIALS.forEach( ( [ key, mark, name, words ], i ) => {
+		const has = d.rate[ key ] || 0, x0 = i ? 6 : -6 - d.each;
+		const dial = s( 'g', { class: 'dial ' + key, role: 'group', 'aria-label': name + ( has ? `, ${ has } of 5` : ', not rated' ) },
+			s( 'text', { class: 'mk', x: x0 + 7, y: 4.5, 'text-anchor': 'middle', 'aria-hidden': 'true' }, mark ) );
+		for ( let n = 1; n <= 5; n++ ) {
+			dial.appendChild( s( 'g', { class: 'rate-pip' + ( n <= has ? ' on' : '' ), role: 'button', tabindex: 0, 'aria-pressed': String( has === n ), 'aria-label': `${ name } ${ n }`,
+				'data-dial': key, 'data-n': n },
+			s( 'title', {}, `${ name }: ${ n }, ${ words[ n - 1 ] }` + ( has === n ? ' (press to take it back)' : '' ) ),
+			s( 'rect', { class: 'hit', x: x0 + 17 + ( n - 1 ) * d.step, y: -13, width: d.step, height: 26 } ),
+			s( 'circle', { cx: x0 + 17 + ( n - 0.5 ) * d.step, cy: 0, r: d.r } ) ) );
+		}
+		g.appendChild( dial );
+	} );
+	const at = d.each + 14;
+	if ( d.rate.end === 'retry' ) {
+		g.appendChild( s( 'g', { class: 'rate-end wrong rate-retry', role: 'button', tabindex: 0, 'aria-label': 'Try again to keep it on the wiki' },
+			s( 'title', {}, 'Kept in this browser; the wiki did not take it. Press to try again.' ), s( 'text', { x: at, y: 4 }, 'retry' ) ) );
+	} else if ( d.rate.end && d.rate.href ) {
+		const mine = d.rate.end === 'mine';
+		g.appendChild( s( 'a', Object.assign( { class: 'rate-end', href: d.rate.href }, mine ? { target: '_blank', rel: 'noopener' } : { target: '_top' } ),
+			s( 'title', {}, mine ? 'Your ratings, on your own page. Anybody can read them.' : 'Kept in this browser. Sign in, and it goes on your ratings page.' ),
+			s( 'text', { x: at, y: 4 }, mine ? 'mine' : 'sign in' ) ) );
+	}
+}
+/** A pip of the dials pressed, or their "retry": said to the player, whose word comes back with the next it sends. */
+function dialPress( el ) {
+	if ( !walkRate ) {
+		return;
+	}
+	tell( el.classList.contains( 'rate-retry' ) ? { rate: { retry: true } } : { rate: { track: walkRate.track, dial: el.dataset.dial, n: Number( el.dataset.n ) } } );
 }
 
 function addLine( sc, u, v, tie, more ) {
@@ -3413,7 +3489,7 @@ function egoScene( v ) {
 		const tier = cuts.length ? Math.max( ...cuts.map( ( c ) => c.tier ) ) : 0;
 		sc.nodes.set( 'song', { stands: 'song', is: 'song', x: songAt.x, y: songAt.y, kind: 'song', o: 1, title: playing.song, tier,
 			cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.playing, above: true, dx: songDx, label: songName.label } );
-		sc.lines.set( 'sp' + a, { a: 'song', b: 'p' + a, u: -1, v: a, tie: { played: true, tier, w: 1 }, stands: 'tie', hue: ON_IT,
+		sc.lines.set( 'sp' + a, { a: 'song', b: 'p' + a, u: -1, v: a, tie: { played: true, tier, w: 1 }, stands: 'tie', hue: ON_IT, kin: cuts[ 0 ] ? K.shade( cuts[ 0 ], K.TRACK ) : '',
 			w: lineWidth( { w: 1 } ), o: 1, role: 'spoke', c: a, quiet: true, delay: 120 } );
 	}
 	// What stands in the drawing before any line says what it is: the middle and its name, each named face, and the
@@ -4366,7 +4442,15 @@ window.addEventListener( 'message', ( ev ) => {
 		document.documentElement.classList.toggle( 'pp-dark', d.night );
 		document.documentElement.classList.toggle( 'pp-light', !d.night );
 	}
-	const wasPlaying = walkNow.playing;
+	const wasPlaying = walkNow.playing, wasRate = rateSig(), hadDials = !!scene && scene.pills.has( 'rate' );
+	const rt = d.rate && typeof d.rate.track === 'string' && d.rate.track ? d.rate : null, grade = ( n ) => ( Number.isInteger( n ) && n >= 1 && n <= 5 ? n : 0 );
+	let rateTo = null;
+	try {
+		rateTo = rt && typeof rt.href === 'string' && new URL( rt.href, location.href ).origin === location.origin ? rt.href : null;
+	} catch ( err ) {
+		rateTo = null;
+	}
+	walkRate = rt ? { track: rt.track, sound: grade( rt.sound ), awesome: grade( rt.awesome ), end: [ 'signin', 'retry', 'mine' ].includes( rt.end ) ? rt.end : null, href: rateTo } : null;
 	const wasAt = walkAt, wasCid = walkNow.cid, wasSong = nowOfNight( view && view.m !== undefined ? view.m : null );
 	walkNow = { cid: d.now || null, playing: !!d.playing, song: typeof d.nowSong === 'string' && d.nowSong ? d.nowSong : null,
 		night: typeof d.nowNight === 'string' && d.nowNight ? d.nowNight : null };
@@ -4406,6 +4490,8 @@ window.addEventListener( 'message', ( ev ) => {
 	} else if ( G && view && view.m !== undefined && showView( view ) &&
 		( wasSong !== nowOfNight( view.m ) || ( wasCid !== walkNow.cid ) || wasPlaying !== walkNow.playing ) ) {
 		show( true, true );                                          // the song over the show: another, or none, or paused
+	} else if ( G && view && !view.walk && ( hadDials !== !!dialsOf( view ) || ( hadDials && wasRate !== rateSig() ) ) ) {
+		show( true, true );                                          // the dials under the song: lit otherwise, or come, or gone
 	}
 } );
 
@@ -4548,12 +4634,16 @@ function showScene( v ) {
 	// #connectome, 27 Nov 2026, 05:59Z: "if there's only one main act, it looks weird to have it off to the left. It
 	// seems like it needs to be stacked right under the show, maybe with the show poster")
 	const stack = acts.length === 1;
+	const posterR = stack && m.art ? ( narrowFrame ? 36 : 42 ) : 30;
+	// the dials under the song on now: where the act would be nearer than their own height under them (a low frame, a
+	// show with a poster), it and the venue stand that much lower
+	const dialRoom = stack && dialsOf( v ) ? Math.max( 0, Math.round( posterR + 17 + down( 17 ) + tx( 6 ) + 32 - ( dy * 1.12 - 24 ) ) ) : 0;
 	const S = stack ? { x: C.x, y: Math.round( C.y - dy * 0.62 ) } : C;              // the show's own place
 	// the venue's name as it is written under its mark, measured: at 4.3px a letter it came out a quarter short, and
 	// the ring's names ran into it (Justin, #connectome, 28 Nov 2026, 00:51Z: "Dee's and Geoff are kinda smushed together")
 	const venueClip = narrowFrame ? 16 : 30, venueHalf = m.venue ? wide( K.clip( m.venue, venueClip ), FONT.named ) / 2 + 8 : 0;
 	const rxMin = stack ? Math.max( narrowFrame ? 110 : 150, venueHalf + ( narrowFrame ? 34 : 80 ) ) : dx + ( narrowFrame ? 64 : 120 );
-	const ryMin = stack ? Math.round( dy * 1.5 ) + ( narrowFrame ? 62 : 70 ) : dy + ( narrowFrame ? 70 : 64 );
+	const ryMin = stack ? Math.round( dy * 1.5 ) + dialRoom + ( narrowFrame ? 62 : 70 ) : dy + ( narrowFrame ? 70 : 64 );
 	for ( const p of lay.named.concat( lay.dots ) ) {
 		const vx = p.x - C.x, vy = p.y - C.y, e = Math.hypot( vx / rxMin, vy / ryMin );
 		if ( e > 0 && e < 1 ) {
@@ -4563,10 +4653,9 @@ function showScene( v ) {
 	}
 	const rx = Math.max( rxMin, ...lay.named.map( ( p ) => Math.abs( p.x - C.x ) ) );
 	const ry = Math.max( ryMin, ...lay.named.map( ( p ) => Math.abs( p.y - C.y ) ) );
-	const actAt = stack ? [ { x: C.x, y: Math.round( C.y + dy * 0.5 ) } ] : [ { x: C.x - dx, y: C.y - dy * 0.12 }, { x: C.x + dx, y: C.y - dy * 0.12 },
+	const actAt = stack ? [ { x: C.x, y: Math.round( C.y + dy * 0.5 ) + dialRoom } ] : [ { x: C.x - dx, y: C.y - dy * 0.12 }, { x: C.x + dx, y: C.y - dy * 0.12 },
 		{ x: C.x - dx * 0.62, y: C.y - dy * 0.95 }, { x: C.x + dx * 0.62, y: C.y - dy * 0.95 } ];
-	const venueAt = stack ? { x: C.x, y: Math.round( C.y + dy * 1.5 ) } : { x: C.x, y: C.y + dy };
-	const posterR = stack && m.art ? ( narrowFrame ? 36 : 42 ) : 30;
+	const venueAt = stack ? { x: C.x, y: Math.round( C.y + dy * 1.5 ) + dialRoom } : { x: C.x, y: C.y + dy };
 	// The show
 	const named = K.naming( G, { m: me.m, how: K.STAGE, songs: [] } ), night = K.night( m.date );
 	// its own name, else "Live at" where it was, else "Live"; the night under that. A year alone names nothing (Justin,
@@ -4604,6 +4693,12 @@ function showScene( v ) {
 		const w = wide( label, FONT.own ), y = over ? S.y + posterR + 17 + down( 17 ) : S.y - posterR - 26;
 		sc.pills.set( 'nowsong', { stands: 'nowsong', label, w, x: S.x, y, lit: walkNow.playing, o: 1, delay: 20 } );
 		songRow = { half: w / 2, y1: y - tx( 17 ), y2: y + tx( 6 ) };
+		// and what the listener makes of it, right under it. Not where two acts stand either side of the show: their
+		// names are where the dials would go, and the player keeps its own dials then
+		if ( over && dialsOf( v ) ) {
+			const dl = addDials( sc, S.x, y + tx( 6 ) + 13 );
+			songRow = { half: Math.max( songRow.half, dl.half ), y1: songRow.y1, y2: dl.y2 };
+		}
 		K.clearRow( seatsOf, { x: S.x, half: songRow.half, y1: songRow.y1, y2: songRow.y2 }, 26, { W, H } );
 	}
 	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( whole ? 20 : 0 ), y1: nameRow.y1, y2: nameRow.y2 },
@@ -4628,14 +4723,14 @@ function showScene( v ) {
 			sc.nodes.set( 'act' + i, { stands: 'act', is: 'act' + i, x: at.x, y: at.y, kind: a.main ? 'subject' : 'named', o: 1, delay: 60, above: !stack,
 				title: a.title || 'the band', members: a.members, main: a.main, page: G.wikipages[ a.title ] || '' } );
 		}
-		sc.lines.set( 'sa' + i, { a: 'q' + v.m, b: actKey[ i ], u: -1, v: -1, tie: { played: true, tier: m.tier, w: 1, show: true }, stands: 'tie', hue: ON_IT,
+		sc.lines.set( 'sa' + i, { a: 'q' + v.m, b: actKey[ i ], u: -1, v: -1, tie: { played: true, tier: m.tier, w: 1, show: true }, stands: 'tie', hue: RAIL,
 			w: a.main ? 3.2 : 2.2, o: 0.95, role: 'spoke', quiet: true, delay: 80 } );
 	} );
 	// The venue, where the source says one
 	if ( m.venue ) {
 		sc.nodes.set( 'venue', { stands: 'venue', is: 'venue', x: venueAt.x, y: venueAt.y, kind: 'named', o: 1, delay: 90,
-			title: m.venue, city: m.city || '', page: G.wikipages[ m.venue ] || '', clip: venueClip } );
-		sc.lines.set( 'sv', { a: stack ? actKey[ 0 ] : 'q' + v.m, b: 'venue', u: -1, v: -1, tie: { played: true, tier: m.tier, w: 0.5, show: true }, stands: 'tie', hue: ON_IT,
+			title: m.venue, city: m.city || '', page: G.wikipages[ m.venue ] || '', clip: venueClip, lit: !!v.venue } );
+		sc.lines.set( 'sv', { a: stack ? actKey[ 0 ] : 'q' + v.m, b: 'venue', u: -1, v: -1, tie: { played: true, tier: m.tier, w: 0.5, show: true }, stands: 'tie', hue: RAIL,
 			w: 1.4, o: 0.8, role: 'spoke', quiet: true, delay: 90 } );
 	}
 	// Who else was on stage, round them, each as near their act's side as the ring allows
@@ -4753,7 +4848,7 @@ function showScene( v ) {
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
 		const sure = !( presumed && presumed.who.has( id ) );
-		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd',
+		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd', kin: K.shade( m, K.STAGE ),
 			w: lineWidth( { w: 0.35 } ), o: 0.9, role: 'spoke', c: id, quiet: true, delay: 120 } );
 		addNode( sc, id, seatOf.get( id ), 'named', Object.assign( { delay: 180, act: i !== undefined ? acts[ i ].title : '' },
 			playsAs( first( id ), roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
@@ -5798,7 +5893,7 @@ function songScene( v ) {
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	for ( const id of mine ) {						// a spoke to each of the cast: they are on it (ON_IT), which is not a tie between two
 		sc.lines.set( 'sp' + id, { a: 'song', b: 'p' + id, u: -1, v: id, tie: { played: true, tier, w: 0.35 },
-			stands: 'tie', hue: ON_IT, w: lineWidth( { w: 0.35 } ), o: 0.95, role: 'spoke', c: id, quiet: true, delay: 120 } );
+			stands: 'tie', hue: ON_IT, kin: cuts[ 0 ] ? K.shade( cuts[ 0 ], K.TRACK ) : '', w: lineWidth( { w: 0.35 } ), o: 0.95, role: 'spoke', c: id, quiet: true, delay: 120 } );
 	}
 	// The web: who of the cast have played together. What brought them here is the ring itself, so a line
 	// stands only where they share something else as well.
@@ -5813,6 +5908,9 @@ function songScene( v ) {
 	// it's from, or, if a show, the project whose show it is, in parentheses on a second line"): K.songOf.
 	sc.nodes.set( 'song', { stands: 'song', is: 'song', x: lay.C.x, y: lay.C.y, kind: 'song', o: 1, title: scd.song, tier,
 		cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.cut, of: K.songOf( G, cuts[ 0 ] ) } );
+	if ( dialsOf( v ) ) {                                            // on now: what the listener makes of it, under its name and whose it is
+		addDials( sc, lay.C.x, lay.C.y + 46 + down( 17 ) + ( K.songOf( G, cuts[ 0 ] ) ? tx( INST_LH + 3 ) : 0 ) + 20 );
+	}
 	// Each of the cast with what they play on it, in brackets (Justin, #connectome, 23 Nov 2026, 18:30Z: "show
 	// instruments in parenthesis along with pickers ... You're centered on a song for which we have ensemble
 	// metadata"): all the cut's page gives them where that fits, the first where only that does, else the name alone.
@@ -6102,7 +6200,7 @@ const noCover = new Set();                                         // pictures t
  * page where the wiki has one. The main act's mark is the bigger.
  */
 function drawShowMark( g, d ) {
-	const band = d.stands === 'act', R = band ? ( d.main ? 24 : 17 ) : ( d.page ? 17 : 13 );
+	const band = d.stands === 'act', R = band ? ( d.main ? 24 : 17 ) : 16;
 	g.textContent = '';
 	g.setAttribute( 'class', 'pk mark ' + d.stands + ( d.main ? ' main' : '' ) + ( d.page ? '' : ' nopage' ) + ( d.lit ? ' lit' : '' ) );
 	g.setAttribute( 'aria-label', d.title + ( band ? ', the band' : ', where it was' ) );
@@ -6120,7 +6218,8 @@ function drawShowMark( g, d ) {
 	if ( !band && d.city ) {
 		words.appendChild( s( 'tspan', { class: 'inst', x: 0, dy: tx( 15 ) }, K.clip( d.city, d.clip || 30 ) ) );
 	}
-	g.appendChild( d.page ? s( 'a', { href: wikiUrl( d.page ), target: '_top', 'aria-label': d.title + ': its page on PickiPedia' }, words ) : words );
+	// the band's name is the way to its page; the venue's opens its card, where its page is (venueCard)
+	g.appendChild( band && d.page ? s( 'a', { href: wikiUrl( d.page ), target: '_top', 'aria-label': d.title + ': its page on PickiPedia' }, words ) : words );
 }
 
 
@@ -6540,15 +6639,18 @@ const draw = {
 		const gold = hue === 'pt' || hue === 'ps';                   // a Permanent Release: lit, it glows
 		// 'pr', 'fr': a record shared and no more, in the record's colour and dashed (connectome.css), as light as the lightest
 		const cls = hue === 't0' ? 't0' : 't1 ' + hue;
-		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42, mb: 0.6 }[ hue ];
+		const heft = { pt: 0.78, ps: 0.54, ft: 0.47, fs: 0.42, pr: 0.42, fr: 0.42, pd: 0.42, t0: 0.42, mb: 0.6, rl: 0.6 }[ hue ];
 		g.textContent = '';
 		const far = d.role === 'far', fine = d.role === 'web' || far || d.fine;
 		g.setAttribute( 'class', 'ln ' + ( fine ? 'fine ' : '' ) + ( d.role === 'web' ? 'web ' : '' ) + ( far ? 'far ' : '' ) + ( d.strand ? 'strand ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) + ( lensed( d ) ? ' inl' : '' ) );
 		( d.quiet ? layers.faint : layers.lines ).appendChild( g );
-		if ( hue === ON_IT && !d.pts ) {                             // on it, or in it: two strands of ink, braided (plait; put() gives each its shape)
-			const k = d.w > 2.5 && !fine ? 1.3 : 1, st = { style: '--w:' + ( fine ? 0.8 : k > 1 ? 1.3 : 1 ) };
+		if ( hue === RAIL ) {                                        // the show, whose it was and where: two rules side by side, of a piece (RAIL)
+			g.appendChild( s( 'path', { class: 'core t1 rl tw', style: '--w:' + ( d.w > 2.5 ? 4.6 : 3.8 ) } ) );
+			g.appendChild( s( 'path', { class: 'core rl in tw', style: '--w:' + ( d.w > 2.5 ? 2.2 : 1.8 ) } ) );
+		} else if ( hue === ON_IT && !d.pts ) {                      // on it, or in it: two strands of ink, braided (plait; put() gives each its shape)
+			const k = d.w > 2.5 && !fine ? 1.3 : 1, st = { style: '--w:' + ( fine ? 0.7 : k > 1 ? 1.1 : 0.9 ) };
 			for ( const side of [ 1, -1 ] ) {
-				const strand = s( 'path', Object.assign( { class: 'core t1 mb tw' }, st ) );
+				const strand = s( 'path', Object.assign( { class: 'core t1 mb tw' + ( d.kin && d.kin !== 't0' ? ' k-' + d.kin : '' ) }, st ) );
 				strand.plait = { side, k };
 				g.appendChild( strand );
 			}
@@ -6574,6 +6676,10 @@ const draw = {
 	pill( g, d ) {
 		if ( d.tag ) {
 			drawTag( g, d );
+			return;
+		}
+		if ( d.stands === 'rate' ) {                                 // the listener's dials, under the song on now (addDials)
+			drawDials( g, d );
 			return;
 		}
 		if ( d.stands === 'nowsong' ) {                              // the song on now, under its show's tape (showScene)
@@ -6768,7 +6874,7 @@ const sig = {
 		// player buttons sometimes overlaps the name of the central node - only the central node - when it's playable").
 		d.stands === 'picker' && d.kind !== 'subject' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o, !!d.warp, !!d.ahead ] :
-		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o ] ).join( '|' ),
+		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o, d.kin || '' ] ).join( '|' ),
 	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
 		!!d.ahead ].join( '|' )
 };
@@ -7488,7 +7594,7 @@ function headButtons() {
 
 /** The frame a view is drawn for: its size, and what else sets the drawing's scale. A view is put back as drawn only into the same frame. */
 function fitNow() {
-	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP, LONGER, HOPS, PIC ? 'picture' : '' ].join( ' ' );
+	return [ svg.clientWidth, svg.clientHeight, zoomed(), closer, MINI, coarse, UP, LONGER, HOPS, PIC ? 'picture' : '', rateSig() ].join( ' ' );
 }
 
 function show( quick, again ) {
@@ -7542,6 +7648,11 @@ function show( quick, again ) {
 	$( 'say' ).lastElementChild.replaceChildren( ...( lost && trail.length < 2 ? [ lost ] : scene.sub ) );
 	headButtons();
 	put( scene, quick );
+	const dials = scene.pills.has( 'rate' ) && walkRate ? walkRate.track : null;
+	if ( dials !== toldDials ) {                                     // the player's own dials give way while these are in sight (Rabbithole's RateSong)
+		toldDials = dials;
+		tell( { dials } );
+	}
 	// with a lens on and something it takes in drawn, the rest steps back; with nothing of it in sight, nothing does
 	stage.classList.toggle( 'lensed', !!K.lens() && !!svg.querySelector( '.inl' ) );
 	keptSay();
@@ -7567,8 +7678,8 @@ function show( quick, again ) {
  * of the line it was on, and the other pieces named in sight; from one piece to the next, the one left behind.
  */
 function carry( v ) {
-	if ( view && v.m !== undefined && v.m === view.m && v.mb === undefined && ( v.hold || view.hold ) && v.hold !== view.hold ) {
-		return v;                                                    // the same show, with a holder's card out or put away (holderCard)
+	if ( view && v.m !== undefined && v.m === view.m && v.mb === undefined && ( ( ( v.hold || view.hold ) && v.hold !== view.hold ) || !!v.venue !== !!view.venue ) ) {
+		return v;                                                    // the same show, with a holder's card or its venue's out or put away (holderCard, venueCard)
 	}
 	if ( view && cardable( v ) && cardable( view ) && v.a === view.a && v.cut === view.cut && v.m === view.m && v.playing === view.playing &&
 		cardOn( v ) !== cardOn( view ) ) {
@@ -8785,6 +8896,46 @@ function holderCard( el ) {
 	requestAnimationFrame( () => cardFit( el ) );
 }
 
+/**
+ * The card of where a show was, the show still in the middle (Justin, #connectome, 26 Dec 2026, 18:04Z: "Clicking the
+ * venue needs to at least bring up a card for it - I guess including other shows that have happened there? - and ideally
+ * a link to its page, though I know we don't have a lot of venue pages"). Its name, the way to its page where the wiki
+ * has one, and its town; the other nights the graph holds there (K.showsAt), the newest first, each the way to it;
+ * where the wiki has no page for it, the way to look for one. Its last line is the show's own source: that is what says
+ * where it was. Its × puts it away and leaves the show's graph as it was.
+ */
+function venueCard( el ) {
+	const pc = M( view.m ), m = G.music[ pc.m ], page = G.wikipages[ m.venue ] || '';
+	if ( !m.venue ) {
+		pieceCard( el );
+		return;
+	}
+	el.classList.add( 'nopic' );
+	const show = K.called( G, pc ).name;
+	const roof = s( 'svg', { class: 'card-roof', width: 34, height: 34, viewBox: '-17 -17 34 34', 'aria-hidden': 'true' },
+		s( 'circle', { r: 15.5 } ), s( 'path', { d: 'M-9 1L0-8l9 9M-6.5-1.5V8h13v-9.5M-2 8V3h4v5' } ) );
+	const name = page ? h( 'a', { class: 'card-name', href: wikiUrl( page ), target: '_top', title: m.venue + ': its page on PickiPedia' }, m.venue ) :
+		h( 'b', { class: 'card-name' }, m.venue );
+	const others = K.showsAt( G, pc.m );
+	const toPiece = ( x ) => {
+		const mm = G.music[ x.m ];
+		return h( 'a', { href: address( { m: x.id } ), title: K.called( G, x ).name, onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) },
+			[ mm.artist || K.called( G, x ).name, K.night( mm.date ) ].filter( Boolean ).join( ', ' ) );
+	};
+	const most = 12;
+	const does = h( 'ul', { class: 'card-does' },
+		h( 'li', null, 'where ' + ( m.artist || show ) + ' played' + ( K.night( m.date ) ? ', ' + K.night( m.date ) : '' ) ),
+		others.length ? h( 'li', null, K.plural( others.length, 'other show' ) + ' here: ', ...others.slice( 0, most ).flatMap( ( x, i ) => ( i ? [ ' · ', toPiece( x ) ] : [ toPiece( x ) ] ) ),
+			others.length > most ? ' · and ' + ( others.length - most ) + ' more' : '' ) : h( 'li', null, 'no other show here that bacon graphs hold' ),
+		page ? h( 'li', null, h( 'a', { href: wikiUrl( page ), target: '_top' }, 'Its page on PickiPedia ↗' ) ) :
+			h( 'li', null, 'No page on PickiPedia that the graph knows. ', h( 'a', { href: HOME + '/index.php?' + new URLSearchParams( { title: 'Special:Search', search: m.venue } ), target: '_top' }, 'Look for it ↗' ) ) );
+	const x = h( 'div', { class: 'card-acts' }, h( 'button', { type: 'button', class: 'card-x', title: 'Back to the show', 'aria-label': 'Back to ' + show,
+		onclick: () => go( Object.assign( {}, view, { venue: undefined, card: undefined } ) ) }, '\u00d7' ) );
+	el.replaceChildren( ...[ h( 'div', { class: 'card-holder card-venue' }, roof, h( 'span', { class: 'card-who' }, name, m.city ? h( 'span', { class: 'card-addr' }, m.city ) : null ) ),
+		does, sourceLine( pc.id ), x ].filter( Boolean ) );
+	requestAnimationFrame( () => cardFit( el ) );
+}
+
 function pieceCard( el ) {
 	const pc = M( view.m ), m = G.music[ pc.m ], c = K.called( G, pc );
 	const pic = m.art ? h( 'img', { src: posterOf( m.art, 240 ), alt: '' } ) : null;
@@ -9133,7 +9284,9 @@ function cardSay() {
 		return;
 	}
 	if ( pieceView( view ) ) {
-		if ( view.hold ) {
+		if ( view.venue ) {
+			venueCard( el );
+		} else if ( view.hold ) {
 			holderCard( el );
 		} else {
 			pieceCard( el );
@@ -9759,6 +9912,12 @@ function aShowMark( d ) {
 		w.hint = 'click: ' + own.name + ' in the middle';
 		w.acts.push( act( own.name + ' in the middle', () => go( { pg: own.name, band: true } ) ) );
 	}
+	if ( !band ) {                                                  // where it was: its card, the show still in the middle (venueCard)
+		const more = K.showsAt( G, M( view.m ).m ).length;
+		w.lines = [ d.city || '', more ? K.plural( more, 'other show' ) + ' here, that bacon graphs hold' : '' ];
+		w.hint = 'click: its card';
+		w.acts.push( act( 'Its card', () => go( Object.assign( {}, view, { venue: true, hold: undefined, card: true } ) ) ) );
+	}
 	if ( d.page ) {
 		w.acts.push( link( 'Its page on PickiPedia ↗', wikiUrl( d.page ), 'page' ) );
 	}
@@ -10331,6 +10490,16 @@ function plusAt( e ) {
 
 svg.addEventListener( 'click', ( e ) => {
 	const a = e.target.closest( 'a' );
+	const pip = e.target.closest( '.rate-pip, .rate-retry' );
+	if ( pip ) {                                                     // a dial under the song on now: the player is told (dialPress)
+		e.preventDefault();
+		closeSheet();
+		dialPress( pip );
+		return;
+	}
+	if ( a && a.classList.contains( 'rate-end' ) ) {
+		return;                                                      // the way to the listener's own ratings, or to signing in: a link, followed
+	}
 	if ( a && a.classList.contains( 'hold-stone' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
 		e.preventDefault();                                          // a stone's gem on its holder's mark: their card, the show where it is
 		closeSheet();
@@ -10398,6 +10567,12 @@ svg.addEventListener( 'click', ( e ) => {
 	}
 } );
 svg.addEventListener( 'keydown', ( e ) => {
+	const pip = e.target.closest && e.target.closest( '.rate-pip, .rate-retry' );
+	if ( pip && ( e.key === 'Enter' || e.key === ' ' ) ) {
+		e.preventDefault();
+		dialPress( pip );
+		return;
+	}
 	const g = e.target.closest && e.target.closest( '[data-k]' );
 	if ( g && ( e.key === 'Enter' || e.key === ' ' ) && !e.target.closest( 'a' ) ) {
 		e.preventDefault();
