@@ -3151,3 +3151,23 @@ test( 'who was at a show has somewhere to say so: the form filled in from its ta
 	assert.equal( K.showPageTime( 'Show:TexLoganHouse-1965-06-17' ), Date.parse( '1965-06-17' ) );
 	assert.equal( K.showPageTime( 'Show:X-7624763' ), null );
 } );
+
+test( 'a wiki link pressed in a graph inside the player: a page for the pane, the sign-in, or the wiki\'s own', () => {
+	const q = ( s ) => new URLSearchParams( s );
+	assert.equal( K.paneTakes( 'Tony Rice' ), 'page' );
+	assert.equal( K.paneTakes( 'Show:KyleTuttle-26482267', q( 'title=Show:KyleTuttle-26482267' ) ), 'page' );
+	assert.equal( K.paneTakes( 'User:JMyles/Ratings', q( '' ) ), 'page' );
+	// the sign-in page, by its names, with or without where it returns to
+	assert.equal( K.paneTakes( 'Special:UserLogin', q( 'title=Special:UserLogin&returnto=Special:Rabbithole&returntoquery=track%3Dx' ) ), 'signin' );
+	assert.equal( K.paneTakes( 'special:userlogin' ), 'signin' );
+	assert.equal( K.paneTakes( 'Special:Userlogin/signup' ), 'signin' );
+	assert.equal( K.paneTakes( 'Special:Log in' ), 'signin' );
+	assert.equal( K.paneTakes( 'Special:UserLoginHelp' ), 'wiki' );      // some other page that only starts the same
+	// what the pane cannot hold: Special pages, and a page asked for with more than its name
+	assert.equal( K.paneTakes( 'Special:ReportShow', q( 'title=Special:ReportShow&artists=Suwannee+Mountain+Boys' ) ), 'wiki' );
+	assert.equal( K.paneTakes( 'Special:Search', q( 'title=Special:Search&search=Cage+Brewing' ) ), 'wiki' );
+	assert.equal( K.paneTakes( 'Show:X-1', q( 'title=Show:X-1&showreport=remember' ) ), 'wiki' );
+	assert.equal( K.paneTakes( 'Tony Rice', q( 'title=Tony_Rice&action=edit' ) ), 'wiki' );
+	assert.equal( K.paneTakes( '' ), 'wiki' );
+	assert.equal( K.paneTakes( null ), 'wiki' );
+} );
