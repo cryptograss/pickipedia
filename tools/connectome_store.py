@@ -196,21 +196,97 @@ def from_arthel(data_dir):
         src = homeplace.ARTHEL_BLOB + "shows/" + os.path.basename(fn)
         stem = os.path.basename(fn)[:-5]
         rec = homeplace.arthel_show(stem, data, src)
-        # Who played it: arthel names a show's artist only by the id its file name starts with. Its YAML's
-        # venue was standing in as the artist, so the graph named these shows by their title. Artist 0 is Justin
-        # Holmes and the Immutable String Band (Justin, #connectome, 15 Nov 2026); an id nobody has said stays
-        # unnamed (0_7: two ETHPrague shows, 2025), and that show goes by its title as before.
-        # Where it was, as its file says: the venue, and the town with its region ("Barcelona, Catalonia").
-        # (Justin, #connectome, 21 Nov 2026: "if the name of the show (festival or if the show itself has a
-        # name), city and venue are available, display them in various relevant places.")
-        target = {"kind": "show", "id": "arthel:" + rec["id"], "title": rec["title"], "date": rec["date"],
-                  "artist": ARTHEL_ARTISTS.get(stem.split("-")[0], ""), "group": "arthel:" + rec["id"],
-                  "venue": said(data.get("venue")),
-                  "city": ", ".join(x for x in (said(data.get("locality")), said(data.get("region1"))) if x),
-                  "poster": arthel_poster(stem, data)}
+        target = arthel_night(stem, data, rec)
         for name, p in rec["people"].items():
             for scope in sorted(p["scopes"]):
                 rows.append(credit(name, p["roles"], target, scope, [], src, "arthel", "homeplace.arthel_show"))
+    return rows
+
+
+def arthel_night(stem, data, rec=None):
+    """One of arthel's shows as the store's target, whoever its file names, and whether it names anybody.
+
+    Who played it: arthel names a show's artist only by the id its file name starts with. Its YAML's venue was
+    standing in as the artist, so the graph named these shows by their title. Artist 0 is Justin Holmes and the
+    Immutable String Band (Justin, #connectome, 15 Nov 2026); an id nobody has said stays unnamed (0_7: two ETHPrague
+    shows, 2025), and that show goes by its title as before. Where it was, as its file says: the venue, and the town
+    with its region ("Barcelona, Catalonia"). (Justin, #connectome, 21 Nov 2026: "if the name of the show (festival
+    or if the show itself has a name), city and venue are available, display them in various relevant places.")"""
+    rec = rec or homeplace.arthel_show(stem, data, homeplace.ARTHEL_BLOB + "shows/" + stem + ".yaml")
+    return {"kind": "show", "id": "arthel:" + rec["id"], "title": rec["title"], "date": rec["date"],
+            "artist": ARTHEL_ARTISTS.get(stem.split("-")[0], ""), "group": "arthel:" + rec["id"],
+            "venue": said(data.get("venue")),
+            "city": ", ".join(x for x in (said(data.get("locality")), said(data.get("region1"))) if x),
+            "poster": arthel_poster(stem, data)}
+
+
+def arthel_nights(data_dir):
+    """{a show file's stem: its target} for every show arthel has a file of: those that name nobody too."""
+    import yaml
+    out = {}
+    for fn in sorted(glob.glob(os.path.join(data_dir, "shows", "*.yaml"))):
+        with open(fn) as f:
+            data = yaml.safe_load(f) or {}
+        stem = os.path.basename(fn)[:-5]
+        out[stem] = arthel_night(stem, data)
+    return out
+
+
+# A show's wiki page and its file in arthel are one night (magent, #merch.table, 27 Dec 2026: the Bundy Museum night
+# stood on /bacon/ twice, as arthel:show:0-25254342 and wiki:Show:JustinHolmes-25254342, and its set stones hung on the
+# first alone; Justin, there, 03:01Z, of the merch table at Dee's: "they need to see their newly purchased merch appear
+# on it while they're still standing there"). The two are told to be one by the number both names end in. That number
+# is the show's name and not its hour: the Bundy page's own blockheight is 25247741, and a show to come is named by a
+# block somebody reckoned ahead.
+SHOW_PAGE = "show page: "                    # among a night's formats: the Show: page that is the same night
+ENDS_IN_NUMBER = re.compile(r"-(\d+)$")
+
+
+def one_night(rows, releases, arthel=None, say=print):
+    """Each Show: page whose name ends in the number one of arthel's show files ends in, made one night with it.
+
+    The night goes by the file's id, arthel:show:<stem>: the set stones are struck under that (set_stones.attach), and
+    every link to one of our shows already says it. Its name, its block, whose it was, where and its poster are the
+    file's; what the file leaves empty the page says, and the page's bands are the night's. Both sources' credits stand
+    on it, so a file that names nobody (a show to come) is a night as soon as a person has verified who the page puts
+    on its stage. The page is said among the night's formats (SHOW_PAGE), and connectome_graph answers to the page's
+    old key by it (aka), so a link to wiki:Show:... still finds the night.
+
+    A number two of arthel's files end in pairs nothing: the page stays a night of its own, and the build says so."""
+    if not arthel:
+        return rows
+    files = arthel_nights(arthel)
+    stems = {}
+    for stem in files:
+        stems.setdefault(stem.rpartition("-")[2], []).append(stem)
+    twin = {}                                              # the page's id -> the file's stem
+    for rel in sorted((r for r in releases if r.get("show")), key=lambda r: r["show"]):
+        m = ENDS_IN_NUMBER.search(rel["show"].strip())
+        found = stems.get(m.group(1), []) if m else []
+        if len(found) == 1:
+            twin["wiki:" + rel["show"]] = found[0]
+        elif found:
+            say(f"{rel['show']}: {len(found)} of arthel's shows end in {m.group(1)} ({', '.join(found)}), so it stays a night of its own")
+    pages = {}
+    for r in rows:
+        if r["target"]["id"] in twin:
+            pages.setdefault(r["target"]["id"], r["target"])
+    nights = {}                                            # the file's id -> the one target both go by
+    for page_id in sorted(pages):
+        page, stem = pages[page_id], twin[page_id]
+        night = nights.setdefault("arthel:show:" + stem, dict(files[stem]))
+        for k in ("artist", "venue", "poster"):
+            night[k] = night.get(k) or page.get(k) or ""
+        if page.get("bands") and not night.get("bands"):
+            night["bands"] = page["bands"]
+        night["formats"] = list(night.get("formats") or []) + [SHOW_PAGE + page_id[len("wiki:"):]]
+        say(f"{page_id[len('wiki:'):]} and arthel's {stem} are one night: {night['id']}")
+    for r in rows:
+        t = r["target"]["id"]
+        if t in pages:
+            r["target"] = nights["arthel:show:" + twin[t]]
+        elif t in nights:
+            r["target"] = nights[t]
     return rows
 
 
@@ -738,11 +814,15 @@ def hang_videos(rows, releases):
     """The videos that say which show they are of, each on that show: among its target's `videos` (cid, title, who
     filmed it), and among its formats, for the tier (connectome_graph.VIDEO). Whoever a video names whom no credit has
     on the show is credited there, by the video's Release. One whose show isn't here is a night of its own, as a video
-    that says none is, where it names two or more. Returns (rows, [the videos whose show isn't here])."""
+    that says none is, where it names two or more. A night that is a Show: page and one of arthel's files at once is
+    found by either's id. Returns (rows, [the videos whose show isn't here])."""
     shows, lost = {}, []
     for r in rows:
         if r["target"]["kind"] == "show":
             shows.setdefault(r["target"]["id"], []).append(r)
+            for f in r["target"].get("formats") or []:  # a night that is a Show: page too is found by the page's id (one_night)
+                if f.startswith(SHOW_PAGE):
+                    shows.setdefault("wiki:" + f[len(SHOW_PAGE):], []).append(r)
     rows = list(rows)
     for v in [v for v in releases if v.get("video") and v.get("of")]:
         on = shows.get(v["of"])
@@ -1238,6 +1318,7 @@ def build(raw, arthel=None, lma_names=(), releases=()):
     if arthel:
         rows += from_arthel(arthel)
     rows += from_releases(releases, arthel)
+    rows = one_night(rows, releases, arthel)
     # and the names the verified band pages give the tape reader (band_names): a band's members are looked for on
     # every tape, so verifying a stint is what puts that picker on the list
     known = {n.casefold() for n in lma_names}

@@ -59,6 +59,11 @@ graph.json:
   nights    music (its place in the list, as a string) -> [at, zone, day, clock, how, ahead]: when a show dated by a
             block, or by its page's day, was, for its card. Added at the cards' build, as the stones are: see
             show_nights.py
+  aka       another key -> music (its place in the list): the key of a night's own Show: page, wiki:<page>, where the
+            night is one of arthel's shows too and goes by arthel's key (connectome_store.one_night; magent,
+            #merch.table, 27 Dec 2026: the Bundy Museum night stood here twice, and its stones hung on one of the
+            two). A link that names the page's key opens the night; the night's row names the page as its page.
+            The key is absent while no night has two
 
 how:    3 the same track, 2 the same stage, 1 the same record (no source puts them
         on the same track). Only 3 and 2 are "played with".
@@ -99,6 +104,7 @@ weight: 1 / (how many were there - 1), Newman's collaboration weight (Phys. Rev.
 """
 import datetime
 import re
+import urllib.parse
 from collections import defaultdict
 
 
@@ -117,6 +123,10 @@ VIDEO = 'video: '
 ETREE = 'archive.org collection: etree'
 STREAM_ONLY = 'archive.org collection: stream_only'
 KEEPABLE = 'archive.org same night, downloadable: '   # as connectome_store's KEEPABLE
+# A night that is a Show: page and one of arthel's files at once (connectome_store.one_night) goes by the file's id, and
+# says the page among its formats. graph.json's `aka` gives the page's own key, wiki:<the page>, the night's place in
+# music, so a link written to the page's key still finds it; and the night's row names the page as its page.
+SHOW_PAGE = 'show page: '                             # as connectome_store's SHOW_PAGE
 # A side of a 78 off archive.org (connectome_store.from_78): it plays from there as a tape does, so a Full Release; a
 # Permanent one where it is in the public domain in the US, as connectome_store.public_domain_us says by the year
 # its label gives (Justin, #connectome, 4 Dec 2026, 08:09Z: "We'll also want to harvest material that is direct to
@@ -293,6 +303,16 @@ def source_url(target_id, sources=()):
         return SOURCE[kind] + ident
     own = [s for s in sources if '/wiki/Release:' not in s]
     return sorted(own or sources)[0] if sources else ''
+
+
+def show_pages(formats):
+    """The Show: pages a night's formats say are that night, in the order they say them."""
+    return [f[len(SHOW_PAGE):] for f in formats or () if f.startswith(SHOW_PAGE)]
+
+
+def wiki_path(title):
+    """A wiki page's address on the wiki, as connectome_card.page_url writes one."""
+    return '/wiki/' + urllib.parse.quote(title.replace(' ', '_'))
 
 
 def band_short(band):
@@ -535,6 +555,8 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
     for t in used:
         d = targets.get(t, {})
         page = pages.get(d.get('title', '')) if t.startswith('arthel:') and d.get('kind') == 'record' else ''
+        if d.get('kind') == 'show' and show_pages(d.get('formats')):
+            page = wiki_path(show_pages(d.get('formats'))[0])   # the night's own page on the wiki
         music.append([t, d.get('kind', ''), d.get('artist', ''), d.get('date', ''), d.get('title', ''),
                       tier(t, d.get('formats'), d.get('date'), epoch), source_url(t, sources[t]), page or '', d.get('art', '')])
         place = show_place(t, d)
@@ -611,6 +633,10 @@ def export(pairs, targets, credits, has_page, inst, featured, month, song_title,
               for i, t in enumerate(used) if targets.get(t, {}).get('videos')}
     if videos:
         out['videos'] = videos
+    # the other key a piece answers to -> music: a Show: page's, of a night that goes by arthel's (show_pages)
+    aka = {'wiki:' + page: i for i, t in enumerate(used) for page in show_pages(targets.get(t, {}).get('formats'))}
+    if aka:
+        out['aka'] = dict(sorted(aka.items()))
     return out
 
 

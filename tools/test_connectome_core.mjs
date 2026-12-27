@@ -807,6 +807,24 @@ test( 'a piece is found by its key, and a track by its song; a song nobody is na
 	assert.equal( K.findPiece( G, 'nope' ), null );
 } );
 
+test( 'a night that goes by arthel\'s key answers to its show page\'s key too', () => {
+	// graph.json's aka (tools/connectome_store.py one_night): Template:Show's link says ?m=wiki:Show:…
+	const g = K.build( { ...GRAPH, aka: { 'wiki:Show:HelloDecentralization-1': 5, 'wiki:Show:Lost-1': 99, 'wiki:Show:Odd-1': 'x', 'wiki:Show:Under-1': -1 } } );
+	assert.equal( K.findPiece( g, 'wiki:Show:HelloDecentralization-1' ), K.findPiece( g, 'arthel:show:0-1' ) );
+	assert.equal( g.pieces[ K.findPiece( g, 'wiki:Show:HelloDecentralization-1' ) ].m, 5 );
+	assert.deepEqual( [ ...g.aka.keys() ], [ 'wiki:Show:HelloDecentralization-1' ] );   // a place the graph has no music at is dropped
+	assert.equal( K.findPiece( g, 'wiki:Show:Lost-1' ), null );
+	assert.equal( K.findPiece( g, 'wiki:Show:Odd-1' ), null );
+	assert.equal( K.findPiece( G, 'wiki:Show:HelloDecentralization-1' ), null );      // a graph that says no such thing
+	assert.equal( G.aka.size, 0 );
+	// such a night keeps "I was there": the way to its own page, which the night under the page's key had
+	assert.equal( g.music[ 5 ].showPage, 'Show:HelloDecentralization-1' );
+	const at = K.thereAt( g.music[ 5 ] );
+	assert.equal( at.page, 'Show:HelloDecentralization-1' );
+	assert.deepEqual( Object.fromEntries( new URLSearchParams( at.write.split( '?' )[ 1 ] ) ), { title: 'Show:HelloDecentralization-1', showreport: 'remember' } );
+	assert.equal( K.thereAt( G.music[ 5 ] ), null );                                 // one of ours with no page: justinholmes.com's, as before
+} );
+
 test( 'a piece is called what a reader would call it', () => {
 	// no artist said for the record: the record under the cut's name
 	assert.deepEqual( K.called( G, G.pieces[ SILVER ] ), { glyph: 'track', name: 'Silver 44', sub: '4masks', on: '4masks', long: '4masks' } );

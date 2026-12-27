@@ -49,6 +49,12 @@ export function cardTitles( g ) {
 				[ [ own.who !== own.band ? own.who : '', own.place ].filter( Boolean ).join( ', ' ), K.night( G.music[ piece.m ].date ) ].filter( Boolean ).join( ' ' ) );
 		}
 	}
+	// A night's other key (its Show: page's, where it goes by arthel's: graph.json's aka) is called what the night is.
+	for ( const [ alias, id ] of G.aka ) {
+		if ( !( alias in out ) && out[ G.music[ id ].key ] ) {
+			out[ alias ] = out[ G.music[ id ].key ];
+		}
+	}
 	return out;
 }
 

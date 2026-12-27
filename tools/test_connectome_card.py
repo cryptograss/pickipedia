@@ -4,6 +4,7 @@ import urllib.parse
 import os
 import pathlib
 import re
+import sqlite3
 import sys
 from datetime import date
 
@@ -1074,6 +1075,38 @@ def test_a_show_is_drawn_in_the_colours_the_big_graph_gives_a_show():
     html = show_build([{'title': '', 'members': ['Kyle Tuttle', 'Geoff Saunders', 'Dominick Leslie']}])['show_cards']['Show:K']
     drawing = html[:html.index('</svg>')]
     assert f'stroke="{cc.GREEN}"' in drawing and f'stroke="{cc.GOLD}"' not in drawing
+
+
+def test_a_night_by_arthels_key_still_gives_its_show_page_a_card_and_answers_to_the_pages_key(tmp_path):
+    # connectome_store.one_night: the page and arthel's file are one night, by arthel's key; the page's card is that night's
+    night = 'arthel:show:0-25254342'
+    two = ('Kyle Tuttle', 'Dominick Leslie')
+    whole = {night: {'kind': 'show', 'title': 'Justin Holmes at The Bundy Museum', 'date': 'block 25254342', 'artist': 'Kyle Tuttle',
+                     'grp': night, 'formats': ['show page: Show:JustinHolmes-25254342'], 'venue': 'The Bundy Museum', 'city': '',
+                     'poster': '', 'bands': [{'title': '', 'members': list(two)}]}}
+    res = cc.build([pair(*two, 'show', night)], dict(TARGETS, **{night: ('Justin Holmes at The Bundy Museum', 'block 25254342', 'Kyle Tuttle')}),
+                   {**GROUPS, night: night}, FakeWiki(pages={'Kyle Tuttle'}, musicians=['Kyle Tuttle']), date(2026, 12, 27), None, whole,
+                   [(n, '', night, 'show', 'u') for n in two])
+    graph = res['graph']
+    mi = [m[0] for m in graph['music']].index(night)
+    assert graph['aka'] == {'wiki:Show:JustinHolmes-25254342': mi}
+    html = res['show_cards']['Show:JustinHolmes-25254342']                    # what Template:Show asks {{#connectome:}} for
+    assert list(res['show_cards']) == ['Show:JustinHolmes-25254342']
+    assert 'href="/bacon?m=arthel%3Ashow%3A0-25254342"' in html and 'wiki%3AShow' not in html     # its links go by the night's key
+    for n in two:
+        assert 'href="/bacon?p=' + urllib.parse.quote_plus(n) + '"' in html
+    cc.write(res, str(tmp_path), {})
+    cards = card_store.Cards(str(tmp_path / 'cards.sqlite'))
+    by_page, by_night = cards.html('wiki:Show:JustinHolmes-25254342'), cards.html(night)
+    assert by_night and by_page == by_night.replace(f'data-show="{night}"', 'data-show="wiki:Show:JustinHolmes-25254342"')
+    assert cards.html('wiki:Show:Nobody-1') is None
+    # a store written before a night had two keys has no such table: the page's key finds nothing, and nothing breaks
+    old = sqlite3.connect(str(tmp_path / 'cards.sqlite'))
+    old.execute('DROP TABLE aka')
+    old.commit()
+    old.close()
+    cards = card_store.Cards(str(tmp_path / 'cards.sqlite'))
+    assert cards.html('wiki:Show:JustinHolmes-25254342') is None and cards.html(night) == by_night
 
 
 def test_a_card_drawn_from_the_file_is_the_card_drawn_in_a_build(tmp_path):

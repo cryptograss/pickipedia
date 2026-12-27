@@ -141,13 +141,15 @@ export function showPageTime( title ) {
 /**
  * Where somebody who was at a show can say so (Justin, #connectome, 23 Dec 2026, hearing one he had been at: "There's no
  * obvious way to make a page for it and/or place to put reflections"): { page, write, tape }. A show the graph read from
- * its own page on the wiki has the page, and `write` opens the place on it. A tape has the form that makes the page,
+ * its own page on the wiki has the page, as has one of ours that is a Show: page too (showPage), and `write` opens the
+ * place on it. A tape has the form that makes the page,
  * filled in with who, where, which day and which tape, until `pages`, the wiki's pages that link the tape, has the page
  * of its night. (A page may name another night's tape too: only one within two days of this one is its page.) null for
  * a show that is neither: ours are written up on justinholmes.com.
  */
 export function thereAt( m, pages = [] ) {
-	const own = m && m.kind === 'show' ? /^wiki:(Show:.*)$/.exec( m.key || '' ) : null, tape = own ? '' : m && m.kind === 'show' ? tapeOf( m ) : '';
+	const own = m && m.kind === 'show' ? /^wiki:(Show:.*)$/.exec( m.key || '' ) || ( m.showPage ? [ '', m.showPage ] : null ) : null;
+	const tape = own ? '' : m && m.kind === 'show' ? tapeOf( m ) : '';
 	if ( !own && !tape ) {
 		return null;
 	}
@@ -575,6 +577,14 @@ export function build( g ) {
 			licence: licenceFrom( g, id ),
 			night: ( g.nights && g.nights[ id ] ) || null,               // when a show was, for its card (showWhen; tools/show_nights.py)
 			name: ( place && place[ 0 ] ) || '', venue: ( place && place[ 1 ] ) || '', city: ( place && place[ 2 ] ) || '' } ) );
+	// The other key a piece answers to -> music (tools/connectome_graph.py aka): its Show: page's, for a night that is a
+	// page and one of arthel's files at once and goes by the file's key. Such a night knows its page (showPage; thereAt).
+	const aka = new Map( Object.entries( g.aka || {} ).filter( ( [ , id ] ) => Number.isInteger( id ) && id >= 0 && id < music.length ) );
+	for ( const [ alias, id ] of aka ) {
+		if ( /^wiki:Show:/.test( alias ) && !music[ id ].showPage ) {
+			music[ id ].showPage = alias.slice( 5 );
+		}
+	}
 	const adj = people.map( () => new Map() );
 	for ( const [ a, b, evs ] of g.ties ) {
 		const tie = summarize( a, b, evs.map( ( [ m, how, w, songs ] ) => ( { m, how, w, songs: songs || [] } ) ), music );
@@ -588,6 +598,7 @@ export function build( g ) {
 		songcast: g.songcast || {}, plays: g.plays || {}, built: g.built || '',
 		pages: g.pages || {}, stones: stonesFrom( g ), stonesRead: g.stones_read || null, authors: g.authors || {},
 		acts: actsFrom( g ), wikipages: g.wikipages || {},
+		aka,
 		presumed: g.presumed || {},                                    // music -> [band, [picker, ...]]: who is there by the band's page alone
 		bandNames: ( g.bands || [] ).flatMap( ( b ) => [ b[ 0 ], ...( b[ 4 ] || [] ) ] ).filter( Boolean ),   // each band's page, and what else it's billed as
 		// each band with a verified page: its stints ([picker, plays, from, until]) and its eras (music, oldest first)
@@ -3314,9 +3325,16 @@ export function trackOn( G, m, song ) {
 	return G.trackOf.get( m + '\n' + song );
 }
 
-/** A piece by what an address calls it: its record's or show's key, and for a track the song. null when there's none. */
+/**
+ * A piece by what an address calls it: its record's or show's key, and for a track the song. null when there's none.
+ * A night that is a Show: page and one of arthel's files at once goes by the file's key and answers to the page's
+ * too (G.aka), so a link Template:Show wrote before the two were one still opens the night.
+ */
 export function findPiece( G, key, song ) {
-	const m = G.music.findIndex( ( x ) => x.key === key );
+	let m = G.music.findIndex( ( x ) => x.key === key );
+	if ( m < 0 && G.aka && G.aka.has( key ) ) {
+		m = G.aka.get( key );
+	}
 	if ( m < 0 ) {
 		return null;
 	}

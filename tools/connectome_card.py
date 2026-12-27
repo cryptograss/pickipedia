@@ -2157,10 +2157,13 @@ def build(pairs, targets, groups, wiki, today, only=None, whole=None, credits=()
     # itself needs to have the bacon graph SVG embedded and clickable"): Template:Show puts it there by {{#connectome:}}.
     show_cards = {}
     if graph is not None and not (only and not only.startswith('Show:')):
-        for mi, row in enumerate(graph.get('music') or []):
-            if not row[0].startswith('wiki:'):
+        # a page's key and the place in music of its night: its own, or the night's that goes by arthel's key and
+        # answers to the page's too (graph.json's aka; connectome_store.one_night)
+        keyed = [(row[0], mi) for mi, row in enumerate(graph.get('music') or [])] + sorted((graph.get('aka') or {}).items())
+        for key, mi in keyed:
+            if not key.startswith('wiki:'):
                 continue
-            t = row[0][len('wiki:'):]
+            t = key[len('wiki:'):]
             if only and only != t:
                 continue
             html = show_card(t, mi, graph, store, has_page, icons)
