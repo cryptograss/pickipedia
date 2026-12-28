@@ -1,0 +1,206 @@
+/*
+ * Broadside: a short post as a poster (__POSTER__, src/Posts/Post.php poster()).
+ *
+ * Each paragraph is a band of colour across the window, and the shorter it is
+ * the louder it is set: --bs-n is the square root of its characters, so type
+ * sized by width over that fills about the same patch of wall whatever is said
+ * in it. --bs-w is its longest word, which always fits on a line.
+ *
+ * Justin, #interfaces, 28 Dec 2026, picking this one of nine. magenta draws the
+ * same bands on a post's tiding (its _bands.html); the colours are written in
+ * three places, here, there and in poster.js for the pictures: change one,
+ * change the others.
+ *
+ * Caprasimo is under the SIL Open Font License (fonts/caprasimo-OFL.txt). Only
+ * a page with a poster asks for it.
+ */
+
+@font-face {
+	font-family: "Caprasimo";
+	src: url( fonts/caprasimo.woff2 ) format( "woff2" );
+	font-display: block;
+}
+
+.bs-poster {
+	/* What a wiki skin gives its content; not here. */
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	container-type: inline-size;
+}
+
+/* Heard and searched, not drawn: a poster is its words. */
+.skin-broadside h1.bs-poster-title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset( 50% );
+	white-space: nowrap;
+}
+
+.bs-bands {
+	--bs-loud: 0.76;
+	font-family: "Caprasimo", "Cooper Black", var( --bs-serif );
+}
+@media ( max-width: 44rem ) {
+	.bs-bands { --bs-loud: 1.08; }
+}
+.bs-bands p.bs-band {
+	margin: 0;
+	padding: clamp( 1.3rem, 3.6cqw, 3.2rem ) clamp( 1rem, 4cqw, 4rem );
+}
+.bs-band > span {
+	display: block;
+	font-size: max( 1.2rem, min( 100cqw * var( --bs-loud ) / var( --bs-n ), 140cqw / var( --bs-w ) ) );
+	line-height: 1.1;
+	letter-spacing: -0.012em;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+.bs-bands p.bs-band:nth-of-type( 3n + 1 ) { background: #9a3b1b; color: #ffeccb; }
+.bs-bands p.bs-band:nth-of-type( 3n + 2 ) { background: #f1bf4b; color: #2b1a10; }
+.bs-bands p.bs-band:nth-of-type( 3n ) { background: #1f4a3d; color: #f6ead0; }
+@supports ( color: light-dark( #000, #fff ) ) {
+	.bs-bands p.bs-band:nth-of-type( 3n + 1 ) { background: light-dark( #9a3b1b, #33140c ); color: light-dark( #ffeccb, #ffb48a ); }
+	.bs-bands p.bs-band:nth-of-type( 3n + 2 ) { background: light-dark( #f1bf4b, #2e2409 ); color: light-dark( #2b1a10, #f4cf6a ); }
+	.bs-bands p.bs-band:nth-of-type( 3n ) { background: light-dark( #1f4a3d, #0f2a22 ); color: light-dark( #f6ead0, #a9e0c2 ); }
+}
+
+/* A link is its band's own colour, with a line under it to say so. */
+.skin-broadside .bs-bands a,
+.skin-broadside .bs-bands a:is( :visited, :active, .new, .external, .extiw ) {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 0.05em;
+	text-underline-offset: 0.12em;
+	text-decoration-color: color-mix( in srgb, currentColor 45%, transparent );
+	background: none;
+	padding: 0;
+}
+.skin-broadside .bs-bands a:hover { text-decoration-color: currentColor; }
+.skin-broadside .bs-bands a.mw-selflink { text-decoration: none; }
+/* The rule for this reads on paper; a band brings its own colour. */
+.skin-broadside .bs-bands a:focus-visible { outline-color: currentColor; }
+
+/* ---- Who wrote it, under the words ---- */
+
+.bs-poster .bs-byline {
+	margin: 0;
+	padding: 1rem clamp( 1rem, 4cqw, 4rem );
+	border: 0;
+	background: #2b1a10;
+	color: #f6ead0;
+}
+.skin-broadside .bs-poster a.bs-author { color: #f6ead0; }
+.bs-poster .bs-meta { color: #cdbda2; }
+.bs-poster .bs-face { box-shadow: none; }
+.bs-poster-do {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-left: auto;
+}
+.bs-poster .bs-poster-do .bs-btn {
+	min-height: 2.5rem;
+	padding: 0.4rem 1rem;
+	border-color: #7d6549;
+	background: none;
+	color: #f6ead0;
+}
+.bs-poster .bs-poster-do .bs-btn:hover { border-color: #f1bf4b; color: #f1bf4b; }
+.bs-poster .bs-poster-do .bs-btn:disabled { opacity: 0.6; cursor: default; }
+.bs-poster .bs-byline :focus-visible { outline-color: #f1bf4b; }
+@media ( max-width: 44rem ) {
+	.bs-poster-do { margin-left: 0; width: 100%; }
+	.bs-poster-do .bs-btn { flex: 1 1 auto; }
+}
+
+/* ---- What follows it ---- */
+
+/* The thread, then who wrote it and what else, side by side: a poster has no column for them to stand in. */
+@media ( min-width: 62rem ) {
+	.bs-page--poster {
+		grid-template-columns: minmax( 0, 64rem );
+		grid-template-areas: "main" "rail";
+	}
+	.bs-page--poster .bs-rail {
+		display: grid;
+		position: static;
+		max-height: none;
+		margin-top: 2rem;
+		padding: 2rem 0 0;
+		border-top: 1px solid var( --bs-line );
+	}
+	.bs-page--poster .bs-rail > * + * { margin-top: 0; }
+}
+
+/* ---- Its pictures ---- */
+
+.bs-slides {
+	width: min( 60rem, calc( 100vw - 1.5rem ) );
+	max-height: calc( 100dvh - 1.5rem );
+	padding: 1rem;
+	border: 1px solid var( --bs-line );
+	border-radius: 0.9rem;
+	background: var( --bs-panel );
+	color: var( --bs-ink );
+	font-family: var( --bs-sans );
+	box-shadow: var( --bs-shadow );
+}
+.bs-slides::backdrop { background: rgba( 20, 12, 8, 0.6 ); }
+.skin-broadside .bs-slides h2 {
+	margin: 0 0 0.8rem;
+	padding: 0;
+	border: 0;
+	color: var( --bs-ink );
+	font: 650 1rem/1.3 var( --bs-sans );
+}
+.bs-slides-row {
+	display: flex;
+	gap: 0.8rem;
+	margin: 0;
+	padding: 0 0 0.6rem;
+	list-style: none;
+	overflow-x: auto;
+	scroll-snap-type: x proximity;
+}
+.bs-slides-row li {
+	flex: none;
+	width: min( 17rem, 66vw );
+	margin: 0;
+	scroll-snap-align: start;
+}
+.bs-slides-row img {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 4 / 5;
+	border-radius: 0.4rem;
+}
+.skin-broadside .bs-slides-row a {
+	display: inline-block;
+	padding: 0.5rem 0;
+	font-size: 0.875rem;
+}
+.bs-slides-do {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	margin-top: 0.6rem;
+}
+.bs-slides-do .bs-btn { min-height: 2.5rem; padding: 0.4rem 1.1rem; }
+.bs-slides-do .bs-btn.is-first {
+	border-color: var( --bs-magenta );
+	background: var( --bs-magenta );
+	color: var( --bs-on-magenta );
+}
+
+@media print {
+	.bs-poster .bs-byline { background: none; color: #000; }
+	.bs-poster-do { display: none; }
+}

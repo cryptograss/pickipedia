@@ -276,6 +276,92 @@ class Post {
 		return $text === '' ? null : $text;
 	}
 
+	/** A poster holds this much: past it, a post marked __POSTER__ reads as posts do. */
+	public const POSTER_CHARS = 1200;
+	public const POSTER_BANDS = 8;
+
+	/**
+	 * A short post's body as a poster: each of its paragraphs a band of colour (poster.css), set as loud as it
+	 * is short. The words stay as written; a band says how many there are (--bs-n, the square root of its
+	 * characters) and how long its longest is (--bs-w), and the stylesheet sizes the type from those.
+	 *
+	 * Null where the body is anything but a few plain paragraphs: a heading, a list, a picture, a footnote, or
+	 * something a bot proposed that nobody has verified. The post then reads as any other, so nothing in it is
+	 * lost or said louder than it's known. magenta draws the same bands on a post's tiding
+	 * (its services/wiki_lead.py, bands): change one, change the other.
+	 */
+	public static function poster( string $html ): ?string {
+		if ( trim( $html ) === '' ) {
+			return null;
+		}
+		$doc = new \DOMDocument();
+		$before = libxml_use_internal_errors( true );
+		$doc->loadHTML( '<?xml encoding="UTF-8"><body>' . $html . '</body>', LIBXML_NONET );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $before );
+		$xpath = new \DOMXPath( $doc );
+		$has = static fn ( string $class ) => 'contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")';
+		$root = $xpath->query( '//div[' . $has( 'mw-parser-output' ) . ']' )->item( 0 )
+			?? $doc->getElementsByTagName( 'body' )->item( 0 );  // the page as parsed, with no div round it yet
+		if ( !$root ) {
+			return null;
+		}
+		$bands = [];
+		$chars = 0;
+		foreach ( iterator_to_array( $root->childNodes ) as $node ) {
+			if ( $node instanceof \DOMText && trim( $node->data ) !== '' ) {
+				return null;
+			}
+			if ( !( $node instanceof \DOMElement ) ) {
+				continue;
+			}
+			if ( $node->tagName !== 'p' || $xpath->query( 'descendant-or-self::*[' . $has( 'pp-dek-source' ) . ' or '
+				. $has( 'pp-kicker-source' ) . ' or ' . $has( 'reference' ) . ' or ' . $has( 'pv-proposed' ) . ' or '
+				. $has( 'bot-proposal' ) . ' or ' . $has( 'claim-unverified' ) . ' or ' . $has( 'pp-listen-stack' )
+				. ' or self::img or self::video or self::audio or self::iframe or self::style or self::script]', $node )->length
+			) {
+				return null;
+			}
+			$text = trim( preg_replace( '/\s+/u', ' ', $node->textContent ) );
+			if ( $text === '' ) {
+				$root->removeChild( $node );
+				continue;
+			}
+			$chars += mb_strlen( $text );
+			$bands[] = [ $node, $text ];
+		}
+		if ( !$bands || count( $bands ) > self::POSTER_BANDS || $chars > self::POSTER_CHARS ) {
+			return null;
+		}
+		foreach ( $bands as [ $p, $text ] ) {
+			// "ideas/sounds/energies" may break after a stroke; a dash stays with the word before it.
+			foreach ( iterator_to_array( $xpath->query( './/text()', $p ) ) as $words ) {
+				$parts = preg_split( '#(?<=[^\s/]/)(?=[^\s/])#u', str_replace( ' - ', "\u{00A0}- ", $words->data ) );
+				foreach ( $parts as $i => $part ) {
+					if ( $i ) {
+						$words->parentNode->insertBefore( $doc->createElement( 'wbr' ), $words );
+					}
+					$words->parentNode->insertBefore( $doc->createTextNode( $part ), $words );
+				}
+				$words->parentNode->removeChild( $words );
+			}
+			$longest = max( array_map( 'mb_strlen', preg_split( '#\s+|(?<=/)#u', $text ) ) );
+			$band = $doc->createElement( 'span' );
+			while ( $p->firstChild ) {
+				$band->appendChild( $p->firstChild );
+			}
+			$p->appendChild( $band );
+			$p->setAttribute( 'class', 'bs-band' );
+			$p->setAttribute( 'style', sprintf( '--bs-n:%.2F;--bs-w:%d', sqrt( max( mb_strlen( $text ), 40 ) ),
+				min( max( $longest, 8 ), 24 ) ) );
+		}
+		$out = '';
+		foreach ( $doc->getElementsByTagName( 'body' )->item( 0 )->childNodes as $node ) {
+			$out .= $doc->saveHTML( $node );
+		}
+		return str_replace( '</wbr>', '', $out );  // which an older libxml writes, and HTML has none of
+	}
+
 	/**
 	 * Mark the paragraph a post's large first letter stands on (class
 	 * bs-cap), so the stylesheet sets it there and nowhere else. See capAt.

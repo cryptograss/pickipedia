@@ -53,7 +53,7 @@
 	// ---- A link's card ----
 
 	var card = document.getElementById( 'bs-card' );
-	var body = document.querySelector( '.bs-body' );
+	var body = document.querySelector( '.bs-body, .bs-bands' );
 	var canHang = !!card && typeof card.showPopover === 'function' && !!window.CSS && CSS.supports &&
 		CSS.supports( 'position-area', 'top' ) && CSS.supports( 'anchor-name', '--a' );
 	var canHover = !!window.matchMedia && window.matchMedia( '(hover: hover)' ).matches;

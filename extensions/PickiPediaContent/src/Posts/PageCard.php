@@ -71,11 +71,13 @@ class PageCard {
 		}
 
 		$html = '';
+		$poster = false;
 		try {
 			$page = $services->getWikiPageFactory()->newFromTitle( $title );
 			$status = $services->getParserOutputAccess()->getParserOutput( $page, ParserOptions::newFromAnon() );
 			if ( $status->isOK() ) {
 				$html = $status->getValue()->getRawText();
+				$poster = $status->getValue()->getPageProperty( PostData::PROP_POSTER ) !== null;
 			}
 		} catch ( \Throwable $e ) {
 			$html = '';
@@ -113,6 +115,8 @@ class PageCard {
 					'avatar' => $abs( $author['avatar']['src'] ?? null ),
 				],
 				'published' => $first && $first->getTimestamp() ? wfTimestamp( TS_ISO_8601, $first->getTimestamp() ) : '',
+				// Drawn as a poster there (__POSTER__, Post::poster): magenta draws its tiding as one too.
+				'poster' => $poster && Post::poster( $html ) !== null,
 				'minutes' => Post::minutes( Post::wordCount( $html ) ),
 			];
 		} elseif ( defined( 'NS_SONG' ) && $ns === NS_SONG ) {

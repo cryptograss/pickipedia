@@ -28,6 +28,7 @@
 		"InternalParseBeforeLinks": "main",
 		"getUserPermissionsErrors": "main",
 		"LinksUpdateComplete": "main",
+		"OutputPageParserOutput": "main",
 		"PageDeleteComplete": "main",
 		"PageMoveComplete": "main",
 		"PageSaveComplete": "main",
@@ -143,7 +144,8 @@
 				"skins.broadside/tokens.css",
 				"skins.broadside/frame.css",
 				"skins.broadside/prose.css",
-				"skins.broadside/parts.css"
+				"skins.broadside/parts.css",
+				"skins.broadside/poster.css"
 			]
 		},
 		"skins.broadside": {
@@ -159,6 +161,22 @@
 			],
 			"dependencies": [
 				"mediawiki.util"
+			]
+		},
+		"skins.broadside.poster": {
+			"scripts": [
+				"skins.broadside/poster.js"
+			],
+			"messages": [
+				"pickipediacontent-posts-copied",
+				"pickipediacontent-posts-copy-failed",
+				"pickipediacontent-posts-slides-title",
+				"pickipediacontent-posts-slides-failed",
+				"pickipediacontent-posts-slides-share",
+				"pickipediacontent-posts-slides-save",
+				"pickipediacontent-posts-slides-save-one",
+				"pickipediacontent-posts-slides-close",
+				"pickipediacontent-posts-position"
 			]
 		},
 		"ext.pickipediaContent.showReport.styles": {
@@ -323,6 +341,7 @@
 						"pickipediacontent-posts-begin",
 						"pickipediacontent-posts-beside",
 						"pickipediacontent-posts-block",
+						"pickipediacontent-posts-copy",
 						"pickipediacontent-posts-dock",
 						"pickipediacontent-posts-home",
 						"pickipediacontent-posts-listen",
@@ -334,6 +353,7 @@
 						"pickipediacontent-posts-search",
 						"pickipediacontent-posts-series",
 						"pickipediacontent-posts-site",
+						"pickipediacontent-posts-slides",
 						"pickipediacontent-posts-skip",
 						"pickipediacontent-posts-songpage",
 						"pickipediacontent-posts-songs-note",

@@ -19,7 +19,7 @@
  * server, so the choice is there before anything paints). A browser without
  * light-dark() gets the day's colours, written out first.
  *
- * No web fonts: nothing to wait for, so nothing reflows when a font lands.
+ * No web fonts: nothing to wait for, so nothing reflows when a font lands. (A poster has one: poster.css.)
  */
 
 :root.bs-root {

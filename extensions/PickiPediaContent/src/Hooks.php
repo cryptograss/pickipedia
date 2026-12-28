@@ -37,6 +37,7 @@ use MediaWiki\Hook\SkinAfterContentHook;
 use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
 use MediaWiki\Hook\LoginFormValidErrorMessagesHook;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Output\Hook\OutputPageParserOutputHook;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Permissions\Hook\GetUserPermissionsErrorsHook;
 use MediaWiki\Preferences\Hook\GetPreferencesHook;
@@ -53,7 +54,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
 	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
 	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook, SidebarBeforeOutputHook,
-	EditFilterMergedContentHook {
+	EditFilterMergedContentHook, OutputPageParserOutputHook {
 
 	/**
 	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
@@ -112,12 +113,24 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		}
 	}
 
-	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). __NOMAGENTALINKS__: no
+	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). __POSTER__: a
+	 * short post drawn as a poster. __NOMAGENTALINKS__: no
 	 * "Linked from magenta" at the page's foot (MoodLinks::PROP_NONE). */
 	public function onGetDoubleUnderscoreIDs( &$doubleUnderscoreIDs ) {
 		$doubleUnderscoreIDs[] = PostData::PROP_NOT;
 		$doubleUnderscoreIDs[] = PostData::PROP_UNLISTED;
+		$doubleUnderscoreIDs[] = PostData::PROP_POSTER;
 		$doubleUnderscoreIDs[] = MoodLinks::PROP_NONE;
+	}
+
+	/**
+	 * __POSTER__, told to the skin from the page as parsed (SkinBroadside::poster). Not read from page_props: those
+	 * are written after the save has answered, so the writer's first look could still be the plain post.
+	 */
+	public function onOutputPageParserOutput( $outputPage, $parserOutput ): void {
+		if ( $parserOutput->getPageProperty( PostData::PROP_POSTER ) !== null ) {
+			$outputPage->setProperty( PostData::PROP_POSTER, true );
+		}
 	}
 
 	/** A page under User:Name was saved and its links and properties written: what's kept of Name is read again. */
