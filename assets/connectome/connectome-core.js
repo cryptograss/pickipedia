@@ -3611,6 +3611,49 @@ export function catalogue( G ) {
 }
 
 /**
+ * What the front page does with something Rabbithole's search found (its wiki/search.js seek, asked by the boxes): the
+ * graph it opens, { view } as go() takes it: a picker's, a cut's, a show's or a record's own, and for a song of a tape
+ * the night it was played. { tell }, the word that plays it, for a tape this graph draws no night of: it names one
+ * picker, and one picker makes no line. null for what is neither: a record out of sight (shownPart). Pure.
+ *
+ * @param {Object} G
+ * @param {Object} row One of seek's: { kind, title, key, play, song, tape }.
+ * @return {?{view: (Object|undefined), tell: (Object|undefined)}}
+ */
+export function soughtView( G, row ) {
+	if ( row.kind === 'picker' ) {
+		const id = find( G, row.title );
+		return id === null ? null : { view: { a: id } };
+	}
+	const cut = row.kind === 'song' && !row.song ? ( G.songcast || {} )[ row.play ] : null;
+	if ( cut ) {
+		return { view: { s: cut.song, cut: row.play } };
+	}
+	const tape = row.tape || ( row.song ? row.play : '' ) || '', item = /^archive\.org\/([^/]+)$/.exec( tape );
+	const m = row.key || item ? findPiece( G, row.key || 'lma:' + item[ 1 ] ) : null;
+	if ( m !== null ) {
+		return { view: { m } };
+	}
+	if ( !item ) {
+		return null;
+	}
+	return { tell: row.kind === 'song' ? { play: tape, song: row.song } : { way: [ { play: tape, whole: true } ], why: 'show' } };
+}
+
+/**
+ * Of what the boxes offer (catalogue), what Rabbithole's search has no word of, and a box still finds by a piece of
+ * its name: a band with a page, and whoever holds a set stone, by their ENS name or address. `most` at the most. Pure.
+ */
+export function offeredBesides( G, offered, text, most = 5 ) {
+	const t = folded( text );
+	if ( t.length < 2 ) {
+		return [];
+	}
+	return offered.filter( ( x ) => !x.quiet && ( x.view.band || x.view.hold !== undefined ||
+		( x.view.a !== undefined && x.label !== G.people[ x.view.a ].name ) ) && folded( x.label ).includes( t ) ).slice( 0, most );
+}
+
+/**
  * Where a piece's pickers lead: the other pieces they're on. Inside out, a line is the pickers two pieces share,
  * and the nearest piece is the least worth naming: the same band the next night shares everyone and says
  * nothing. What's named is the different ways on, so each named piece is reached by a different set of this

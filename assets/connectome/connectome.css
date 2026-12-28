@@ -2419,6 +2419,32 @@ body.in-rabbithole:not(.steering) #path { display: none; }
 	font: 700 14px var( --ui );
 	cursor: pointer;
 }
+/* What the words in a box find (connectome.js soughtShow): listed under it, over the four. */
+#oracle .find { position: relative; }
+#sought {
+	position: absolute;
+	z-index: 2;
+	box-sizing: border-box;
+	width: min( 36em, 100% );
+	max-height: min( 26em, 60vh );
+	overflow-y: auto;
+	border: 1px solid var( --axis );
+	border-radius: 6px;
+	background: var( --surface );
+	box-shadow: 0 6px 20px var( --lift );
+	color: var( --ink );
+	font: 14px/1.35 var( --ui );
+	text-align: left;
+}
+#sought[ hidden ] { display: none; }
+#sought p { margin: 0; padding: 7px 10px; border-bottom: 1px solid var( --hair ); color: var( --ink2 ); font-size: 13px; }
+#sought [ role='option' ] { display: grid; grid-template-columns: 4.2em minmax( 0, 1fr ); gap: 8px; padding: 6px 10px; cursor: pointer; }
+#sought [ role='option' ] + [ role='option' ] { border-top: 1px solid var( --hair ); }
+#sought [ role='option' ]:hover, #sought [ aria-selected='true' ] { background: var( --plane ); }
+#sought [ aria-selected='true' ] { box-shadow: inset 3px 0 0 var( --link ); }
+#sought .kind { padding-top: 2px; color: var( --ink2 ); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+#sought .what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+#sought .what span { color: var( --ink2 ); font-size: 12.5px; }
 /* "or examine a more complex relationship": the button under the two boxes, and the rows of three it opens. */
 #oracle .complex-row { margin: 10px 0 0; text-align: center; }
 #oracle .complex-row[ hidden ] { display: none; }

@@ -3331,3 +3331,29 @@ test( 'a show off the soundboard: its own tape, a night by any of its tapes, a t
 	assert.ok( !K.showSays( V, night( 6 ), false ).some( ( line ) => /taped/.test( String( line ) ) ) );
 	assert.equal( K.build( Object.assign( {}, g, { taped: undefined } ) ).music[ 0 ].taped, '' );   // a graph built before tapes said
 } );
+
+test( 'what Rabbithole\'s search finds opens a graph here, or plays where there is none', () => {
+	// Justin, #connectome, 28 Dec 2026, 12:57Z: "'sam bush telluride' still not working for me", of boxes that knew whole names only
+	const G = K.build( { ...GRAPH, songcast: { QmVic: { song: 'Victory', on: [ 0 ], pickers: [ [ KYLE, 'banjo', '' ], [ JUSTIN, 'guitar', '' ] ] } } } );
+	assert.deepEqual( K.soughtView( G, { kind: 'picker', title: 'Molly' } ), { view: { a: MOLLY } } );
+	assert.equal( K.soughtView( G, { kind: 'picker', title: 'Nobody' } ), null );
+	const night = K.findPiece( G, 'lma:old' );
+	assert.deepEqual( K.soughtView( G, { kind: 'show', title: 'Sam Bush Band Live', key: 'lma:old', tape: 'archive.org/old' } ), { view: { m: night } } );
+	assert.deepEqual( K.soughtView( G, { kind: 'song', title: 'Ridin', song: 'Ridin', play: 'archive.org/old' } ), { view: { m: night } }, 'a song of a tape is its night' );
+	assert.deepEqual( K.soughtView( G, { kind: 'song', title: 'Victory', song: null, play: 'QmVic' } ), { view: { s: 'Victory', cut: 'QmVic' } } );
+	assert.deepEqual( K.soughtView( G, { kind: 'show', title: 'One picker', key: null, tape: 'archive.org/lone1976' } ),
+		{ tell: { way: [ { play: 'archive.org/lone1976', whole: true } ], why: 'show' } }, 'a tape with no graph plays' );
+	assert.deepEqual( K.soughtView( G, { kind: 'song', title: 'Dusty', song: 'Dusty', play: 'archive.org/lone1976' } ), { tell: { play: 'archive.org/lone1976', song: 'Dusty' } } );
+	assert.equal( K.soughtView( G, { kind: 'record', title: 'Out of sight', key: 'discogs:404' } ), null );
+} );
+
+test( 'the boxes still find a band and a stone\'s holder by a piece of the name, which Rabbithole\'s search has no word of', () => {
+	const G = K.build( GRAPH );
+	const offered = [ { label: 'Kyle', view: { a: KYLE } }, { label: 'kyle.eth', view: { a: KYLE } }, { label: 'griff.eth', view: { m: 1, hold: '0x1' } },
+		{ label: 'The Kyles · band', view: { pg: 'The Kyles', band: true } }, { label: 'The Kyles', view: { pg: 'The Kyles', band: true }, quiet: true },
+		{ label: 'Kyle Live · live', view: { m: 2 } } ];
+	assert.deepEqual( K.offeredBesides( G, offered, 'KYLE' ).map( ( x ) => x.label ), [ 'kyle.eth', 'The Kyles · band' ] );
+	assert.deepEqual( K.offeredBesides( G, offered, 'griff' ).map( ( x ) => x.label ), [ 'griff.eth' ] );
+	assert.deepEqual( K.offeredBesides( G, offered, 'k' ), [] );
+	assert.equal( K.offeredBesides( G, offered, 'ky', 1 ).length, 1 );
+} );
