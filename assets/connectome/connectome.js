@@ -12704,12 +12704,17 @@ new MutationObserver( ( records ) => {
 } ).observe( document.body, { childList: true, characterData: true, subtree: true } );
 
 // graph.json is beside this script, wherever the page is: /bacon, or the old address.
-fetch( new URL( 'graph.json', import.meta.url ) ).then( ( r ) => {
-	if ( !r.ok ) {
-		throw new Error( r.status );
+// How it is coming is said once it has taken over a second, and index.html's own word on the script stands down.
+document.documentElement.dataset.script = 'here';
+const askedAt = Date.now();
+K.patientJson( new URL( 'graph.json', import.meta.url ), { say: ( { bytes, again } ) => {
+	const wait = $( 'wait' );
+	if ( wait && again ) {
+		wait.textContent = 'Loading the connectome… nothing has come for a while, so it is being asked for again.';
+	} else if ( wait && Date.now() - askedAt > 1200 ) {
+		wait.textContent = `Loading the connectome… ${ ( bytes / 1e6 ).toFixed( 1 ) } MB in`;
 	}
-	return r.json();
-} ).then( async ( g ) => {
+} } ).then( async ( g ) => {
 	WHOLE = g;
 	const q0 = new URLSearchParams( location.search );
 	RESORT = K.resortInfo( g );

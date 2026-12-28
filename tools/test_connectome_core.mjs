@@ -3357,3 +3357,41 @@ test( 'the boxes still find a band and a stone\'s holder by a piece of the name,
 	assert.deepEqual( K.offeredBesides( G, offered, 'k' ), [] );
 	assert.equal( K.offeredBesides( G, offered, 'ky', 1 ).length, 1 );
 } );
+
+test( 'the graph\'s file on a poor line: told as it comes, asked for again when nothing does, and the first to finish is the answer', async () => {
+	const text = JSON.stringify( { people: [ 'Béla Fleck' ] } ), all = new TextEncoder().encode( text );
+	const body = ( pieces, gap, end = true ) => new ReadableStream( { async start( c ) {
+		for ( const p of pieces ) {
+			await new Promise( ( r ) => setTimeout( r, gap ) );
+			c.enqueue( p );
+		}
+		if ( end ) {
+			c.close();
+		}
+	} } );
+	const answer = ( b ) => ( { ok: true, body: b } );
+	// A piece may end inside a letter: é is two bytes.
+	const cut = all.findIndex( ( b ) => b > 127 ) + 1, halves = [ all.slice( 0, cut ), all.slice( cut ) ];
+	let said = [], asks = [];
+	const say = ( s ) => said.push( s );
+	// Slow and steady is asked for once, however long the whole takes.
+	assert.deepEqual( await K.patientJson( 'g', { quiet: 60, say, get: ( u, o ) => { asks.push( o ); return Promise.resolve( answer( body( [ ...halves, new Uint8Array( 0 ), new Uint8Array( 0 ) ], 35 ) ) ); } } ), JSON.parse( text ) );
+	assert.equal( asks.length, 1 );
+	assert.equal( said.some( ( s ) => s.again ), false );
+	assert.equal( said.at( -1 ).bytes, all.length );
+	// Stopped half way: asked for again, round the cache, and the one that stopped is let go.
+	said = [];
+	asks = [];
+	assert.deepEqual( await K.patientJson( 'g', { quiet: 30, say, get: ( u, o ) => { asks.push( o ); return Promise.resolve( answer( asks.length === 1 ? body( halves.slice( 0, 1 ), 1, false ) : body( halves, 1 ) ) ); } } ), JSON.parse( text ) );
+	assert.equal( asks.length, 2 );
+	assert.equal( asks[ 1 ].cache, 'no-store' );
+	assert.equal( asks[ 0 ].signal.aborted, true );
+	assert.equal( said.filter( ( s ) => s.again ).length, 1 );
+	// The first can still win: a second asking takes nothing from it.
+	asks = [];
+	assert.deepEqual( await K.patientJson( 'g', { quiet: 20, get: ( u, o ) => { asks.push( o ); return asks.length === 1 ? new Promise( ( r ) => setTimeout( r, 50, answer( body( [ all ], 1 ) ) ) ) : new Promise( () => {} ); } } ), JSON.parse( text ) );
+	assert.equal( asks.length > 1, true );
+	// A refusal is said at once, and so is a file that isn't JSON.
+	await assert.rejects( K.patientJson( 'g', { get: () => Promise.resolve( { ok: false, status: 404 } ) } ), /404/ );
+	await assert.rejects( K.patientJson( 'g', { get: () => Promise.resolve( answer( body( [ all.slice( 0, 5 ) ], 1 ) ) ) } ), SyntaxError );
+} );
