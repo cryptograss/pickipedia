@@ -1231,6 +1231,28 @@ test( 'a rabbithole walk, as the graph knows it: each cut, who was followed to i
 	assert.deepEqual( K.walkSum( steps ), { songs: 4, followed: 3, since: 1000 } );
 	// a warp is the rabbit sent where nothing connects (Justin, #connectome, 7 Dec 2026): nobody on the song before led there
 	assert.equal( K.walkSum( K.walkSteps( g, [ { cid: 'QmAug', at: 1 }, { cid: 'QmVic', via: { name: 'Kyle Tuttle' }, why: 'warp', at: 2 } ] ) ).followed, 0 );
+	// the rabbithole's path through the middle of a graph (K.pathThrough): the song behind, the song ahead
+	{
+		const st = K.walkSteps( g, [ { cid: 'QmAug', at: 1 }, { cid: 'QmVic', via: { name: 'Kyle Tuttle' }, why: 'quest', at: 2 }, { cid: 'QmAug', why: 'next', own: true } ] );
+		assert.equal( st[ 2 ].own, true );
+		assert.equal( st[ 1 ].own, undefined );
+		const mid = ( cid ) => ( s ) => s.cid === cid;
+		// standing on the last song of two, one queued: behind is the first, ahead the queued one
+		let p = K.pathThrough( st, 2, 1, mid( 'QmVic' ) );
+		assert.deepEqual( [ p.behind.cid, p.into.viaName, p.ahead.cid, p.walked, p.queued ], [ 'QmAug', 'Kyle Tuttle', 'QmAug', false, true ] );
+		// looking at the first song from the second: nothing behind it, and what is "ahead" of it was walked
+		p = K.pathThrough( st, 2, 1, mid( 'QmAug' ) );
+		assert.deepEqual( [ p.behind, p.ahead.cid, p.walked, p.queued ], [ null, 'QmVic', true, false ] );
+		// standing back on the first: the walk's own next song is ahead, not the queue
+		p = K.pathThrough( st, 2, 0, mid( 'QmAug' ) );
+		assert.deepEqual( [ p.ahead.cid, p.walked, p.queued ], [ 'QmVic', false, false ] );
+		// a middle of several steps on end (a night played through): into the first, out of the last
+		const night = [ { i: 0, cid: 'a' }, { i: 1, cid: 'n1' }, { i: 2, cid: 'n2' }, { i: 3, cid: 'n3' }, { i: 4, cid: 'z' } ];
+		p = K.pathThrough( night, 3, 2, ( s ) => s.cid[ 0 ] === 'n' );
+		assert.deepEqual( [ p.lo, p.hi, p.behind.cid, p.ahead.cid, p.queued ], [ 1, 2, 'a', 'z', true ] );   // n3 is queued, and of the night: past it
+		assert.equal( K.pathThrough( st, 2, 1, () => false ), null );
+		assert.equal( K.pathThrough( [], 0, -1, () => true ), null );
+	}
 	assert.deepEqual( K.walkSteps( g, null ), [] );
 	// a Song page and a record's track list may spell a song two ways: the same track either way
 	assert.deepEqual( [ 'Barlow\'s Jig', 'Barlows Jig', 'Gm☕', 'GM', 'Señor', 'Senor' ].map( K.songKey ), [ 'barlows jig', 'barlows jig', 'gm', 'gm', 'senor', 'senor' ] );

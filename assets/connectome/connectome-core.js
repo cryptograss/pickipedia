@@ -3226,7 +3226,9 @@ export function walkSteps( G, hops ) {
 		const viaName = h.via && h.via.name ? h.via.name : null;
 		return { i, cid: h.cid, cut, piece, song, rec, via: viaName ? walker( G, viaName, cut ) : null, viaName,
 			instrument: h.via && h.via.instrument ? h.via.instrument : '', why: h.why || null,
-			at: typeof h.at === 'number' ? h.at : null, again };
+			at: typeof h.at === 'number' ? h.at : null, again,
+			// queued by the rabbithole itself, a quest's or a chase's next song: not a playlist's (pathThrough)
+			...( h.own === true ? { own: true } : {} ) };
 	} );
 }
 
@@ -3265,6 +3267,50 @@ function trackLike( G, m, song ) {
 export function walkSum( steps ) {
 	const at = steps.map( ( s ) => s.at ).filter( ( t ) => t !== null );
 	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName && s.why !== 'warp' ).length, since: at.length ? Math.min( ...at ) : null };
+}
+
+/**
+ * The rabbithole's path through whatever is in the middle of a graph: the song it came from and the song it goes to
+ * (Justin, #connectome, 28 Dec 2026, 00:44Z: "We need to show the path of the current rabbithole, so we need a color for
+ * 'behind' and a color for 'ahead' (where we're playing through a playlist)").
+ *
+ * steps: walkSteps of the walk and then what is queued after it; n: how many of them are the walk's; at: where the
+ * walk stands; is( step ): whether a step is the music in the middle. The middle may be several steps on end (the
+ * songs of one night, played through): the path is into the first of them and out of the last. Where the walk has
+ * been through the middle more than once, it is the time it stands there, else the last time.
+ *
+ * { lo, hi, behind, into, ahead, walked, queued }: the step before (null: the walk began here) and `into`, the
+ * middle's first step, which says who was followed in and why; the step after (null: nothing yet), `walked` where
+ * the walk has been there already (the reader is looking at a song behind them), `queued` where it is the player's
+ * queue and not the walk's own. Null where the middle is no step of the walk.
+ */
+export function pathThrough( steps, n, at, is ) {
+	const list = steps || [], end = Math.min( n, list.length );
+	const stand = Math.max( -1, Math.min( at, end - 1 ) );
+	let i = -1;
+	if ( stand >= 0 && is( list[ stand ] ) ) {
+		i = stand;
+	} else {
+		for ( let k = end - 1; k >= 0 && i < 0; k-- ) {
+			if ( is( list[ k ] ) ) {
+				i = k;
+			}
+		}
+	}
+	if ( i < 0 ) {
+		return null;
+	}
+	let lo = i, hi = i;
+	while ( lo > 0 && is( list[ lo - 1 ] ) ) {
+		lo--;
+	}
+	while ( hi < end - 1 && is( list[ hi + 1 ] ) ) {
+		hi++;
+	}
+	// what is queued is ahead of the walk's end only: standing back, the walk's own songs come first
+	const after = hi + 1 < end ? list[ hi + 1 ] : ( stand === end - 1 ? list.slice( end ).find( ( st ) => !is( st ) ) || null : null );
+	return { lo, hi, behind: lo > 0 ? list[ lo - 1 ] : null, into: list[ lo ], ahead: after, walked: !!after && after.i <= stand,
+		queued: !!after && after.i >= end };
 }
 
 /**
