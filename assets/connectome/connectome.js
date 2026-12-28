@@ -1450,6 +1450,25 @@ function sayHop( sc, lay, h, t1, t2, u, v, tie, room, opts = {} ) {
 	}
 }
 
+/**
+ * The name to write over a fork that is a band (K.forkBand), as { name, label, label2, cut, w, h, m, ids, of }: what is
+ * written beside a band's own mark, in the room between where the way forks and where it joins (at: K.fork), on two
+ * lines (label2) where one won't hold it and lines is 2; cut: one line won't hold it; how wide it is and how much
+ * height it takes. null for a fork that is no band the wiki has a verified page for.
+ */
+const BAND_MARK = 24;                // a band's mark and the gap after it, before the name (glyph 'era')
+const BAND_LH = 20;                  // from one line of its name to the next
+function bandOver( g, members, a, b, at, lines = 1 ) {
+	const of = K.forkBand( G, g, members.map( ( m ) => m.id ), [ a, b ] );
+	if ( !of ) {
+		return null;
+	}
+	const name = of.band.name, room = 1.9 * ( at.fan + 16 ) - BAND_MARK, one = cut( name, FONT.own, room ), short = one.indexOf( '…' ) >= 0;
+	const pair = short && lines > 1 ? twoLines( name, FONT.own, room ) : null;
+	return { name, label: pair ? pair.a : one, label2: pair ? pair.b : '', cut: short, w: ( pair ? pair.w : wide( one, FONT.own ) ) + BAND_MARK,
+		h: tx( 17 ) + 9 + ( pair ? tx( BAND_LH ) : 0 ), m: of.m, ids: of.ids, of: of.of };
+}
+
 function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 	const { W, H } = frame();
 	const sc = newScene();
@@ -1535,7 +1554,9 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 			seat( 34, true );                                          // a lit way on the straight line
 		}
 		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
-		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: strong } ).groups ) {
+		// a fork that is a band has its place before the others: where the frame runs short, theirs is the one given up
+		const isBand = ( g ) => ( K.forkBand( G, g, g.members.map( ( m ) => m.id ), [ a, b ] ) ? 0 : 1 );
+		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: strong } ).groups.sort( ( x, y ) => isBand( x ) - isBand( y ) ) ) {
 			if ( trunked.length >= most ) {
 				break;
 			}
@@ -1552,17 +1573,35 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 			if ( !at ) {
 				continue;
 			}
+			if ( far && ( bandOver( g, g.members, a, b, at ) || {} ).cut && forkOf( 0 ) ) {      // a band's name is worth more than what the far end's trunk says
+				far = null;
+				at = forkOf( 0 );
+			}
 			const room = Math.max( 64, Math.min( 200, 2 * ( 1 - TURN ) * ( at.fan + 16 ) - 6 ) );     // a name under its circle: no wider than the branches run level either side
 			const mark = ( m ) => ( { r: R_OF( m.id ), w: Math.min( room, wide( first( m.id ), FONT.named ) ) } );
-			let members = g.members.slice();
-			while ( members.length > 1 && !seat( K.trunkHalf( members.map( mark ), at ), false ) ) {
-				members = members.slice( 0, -1 );
+			let members, band;                                        // band: whose fork it is, where it is a band's: its name goes over the first of them
+			const halfOf = () => K.trunkHalf( members.map( mark ), at, band ? band.h : 0 );
+			const fill = ( lines ) => {                                  // as many of them as have room, with the band's name over them on so many lines
+				const over = () => ( lines ? bandOver( g, members, a, b, at, lines ) : null );
+				members = g.members.slice();
+				band = over();
+				while ( members.length > 1 && !seat( halfOf(), false ) ) {
+					members = members.slice( 0, -1 );
+					band = over();
+				}
+				return band ? members.length : 0;
+			};
+			// The name whole, on two lines if one won't hold it; cut to one where the second line costs one of its pickers
+			// a place; and none where too few of the band have room under it: then as many as have without it.
+			const two = fill( 2 );
+			if ( two < g.members.length && fill( 1 ) <= two && !( two && fill( 2 ) ) ) {
+				fill( 0 );
 			}
 			if ( members.length < 2 ) {
 				continue;
 			}
-			seat( K.trunkHalf( members.map( mark ), at ), true );
-			trunked.push( { g, members, key, far, room, marks: members.map( mark ) } );
+			seat( halfOf(), true );
+			trunked.push( { g, members, key, far, room, band, marks: members.map( mark ) } );
 			members.forEach( ( m ) => inTrunk.add( m.id ) );
 			onTrunk.add( K.pieceFor( G, g.say ) );
 			if ( far ) {
@@ -1575,7 +1614,7 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 	const shared = sharing( tie ? tie.ev.filter( ( e ) => !onTrunk.has( K.pieceFor( G, e ) ) ) : [] );
 
 	// The room left, in strands with names on them: most to those who have played with both, some to the ways by two.
-	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ) ), 0 );
+	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ), x.band ? x.band.h : 0 ), 0 );
 	// (a lit way has a rainbow over each of its hops, as between two far apart: lensRoom is the room kept for them)
 	// Where many are tied to both, their names are what the frame is for, and the hops keep to a row or two.
 	const lensRoom = HOPS && !small && !spread && ( sel.picker !== null || !tie ) ? Math.max( 34, Math.min( ( pool.length + rest.length > 8 ? 76 : 160 ) * roomy( W, H ), 0.45 * ( H / 2 - TOP ) ) ) : 0;
@@ -1615,7 +1654,7 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 	const under = ( id, room ) => ( { r: R_OF( id ), w: Math.min( room, wide( first( id ), FONT.named ) ), under: true } );
 	const is = ( litWay ? [ litWay ] : [] ).concat( shared, trunked, ways.filter( ( x ) => x !== litWay && !x.spare ) );
 	const pillAt = ( x, end ) => ( ( x.g.side === end ? x.key : x.far ) || { w: 0 } ).w;      // how wide what a trunk says at this end is
-	const strands = is.map( ( x ) => ( x.g ? { half: 0, marks: [], group: { marks: x.marks, wa: pillAt( x, 'a' ), wb: pillAt( x, 'b' ) } } : x.e ? ( x.fit ? { half: rowOf( x.fit ), marks: [ { pill: true, w: x.fit.w } ] } : { half: 3, marks: [] } ) :
+	const strands = is.map( ( x ) => ( x.g ? { half: 0, marks: [], group: { marks: x.marks, wa: pillAt( x, 'a' ), wb: pillAt( x, 'b' ), head: x.band } } : x.e ? ( x.fit ? { half: rowOf( x.fit ), marks: [ { pill: true, w: x.fit.w } ] } : { half: 3, marks: [] } ) :
 		x === litWay ? { half: 34, marks: x.m ? [ under( x.m.id, 200 ) ] : x.chain.slice( 1, -1 ).map( ( id ) => under( id, hopOf( x.chain ) - 12 ) ) } :
 			x.m ? { half: x.bead ? 6.5 : ROW(), marks: [ x.bead ? beadMark( x.m.id, dotRadius( x.m.w ) ) : nameMark( x.m.id ) ] } :
 				{ half: ROW(), marks: x.chain.slice( 1, -1 ).map( nameMark ) } ) );
@@ -1656,6 +1695,13 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 				addLine( sc, a, m.id, m.ta, Object.assign( { pts: K.run( lay.A, lay.B, st.h, row.h, gr.tF, gr.tM, 0, TURN, 30 ), pin: [ false, true ] }, leg ) );
 				addLine( sc, m.id, b, m.tb, Object.assign( { pts: K.run( lay.A, lay.B, row.h, st.h, gr.tM, gr.tJ, 1 - TURN, 1, 30 ), pin: [ true, false ] }, leg ) );
 			} );
+			if ( x.band && gr.head ) {                               // they are a band: its name over them, its ground under it all, along to an end who is in it
+				const of = { band: x.band.name, m: x.band.m, ids: x.band.ids, of: x.band.of };
+				sc.lines.set( 'fb' + x.g.m, { a: 'p' + a, b: 'p' + b, stands: 'thread', role: 'ground', who: [], quiet: true, w: 1, o: picked ? 0.4 : 1, delay: 90 + i * 30, pin: [ false, false ],
+					pts: K.forkGround( lay.A, lay.B, st.h, gr, gr.top - 6, gr.foot + 6, { a: x.band.ids.includes( a ), b: x.band.ids.includes( b ), turn: TURN } ) } );
+				sc.pills.set( 'fb' + x.g.m, Object.assign( { stands: 'forkband', label: x.band.label, label2: x.band.label2, w: x.band.w, h: x.band.h, x: gr.head.x, y: gr.head.y, o: picked ? 0.4 : 1, delay: 150 + i * 30 }, of ) );
+				sc.banded = true;
+			}
 			const heavy = Math.min( 5.5, 2.4 + 0.55 * x.members.length );
 			for ( const end of [ 'a', 'b' ] ) {
 				const mine = x.g.side === end, id = end === 'a' ? a : b, fit = mine ? x.key : x.far, at = end === 'a' ? gr.pa : gr.pb;
@@ -7010,6 +7056,13 @@ const draw = {
 			}
 			return;
 		}
+		if ( d.role === 'ground' ) {                                 // the ground of a fork that is a band: under every line (K.forkGround)
+			g.textContent = '';
+			g.setAttribute( 'class', 'ln ground quiet' );
+			layers.faint.insertBefore( g, layers.faint.firstChild );
+			g.appendChild( s( 'path', { class: 'lawn' } ) );
+			return;
+		}
 		if ( d.stands === 'thread' ) {                               // pickers, between two pieces: ink, thicker the more of them
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.warp ? 'warp ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
@@ -7079,6 +7132,22 @@ const draw = {
 			g.setAttribute( 'aria-label', 'On now: ' + d.label.replace( /^▶ /, '' ) );
 			layers.pills.appendChild( g );
 			g.appendChild( s( 'text', { x: 0, y: 0, 'text-anchor': 'middle' }, d.label ) );
+			return;
+		}
+		if ( d.stands === 'forkband' ) {                             // a fork that is a band: its name, by the band's own mark (bandOver)
+			g.textContent = '';
+			g.setAttribute( 'class', 'pill forkband' );
+			g.setAttribute( 'aria-label', d.band + ', a band' );
+			layers.pills.appendChild( g );
+			const up = d.label2 ? tx( BAND_LH / 2 ) : 0;               // two lines: the first moves up by half of one, the second goes under
+			g.appendChild( s( 'rect', { class: 'reach', x: -d.w / 2 - 4, y: ( coarse ? -24 : -tx( 12 ) ) - up, width: d.w + 8, height: ( coarse ? 38 : tx( 21 ) ) + 2 * up } ) );
+			const mark = glyph( 'era' );
+			mark.setAttribute( 'transform', `translate(${ -d.w / 2 + 9 } ${ -up }) scale(1.15)` );
+			g.appendChild( mark );
+			g.appendChild( s( 'text', { x: -d.w / 2 + BAND_MARK, y: tx( 6 ) - up }, d.label ) );
+			if ( d.label2 ) {
+				g.appendChild( s( 'text', { x: -d.w / 2 + BAND_MARK, y: tx( 6 ) + up }, d.label2 ) );
+			}
 			return;
 		}
 		if ( d.stands === 'roadname' ) {                             // who a road not taken goes by, at its bead
@@ -7267,7 +7336,7 @@ const sig = {
 		d.stands === 'picker' && d.kind !== 'subject' ? '' : T ].join( '|' ),
 	line: ( d ) => ( d.stands === 'thread' ? [ 'th', d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !d.o, !!d.warp, !!d.ahead, !!d.behind, d.path || '', riseSig( d ) ] :
 		[ d.hue || ( d.strand ? 's' + d.e.m : K.tieShade( d.tie, G.music ) ), d.tie.tier, d.w.toFixed( 1 ), d.quiet, d.emph, d.role, !!d.fine, lensed( d ), !d.o, d.kin || '', boardLine( d ) ] ).join( '|' ),
-	pill: ( d ) => [ d.stands, d.tag, d.label, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
+	pill: ( d ) => [ d.stands, d.tag, d.label, d.label2, d.byline, !!d.wrap, d.extra, d.tier, d.glyph, d.w.toFixed( 0 ), d.play, !!d.shy, d.anchor, !!d.lit, K.lens(),
 		!!d.ahead, riseSig( d ) ].join( '|' )
 };
 
@@ -8044,6 +8113,7 @@ function show( quick, again ) {
 	stage.classList.toggle( 'carded', cardOn( view ) );
 	turnBox();
 	stage.classList.toggle( 'webbed', !!scene.web );
+	stage.classList.toggle( 'banded', !!scene.banded );
 	stage.classList.toggle( 'deep', !!scene.deep );
 	$( 'say' ).firstElementChild.replaceChildren( ...scene.head.filter( Boolean ) );
 	$( 'say' ).lastElementChild.replaceChildren( ...( lost && trail.length < 2 ? [ lost ] : scene.sub ) );
@@ -8731,7 +8801,7 @@ function keptDoc( kind ) {
 	// Whose every tie is kept: a constellation's middle, since who of their company is drawn is chosen from all of
 	// it; a record's or a show's own pickers, since what else of theirs is drawn is chosen from all they're on.
 	const hubs = kind === 'c' ? [ view.a ] : ( view.m !== undefined && M( view.m ) ? M( view.m ).cast : [] );
-	return { bacon: 1, kind, view: '?' + q, built: RAW.built || '', on: pickers.map( first ), graph: K.keep( RAW, pickers, musics, hubs ) };
+	return { bacon: 1, kind, view: '?' + q, built: RAW.built || '', on: pickers.map( first ), graph: K.keep( RAW, pickers, musics, hubs, [ ...scene.pills.values() ].filter( ( p ) => p.stands === 'forkband' ).map( ( p ) => p.band ) ) };
 }
 
 /** The kept graph's page: who's in it, as links (so each picker's page knows), and what was kept, unseen. */
@@ -10260,6 +10330,15 @@ function aBand( d ) {
 			.concat( [ link( 'Open the band\'s page ↗', pageUrl( d.title ), 'page' ) ] ) };
 }
 
+/** A band that a fork between two pickers is (pairScene, K.forkBand): who of it is here, by whose word, and the way to it. */
+function aForkBand( d ) {
+	const pc = K.pieceFor( G, { m: d.m, how: K.STAGE, songs: [] } );
+	return { kind: 'a band', title: d.band, tipTitle: d.band + ', a band',
+		lines: [ listNames( d.ids ) + ': in the band, by its page', 'together on ' + K.called( G, M( pc ) ).name + ( K.when( G.music[ d.m ].date ) ? ', ' + K.when( G.music[ d.m ].date ) : '' ) ],
+		hint: 'click: ' + d.band + ' in the middle',
+		acts: [ act( d.band + ' in the middle', () => go( { pg: d.band, band: true } ) ), link( 'Open the band\'s page ↗', pageUrl( d.band ), 'page' ) ] };
+}
+
 /** A member round their band (bandScene): what the page says they play, the lineups they were in, and whom of the band they played with. */
 function aMemberOfBand( d ) {
 	const id = d.id, name = first( id ), band = K.bandPage( G, view.pg );
@@ -10664,6 +10743,8 @@ function whatOf( d ) {
 			return aPage( d );
 		case 'band':
 			return aBand( d );
+		case 'forkband':
+			return aForkBand( d );
 		case 'thread':
 			return d.step !== undefined ? aVia( d ) : ( d.px !== undefined && d.py !== undefined ? aPickerBetween( d ) : aSpoke( d ) );
 		case 'day':
