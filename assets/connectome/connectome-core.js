@@ -5211,3 +5211,80 @@ export function graphTrophyLine( { by, link, title = '', note = '', from = '', t
 	}
 	return '{{Trophy|' + parts.join( '|' ) + '}}';
 }
+
+/**
+ * A JSON file read as it comes, for a line that is slow or has gone quiet (Justin, #connectome, 28 Dec 2026: the page
+ * "freezes at 'loading the connectome'"). Each piece that lands is told to say( { bytes } ). When nothing has landed
+ * for `quiet` milliseconds the file is asked for once more beside the first asking, and say( { again } ) hears it; the
+ * first to finish is the answer and the others are let go, so a slow line never does worse than with one asking. The
+ * later askings go round the browser's cache, where a second one can be held behind the first.
+ *
+ * @param {string|URL} url
+ * @param {Object} [o]
+ * @param {Function} [o.get] fetch's shape.
+ * @param {number} [o.quiet] Milliseconds of nothing before it is asked for again.
+ * @param {number} [o.most] Askings at most.
+ * @param {Function} [o.say]
+ * @return {Promise<Object>}
+ */
+export function patientJson( url, { get = fetch, quiet = 8000, most = 3, say = () => {} } = {} ) {
+	return new Promise( ( done, fail ) => {
+		const asked = [];
+		let timer = null, settled = false, failed = 0, best = 0;
+		const settle = ( how, what, by ) => {
+			if ( settled ) {
+				return;
+			}
+			settled = true;
+			clearTimeout( timer );
+			asked.forEach( ( a ) => a !== by && a.abort() );
+			how( what );
+		};
+		const listen = () => {
+			clearTimeout( timer );
+			if ( !settled && asked.length < most ) {
+				timer = setTimeout( () => {
+					say( { again: asked.length } );
+					ask();
+				}, quiet );
+			}
+		};
+		const ask = async () => {
+			const stop = new AbortController();
+			const first = !asked.length;
+			asked.push( stop );
+			listen();
+			try {
+				const r = await get( url, first ? { signal: stop.signal } : { signal: stop.signal, cache: 'no-store' } );
+				if ( !r.ok ) {
+					throw new Error( r.status );
+				}
+				if ( !r.body || !r.body.getReader ) {
+					settle( done, await r.json(), stop );
+					return;
+				}
+				const reader = r.body.getReader(), read = new TextDecoder(), parts = [];
+				let bytes = 0;
+				for ( let got = await reader.read(); !got.done; got = await reader.read() ) {
+					bytes += got.value.length;
+					parts.push( read.decode( got.value, { stream: true } ) );
+					if ( !settled ) {
+						listen();
+						if ( bytes > best ) {                    // of the askings, the furthest along: the number never goes back
+							best = bytes;
+							say( { bytes } );
+						}
+					}
+				}
+				parts.push( read.decode() );
+				settle( done, JSON.parse( parts.join( '' ) ), stop );
+			} catch ( err ) {
+				// One asking failing is the answer only when none is still out.
+				if ( ++failed === asked.length ) {
+					settle( fail, err, stop );
+				}
+			}
+		};
+		ask();
+	} );
+}

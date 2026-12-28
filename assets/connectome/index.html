@@ -185,6 +185,29 @@
 	</div></section>
 </main>
 <datalist id="names"></datalist>
-<script type="module" src="/assets/connectome/connectome.js"></script>
+<script>
+// The graph's script is a file of its own, and until it runs nobody else can say that it hasn't come (Justin, #connectome,
+// 28 Dec 2026: "freezes at 'loading the connectome'"). connectome.js marks the page once it has run to its end.
+( function () {
+	function late( said ) {
+		var wait = document.getElementById( 'wait' ), again = document.createElement( 'button' );
+		if ( !wait || wait.firstElementChild || document.documentElement.dataset.script ) {
+			return;
+		}
+		again.type = 'button';
+		again.textContent = 'Try again';
+		again.onclick = function () { location.reload(); };
+		wait.textContent = said + ' ';
+		wait.appendChild( again );
+	}
+	setTimeout( late, 10000, "Loading the connectome… the graph's script hasn't started yet." );
+	window.addEventListener( 'error', function ( e ) {
+		if ( e.target && e.target.id === 'graph-script' ) {
+			late( "The graph's script couldn't be loaded." );
+		}
+	}, true );
+}() );
+</script>
+<script type="module" id="graph-script" src="/assets/connectome/connectome.js"></script>
 </body>
 </html>
