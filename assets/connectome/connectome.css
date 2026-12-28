@@ -1066,6 +1066,7 @@ a.out:focus { text-decoration: underline; }
 /* The legend says what the marks mean in the view that's on. */
 #stage.dual #legend .pv,
 #stage:not( .dual ) #legend .dv,
+#stage:not( .banded ) #legend .fb,
 #stage:not( .webbed ) #legend .wb,
 #stage:not( .deep ) #legend .dp { display: none; }
 
@@ -1218,6 +1219,15 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .pill.nowsong text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 5px;
 	paint-order: stroke; stroke-linejoin: round; }
 .pill.nowsong.lit text { fill: var( --leather ); }
+/* A fork between two pickers that is a band (connectome.js pairScene, bandOver; Justin, #connectome, 28 Dec 2026,
+   11:52Z: "That needs to be shown in this graph (when a fork is a band)"): the band's name over them, and its ground
+   under the lot, as far as an end who is in it too. In ink: a colour is kept for what two pickers share. */
+.pill.forkband text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink ); stroke: var( --surface ); stroke-width: 5px;
+	paint-order: stroke; stroke-linejoin: round; }
+.pill.forkband rect.reach { fill: transparent; stroke: none; }
+.pill.forkband.hot text, .pill.forkband.held text { text-decoration: underline; text-underline-offset: 3px; }
+.ln.ground { pointer-events: none; }
+.ln.ground .lawn, #legend .fb .lawn { fill: var( --ink ); fill-opacity: .07; stroke: var( --ink ); stroke-opacity: .3; stroke-width: 1; stroke-linejoin: round; }
 /* What the listener makes of it, right under it (connectome.js addDials): five pips for how it sounds, five for how
    awesome it is, lit in the song's own leather as far as the one pressed. */
 .pill.rate { cursor: default; }

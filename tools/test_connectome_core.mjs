@@ -2191,6 +2191,107 @@ test( 'a trunk says the one song all of its pickers share with the end, else the
 	assert.deepEqual( none.groups[ 0 ].say, { m: 3, how: K.RECORD, songs: [] } );   // one of them only on the record: the record, and not as played
 } );
 
+/* A fork that is a band (Justin, #connectome, 28 Dec 2026, 11:52Z): four of one night, between two more of the same band. */
+const FORKBAND = ( bands, over = {} ) => {
+	const night = [ 0, 1, 2, 3, 4, 5 ], ties = [];
+	for ( let i = 0; i < 6; i++ ) {
+		for ( let j = i + 1; j < 6; j++ ) {
+			ties.push( [ i, j, [ [ 0, 2, 1, [] ] ] ] );
+		}
+	}
+	return K.build( Object.assign( {
+		v: 1, built: '2026-12-28', month: '2026-12', featured: [],
+		people: [ 'End One', 'End Two', 'Fiddle', 'Bass', 'Guitar', 'Brother', 'Guest' ].map( ( n ) => [ n, 0, '' ] ),
+		music: [ [ 'lma:night', 'show', 'The Mountain Boys', '2025-12-19', 'The Mountain Boys Live', 2, 'https://archive.org/details/night', '' ],
+			[ 'lma:other', 'show', 'Somebody Else', '2025-01-01', 'Another Night', 2, 'https://archive.org/details/other', '' ] ],
+		cast: [ night.map( ( p ) => [ p, '' ] ), [ 2, 3, 6 ].map( ( p ) => [ p, '' ] ) ], ties, songs: {}, plays: {}, bands,
+		acts: { 0: [ [ 'The Mountain Boys', night, -1 ] ], 1: [ [ 'Somebody Else', [ 6 ], -1 ] ] }
+	}, over ) );
+};
+const ROSTER = ( ids ) => [ [ 'The Mountain Boys', '', -1, '', [ 'Mountain Boys' ], ids.map( ( id ) => [ id, 'banjo', '', '' ] ), [ 0 ], [] ] ];
+const forked = ( G, m = 0, far = null ) => ( { m, far: far === null ? null : { m: far } } );
+
+test( 'a fork is a band where the band\'s own page names every picker of it, on a night billed to it', () => {
+	const all = FORKBAND( ROSTER( [ 0, 1, 2, 3, 4, 5 ] ) );
+	const got = K.forkBand( all, forked( all ), [ 2, 3, 4, 5 ], [ 0, 1 ] );
+	assert.equal( got.band.name, 'The Mountain Boys' );
+	assert.equal( got.m, 0 );
+	assert.deepEqual( got.ids, [ 2, 3, 4, 5, 0, 1 ] );                // the two ends are in it as well
+	assert.equal( got.of, 6 );
+	// the trunk as trunks() has it says so too, and a fork that was cut to three of the four is the band still
+	const { groups } = K.trunks( all, K.mutuals( all, 0, 1 ) );
+	assert.equal( groups.length, 1 );
+	assert.equal( K.forkBand( all, groups[ 0 ], groups[ 0 ].members.map( ( x ) => x.id ), [ 0, 1 ] ).band.name, 'The Mountain Boys' );
+	assert.ok( K.forkBand( all, forked( all ), [ 2, 3, 4 ], [ 0, 1 ] ) );
+	// the piece at the far end is asked too
+	assert.equal( K.forkBand( all, forked( all, 1, 0 ), [ 2, 3, 4, 5 ], [ 0, 1 ] ).m, 0 );
+	assert.equal( K.forkBand( all, forked( all, 1 ), [ 2, 3, 4, 5 ], [ 0, 1 ] ), null );
+	// a record billed another way the page gives is the band's
+	const billed = FORKBAND( ROSTER( [ 0, 1, 2, 3, 4, 5 ] ), { acts: {}, music: [ [ 'lma:night', 'show', 'MOUNTAIN BOYS', '2025-12-19', 'x', 2, 'https://archive.org/details/night', '' ] ], cast: [ [ 0, 1, 2, 3, 4, 5 ].map( ( p ) => [ p, '' ] ) ] } );
+	assert.equal( K.forkBand( billed, forked( billed ), [ 2, 3, 4, 5 ], [ 0, 1 ] ).band.name, 'The Mountain Boys' );
+} );
+
+test( 'a fork of guests is no band, nor a part of one, nor a band whose page nobody has verified', () => {
+	const none = FORKBAND( [] ), five = FORKBAND( ROSTER( [ 0, 1, 2, 3, 4 ] ) ), all = FORKBAND( ROSTER( [ 0, 1, 2, 3, 4, 5 ] ) );
+	assert.equal( K.forkBand( none, forked( none ), [ 2, 3, 4, 5 ], [ 0, 1 ] ), null );      // no page: the tape's billing alone is not asked
+	assert.equal( K.forkBand( five, forked( five ), [ 2, 3, 4, 5 ], [ 0, 1 ] ), null );      // one of the fork is a guest that night
+	assert.ok( K.forkBand( five, forked( five ), [ 2, 3, 4 ], [ 0, 1 ] ) );                  // and the rest without them are the band
+	assert.equal( K.forkBand( all, forked( all ), [ 2, 3 ], [ 6, 6 ] ), null );              // two of six
+	assert.equal( K.forkBand( all, forked( all ), [ 2, 3, 4 ], [ 6, 6 ] ), null );           // half of it is not most of it
+	assert.ok( K.forkBand( all, forked( all ), [ 2, 3, 4 ], [ 0, 6 ] ) );                    // four of six, one of them an end
+	assert.equal( K.forkBand( all, forked( all ), [], [ 0, 1 ] ), null );
+	const duo = FORKBAND( ROSTER( [ 2, 3 ] ) );
+	assert.equal( K.forkBand( duo, forked( duo ), [ 2, 3 ], [ 0, 1 ] ), null );              // two is no fork's band: three or more
+} );
+
+test( 'a band\'s name over its fork: room of its own over the first picker, and the ground goes round the lot', () => {
+	const marks = [ { r: 16, w: 120 }, { r: 9, w: 90 }, { r: 9, w: 100 } ], frame = { W: 1200, H: 700, la: 110, lb: 110, fill: 3 };
+	const lay = ( head, first ) => K.rainbow( Object.assign( { strands: [ { half: 15, marks: [ { pill: true, w: 220 } ] } ].concat( first ? [ { half: 15, marks: [ { r: 9, w: 100 } ] } ] : [], [ { half: 0, marks: [], group: { marks, wa: 157, wb: 0, head } } ] ) }, frame ) );
+	const at = K.fork( 1200, 700, 110, 110, 157, 0 );
+	assert.ok( Math.abs( K.trunkHalf( marks, at, 30 ) - K.trunkHalf( marks, at ) - 15 / ( 4 * at.tM * ( 1 - at.tM ) ) ) < 1e-9 );
+	for ( const first of [ false, true ] ) {                             // over the straight line, and under it
+		const L = lay( { h: 30, w: 260 }, first ), st = L.strands[ L.strands.length - 1 ], g = st.group, top = g.rows[ 0 ].y - marks[ 0 ].r;
+		assert.equal( st.side, first ? 1 : 0 );
+		assert.ok( g.head.y + 15 <= top + 0.01 && g.head.y + 15 > top - 12, 'hard by the first of them, and clear of their circle' );
+		assert.ok( Math.abs( g.head.x - g.rows[ 0 ].x ) < 0.01 );
+		assert.ok( L.taken.some( ( b ) => b.x2 - b.x1 === 266 && Math.abs( ( b.y1 + b.y2 ) / 2 - g.head.y ) < 0.01 ), 'nothing else is set down on it' );
+		assert.equal( g.top, g.head.y - 15 );
+		// it has its own height of the room, not its pickers' or the next strand's: the lot stands even about the trunk
+		const c = 4 * g.tM * ( 1 - g.tM ), tall = 2 * c * ( K.trunkHalf( marks, at, 30 ) - 4 );
+		assert.ok( g.top >= L.A.y - st.h * c - 1.35 * tall / 2 - 0.01 );
+		assert.equal( g.foot, g.rows[ 2 ].y + 9 + 22 );
+		// the ground: round every picker's row, from end to end where an end is in the band, from the fork where not
+		const inside = ( pts, p ) => pts.reduce( ( on, q, i ) => { const o = pts[ ( i || pts.length ) - 1 ]; return ( q.y > p.y ) !== ( o.y > p.y ) && p.x < ( o.x - q.x ) * ( p.y - q.y ) / ( o.y - q.y ) + q.x ? !on : on; }, false );
+		const both = K.forkGround( L.A, L.B, st.h, g, g.top, g.foot, { a: true, b: true } ), alone = K.forkGround( L.A, L.B, st.h, g, g.top, g.foot );
+		for ( const pts of [ both, alone ] ) {
+			g.rows.forEach( ( r, k ) => assert.ok( inside( pts, { x: r.x, y: r.y - marks[ k ].r } ) && inside( pts, { x: r.x, y: r.y + marks[ k ].r } ) ) );
+			assert.ok( inside( pts, g.head ) );
+			// a branch never leaves it
+			g.rows.forEach( ( r ) => K.run( L.A, L.B, st.h, r.h, g.tF, g.tM, 0, 0.4, 20 ).slice( 1 ).forEach( ( p ) => assert.ok( inside( pts, p ) ) ) );
+		}
+		assert.ok( Math.hypot( both[ 0 ].x - L.A.x, both[ 0 ].y - L.A.y ) < 0.01 && both.some( ( p ) => Math.hypot( p.x - L.B.x, p.y - L.B.y ) < 0.01 ) );
+		assert.ok( Math.min( ...alone.map( ( p ) => p.x ) ) > L.A.x + 150 && Math.max( ...alone.map( ( p ) => p.x ) ) < L.B.x - 30 );
+	}
+	const bare = lay( null, false ).strands[ 1 ].group;
+	assert.equal( bare.head, null );                                    // a fork that is no band is set as it was
+	assert.ok( bare.top < bare.rows[ 0 ].y - 16 );
+} );
+
+test( 'a kept graph keeps the band its fork was, and one that drew none is kept as it always was', () => {
+	const night = [ 0, 1, 2, 3, 4, 5 ], raw = { v: 1, built: '', month: null, featured: [], people: [ 'Nobody Here', 'End One', 'End Two', 'Fiddle', 'Bass', 'Guitar', 'Brother' ].map( ( n ) => [ n, 0, '' ] ),
+		music: [ [ 'lma:none', 'show', 'x', '2025', 'x', 2, '', '' ], [ 'lma:night', 'show', '', '2025-12-19', 'x', 2, 'https://archive.org/details/night', '' ] ], cast: [ [], night.map( ( p ) => [ p + 1, '' ] ) ],
+		ties: night.flatMap( ( i ) => night.filter( ( j ) => j > i ).map( ( j ) => [ i + 1, j + 1, [ [ 1, 2, 1, [] ] ] ] ) ), songs: {}, plays: {},
+		bands: [ [ 'Another Band', '', -1, '', [], [ [ 0, '', '', '' ] ], [], [] ], [ 'The Mountain Boys', 'regular', 0, '', [], [ ...night.map( ( p ) => [ p + 1, 'banjo', '2020', '' ] ), [ 0, 'fiddle', '', '2019' ] ], [ 1 ], [ 0 ] ] ],
+		acts: { 0: [ [ 'x', [ 0 ], 0 ] ], 1: [ [ 'The Mountain Boys', [ 1, 2, 3, 4, 5, 6 ], 0 ] ] } };
+	const was = K.keep( raw, [ 1, 2, 3, 4, 5, 6 ] ), now = K.keep( raw, [ 1, 2, 3, 4, 5, 6 ], [], [], [ 'The Mountain Boys' ] );
+	assert.ok( !( 'bands' in was ) && !( 'acts' in was ) );
+	assert.deepEqual( now.bands, [ [ 'The Mountain Boys', 'regular', -1, '', [], night.map( ( p ) => [ p, 'banjo', '2020', '' ] ), [], [] ] ] );   // the member not in sight is not in it
+	assert.deepEqual( now.acts, { 0: [ [ 'The Mountain Boys', night, -1 ] ] } );
+	const G = K.build( JSON.parse( K.keptText( now ) ) );
+	assert.equal( K.forkBand( G, { m: 0, far: null }, [ 2, 3, 4, 5 ], [ 0, 1 ] ).band.name, 'The Mountain Boys' );
+	assert.equal( K.keptText( K.keep( raw, [ 1, 2, 3, 4, 5, 6 ], [], [], [] ) ), K.keptText( was ) );
+} );
+
 test( 'a trunk in the rainbow: its pickers one over another, clear of each other; a branch keeps between the trunk and its picker', () => {
 	const marks = [ { r: 16, w: 120 }, { r: 9, w: 90 }, { r: 9, w: 100 }, { r: 14, w: 110 } ];
 	const lay = K.rainbow( { W: 1014, H: 668, la: 110, lb: 110, fill: 3, names: { a: { w: 110, side: 'left', r: 22 }, b: { w: 110, side: 'right', r: 22 } },

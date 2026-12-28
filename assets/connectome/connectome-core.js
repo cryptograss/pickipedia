@@ -1657,6 +1657,37 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 }
 
 /**
+ * The band a fork is, or null (Justin, #connectome, 28 Dec 2026, 11:52Z, of the fork from Cory Walker to Jarrod Walker
+ * through the four others of one night: "that's Suwanne Mountain Boys, which is one of the true ballers of the St Pete
+ * scene. That needs to be shown in this graph (when a fork is a band)").
+ *
+ * group: one of trunks(); ids: the pickers of it that are drawn; ends: the two it runs between. The fork is a band
+ * where the show or record it goes by, or the one at its far end, is billed to a band with a verified page (bandPage),
+ * that page names every picker of the fork as a member, and they are the band and not a part of it: with whichever of
+ * the ends are members too, three or more, and more than half of its members named there.
+ *
+ * The page is asked, and nothing else will do: a tape names a band's guests sooner than its members. Of eleven
+ * Greensky Bluegrass nights here (28 Dec 2026), Sam Bush is on nine, more than anyone in the band; a Kitchen Dwellers
+ * night can name four pickers and not one Kitchen Dweller. A fork of guests would have been called the band.
+ *
+ * Returns { band (its G.bands entry), m (the show or record billed to it), ids (its members here, the ends too),
+ * of (how many of its members are named on that) }. Pure.
+ */
+export function forkBand( G, group, ids, ends ) {
+	for ( const m of [ group.m ].concat( group.far ? [ group.far.m ] : [] ) ) {
+		const piece = G.music[ m ], on = new Set( ( ( piece && piece.cast ) || [] ).map( ( c ) => c[ 0 ] ) );
+		for ( const name of !piece || isEra( piece ) ? [] : [ piece.artist, ...actsOf( G, m ).map( ( a ) => a.title ) ] ) {
+			const band = bandPage( G, name ), roster = band ? bandMembers( G, band ).map( ( x ) => x.id ) : [];
+			const here = ids.concat( ends ).filter( ( id ) => roster.includes( id ) && on.has( id ) ), of = roster.filter( ( id ) => on.has( id ) ).length;
+			if ( ids.length && ids.every( ( id ) => here.includes( id ) ) && here.length >= 3 && 2 * here.length > of ) {
+				return { band, m, ids: here, of };
+			}
+		}
+	}
+	return null;
+}
+
+/**
  * The web among some pickers: every tie between two of them who have played together (or, with loose, who share
  * a record), each once, in the order the pickers were given. Round one picker these are the far legs of the
  * two-hop ways from them to their own company: who of the company have played with each other.
@@ -3975,9 +4006,29 @@ const TOGETHER = 1.35;
  */
 const slot = ( m ) => 2 * m.r + ( m.w ? 26 : 8 );          // a picker of a trunk: their circle, and their name under it
 
-/** Half the room a trunk takes at the rainbow's middle, for its pickers ({ r, w }) one over another where fork() (at) puts them. */
-export function trunkHalf( marks, at ) {
-	return marks.reduce( ( sum, m ) => sum + slot( m ), 0 ) / ( 2 * 4 * at.tM * ( 1 - at.tM ) ) + 4;
+/**
+ * Half the room a trunk takes at the rainbow's middle, for its pickers ({ r, w }) one over another where fork() (at)
+ * puts them; head: the height of what is written over the first of them (a fork that is a band: its name), 0 for none.
+ */
+export function trunkHalf( marks, at, head = 0 ) {
+	return marks.reduce( ( sum, m ) => sum + slot( m ), head ) / ( 2 * 4 * at.tM * ( 1 - at.tM ) ) + 4;
+}
+
+/**
+ * The ground of a fork that is a band (forkBand), as the points round it: from where the trunk forks, out over what
+ * is written over the first picker (top) and under the last one's name (foot), and in again where it joins. Where an
+ * end of the way is in the band too (a, b), it runs along the trunk to them. A and B, the two ends; h, the trunk's
+ * arc; at, rainbow()'s group: { tF, tM, tJ }; turn, the share of a branch in which it leaves the trunk (run()). It is
+ * made of arcs through both ends, as the branches are, so it crosses no strand but those inside it. Pure.
+ */
+export function forkGround( A, B, h, at, top, foot, { a = false, b = false, turn = 0.4, pad = 12 } = {} ) {
+	const c = 4 * at.tM * ( 1 - at.tM );
+	const edge = ( out, y ) => {
+		const mid = ( A.y - y ) / c, h1 = h + ( a ? out : 0 ), h2 = h + ( b ? out : 0 );
+		return [ ...( a ? run( A, B, h1, h1, 0, at.tF, 0, 1, 8 ) : [] ), ...run( A, B, h1, mid, at.tF, at.tM, 0, turn, 24 ),
+			...run( A, B, mid, h2, at.tM, at.tJ, 1 - turn, 1, 24 ), ...( b ? run( A, B, h2, h2, at.tJ, 1, 0, 1, 8 ) : [] ) ];
+	};
+	return edge( pad, top ).concat( edge( -pad, foot ).reverse() );
 }
 
 export function fork( W, H, la, lb, wa, wb, ina = END, inb = END ) {
@@ -4007,9 +4058,11 @@ export function fork( W, H, la, lb, wa, wb, ina = END, inb = END ) {
  *
  * Returns { A, B, taken (every box set down), strands: [ null | { h, side, marks: [{ t, x, y, named, at: 'right' | 'left' | 'under' | null }] } ] }: null
  * for a strand the frame had no room for. A strand may be a trunk in place of marks: `group`, { marks: [{ r, w }]
- * (the pickers it branches into, the first uppermost, each named under their circle), wa, wb (fork()) }. It takes
+ * (the pickers it branches into, the first uppermost, each named under their circle), wa, wb (fork()), head (a line
+ * written over the first of them: { h, how high, and w, how wide }, or none) }. It takes
  * the room its pickers need one over another, and comes back as { h, side, group: { tF, tJ, tM, pa, pb (each
- * pill's place: { t, x, y }, or null), rows: [{ t, x, y, h (the arc through both ends that this picker is on),
+ * pill's place: { t, x, y }, or null), head (the middle of what is written over them: { x, y }, or null), top, foot
+ * (where all that ends, up and down), rows: [{ t, x, y, h (the arc through both ends that this picker is on),
  * named, at: 'under' }] } }. A name that would lie on another mark or run off the frame is tried
  * further along the strand and on the mark's other side; with nowhere clear, the mark is set down without it
  * (named: false). Of several marks on one strand, each one's name is tried first on the side away from the others,
@@ -4027,7 +4080,7 @@ export function rainbow( { W, H, la, lb, names = {}, strands: asked, top = 18, b
 		}
 		const at = fork( W, H, la, lb, st.group.wa, st.group.wb );
 		const c = at ? 4 * at.tM * ( 1 - at.tM ) : 1;             // how high an arc stands where the pickers are, of its height at its middle
-		return Object.assign( {}, st, { marks: [], forked: at, c, half: at ? trunkHalf( st.group.marks, at ) : 0 } );
+		return Object.assign( {}, st, { marks: [], forked: at, c, half: at ? trunkHalf( st.group.marks, at, st.group.head ? st.group.head.h : 0 ) : 0 } );
 	} );
 	asked.forEach( ( st, i ) => {
 		if ( i === 0 ) {
@@ -4109,8 +4162,14 @@ export function rainbow( { W, H, la, lb, names = {}, strands: asked, top = 18, b
 			};
 			const pa = pill( at.pa, g.wa ), pb = pill( at.pb, g.wb );
 			const c = 4 * at.tM * ( 1 - at.tM ), yc = A.y - sign * h * c;
-			const tall = g.marks.reduce( ( sum, m ) => sum + slot( m ), 0 ) * st.by, x = A.x + ( B.x - A.x ) * at.tM;
-			let y = yc - tall / 2;
+			const tall = g.marks.reduce( ( sum, m ) => sum + slot( m ), g.head ? g.head.h : 0 ) * st.by, x = A.x + ( B.x - A.x ) * at.tM;
+			let y = yc - tall / 2, head = null;
+			if ( g.head ) {                                          // hard by the first of them, whatever room is to spare going over it
+				y += g.head.h * st.by;
+				head = { x, y: y - g.head.h / 2 };
+				taken.push( { x1: x - g.head.w / 2 - 3, y1: y - g.head.h, x2: x + g.head.w / 2 + 3, y2: y } );
+			}
+			const top = head ? y - g.head.h : y;
 			const rows = g.marks.map( ( m ) => {
 				const p = { x, y: y + ( m.r + 4 ) * st.by };
 				y += slot( m ) * st.by;
@@ -4118,7 +4177,7 @@ export function rainbow( { W, H, la, lb, names = {}, strands: asked, top = 18, b
 				taken.push( ...boxOf( m, p, named ? 'under' : null ) );
 				return { t: at.tM, x: p.x, y: p.y, h: ( A.y - p.y ) / c, named, at: named ? 'under' : null };
 			} );
-			const out = { h: sign * h, side, marks: [], group: { tF: at.tF, tJ: at.tJ, tM: at.tM, fan: at.fan, pa, pb, rows } };
+			const out = { h: sign * h, side, marks: [], group: { tF: at.tF, tJ: at.tJ, tM: at.tM, fan: at.fan, pa, pb, head, top, foot: Math.max( ...rows.map( ( r, k ) => r.y + g.marks[ k ].r + ( r.named ? 22 : 4 ) ) ), rows } };
 			if ( first ) {
 				edge[ 0 ] = edge[ 1 ] = st.half;
 				first = false;
@@ -4549,9 +4608,10 @@ export function kindOf( v ) {
  * @param {number[]} pickers Who's in sight, by their numbers in g.
  * @param {number[]} musics The music in sight (a lineup's record or show, a cut's record), by their numbers in g.
  * @param {number[]} hubs Those whose every tie is kept.
+ * @param {string[]} bands The bands drawn as such in the view (forkBand), by their pages' names.
  * @return {Object} A graph.json.
  */
-export function keep( g, pickers, musics = [], hubs = [] ) {
+export function keep( g, pickers, musics = [], hubs = [], bands = [] ) {
 	const sight = new Set( pickers ), hub = new Set( hubs );
 	const ties = g.ties.filter( ( [ a, b ] ) => ( sight.has( a ) && sight.has( b ) ) || hub.has( a ) || hub.has( b ) );
 	const mus = new Set( musics.filter( ( m ) => g.music[ m ] ) );
@@ -4591,7 +4651,23 @@ export function keep( g, pickers, musics = [], hubs = [] ) {
 		plays: pick( g.plays, ( [ , cid ] ) => cids.has( cid ) ),
 		// a kept show keeps its set stones, as read then; a graph with none is kept as it always was, so its ID stands
 		...stonesKept( g, mn ),
-		...videosKept( g, mn )                                          // and what there is to watch of it, the same way
+		...videosKept( g, mn ),                                         // and what there is to watch of it, the same way
+		...bandsKept( g, bands, mn, pn )                                // and a fork that is a band, whose it is
+	};
+}
+
+/** The bands a view draws as such, with those of their members it keeps, and what the music kept is billed as; nothing where it draws none. */
+function bandsKept( g, names, mn, pn ) {
+	const rows = ( g.bands || [] ).filter( ( b ) => names.includes( b[ 0 ] ) );
+	if ( !rows.length ) {
+		return {};
+	}
+	const mine = ( id ) => pn.has( id ), to = ( id ) => pn.get( id );
+	return {
+		bands: rows.map( ( [ name, kind, leader, offshoot, billed, stints ] ) => [ name, kind, mine( leader ) ? to( leader ) : -1, offshoot, billed || [],
+			( stints || [] ).filter( ( st ) => mine( st[ 0 ] ) ).map( ( [ id, ...said ] ) => [ to( id ), ...said ] ), [], [] ] ),
+		acts: Object.fromEntries( Object.entries( g.acts || {} ).filter( ( [ m ] ) => mn.has( +m ) ).map( ( [ m, list ] ) => [ mn.get( +m ),
+			list.map( ( [ title, members, lead ] ) => [ title, ( members || [] ).filter( mine ).map( to ), mine( lead ) ? to( lead ) : -1 ] ) ] ) )
 	};
 }
 
