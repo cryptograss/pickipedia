@@ -18,6 +18,14 @@
 	--axis: #c3c2b7;
 	--gold: #eda100;
 	--gold-wash: #fdf1cf;
+	/* The rabbithole's path through a graph: behind you, and ahead (Justin, #connectome, 28 Dec 2026, 00:44Z: "we need a
+	   color for 'behind' and a color for 'ahead'"). Cool for where the music has been, warm for where it goes: the pink
+	   is near the flash a song's band gets as it starts. Checked with gold, green and blue for the three kinds of colour
+	   blindness: the nearest two are the pink and the green, 6.3 apart for a deuteranope (8 is the floor), so neither
+	   is told by colour alone: a path is a band under the lines, wider than any line, and its songs say "before this"
+	   and "up next". */
+	--behind: #3bb4c1;
+	--ahead: #d6247a;
 	/* The kinds of connection, in the order they come first (connectome-core.js, shade): a Permanent track gold, a
 	   Permanent show green (Justin, #connectome, 28 Nov 2026, 00:52Z: "let's use green instead of ember"), a Full track
 	   blue, a Full show ink. Checked as a set against each paper for the three kinds of colour blindness: gold and
@@ -56,6 +64,8 @@
 @supports ( color: light-dark( #000, #fff ) ) {
 	:root {
 		--surface: light-dark( #fcfcfb, #211c22 );
+		--behind: light-dark( #3bb4c1, #56c8d4 );
+		--ahead: light-dark( #d6247a, #ff5fa2 );
 		--plane: light-dark( #f9f9f7, #18151a );
 		--ink: light-dark( #0b0b0b, #ece3d8 );
 		--ink2: light-dark( #52514e, #cfc4b8 );
@@ -1171,6 +1181,37 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .ln.th.ahead:not( .warp ) .core.th { stroke-dasharray: 7 5; }
 .pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
+/* The rabbithole's path (connectome.js pathOver, walkScene). On a graph: a band under the lines, the song before out past
+   whoever was followed here, the song to come out past whoever is followed there. In "Your rabbithole": its own lines. */
+.ln.path { pointer-events: none; }
+.ln.path .band { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; opacity: .5; }
+.ln.path.behind .band { stroke: var( --behind ); }
+.ln.path.ahead .band { stroke: var( --ahead ); }
+.ln.path.warp .band { stroke-dasharray: 1 13; }
+.ln.path .march { fill: none; stroke: var( --surface ); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: .1 17; opacity: .95;
+	animation: path-march 1.2s linear infinite; }
+@keyframes path-march { to { stroke-dashoffset: -17.1; } }
+.pk.onpath > circle.halo, .pk.onpath > rect.halo { fill: color-mix( in srgb, var( --behind ) 26%, var( --surface ) ); opacity: 1; }
+.pk.onpath.ahead > circle.halo, .pk.onpath.ahead > rect.halo { fill: color-mix( in srgb, var( --ahead ) 22%, var( --surface ) ); }
+.pk.onpath text.sub, .pk.onpath text.note { font: 700 11.5px var( --ui ); fill: color-mix( in srgb, var( --behind ) 52%, var( --ink ) ); }
+.pk.onpath.ahead text.sub, .pk.onpath.ahead text.note { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
+.ln.th.behind:not( .road ):not( .web ) .core.th { stroke: var( --behind ); stroke-width: 3.2; opacity: 1; }
+.ln.th.ahead:not( .road ):not( .web ) .core.th { stroke: var( --ahead ); stroke-width: 2.6; }
+.pill.ahead > rect:not( .reach ) { stroke: var( --ahead ); }
+.pk text.note.ahead { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
+/* The way ahead coming up, in the song's last seconds or as it changes (riseOn sets how long and from when): a line
+   draws itself from its near end, a song or a name fades in. */
+.ln.rising .band, .ln.th.rising .core.th { stroke-dasharray: 100 100; animation-name: path-draw; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes path-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.pk.rising, .pill.rising { animation-name: path-pop; animation-timing-function: ease-out; animation-fill-mode: both; }
+@keyframes path-pop { from { opacity: 0; } to { opacity: 1; } }
+@media ( prefers-reduced-motion: reduce ) {
+	.ln.rising .band, .ln.th.rising .core.th, .pk.rising, .pill.rising, .ln.path .march { animation: none; }
+}
+#stage:not( .pathed ):not( .walking ) #legend .pt { display: none; }
+#legend .lg.pt line { stroke-width: 6; stroke-linecap: round; opacity: .6; }
+#legend .lg.pt line.behind { stroke: var( --behind ); }
+#legend .lg.pt line.ahead { stroke: var( --ahead ); }
 .pill.rn { pointer-events: none; }
 /* The song on now, under its show's tape (connectome.js showScene; Justin, #connectome, 17 Dec 2026, 01:09Z) */
 .pill.nowsong { pointer-events: none; }
