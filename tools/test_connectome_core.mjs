@@ -3459,3 +3459,15 @@ test( 'the graph\'s file on a poor line: told as it comes, asked for again when 
 	await assert.rejects( K.patientJson( 'g', { get: () => Promise.resolve( { ok: false, status: 404 } ) } ), /404/ );
 	await assert.rejects( K.patientJson( 'g', { get: () => Promise.resolve( answer( body( [ all.slice( 0, 5 ) ], 1 ) ) ) } ), SyntaxError );
 } );
+
+test( 'a record\'s graph: what each plays without the brackets, and fewer strands each where a dozen have made a dozen others', () => {
+	// as Discogs has The David Grisman Quintet (1977), and Bluegrass Bouquet
+	assert.equal( K.playedOn( 'Violin [1856 Guisepe Marconcine "Ferrara"]; Mandolin' ), 'Violin; Mandolin' );
+	assert.equal( K.playedOn( 'Vocals [Verse 1]; Vocals [Verse 3]; vocals' ), 'Vocals' );
+	assert.equal( K.playedOn( '' ), '' );
+	assert.equal( K.playedOn( undefined ), '' );
+	assert.equal( K.strandsEach( [], 9, 90 ), 9 );                    // nothing to count (a show): as many as ever
+	assert.equal( K.strandsEach( Array( 10 ).fill( 9 ), 9, 90 ), 9 );
+	assert.equal( K.strandsEach( Array( 40 ).fill( 9 ), 9, 90 ), 2 );
+	assert.equal( K.strandsEach( Array( 120 ).fill( 9 ), 9, 90 ), 1 );   // one at the least, over the number or not
+} );

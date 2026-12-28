@@ -1791,6 +1791,35 @@ export function elsewhere( G, tie, show, most = Infinity ) {
 		.slice( 0, most ).map( ( { piece, e, at } ) => ( { piece, e, at } ) );
 }
 
+/**
+ * What a record's source says someone plays on it, for the line under their name: its roles without what stands in
+ * brackets in them, each once. Discogs writes the very instrument there ("Guitar [1934 Martin D-28]"), or how it calls
+ * the part ("Harmony Vocals [High Harmony Vocals]"); the record's own card gives the words whole.
+ */
+export function playedOn( roles ) {
+	const out = [];
+	for ( const r of String( roles || '' ).replace( /\s*\[[^\]]*\]/g, '' ).split( ';' ) ) {
+		const said = r.trim();
+		if ( said && !out.some( ( x ) => x.toLowerCase() === said.toLowerCase() ) ) {
+			out.push( said );
+		}
+	}
+	return out.join( '; ' );
+}
+
+/**
+ * How many strands two pickers may have between them, at most, so that all of them together stay near `all`: `most`
+ * where that is few enough, else fewer, and never under one. counts: how many each two would have.
+ */
+export function strandsEach( counts, most, all ) {
+	for ( let n = most; n > 1; n-- ) {
+		if ( counts.reduce( ( sum, c ) => sum + Math.min( c, n ), 0 ) <= all ) {
+			return n;
+		}
+	}
+	return 1;
+}
+
 /** Where each of n strands lies, in steps out from where one line alone would: 0, then 1, -1, 2, -2, ... ; taken: 0 is drawn already. */
 export function besides( n, taken = false ) {
 	const out = [];

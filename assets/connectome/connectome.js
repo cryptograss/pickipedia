@@ -506,6 +506,10 @@ function parse( q ) {
 /** Two pieces of music and what is between them (twoScene): { m, mb }. Neither is the middle: no card, and a show among them is an end like any other. */
 const twoView = ( v ) => !!v && v.m !== undefined && v.mb !== undefined && !!M( v.m ) && !!M( v.mb );
 const showView = ( v ) => v.m !== undefined && v.mb === undefined && !!M( v.m ) && M( v.m ).kind === 'show';
+/** A record in the middle, or a track of one, drawn as a show is: everybody on it round it, each on a braid (showScene; Justin, #connectome, 28 Dec 2026, 21:06Z). */
+const recordView = ( v ) => v.m !== undefined && v.mb === undefined && !!M( v.m ) && M( v.m ).kind !== 'show' && !K.isEra( G.music[ M( v.m ).m ] );
+/** What the middle is called, where a line or a mark says somebody is on it. */
+const recordSays = () => 'this ' + ( M( view.m ).kind === 'track' ? 'track' : 'record' );
 const pieceView = ( v ) => v.m !== undefined && !!M( v.m );
 /** A band's own graph (bandScene), and what of theirs there is to hear (bandHear): { band, shows, records }; null for any other view, or a band with nothing. */
 const bandView = ( v ) => ( v && v.band && v.pg !== undefined && v.pg !== '' ? bandHear( v.pg ) : null );
@@ -5140,8 +5144,17 @@ function pieceLabel( id, pos, W, own ) {
  * played together anywhere else ("Let's still show links _between the people in the ensemble_ ... Just no two-hop
  * edges"). An act led by a picker is that picker's own mark (Kyle Tuttle at Dee's); one with no leader (BKH & JC,
  * Yonder Mountain String Band) is a mark of its own, with its name.
+ *
+ * And a record in the middle, the same way (Justin, #connectome, 28 Dec 2026, 21:06Z: "so shows now have their
+ * ensembles braided as first-degree connections. How about records? Consider this graph; it's pretty
+ * counter-intuitive"). Until then it was drawn inside out: other nights stood round it, and those on it were words on
+ * the lines between. Whose record it is stands on the line under its name, so it has no act's mark: each of them is on
+ * a braid from the record itself. Whom a source puts on it is all that says; that two of them were on one track of it
+ * is a tie's to say, and those stand between them (K.among). A track of a record is drawn so too, with those a source
+ * puts on it; what they play is said of the record, not of its tracks, so there it isn't written.
  */
 const SHOW_RING = 16;            // pickers round a show, named; past that, beads
+const RECORD_RING_NARROW = 8;   // the same round a record on a phone: at ten, one graph in eight had a name on a name
 const SHOW_LEAST = 10;          // lines a show's graph draws at the least, filled out with its pickers' own other music (K.fillFor)
 /**
  * The song on now, by its name, where it is a song of this night: of the show's own tape, or of another taper's of
@@ -5170,7 +5183,12 @@ function showScene( v ) {
 	const presumed = K.presumedOn( G, me.m );
 	const roles = new Map( ( m.cast || [] ).map( ( c ) => [ c[ 0 ], presumed && presumed.who.has( c[ 0 ] )
 		? 'presumed: ' + String( c[ 1 ] || '' ).split( ';' ).map( ( r ) => r.trim() ).filter( Boolean ).join( ', ' ) : c[ 1 ] || '' ] ) );
-	const cast = me.cast.filter( ( id ) => id >= 0 && id < G.people.length );
+	const rec = me.kind !== 'show', track = me.kind === 'track';     // a record, or a track of one
+	let cast = me.cast.filter( ( id ) => id >= 0 && id < G.people.length );
+	if ( rec && cast.length > RECORD_RING_NARROW ) {                 // more than have a seat: whose record it is first, then those on the most music here
+		const whose = String( m.artist || '' ).toLowerCase(), its = ( id ) => ( P( id ).name.toLowerCase() === whose ? 1 : 0 );
+		cast = cast.slice().sort( ( x, y ) => ( its( y ) - its( x ) ) || ( G.on[ y ].length - G.on[ x ].length ) || ( x - y ) );
+	}
 	const onStage = new Set( cast );
 	const acts = K.actsOf( G, me.m ).map( ( a ) => Object.assign( {}, a, { members: a.members.filter( ( id ) => onStage.has( id ) ) } ) )
 		.filter( ( a ) => a.members.length );
@@ -5184,7 +5202,7 @@ function showScene( v ) {
 	acts.forEach( ( a, i ) => a.members.forEach( ( id ) => actOf.has( id ) || actOf.set( id, i ) ) );
 	const ring = cast.filter( ( id ) => !leaders.has( id ) );
 	const carded = cardOn( v );
-	const shown = Math.min( ring.length, SHOW_RING );
+	const shown = Math.min( ring.length, rec && W < 520 ? RECORD_RING_NARROW : SHOW_RING );
 	// Who holds its set stones: a seat each in the ring, after everybody on stage has one (K.holdersOf)
 	const holders = MINI ? [] : K.holdersOf( G, v.m ).slice( 0, HOLDERS_MOST );
 	const lay = ringFor( { W, H, named: shown + holders.length + ( carded && shown + holders.length > 1 ? 1 : 0 ), dots: Math.max( 0, ring.length - shown ) }, carded );
@@ -5198,7 +5216,7 @@ function showScene( v ) {
 	// #connectome, 27 Nov 2026, 05:59Z: "if there's only one main act, it looks weird to have it off to the left. It
 	// seems like it needs to be stacked right under the show, maybe with the show poster")
 	const stack = acts.length === 1;
-	const posterR = stack && m.art ? ( narrowFrame ? 36 : 42 ) : 30;
+	const posterR = ( stack || rec ) && m.art ? ( narrowFrame ? 36 : 42 ) : 30;
 	// the dials under the song on now: where the act would be nearer than their own height under them (a low frame, a
 	// show with a poster), it and the venue stand that much lower
 	const dialRoom = stack && dialsOf( v ) ? Math.max( 0, Math.round( posterR + 17 + down( 17 ) + tx( 6 ) + 32 - ( dy * 1.12 - 24 ) ) ) : 0;
@@ -5206,8 +5224,8 @@ function showScene( v ) {
 	// the venue's name as it is written under its mark, measured: at 4.3px a letter it came out a quarter short, and
 	// the ring's names ran into it (Justin, #connectome, 28 Nov 2026, 00:51Z: "Dee's and Geoff are kinda smushed together")
 	const venueClip = narrowFrame ? 16 : 30, venueHalf = m.venue ? wide( K.clip( m.venue, venueClip ), FONT.named ) / 2 + 8 : 0;
-	const rxMin = stack ? Math.max( narrowFrame ? 110 : 150, venueHalf + ( narrowFrame ? 34 : 80 ) ) : dx + ( narrowFrame ? 64 : 120 );
-	const ryMin = stack ? Math.round( dy * 1.5 ) + dialRoom + ( narrowFrame ? 62 : 70 ) : dy + ( narrowFrame ? 70 : 64 );
+	const rxMin = stack ? Math.max( narrowFrame ? 110 : 150, venueHalf + ( narrowFrame ? 34 : 80 ) ) : rec ? ( narrowFrame ? 110 : 190 ) : dx + ( narrowFrame ? 64 : 120 );
+	const ryMin = stack ? Math.round( dy * 1.5 ) + dialRoom + ( narrowFrame ? 62 : 70 ) : rec ? posterR + ( narrowFrame ? 96 : 110 ) : dy + ( narrowFrame ? 70 : 64 );
 	for ( const p of lay.named.concat( lay.dots ) ) {
 		const vx = p.x - C.x, vy = p.y - C.y, e = Math.hypot( vx / rxMin, vy / ryMin );
 		if ( e > 0 && e < 1 ) {
@@ -5232,8 +5250,9 @@ function showScene( v ) {
 	// the venue's mark has the venue's own name again. The two can't be taken for each other now: one is a sentence.
 	const atVenue = !named.named && !!m.venue;
 	const whose = ( acts[ 0 ] && acts[ 0 ].title ) || m.artist || '';
-	const called = named.named ? named.who : ( whose ? whose + ' live' : 'Live' ) + ( atVenue ? ' at ' + m.venue : ( night ? ' · ' + night : '' ) );
-	const whole = MINI ? null : wholePlay( me.m );                   // the whole night, from the top, by its name
+	const called = rec ? nm.name : named.named ? named.who : ( whose ? whose + ' live' : 'Live' ) + ( atVenue ? ' at ' + m.venue : ( night ? ' · ' + night : '' ) );
+	const its = track && !MINI ? K.playOf( G, m, me.song ) : '';      // a track: its own play
+	const whole = MINI ? null : track ? ( its ? { to: its, say: '' } : null ) : wholePlay( me.m );   // the whole night, from the top, by its name
 	// The song on now, where it is one of this night's, has the place under the tape, and the show's own name goes over
 	// it (Justin, #connectome, 25 Dec 2026, 23:57Z: "the name of the song is tough to see. Let's move the song below the
 	// tape, and the show above it"). It had been over the tape since 17 Dec ("it's not immediately obvious what track is
@@ -5242,7 +5261,7 @@ function showScene( v ) {
 	const over = !!onNow && acts.length < 2;                          // two acts stand either side of the show, their names where its own would go
 	const watch = MINI || whole ? '' : videoOf( m ), chip = !!( whole || watch );   // or, with no tape to play, a video of it
 	addPiece( sc, v.m, S, 'subject', { below: !over, big: posterR, label: K.clip( called, narrowFrame ? ( chip ? 28 : 34 ) : 56 ),
-		sub: named.named || atVenue ? K.clip( night, 28 ) : '', dx: chip ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '', watch } );
+		sub: rec ? K.clip( track && K.songOf( G, m ) ? '(' + K.songOf( G, m ) + ')' : nm.sub, narrowFrame ? 34 : 56 ) : named.named || atVenue ? K.clip( night, 28 ) : '', dx: chip ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '', watch } );
 	// Nobody sits in the row of the show's name closer than its ends: the name is as long as who played and where
 	// ("Kyle Tuttle live at Dee's Country Cocktail Lounge"), and a seat the ring gave beside the poster was inside it.
 	// Out past the end on their side; where the frame has no room there, up over the row or down under it. The same
@@ -5266,7 +5285,7 @@ function showScene( v ) {
 		}
 		K.clearRow( seatsOf, { x: S.x, half: songRow.half, y1: songRow.y1, y2: songRow.y2 }, 26, { W, H } );
 	}
-	K.clearRow( seatsOf, { x: S.x, half: wide( own0.label || '', FONT.own ) / 2 + ( chip ? 20 : 0 ), y1: nameRow.y1, y2: nameRow.y2 },
+	K.clearRow( seatsOf, { x: S.x, half: Math.max( wide( own0.label || '', FONT.own ) / 2 + ( chip ? 20 : 0 ), rec ? wide( own0.sub || '', FONT.sub ) / 2 : 0 ), y1: nameRow.y1, y2: nameRow.y2 },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
 		K.clearRow( seatsOf, { x: venueAt.x, half: venueHalf - 8, y1: venueAt.y + 18, y2: venueAt.y + 18 + tx( m.city ? 34 : 19 ) }, 26, { W, H } );
@@ -5308,9 +5327,12 @@ function showScene( v ) {
 	const mine = ring.slice( 0, Math.min( shown, lay.named.length ) );   // the stage first; its holders have the seats left (below)
 	// What a line between two of the stage keeps off (K.clearSteps): the show and its name, the venue and its, the
 	// acts, and those of the stage it doesn't end at; a strand with no clear way is left out
-	const most = narrowFrame ? 5 : 9, gap = narrowFrame ? 4.5 : 6;
+	// A record may have a dozen and more on it who have made a dozen others together: a strand for each was a thicket
+	// (Bluegrass Bouquet, with 16 round it), so there each two have fewer, the freest of what they share (K.strandsEach)
+	const ends = rec ? K.among( G, mine, false ).map( ( t ) => K.elsewhere( G, t.tie, v.m ).length ) : [];
+	const most = K.strandsEach( ends, narrowFrame ? 5 : 9, narrowFrame ? 40 : 90 ), gap = narrowFrame ? 4.5 : 6;
 	const halfOf = ( text, px ) => Math.max( 34, String( text || '' ).length * px / 2 + 6 );   // a name's half width, roughly, px a letter
-	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( chip ? 20 : 0 ) );   // each mark's circle, and its name under it (as written), a box each
+	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( chip ? 20 : 0 ), rec ? wide( own.sub || '', FONT.sub ) / 2 + 6 : 0 );   // each mark's circle, and its name under it (as written), a box each
 	const ownR = posterR + 4;
 	const marks = [ { k: 'q' + v.m, x1: S.x - ownR, x2: S.x + ownR, y1: S.y - ownR, y2: S.y + ownR },
 		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: nameRow.y1 - ( over ? 0 : 4 ), y2: nameRow.y2 } ];   // as tall as it is written
@@ -5357,8 +5379,8 @@ function showScene( v ) {
 	// can be drawn (K.seatsFor). Up past the show's name, a strand from the act under it has no way round it: Dom sat
 	// there at Dee's, and of the seven things he and Kyle share besides that night not one was drawn (Justin,
 	// #connectome, 27 Nov 2026, 08:24Z: "Why do Kyle and Dom appear to have so few connections?")
-	if ( stack && mine.length > 1 ) {
-		const lead = actKey[ 0 ] === 'p' + acts[ 0 ].lead ? acts[ 0 ].lead : null;
+	if ( ( stack || rec ) && mine.length > 1 ) {
+		const lead = stack && actKey[ 0 ] === 'p' + acts[ 0 ].lead ? acts[ 0 ].lead : null;
 		const who = lead === null ? mine : mine.concat( [ lead ] );
 		const placeOf = ( s ) => ( s < 0 ? actAt[ 0 ] : lay.named[ s ] ), keyOf = ( s ) => ( s < 0 ? actKey[ 0 ] : 's' + s );
 		const all = marks.concat( lay.named.map( ( p, s ) => seatMark( p, 's' + s ) ) );
@@ -5413,10 +5435,25 @@ function showScene( v ) {
 	for ( const id of mine ) {
 		const i = actOf.get( id ), from = i !== undefined && actKey[ i ] ? actKey[ i ] : 'q' + v.m;
 		const sure = !( presumed && presumed.who.has( id ) );
-		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: true }, stands: 'tie', hue: sure ? ON_IT : 'pd', kin: K.shade( m, K.STAGE ), board: K.boardNight( G, M( v.m ) ),
+		sc.lines.set( 'sp' + id, { a: from, b: 'p' + id, u: -1, v: id, tie: { played: sure, presumed: sure ? 0 : 1, tier: m.tier, w: 0.35, show: !rec }, stands: 'tie', hue: sure ? ON_IT : 'pd', kin: K.shade( m, rec ? K.TRACK : K.STAGE ), board: K.boardNight( G, M( v.m ) ),
 			w: lineWidth( { w: 0.35 } ), o: 0.9, role: 'spoke', c: id, quiet: true, delay: 120 } );
 		addNode( sc, id, seatOf.get( id ), 'named', Object.assign( { delay: 180, act: i !== undefined ? acts[ i ].title : '' },
-			playsAs( first( id ), roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
+			playsAs( first( id ), rec ? ( track ? '' : K.playedOn( roles.get( id ) ) ) : roles.get( id ) || '', seatOf.get( id ), W, FONT.named ) ) );
+	}
+	if ( rec && !track ) {                                           // a record says more of what each plays than a tape does: as much of it as runs into nobody else's name
+		const written = ( id ) => {
+			const d = sc.nodes.get( 'p' + id ), deep = tx( 18 ) + ( d.inst ? tx( INST_LH ) : 0 );
+			return nameBox( d, d.dx || 0, Math.max( wide( d.label || '', FONT.named ), d.inst ? wide( d.inst, FONT.inst ) : 0 ) / 2 + 3, d.below ? 14 : -14 - deep, d.below ? 14 + deep : -14 );
+		};
+		for ( const id of mine ) {
+			for ( const role of [ K.playedOn( roles.get( id ) ).split( ';' )[ 0 ], '' ] ) {
+				const b = written( id );
+				if ( !mine.some( ( o ) => { const c = o === id ? null : written( o ); return !!c && b.x1 < c.x2 && b.x2 > c.x1 && b.y1 < c.y2 && b.y2 > c.y1; } ) ) {
+					break;
+				}
+				Object.assign( sc.nodes.get( 'p' + id ), playsAs( first( id ), role, seatOf.get( id ), W, FONT.named ) );
+			}
+		}
 	}
 	for ( const id of mine ) {                                        // and their names, over or under them: no strand runs through one
 		const d = sc.nodes.get( 'p' + id ), half = Math.max( wide( d.label || '', FONT.named ), d.inst ? wide( d.inst, FONT.inst ) : 0 ) / 2 + 3;
@@ -5450,9 +5487,10 @@ function showScene( v ) {
 		}
 		marks.push( Object.assign( { k: 'p' + id }, boxAt( d.dx || 0 ) ) );
 	}
+	const spots = rec ? K.clearOf( lay.dots, marks, 9 ) : lay.dots;  // a record's others: no bead under a name
 	ring.slice( mine.length ).forEach( ( id, k ) => {
-		if ( lay.dots[ k ] ) {
-			addNode( sc, id, lay.dots[ k ], 'dot', { r: 4, delay: 300 } );
+		if ( spots[ k ] ) {
+			addNode( sc, id, spots[ k ], 'dot', { r: 4, delay: 300 } );
 		}
 	} );
 	// Lines between those of the show who have played together anywhere else: never anyone who wasn't on its stage.
@@ -5542,6 +5580,12 @@ function showScene( v ) {
 	}
 	sc.web = false;
 	sc.head = [ h( 'span', { class: 'kind' }, glyphBox( nm.glyph ) ), nm.name + ( nm.sub ? ' · ' + nm.sub : '' ) ];
+	if ( rec ) {
+		sc.head.push( playButton( m, me.song ) );
+		sc.sub = [ ( track ? 'A track on ' + nm.on : 'A record' + ( nm.sub ? ' · ' + nm.sub : '' ) ) + ' · ', h( 'b', null, K.plural( cast.length, 'picker' ) ), ' on it',
+			ring.length > mine.length ? ` (${ mine.length } of them named)` : '', ', and what else they have played together' ];
+		return sc;
+	}
 	const billed = acts.length ? acts.map( ( a ) => a.title || ( a.lead !== null ? first( a.lead ) : '' ) ).filter( Boolean ) : [];
 	sc.sub = [ 'A show · ', h( 'b', null, K.plural( cast.length, 'picker' ) ), ' on its stage',
 		billed.length ? [ ' · ', billed.join( ', then ' ) ] : '', ring.length > mine.length ? ` (${ mine.length } of them named)` : '',
@@ -5558,7 +5602,7 @@ function showScene( v ) {
 }
 
 function pieceScene( v ) {
-	if ( showView( v ) ) {
+	if ( showView( v ) || recordView( v ) ) {
 		return showScene( v );
 	}
 	const { W, H } = frame();
@@ -8257,7 +8301,9 @@ function show( quick, again ) {
 	if ( !again ) {
 		turned = performance.now();
 	}
-	stage.classList.toggle( 'dual', view.m !== undefined || !!view.walk );
+	// the key's own words for a graph inside out (the music the circles, the pickers the lines). A show or a record in the
+	// middle has its pickers round it, on braids, and is read by the other half of the key
+	stage.classList.toggle( 'dual', ( view.m !== undefined && !showView( view ) && !recordView( view ) ) || !!view.walk );
 	stage.classList.toggle( 'walking', !!view.walk );
 	document.querySelector( 'main' ).classList.toggle( 'walking', !!view.walk );
 	if ( kept ) {
@@ -10608,11 +10654,11 @@ function aPicker( d ) {
 	return w;
 }
 
-/** One who was on the stage of the show in the middle: whose act they were in, what they played, who else here they've played with. */
+/** One who was on the stage of the show in the middle, or is on the record there: whose act they were in, what they played, who else here they've played with. */
 function aShowPicker( d ) {
 	const id = d.id, name = first( id ), plays = d.inst && !d.lead ? ' · ' + d.inst : instOf( id );
 	const also = [ ...new Set( [ ...scene.lines.values() ].filter( ( l ) => l.role === 'shared' && ( l.u === id || l.v === id ) ).map( ( l ) => ( l.u === id ? l.v : l.u ) ) ) ];
-	const w = { kind: ( d.lead ? 'whose show it was · ' : 'on its stage · ' ) + 'a picker' + plays, title: name, tipTitle: name + plays,
+	const w = { kind: ( d.lead ? 'whose show it was · ' : recordView( view ) ? 'on ' + recordSays() + ' · ' : 'on its stage · ' ) + 'a picker' + plays, title: name, tipTitle: name + plays,
 		lines: [ d.act ? ( d.lead ? d.act : 'with ' + d.act ) : '', also.length ? 'has played elsewhere with ' + listNames( also ) + ', here too' : '' ],
 		hint: 'click: go to ' + name, acts: [ act( 'Go to ' + name, () => go( { a: id } ) ) ] };
 	w.acts.push( pageAct( id ) );
@@ -10622,7 +10668,7 @@ function aShowPicker( d ) {
 /** A line between two of a show's stage: everything else they share; it opens the two of them. */
 function aShowTie( d ) {
 	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
-	return { kind: 'two pickers of this show', title: `${ first( d.u ) } & ${ first( d.v ) }`,
+	return { kind: 'two pickers of ' + ( recordView( view ) ? recordSays() : 'this show' ), title: `${ first( d.u ) } & ${ first( d.v ) }`,
 		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ) ], hint: 'click: open these two',
 		acts: [ act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) ] };
 }
@@ -10848,7 +10894,7 @@ function aSpoke( d ) {
 	}
 	const why = d.role === 'road' ? '' : end.stands === 'piece' || end.stands === 'loose' ? ( d.u >= 0 ? first( d.u ) + ' is on this' : '' ) :
 		d.a === 'song' ? 'on this song' : d.a === 'page' ? 'named on this page' :
-			showView( view ) ? ( end.stands === 'act' ? 'on the bill that night' : end.stands === 'venue' ? 'where it was' : 'on stage that night' ) : '';
+			recordView( view ) ? 'on ' + recordSays() : showView( view ) ? ( end.stands === 'act' ? 'on the bill that night' : end.stands === 'venue' ? 'where it was' : 'on stage that night' ) : '';
 	return Object.assign( {}, w, { lines: [ why, ...w.lines ] } );
 }
 /**
@@ -10886,7 +10932,7 @@ function whatOf( d ) {
 	if ( d.same !== undefined ) {
 		return aSame( d );
 	}
-	if ( showView( view ) && !d.step ) {                                // a show in the middle: its own marks (showScene)
+	if ( ( showView( view ) || recordView( view ) ) && !d.step ) {      // a show or a record in the middle: its own marks (showScene)
 		if ( d.stands === 'picker' && !d.tag ) {
 			const w = aShowPicker( d );
 			if ( d.stone && w ) {                                      // and holds one of its set stones
