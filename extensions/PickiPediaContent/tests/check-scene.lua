@@ -108,6 +108,31 @@ check( "a watch is", scene._isAlert( 'Flood Watch' ), true )
 check( "a warning is", scene._isAlert( 'Tornado Warning' ), true )
 check( "a name that only holds the letters is not", scene._isAlert( 'Watching Brief' ), false )
 
+print( "\nThe scene nearest you, in brief:" )
+local places = scene._scenesFrom( 'Asheville (35.570972,-82.552725);St. Pete (27.762727,-82.644131); ;Nowhere' )
+check( "two with a place, and what has none left out", #places, 2 )
+check( "a name with a stop in it", places[2].name .. ' ' .. places[2].lat .. ' ' .. places[2].lon, 'St. Pete 27.762727 -82.644131' )
+check( "none is none", #scene._scenesFrom( nil ), 0 )
+local over = scene._isOver
+check( "on until its end", over( { start = '17:30', ['end'] = '19:30' }, 19 ), false )
+check( "and then over", over( { start = '17:30', ['end'] = '19:30' }, 20 ), true )
+check( "an end after midnight is the next day's", over( { start = '21:00', ['end'] = '00:30' }, 24 ), false )
+check( "with no end, three hours", over( { start = '13:00', ['end'] = '' }, 16 ), true )
+check( "with no time, not over", over( { start = '', ['end'] = '' }, 26 ), false )
+local function event( day, start, kind, status ) return { day = day, start = start, kind = kind or 'show', status = status, known = {} } end
+local tonight = { event( 9, '20:00' ), event( 10, '13:00' ), event( 10, '18:00' ), event( 10, '19:00' ), event( 10, '20:00', 'jam' ),
+	event( 10, '21:00', 'show', 'cancelled' ), event( 10, '22:00' ), event( 11, '18:00' ) }
+local day, shown, count = scene._nextNight( tonight, { day = 10, night = 10, hour = 17 }, 2 )
+check( "tonight, less what is over or off", day .. ' ' .. count, '10 4' )
+check( "a jam gets in, and the hours run forward", shown[1].start .. ' ' .. shown[2].start, '18:00 20:00' )
+day, shown, count = scene._nextNight( tonight, { day = 11, night = 10, hour = 2 }, 3 )
+check( "when tonight is over, the next night with anything on", day .. ' ' .. count, '11 1' )
+local afternoon = { event( 10, '14:00' ), event( 10, '18:00' ), event( 10, '19:00' ), event( 10, '20:00' ) }
+afternoon[4].title = 'CLOSED for the holidays'
+day, shown, count = scene._nextNight( afternoon, { day = 10, night = 10, hour = 12 }, 2 )
+check( "an evening goes before an afternoon, and closed is no event", shown[1].start .. ' ' .. shown[2].start .. ' ' .. count, '18:00 19:00 3' )
+check( "and nothing ahead is nothing", ( scene._nextNight( {}, { day = 10, night = 10, hour = 17 }, 2 ) ), nil )
+
 if failures > 0 then
 	print( "\n" .. failures .. " failed" )
 	os.exit( 1 )

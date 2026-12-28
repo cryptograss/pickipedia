@@ -502,6 +502,13 @@
 	.pp-scene-about .bot-proposal a:not( .new ) { color: var( --night-link ); }
 	.pp-scene-about .bot-proposal a:not( .new ):visited { color: var( --night-link-seen ); }
 	.pp-scene-about .bot-proposal a.new { color: var( --night-link-new ); }
+	/* The scene nearest you, on the Main Page: its name and its heading are links in the page's own inks, and its
+	   row of scenes is plain words with a line under the one showing, not night's buttons. */
+	#content .pp-scene-near-name a, #content .pp-scene-near-name a:visited { color: var( --night-ink ); }
+	#content .pp-scene-near-title a, #content .pp-scene-near-title a:visited { color: var( --night-rust ); }
+	#content button.pp-scene-near-pick { border-color: transparent; background: none; color: var( --night-soft ); }
+	#content button.pp-scene-near-pick:hover,
+	#content button.pp-scene-near-pick[ aria-pressed='true' ] { border-bottom-color: var( --night-rust ); color: var( --night-ink ); }
 	.noarticletext, .mw-search-form-wrapper, .mw-search-results li, #mw-search-top-table,
 	.mw-htmlform, .mw-htmlform-ooui, .oo-ui-fieldLayout, .oo-ui-layout.oo-ui-labelElement,
 	.oo-ui-panelLayout, .oo-ui-panelLayout-padded, #userloginForm, .mw-userlogin-content, #mw-createaccount-join,

@@ -172,7 +172,7 @@ foreach ( $scene as [ $selector, $said ] ) {
 		}
 	}
 	foreach ( [ 'background', 'background-color' ] as $property ) {
-		if ( !isset( $said[ $property ] ) ) {
+		if ( ( $said[ $property ] ?? 'none' ) === 'none' ) { // not given, or a button's own taken off: the page's
 			continue;
 		}
 		if ( $chip ) {
