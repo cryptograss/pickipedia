@@ -1134,6 +1134,34 @@ export function tapedSays( G, piece ) {
 	return !way ? '' : tapes.length > 1 ? tapes.length + ' tapes, one ' + way : 'taped ' + way;
 }
 
+/** A taper by name, as a tape's form has them: no way to write to them, and '' where the form says nobody. */
+export function taperName( words ) {
+	const mail = /\S+(?:@|\(at\)|\[at\]|_a_t_|AT)\S+(?:\.|dot|DOT)\w{2,}\S*/;
+	const s = String( words || '' ).replace( /[<({[][^>)}\]]*[>)}\]]/g, ( x ) => ( mail.test( x ) ? '' : x ) ).replace( mail, '' ).replace( / at \S+dot\S+/i, '' )
+		.replace( /\s+/g, ' ' ).replace( /^[\s,;:/-]+|[\s,;:/-]+$/g, '' );
+	return / > /.test( s ) || /^(?:unknown|none|n\/?a|anonymous|[?.\s]*)$/i.test( s ) ? '' : s;   // " > ": the gear, in the wrong box
+}
+
+/**
+ * How a night was taped and by whom, for the line under its name on the graph, the fullest first and each shorter than
+ * the last, for the drawing to take what it has room for: "taped with microphones by Craig Taraszki", "taped with
+ * microphones", "mics". By its best tape (tapesBest), whose taper it names and nobody else's. all: tapes.json, or null
+ * before it comes. [] where no tape of the night says.
+ *
+ * It was in the show's card alone, which most shows open only at a press on the tape (Justin, #connectome, 28 Dec
+ * 2026, 21:24Z: "I'm still not seeing provenance data").
+ */
+const TAPED_GRAPH = { b: [ 'taped off the soundboard', 'soundboard' ], x: [ 'a matrix tape', 'matrix' ], a: [ 'taped off the air', 'off the air' ], m: [ 'taped with microphones', 'mics' ] };
+export function tapedOnGraph( G, piece, all ) {
+	const said = ( m ) => ( all && all[ G.music[ m ].key ] ) || [];
+	const tapes = tapesBest( G, piece ), best = tapes.find( ( m ) => G.music[ m ].taped || said( m ).some( Boolean ) );
+	if ( best === undefined ) {
+		return [];
+	}
+	const [ full, short ] = TAPED_GRAPH[ G.music[ best ].taped ] || [ '', '' ], by = taperName( said( best )[ 2 ] );
+	return [ by ? ( full || 'taped' ) + ' by ' + by : '', full, short, full ? '' : 'how it was taped' ].filter( Boolean );
+}
+
 /**
  * A whole tie's colour: that of whatever the two share that comes first (a Permanent track, a Permanent show, a Full
  * track, a Full show). A line made for a view with

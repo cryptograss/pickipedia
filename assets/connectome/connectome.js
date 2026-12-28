@@ -5260,8 +5260,10 @@ function showScene( v ) {
 	const onNow = MINI ? '' : nowOfNight( v.m );
 	const over = !!onNow && acts.length < 2;                          // two acts stand either side of the show, their names where its own would go
 	const watch = MINI || whole ? '' : videoOf( m ), chip = !!( whole || watch );   // or, with no tape to play, a video of it
-	addPiece( sc, v.m, S, 'subject', { below: !over, big: posterR, label: K.clip( called, narrowFrame ? ( chip ? 28 : 34 ) : 56 ),
-		sub: rec ? K.clip( track && K.songOf( G, m ) ? '(' + K.songOf( G, m ) + ')' : nm.sub, narrowFrame ? 34 : 56 ) : named.named || atVenue ? K.clip( night, 28 ) : '', dx: chip ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '', watch } );
+	const label = K.clip( called, narrowFrame ? ( chip ? 28 : 34 ) : 56 ), when = named.named || atVenue ? K.clip( night, 28 ) : '';
+	const taped = tapedUnder( me, when, Math.min( Math.max( wide( label, FONT.own ), narrowFrame ? 215 : 420 ), 2 * Math.min( S.x, W - S.x ) - 16 ) );
+	addPiece( sc, v.m, S, 'subject', { below: !over, big: posterR, label, taped: !!taped,
+		sub: rec ? K.clip( track && K.songOf( G, m ) ? '(' + K.songOf( G, m ) + ')' : nm.sub, narrowFrame ? 34 : 56 ) : [ when, taped ].filter( Boolean ).join( ' \u00b7 ' ), dx: chip ? -20 : 0, sdx: 0, delay: 0, play: whole ? whole.to : '', playSay: whole ? whole.say : '', watch } );
 	// Nobody sits in the row of the show's name closer than its ends: the name is as long as who played and where
 	// ("Kyle Tuttle live at Dee's Country Cocktail Lounge"), and a seat the ring gave beside the poster was inside it.
 	// Out past the end on their side; where the frame has no room there, up over the row or down under it. The same
@@ -5285,7 +5287,7 @@ function showScene( v ) {
 		}
 		K.clearRow( seatsOf, { x: S.x, half: songRow.half, y1: songRow.y1, y2: songRow.y2 }, 26, { W, H } );
 	}
-	K.clearRow( seatsOf, { x: S.x, half: Math.max( wide( own0.label || '', FONT.own ) / 2 + ( chip ? 20 : 0 ), rec ? wide( own0.sub || '', FONT.sub ) / 2 : 0 ), y1: nameRow.y1, y2: nameRow.y2 },
+	K.clearRow( seatsOf, { x: S.x, half: Math.max( wide( own0.label || '', FONT.own ) / 2 + ( chip ? 20 : 0 ), wide( own0.sub || '', FONT.sub ) / 2 ), y1: nameRow.y1, y2: nameRow.y2 },
 		38, { W, H } );                                               // a mark hard by its first letter reads as the name's bullet
 	if ( m.venue ) {
 		K.clearRow( seatsOf, { x: venueAt.x, half: venueHalf - 8, y1: venueAt.y + 18, y2: venueAt.y + 18 + tx( m.city ? 34 : 19 ) }, 26, { W, H } );
@@ -5332,7 +5334,7 @@ function showScene( v ) {
 	const ends = rec ? K.among( G, mine, false ).map( ( t ) => K.elsewhere( G, t.tie, v.m ).length ) : [];
 	const most = K.strandsEach( ends, narrowFrame ? 5 : 9, narrowFrame ? 40 : 90 ), gap = narrowFrame ? 4.5 : 6;
 	const halfOf = ( text, px ) => Math.max( 34, String( text || '' ).length * px / 2 + 6 );   // a name's half width, roughly, px a letter
-	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( chip ? 20 : 0 ), rec ? wide( own.sub || '', FONT.sub ) / 2 + 6 : 0 );   // each mark's circle, and its name under it (as written), a box each
+	const own = sc.nodes.get( 'q' + v.m ), ownW = Math.max( 34, wide( own.label || '', FONT.own ) / 2 + 6 + ( chip ? 20 : 0 ), wide( own.sub || '', FONT.sub ) / 2 + 6 );   // each mark's circle, and its name under it (as written), a box each
 	const ownR = posterR + 4;
 	const marks = [ { k: 'q' + v.m, x1: S.x - ownR, x2: S.x + ownR, y1: S.y - ownR, y2: S.y + ownR },
 		{ k: 'q' + v.m, x1: S.x - ownW, x2: S.x + ownW, y1: nameRow.y1 - ( over ? 0 : 4 ), y2: nameRow.y2 } ];   // as tall as it is written
@@ -7054,10 +7056,14 @@ function drawPiece( g, d ) {
 	const y = d.below ? R + 17 + down( d.kind === 'subject' ? 17 : 13 ) : ( d.sub ? -R - 7 - tx( 14 ) : -R - 8 );
 	const said = s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label );
 	const name = s( 'a', { href: address( { m: d.piece } ), 'aria-label': 'Go to ' + c.name }, said );
-	if ( d.sub ) {
-		name.appendChild( s( 'text', { class: 'sub', x: d.sdx || 0, y: y + tx( 14 ), 'text-anchor': 'middle' }, d.sub ) );
+	const under = d.sub ? s( 'text', { class: 'sub', x: d.sdx || 0, y: y + tx( 14 ), 'text-anchor': 'middle' }, d.sub ) : null;
+	if ( under && !d.taped ) {
+		name.appendChild( under );
 	}
 	g.appendChild( name );
+	if ( under && d.taped ) {                                    // how its night was taped is on it: a way to all its taper wrote (pieceZoom)
+		g.appendChild( s( 'a', { class: 'taped', href: address( { m: d.piece, card: true } ), 'aria-label': d.sub.replace( / \u203a$/, '' ) + ': all its taper wrote' }, under ) );
+	}
 	if ( d.play ) {
 		g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( said, d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
 	} else if ( d.watch ) {                                      // no tape of it, and a video: watched here, over the graph
@@ -9721,10 +9727,45 @@ function pieceName( pc, cls ) {
  * time a show's card or closer look wants it, and by nobody who opens no show: graph.json carries only the one letter
  * the colour goes by (K.TAPED).
  */
-let TAPES = null;
+let TAPES = null, tapesHere = null;                                 // tapesHere: the words themselves, once they have come
 function tapesSaid() {
-	TAPES = TAPES || fetch( new URL( 'tapes.json', import.meta.url ) ).then( ( r ) => ( r.ok ? r.json() : {} ) ).catch( () => ( {} ) );
+	TAPES = TAPES || fetch( new URL( 'tapes.json', import.meta.url ) ).then( ( r ) => ( r.ok ? r.json() : {} ) ).catch( () => ( {} ) )
+		.then( ( all ) => ( tapesHere = all ) );
 	return TAPES;
+}
+/**
+ * How a night was taped, on the graph itself: the fullest way of saying it (K.tapedOnGraph) that goes on one line with
+ * the night, no wider than the show's name over it or 420px (215 on a phone, where the seats beside it have nowhere to
+ * move to), whichever is more, nor than the frame. The taper's name comes with tapes.json: a show drawn before it has
+ * the kind alone, and is drawn again when it lands. Pressed, it opens all its taper wrote (pieceZoom).
+ */
+function tapedUnder( pc, night, most ) {
+	if ( MINI || pc.kind !== 'show' ) {
+		return '';
+	}
+	if ( !tapesHere ) {
+		tapesSaid().then( () => {
+			if ( G && view && view.m === pc.id && showView( view ) && !PIC && !MINI ) {
+				show( true, true );
+			}
+		} );
+	}
+	return K.tapedOnGraph( G, pc, tapesHere ).map( ( say ) => say + ' \u203a' )
+		.find( ( say ) => wide( [ night, say ].filter( Boolean ).join( ' \u00b7 ' ), FONT.sub ) <= most ) || '';
+}
+/** And in a show's note, wherever it is on a graph, and its sheet under a finger: its tape's source and taper. */
+function tapeNote( pc ) {
+	if ( pc.kind !== 'show' ) {
+		return '';
+	}
+	tapesSaid();                                                   // the first note asked of a show has the kind, and those after it the words
+	const kind = K.tapedSays( G, pc ), best = K.tapesBest( G, pc ).find( ( m ) => tapeLines( ( tapesHere || {} )[ G.music[ m ].key ] ).length );
+	if ( best === undefined ) {
+		return kind;
+	}
+	const [ source, , taper ] = tapesHere[ G.music[ best ].key ], by = K.taperName( taper );
+	const words = [ source ? K.clip( source, 90 ) : '', by ? 'taper ' + by : '' ].filter( Boolean ).join( ' \u00b7 ' );
+	return !words ? kind : kind && G.music[ best ].taped ? kind + ': ' + words : 'taped with: ' + words;
 }
 const TAPE_WORDS = [ 'Taped with', 'Lineage', 'Taper', 'Transfer' ];
 
@@ -10769,7 +10810,7 @@ function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
 	const w = { kind: m.kind === 'show' ? 'a show' : K.isEra( m ) ? 'a lineup, by the band\'s page' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
-			stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
+			stonesLine( d.piece ), tapeNote( pc ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
 	if ( spreads( d ) ) {
 		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
@@ -10812,7 +10853,7 @@ function aPieceAmong( d ) {
 		w.lines.push( 'by way of ' + listNames( d.who ), web.length ? `shares pickers with ${ K.plural( web.length, 'other' ) } here` : '' );
 		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
 	}
-	w.lines.push( stonesLine( d.piece ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
+	w.lines.push( stonesLine( d.piece ), tapeNote( pc ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
 	w.acts.push( ...watchActs( m, c.name ) );                         // a video of it: watched here
 	w.acts.push( ...waysOut( pc ) );
 	return w;
@@ -11290,6 +11331,13 @@ svg.addEventListener( 'click', ( e ) => {
 		closeSheet();
 		hush();
 		cardTurn();
+		return;
+	}
+	if ( a && a.classList.contains( 'taped' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
+		e.preventDefault();                                          // how the night was taped, under its name: every tape of it, and all their tapers wrote
+		closeSheet();
+		hush();
+		pieceZoom( view.m );
 		return;
 	}
 	if ( a && a.classList.contains( 'watch' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
