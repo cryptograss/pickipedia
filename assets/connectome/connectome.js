@@ -1469,6 +1469,116 @@ function bandOver( g, members, a, b, at, lines = 1 ) {
 		h: tx( 17 ) + 9 + ( pair ? tx( BAND_LH ) : 0 ), m: of.m, ids: of.ids, of: of.of };
 }
 
+/**
+ * The same, for a band in a hop's rainbow (K.hopBands): smaller, as the names there are, and on the one line or the two
+ * that stand lower between the arcs. `stack( head )`: the rainbow with that name in it (K.hopStack), or null for no room.
+ * Returns { name, label, label2, w, tall, m, ids, of, got (the rainbow) }, or null.
+ */
+const CREW_MARK = 19, CREW_LH = 16;
+function crewSaid( crew, stack ) {
+	const name = crew.band.name, two = twoLines( name, FONT.piece, Infinity );
+	const ways = [ { label: name, label2: '', w: wide( name, FONT.piece ) + CREW_MARK, tall: tx( 15 ) } ]
+		.concat( two ? { label: two.a, label2: two.b, w: two.w + CREW_MARK, tall: tx( 15 + CREW_LH ) } : [] )
+		.map( ( x ) => Object.assign( x, { got: stack( x ) } ) ).filter( ( x ) => x.got );
+	const tops = ( x ) => x.got.heads[ x.got.heads.length - 1 ].top + ( x.label2 ? tx( 16 ) : 0 );      // two lines only where they save a row, near enough
+	const best = ways.sort( ( x, y ) => tops( x ) - tops( y ) )[ 0 ];
+	return best ? Object.assign( best, { name, m: crew.m, ids: crew.ids, of: crew.of } ) : null;
+}
+
+/**
+ * Whose bands stand in the rainbows of a way's hops: for each hop, those K.hopBands finds among the ones tied to both
+ * its ends. Nobody stands in two rainbows and no band is written twice on a way, so each goes to the hop where the
+ * most of it is, that hop's own two among them.
+ */
+function crewsOf( chain, between, gone = new Set() ) {
+	const out = between.map( () => [] ), taken = new Set( gone ), said = new Set();
+	for ( ;; ) {
+		let best = null;
+		between.forEach( ( list, k ) => {
+			for ( const c of K.hopBands( G, chain[ k ], chain[ k + 1 ], list.filter( ( m ) => !taken.has( m.id ) ) ) ) {
+				if ( !said.has( c.band.name ) && ( !best || c.ids.length > best.c.ids.length ) ) {
+					best = { k, c };
+				}
+			}
+		} );
+		if ( !best ) {
+			return out;
+		}
+		out[ best.k ].push( best.c );
+		said.add( best.c.band.name );
+		best.c.members.forEach( ( m ) => taken.add( m.id ) );
+	}
+}
+
+/** Such a band, set down on the hop from u to v (A to B): its ground, between two arcs, and its name. at: { x, y, foot, top, most } (K.hopGround). */
+function addCrew( sc, A, B, u, v, x, at ) {
+	const key = 'hb' + lineKey( u, v ) + '.' + x.m;
+	sc.lines.set( key, { a: 'p' + u, b: 'p' + v, stands: 'thread', role: 'ground', who: [], quiet: true, w: 1, o: 1, delay: 380, pin: [ false, false ],
+		pts: K.hopGround( A, B, at.foot, at.top, { a: x.ids.includes( u ), b: x.ids.includes( v ), most: at.most } ) } );
+	sc.pills.set( key, { stands: 'forkband', small: true, label: x.label, label2: x.label2, w: x.w, h: x.tall, x: at.x, y: at.y, o: 1, delay: 400, band: x.name, m: x.m, ids: x.ids, of: x.of } );
+	sc.banded = true;
+}
+
+/**
+ * The bands in a hop's rainbow where the hop runs more down the frame than across it (uprightWay, sideLens): names
+ * stand level beside their beads there, so a band is one bunch of arcs, its own one under another with its name over
+ * them, and the ground holds the lot. The same hop, left to right, has it in hopLenses.
+ *
+ * list: the hop's own, crews those of it that are bands (crewsOf); h, where the first arc goes; room, how far off the
+ * line anything may stand; cap, how many pickers at most; taken, the boxes of what is set down; span, as addNode's. On
+ * the first turn (skip 0) they are drawn on sc. Returns { list (theirs first, for the turns to go by), h (where the next
+ * arc may go), put (the ids of those drawn) }.
+ */
+function sideCrews( sc, A, B, u, v, list, crews, skip, h, room, cap, delay, taken = [], span = [ u, v ] ) {
+	const BUNCH = 13, sg = B.y > A.y ? 1 : -1, drop = Math.abs( B.y - A.y ), step = tx( 19 ), block = [], late = [];
+	const free = ( b ) => !taken.some( ( q ) => b.x1 < q.x2 && b.x2 > q.x1 && b.y1 < q.y2 && b.y2 > q.y1 );
+	const plan = ( c, mine, still, h0, two ) => {
+		const label = two ? two.a : c.band.name, w = ( two ? two.w : wide( label, FONT.piece ) ) + CREW_MARK, head = two ? 2 : 1, rows = mine.length + head;
+		const outer = h0 + ( mine.length - 1 ) * BUNCH, tAt = ( i ) => 0.5 + sg * ( i - ( rows - 1 ) / 2 ) * step / drop;      // the i-th line down the page
+		if ( rows * step > drop * 0.72 ) {
+			return null;
+		}
+		const past = ( i ) => K.onArc( A, B, outer, tAt( i ) );            // where a line's words begin: just past the bunch's outermost arc
+		const x0 = ( i ) => past( i ).x + sg * 9, names = mine.map( ( m, j ) => {
+			const said = cut( first( m.id ), FONT.bead, 150 * Math.max( 1, T / TEXT ) ), hh = h0 + j * BUNCH, t = tAt( j + head ), p = K.onArc( A, B, hh, t );
+			return { m, label: said, hh, t, p, x: x0( j + head ), w: wide( said, FONT.bead ) };
+		} );
+		const hx = sg * Math.max( ...Array.from( { length: head }, ( q, i ) => sg * x0( i ) ) ), hy = ( past( 0 ).y + past( head - 1 ).y ) / 2 - tx( 2 ), tall = tx( 15 + ( two ? CREW_LH : 0 ) );
+		const boxes = names.map( ( n ) => ( { x1: sg > 0 ? n.x - 2 : n.x - n.w - 2, y1: n.p.y - tx( 8 ), x2: sg > 0 ? n.x + n.w + 2 : n.x + 2, y2: n.p.y + tx( 5 ) } ) )
+			.concat( { x1: sg > 0 ? hx - 2 : hx - w - 2, y1: hy - tall / 2, x2: sg > 0 ? hx + w + 2 : hx + 2, y2: hy + tall / 2 } );
+		const corners = boxes.flatMap( ( b ) => [ [ b.x1, b.y1 ], [ b.x2, b.y1 ], [ b.x1, b.y2 ], [ b.x2, b.y2 ] ] ), len = Math.hypot( B.x - A.x, B.y - A.y );
+		const top = 8 + 1.04 * Math.max( ...corners.map( ( q ) => K.arcThrough( A, B, q[ 0 ], q[ 1 ] ) ) );
+		const most = 12 + 1.06 * Math.max( ...corners.map( ( q ) => ( ( q[ 0 ] - A.x ) * ( B.y - A.y ) - ( q[ 1 ] - A.y ) * ( B.x - A.x ) ) / len ) );
+		// (the ground is levelled off a little past the names, so it is they that want the room; the next arc out, all of `top`)
+		return most - 10 > room || top === Infinity || !boxes.every( free ) ? null : { names, boxes, says: { name: c.band.name, label, label2: two ? two.b : '', w, tall, m: c.m, ids: still.ids, of: still.of },
+			at: { x: hx + sg * w / 2, y: hy, foot: h0 - 8, top, most } };
+	};
+	let next = h;
+	for ( const c of crews ) {
+		for ( let n = Math.min( c.members.length, cap - block.length ), got = null; n >= 2 && !got; n-- ) {
+			const mine = c.members.slice( 0, n ), still = K.forkBand( G, { m: c.m, far: null }, mine.map( ( m ) => m.id ), [ u, v ] );
+			got = still ? plan( c, mine, still, next, null ) || plan( c, mine, still, next, twoLines( c.band.name, FONT.piece, Infinity ) ) : null;
+			if ( !got ) {
+				continue;
+			}
+			if ( !skip ) {
+				taken.push( ...got.boxes );
+				got.names.forEach( ( x, j ) => {
+					const at = delay + ( block.length + j ) * 25, leg = { o: 0.85, fine: true, role: 'leg', c: x.m.id, delay: at + 30 };
+					addNode( sc, x.m.id, x.p, 'dot', { tight: true, r: 4, delay: at, o: 1, label: x.label, span, at: { x: x.x - x.p.x, y: 3.5, anchor: sg > 0 ? 'start' : 'end' } } );
+					addLine( sc, u, x.m.id, x.m.ta, Object.assign( { bow: K.arcBow( A, B, x.hh, 0, x.t ) }, leg ) );
+					addLine( sc, x.m.id, v, x.m.tb, Object.assign( { bow: K.arcBow( A, B, x.hh, x.t, 1 ) }, leg ) );
+				} );
+				addCrew( sc, A, B, u, v, got.says, got.at );
+			}
+			block.push( ...mine );
+			late.push( ...c.members.slice( n ) );
+			next = got.at.top + 14;
+		}
+	}
+	return { list: block.length ? block.concat( list.filter( ( m ) => !block.includes( m ) && !late.includes( m ) ), late ) : list, h: skip ? h : next, put: skip ? [] : block.map( ( m ) => m.id ) };
+}
+
 function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 	const { W, H } = frame();
 	const sc = newScene();
@@ -1987,13 +2097,48 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 	// between its own bead and the next one out, and a sloping way's rainbow goes off it at a lean.
 	const lean = lay.rooms ? Math.max( 0.6, Math.abs( lay.B.x - lay.A.x ) / ( Math.hypot( lay.B.x - lay.A.x, lay.B.y - lay.A.y ) || 1 ) ) : 1;
 	const big = roomy( W, H ), wd = Math.max( 1, T / TEXT ), lens = ( A, B, n, room ) => K.hopLens( A, B, n, room, Math.round( 10 * big ), 30 * wd, 26 * wd / lean, 30 * wd / lean );
-	const hops = between.map( ( list, k ) => {
+	const free = ( box ) => box.x1 >= 4 && box.x2 <= W - 4 && !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+	const used = lay.used || new Set(), crews = crewsOf( chain, between, used );
+	const hops = between.map( ( all, k ) => {
 		const tm = ( ts[ k ] + ts[ k + 1 ] ) / 2;
 		const room = lay.rooms ? lay.rooms[ k ] : Math.min( lay.A.y - top - 16, 250 * big, ...outer.map( ( oh ) => 4 * oh * tm * ( 1 - tm ) - 40 ) );
 		const A = K.onArc( lay.A, lay.B, st0.h, ts[ k ] ), B = K.onArc( lay.A, lay.B, st0.h, ts[ k + 1 ] );
-		return { u: chain[ k ], v: chain[ k + 1 ], A, B, room, list: fromSkip( list, skips[ k ] || 0 ), most: lens( A, B, list.length, room ).length, picks: [] };
+		const hp = { u: chain[ k ], v: chain[ k + 1 ], A, B, room, picks: [], heads: [] };
+		// A band among them has its place first, next to the line and next to each other, its name past the outermost
+		// of them (Justin, #connectome, 28 Dec 2026, 21:14Z: "why doesn't it appear in rainbow hops?"): as many of
+		// it as have room, while they are the band still (K.forkBand). Those who had none come round last of all.
+		const stack = ( n, heads ) => K.hopStack( A, B, n, room, heads, { first: 30 * wd, least: 26 * wd / lean, most: 30 * wd / lean } );
+		const block = [], late = [], cap = Math.round( 10 * big );
+		for ( const c of crews[ k ] ) {
+			for ( let n = Math.min( c.members.length, cap - block.length ); n >= 2; n-- ) {
+				const mine = c.members.slice( 0, n ), still = K.forkBand( G, { m: c.m, far: null }, mine.map( ( m ) => m.id ), [ hp.u, hp.v ] );
+				const span = { from: block.length, to: block.length + n - 1 };
+				const said = still && crewSaid( Object.assign( {}, c, still ), ( x ) => stack( block.length + n, hp.heads.concat( Object.assign( {}, x, span ) ) ) );
+				const at = said ? said.got.heads[ hp.heads.length ] : null;
+				if ( at && free( { x1: at.x - said.w / 2 - 2, y1: at.y - said.tall / 2, x2: at.x + said.w / 2 + 2, y2: at.y + said.tall / 2 } ) ) {
+					hp.heads.push( Object.assign( said, span ) );
+					block.push( ...mine );
+					late.push( ...c.members.slice( n ) );
+					break;
+				}
+			}
+		}
+		const list = block.length ? block.concat( all.filter( ( m ) => !block.includes( m ) && !late.includes( m ) ), late ) : all;
+		if ( skips[ k ] ) {
+			hp.heads = [];                                           // another turn begins past the bands
+		}
+		let rows = lens( A, B, list.length, room ).length;
+		if ( hp.heads.length ) {
+			rows = Math.min( cap, list.length );
+			while ( rows > block.length && !stack( rows, hp.heads ) ) {
+				rows--;
+			}
+			hp.stack = ( n ) => stack( n, hp.heads );
+			block.forEach( ( m ) => used.add( m.id ) );
+			hp.picks.push( ...block );
+		}
+		return Object.assign( hp, { list: fromSkip( list, skips[ k ] || 0 ), most: rows } );
 	} );
-	const used = lay.used || new Set();
 	for ( let more = true; more; ) {                               // each hop one in turn, its loudest left first
 		more = false;
 		for ( const hp of hops ) {
@@ -2005,9 +2150,17 @@ function hopLenses( sc, lay, chain, between, W, H, top, bottom, skips = [] ) {
 			}
 		}
 	}
-	const free = ( box ) => box.x1 >= 4 && box.x2 <= W - 4 && !lay.taken.some( ( q ) => box.x1 < q.x2 && box.x2 > q.x1 && box.y1 < q.y2 && box.y2 > q.y1 );
+	hops.forEach( ( hp ) => {                                       // the bands' names before any picker's, on whichever hop
+		const got = hp.stack ? hp.stack( hp.picks.length ) : null;
+		hp.spots = got ? got.spots : lens( hp.A, hp.B, hp.picks.length, hp.room );
+		( got ? got.heads : [] ).forEach( ( at, i ) => {
+			const x = hp.heads[ i ];
+			lay.taken.push( { x1: at.x - x.w / 2 - 2, y1: at.y - x.tall / 2, x2: at.x + x.w / 2 + 2, y2: at.y + x.tall / 2 } );
+			addCrew( sc, hp.A, hp.B, hp.u, hp.v, x, at );
+		} );
+	} );
 	hops.forEach( ( hp, k ) => {
-		const spots = lens( hp.A, hp.B, hp.picks.length, hp.room );
+		const spots = hp.spots;
 		spots.forEach( ( p ) => lay.taken.push( { x1: p.x - 6, y1: p.y - 5, x2: p.x + 6, y2: p.y + 5 } ) );     // every bead first: no name is set down on one
 		hp.picks.slice( 0, spots.length ).forEach( ( m, i ) => {
 			// their name over them: the whole of it where that is clear, else the longest shorter one their page gives that is
@@ -2283,12 +2436,20 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 	// over a line, and the next bunch starts past the longest of these names.
 	const BUNCH = 13, fixed = new Set( seen ), per = [];              // per: for each hop, how many set down, and of how many (othersButton)
 	let round = 0, left = 0;
+	// (HOPS: a hop's rainbow is a knob; those tied to both of a pair with a line of their own are the view itself)
+	const wholes = hops.map( ( hp ) => ( one && way.fan ? way.fan : ( HOPS || one ? K.mutuals( G, hp.u, hp.v ) : [] ) ).filter( ( m ) => !fixed.has( m.id ) ) );
+	// The bands among them first, on whichever hop, nearest the line and to its right (sideCrews).
+	const crews = crewsOf( c, wholes );
+	hops.forEach( ( hp, k ) => {
+		hp.first0 = Math.max( 30, hp.half + 18 );
+		hp.most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
+		hp.crew = sideCrews( sc, hp.A, hp.B, hp.u, hp.v, wholes[ k ], crews[ k ], ( opts.skips || [] )[ k ] || 0, hp.first0, x0 + cw - X - 10, hp.most, 380 + k * 40, [], one ? null : [ hp.u, hp.v ] );
+		hp.crew.put.forEach( ( id ) => seen.add( id ) );
+	} );
 	for ( const hp of hops ) {
 		// another turn begins further into the hop's own list; whoever an earlier hop set down this turn is passed over
-		// (HOPS: a hop's rainbow is a knob; those tied to both of a pair with a line of their own are the view itself)
-		const whole = ( one && way.fan ? way.fan : ( HOPS || one ? K.mutuals( G, hp.u, hp.v ) : [] ) ).filter( ( m ) => !fixed.has( m.id ) );
-		const turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
-		const first0 = Math.max( 30, hp.half + 18 ), most = Math.round( ( one ? ( both ? 30 : 12 ) : ( both ? 12 : 8 ) ) * big );
+		const whole = hp.crew.list, turnedList = fromSkip( whole, ( opts.skips || [] )[ hp.k ] || 0 ), list = turnedList.filter( ( m ) => !seen.has( m.id ) );
+		const first0 = hp.first0, most = hp.most;
 		// a bunch's heights: one for every 90 of a long hop, up to eight (8 * wd), the middle ones first. Where the words are bigger
 		// than a screen's (a picture; the wheel far out) the frame was asked to hold more: one for every 90 / wd, and
 		// never more than one for every tx( 24 ), which keeps a name clear of the next (Justin, #connectome, 4 Dec 2026, 18:30Z: "for picture
@@ -2297,9 +2458,9 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 		const high = Math.min( Math.round( 8 * wd ), Math.floor( hp.len / Math.max( tx( 24 ), 90 / wd ) ) );
 		const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
 			( hp.len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( hp.len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
-		const sides = [ { sg: 1, h: first0, room: x0 + cw - X - 10, on: true },
+		const sides = [ { sg: 1, h: hp.crew.h, room: x0 + cw - X - 10, on: true },
 			{ sg: -1, h: first0, room: Math.min( leftRoom - 4, hp.len * ( one ? 0.8 : 0.5 ) ), on: both && !walled } ];
-		let put = 0, turn = 0, rest = list.slice();
+		let put = hp.crew.put.length, turn = 0, rest = list.slice();
 		while ( rest.length && put < most && sides.some( ( sd ) => sd.on ) ) {
 			const sd = sides[ turn % 2 ].on ? sides[ turn % 2 ] : sides[ ( turn + 1 ) % 2 ];
 			turn++;
@@ -2317,7 +2478,7 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 				// name whole, so the loudest are not passed over for want of the widest place; else the roomiest, cut to it.)
 				const outer = sd.h + ( tries - 1 ) * BUNCH, free = ( tries === 1 ? [ 0.5 ] : ts.slice( 0, tries ) ).map( ( t ) => ( { t, room: sd.room - outer * fAt( t ) - 12 } ) );
 				const got = [];
-				for ( const m of ( sd.sg > 0 || outer <= sd.room * 0.75 ? rest : [] ) ) {
+				for ( const m of ( outer <= sd.room * ( sd.sg > 0 ? 1 : 0.75 ) ? rest : [] ) ) {      // (past a band's name an arc may run off the frame where its own name wouldn't)
 					if ( !free.length ) {
 						break;
 					}
@@ -2358,7 +2519,7 @@ function uprightWayAt( sc, way, x0, cw, H, opts ) {
 			sd.h = outer + Math.max( ...bunch.map( ( x ) => ( x.w + 21 ) / fAt( x.t ) ) );
 		}
 		round += put;
-		left += list.length - put;
+		left += list.length + hp.crew.put.length - put;
 		let on = 0;
 		while ( on < turnedList.length && seen.has( turnedList[ on ].id ) ) {
 			on++;                                                    // in sight, down to the first who is not
@@ -2565,8 +2726,12 @@ function setDown( sc, sub, i, dy, one ) {
 	for ( const [ k, d ] of sub.lines ) {
 		d.a = named.get( d.a ) || d.a;
 		d.b = named.get( d.b ) || d.b;
+		if ( d.pts && dy ) {
+			d.pts = d.pts.map( ( p ) => ( { x: p.x, y: p.y + dy } ) );
+		}
 		sc.lines.set( sc.lines.has( k ) ? k + '~' + i : k, d );
 	}
+	sc.banded = sc.banded || sub.banded;
 	for ( const [ k, d ] of sub.pills ) {
 		d.y += dy;
 		sc.pills.set( sc.pills.has( k ) ? k + '~' + i : k, d );
@@ -2650,9 +2815,11 @@ function hubRoomAs( rows, hub, W, H, up ) {
  * (BUNCH apart), their beads at different heights, each named just past the outermost of the bunch; the next bunch
  * starts past the longest of those names. From A to B with the rainbow on the left of that way; `half`, how far what
  * the hop says reaches off its line; `room`, how far off the line the last name may end; `used`, whoever has a place
- * already; `taken`, the boxes of what is set down, which no name here is written on. Returns how many were set down.
+ * already; `taken`, the boxes of what is set down, which no name here is written on; `crews`, the bands in the list, which
+ * go first (sideCrews); `hold`, whoever another hop's band is keeping; `skip`, how far into the list this turn begins.
+ * Returns how many were set down.
  */
-function sideLens( sc, A, B, u, v, list, half, room, most, used, delay0, taken ) {
+function sideLens( sc, A, B, u, v, whole, half, room, most, used, delay0, taken, skip = 0, crews = [], hold = new Set() ) {
 	const free = ( b ) => !taken.some( ( q ) => b.x1 < q.x2 && b.x2 > q.x1 && b.y1 < q.y2 && b.y2 > q.y1 );
 	const len = Math.hypot( B.x - A.x, B.y - A.y ) || 1, lean = Math.max( 0.6, Math.abs( B.y - A.y ) / len ), fAt = ( t ) => 4 * t * ( 1 - t );
 	const wd = Math.max( 1, T / TEXT ), nameW = wd * 150, BUNCH = 13, sg = B.y > A.y ? 1 : -1;      // the left of a way down the frame is its right on the page
@@ -2660,14 +2827,17 @@ function sideLens( sc, A, B, u, v, list, half, room, most, used, delay0, taken )
 	const ts = high >= 4 ? Array.from( { length: high }, ( x, i ) => 0.24 + 0.52 * i / ( high - 1 ) ).sort( ( p, q ) => Math.abs( p - 0.5 ) - Math.abs( q - 0.5 ) ) :
 		( len >= 420 ? [ 0.5, 0.33, 0.67 ] : ( len >= 150 ? [ 0.39, 0.61 ] : [ 0.5 ] ) );
 	const said = ( label ) => label.indexOf( '…' ) < 0 || label.indexOf( '…' ) >= 12;
-	let h = Math.max( 30, half + 18 ), put = 0, rest = list.filter( ( m ) => !used.has( m.id ) );
+	const crew = sideCrews( sc, A, B, u, v, whole, crews, skip, Math.max( 30, half + 18 ), room, most, delay0, taken );
+	crew.put.forEach( ( id ) => used.add( id ) );
+	crews.forEach( ( c ) => c.members.forEach( ( m ) => hold.delete( m.id ) ) );
+	let h = crew.h, put = crew.put.length, rest = fromSkip( crew.list, skip ).filter( ( m ) => !used.has( m.id ) && !hold.has( m.id ) );
 	while ( rest.length && put < most ) {
 		let bunch = [];
 		const cap = Math.min( ts.length, most - put, rest.length );
 		for ( let tries = cap; tries >= 1 && bunch.length < tries; tries-- ) {
 			const outer = h + ( tries - 1 ) * BUNCH, free = ( tries === 1 ? [ 0.5 ] : ts.slice( 0, tries ) ).map( ( t ) => ( { t, room: room - outer * fAt( t ) / lean - 12 } ) );
 			const got = [];
-			for ( const m of rest ) {
+			for ( const m of ( crew.put.length && outer > room ? [] : rest ) ) {      // (nor an arc past a band's name, off into the next arm's room)
 				if ( !free.length ) {
 					break;
 				}
@@ -2818,9 +2988,9 @@ function hubWays( sc, rows, hub, geo, W, H, skips ) {
 			return Math.min( side, past );
 		} );
 		if ( w.steep ) {
+			const crews = crewsOf( w.chain, between, used ), hold = new Set( crews.flat().flatMap( ( c ) => c.members.map( ( m ) => m.id ) ) );
 			between.forEach( ( list, k ) => {
-				const turned = fromSkip( list, skips[ at + k ] || 0 );
-				const put = sideLens( w.sub, pt( A, B, k / w.L ), pt( A, B, ( k + 1 ) / w.L ), w.chain[ k ], w.chain[ k + 1 ], turned, w.halves[ k ] || 0, rooms[ k ], Math.round( 10 * big ), used, 420 + k * 40, taken );
+				const put = sideLens( w.sub, pt( A, B, k / w.L ), pt( A, B, ( k + 1 ) / w.L ), w.chain[ k ], w.chain[ k + 1 ], list, w.halves[ k ] || 0, rooms[ k ], Math.round( 10 * big ), used, 420 + k * 40, taken, skips[ at + k ] || 0, crews[ k ], hold );
 				per.push( { put, of: list.length } );
 			} );
 		} else {
@@ -5821,13 +5991,13 @@ function bandLenses( sc, hops, at, taken, drawn, W, H, inSight, skips = [] ) {
 			return;
 		}
 		// (each tie the right way round: to the hop's end the rainbow is read from, and to the other)
-		const turned = fromSkip( K.mutuals( G, s.u, s.v ).filter( ( m ) => list.some( ( x ) => x.id === m.id ) ), skips[ k ] || 0 );
+		const mine = K.mutuals( G, s.u, s.v ).filter( ( m ) => list.some( ( x ) => x.id === m.id ) );
 		if ( steep ) {
-			per.push( { put: sideLens( sc, s.A, s.B, s.u, s.v, turned, s.h0 - 18, s.room + 110, most, used, 420 + k * 40, taken ), of: list.length } );
+			per.push( { put: sideLens( sc, s.A, s.B, s.u, s.v, mine, s.h0 - 18, s.room + 110, most, used, 420 + k * 40, taken, skips[ k ] || 0, crewsOf( [ s.u, s.v ], [ mine ], used )[ 0 ] ), of: list.length } );
 		} else {
 			const n = { x: ( s.B.y - s.A.y ) / len, y: -( s.B.x - s.A.x ) / len };      // which way off the hop the rainbow stands
 			const lay = { A: s.A, B: s.B, strands: [ { h: 0, marks: [] } ], taken, used, rooms: [ s.room ], under: n.y > 0.3 };
-			per.push( ...hopLenses( sc, lay, [ s.u, s.v ], [ turned ], W, H, 0, 0, [ 0 ] ).per.map( ( x ) => Object.assign( x, { of: list.length } ) ) );
+			per.push( ...hopLenses( sc, lay, [ s.u, s.v ], [ mine ], W, H, 0, 0, [ skips[ k ] || 0 ] ).per.map( ( x ) => Object.assign( x, { of: list.length } ) ) );
 		}
 	} );
 	return { round: used.size, per };
@@ -7140,17 +7310,20 @@ const draw = {
 		}
 		if ( d.stands === 'forkband' ) {                             // a fork that is a band: its name, by the band's own mark (bandOver)
 			g.textContent = '';
-			g.setAttribute( 'class', 'pill forkband' );
+			g.setAttribute( 'class', 'pill forkband' + ( d.small ? ' small' : '' ) );
 			g.setAttribute( 'aria-label', d.band + ', a band' );
 			layers.pills.appendChild( g );
-			const up = d.label2 ? tx( BAND_LH / 2 ) : 0;               // two lines: the first moves up by half of one, the second goes under
-			g.appendChild( s( 'rect', { class: 'reach', x: -d.w / 2 - 4, y: ( coarse ? -24 : -tx( 12 ) ) - up, width: d.w + 8, height: ( coarse ? 38 : tx( 21 ) ) + 2 * up } ) );
+			// (small: in a hop's rainbow, where the names are smaller and the next one is a row away: crewSaid)
+			const up = d.label2 ? tx( ( d.small ? CREW_LH : BAND_LH ) / 2 ) : 0;               // two lines: the first moves up by half of one, the second goes under
+			const foot = tx( d.small ? 4.6 : 6 ), left = -d.w / 2 + ( d.small ? CREW_MARK : BAND_MARK );
+			const [ y0, high ] = d.small ? ( coarse ? [ -14, 28 ] : [ -tx( 9 ), tx( 18 ) ] ) : ( coarse ? [ -24, 38 ] : [ -tx( 12 ), tx( 21 ) ] );
+			g.appendChild( s( 'rect', { class: 'reach', x: -d.w / 2 - 4, y: y0 - up, width: d.w + 8, height: high + 2 * up } ) );
 			const mark = glyph( 'era' );
-			mark.setAttribute( 'transform', `translate(${ -d.w / 2 + 9 } ${ -up }) scale(1.15)` );
+			mark.setAttribute( 'transform', `translate(${ -d.w / 2 + ( d.small ? 7 : 9 ) } ${ -up }) scale(${ d.small ? 0.95 : 1.15 })` );
 			g.appendChild( mark );
-			g.appendChild( s( 'text', { x: -d.w / 2 + BAND_MARK, y: tx( 6 ) - up }, d.label ) );
+			g.appendChild( s( 'text', { x: left, y: foot - up }, d.label ) );
 			if ( d.label2 ) {
-				g.appendChild( s( 'text', { x: -d.w / 2 + BAND_MARK, y: tx( 6 ) + up }, d.label2 ) );
+				g.appendChild( s( 'text', { x: left, y: foot + up }, d.label2 ) );
 			}
 			return;
 		}

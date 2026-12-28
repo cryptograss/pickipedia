@@ -1688,6 +1688,68 @@ export function forkBand( G, group, ids, ends ) {
 }
 
 /**
+ * The bands among those tied to both ends of a hop (Justin, #connectome, 28 Dec 2026, 21:14Z, of Shay Morgan to
+ * Christian Ward: "why doesn't it appear in rainbow hops? Consider this graph - it has all of The Travelin' McCourys
+ * together, and it stems from one of their shows, but it doesn't show the band fork").
+ *
+ * list: the hop's mutuals( G, u, v ), in any order. A band is here by forkBand's own rule and no looser one: those of
+ * `list` who were on one show or record of the band's with one end of the hop, by whichever piece the most of them
+ * were. The band the most of whom are here comes first, the ends among them; of two as many, the one whose piece comes
+ * first (standing()). Nobody is counted in two.
+ *
+ * Returns [{ band, m, ids, of (as forkBand has them), members (theirs in `list`, in its order) }]. Pure.
+ */
+export function hopBands( G, u, v, list ) {
+	const by = new Map();                                        // a piece billed to a band with a page: who of the list were on it with an end
+	for ( const x of ( G.bands || [] ).length ? list : [] ) {
+		for ( const t of [ x.ta, x.tb ] ) {
+			for ( const e of t.ev ) {
+				if ( !by.has( e.m ) ) {
+					by.set( e.m, new Set() );
+				}
+				by.get( e.m ).add( x );
+			}
+		}
+	}
+	const billed = [ ...by ].filter( ( [ m, on ] ) => on.size > 1 && billedBand( G, m ) );
+	const out = [], taken = new Set();
+	for ( ;; ) {
+		let best = null;
+		for ( const [ m, on ] of billed ) {
+			const roster = new Set( bandMembers( G, billedBand( G, m ) ).map( ( x ) => x.id ) );
+			const members = list.filter( ( x ) => on.has( x ) && roster.has( x.id ) && !taken.has( x.id ) );
+			if ( members.length < 2 || ( best && members.length < best.members.length - 2 ) ) {
+				continue;
+			}
+			const got = forkBand( G, { m, far: null }, members.map( ( x ) => x.id ), [ u, v ] );
+			const rank = got && !out.some( ( o ) => o.band === got.band ) ? standing( G.music[ m ], STAGE ) : 0;
+			if ( rank && ( !best || got.ids.length > best.ids.length || ( got.ids.length === best.ids.length && rank > best.rank ) ) ) {
+				best = Object.assign( got, { members, rank } );
+			}
+		}
+		if ( !best ) {
+			return out;
+		}
+		best.members.forEach( ( x ) => taken.add( x.id ) );
+		out.push( best );
+	}
+}
+
+/** The band with a verified page that a show or a record is billed to (bandPage), or one of its acts is; null for none. Asked once of each piece. */
+const BILLED = new WeakMap();
+function billedBand( G, m ) {
+	if ( !BILLED.has( G ) ) {
+		BILLED.set( G, new Map() );
+	}
+	const known = BILLED.get( G );
+	if ( !known.has( m ) ) {
+		const piece = G.music[ m ];
+		known.set( m, !piece || isEra( piece ) ? null : [ piece.artist, ...actsOf( G, m ).map( ( a ) => a.title ) ].map( ( name ) => bandPage( G, name ) ).find( Boolean ) || null );
+	}
+	return known.get( m );
+}
+
+/**
  * The web among some pickers: every tie between two of them who have played together (or, with loose, who share
  * a record), each once, in the order the pickers were given. Round one picker these are the far legs of the
  * two-hop ways from them to their own company: who of the company have played with each other.
@@ -3982,6 +4044,13 @@ export function onArc( A, B, h, t ) {
 	return { x: A.x + dx * t + ( dy / len ) * k, y: A.y + dy * t - ( dx / len ) * k };
 }
 
+/** How high, at its middle, the arc from A to B through a point (x, y) stands: anything under a higher one is clear of it. Infinity hard by an end. */
+export function arcThrough( A, B, x, y ) {
+	const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot( dx, dy ) || 1;
+	const t = ( ( x - A.x ) * dx + ( y - A.y ) * dy ) / ( len * len ), off = ( ( x - A.x ) * dy - ( y - A.y ) * dx ) / len;
+	return t < 0.04 || t > 0.96 ? Infinity : off / ( 4 * t * ( 1 - t ) );
+}
+
 /** That arc's stretch from t1 to t2, as a line's bow: how far its curve is pulled from the middle of the straight line between its ends. */
 export function arcBow( A, B, h, t1, t2 ) {
 	const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot( dx, dy ) || 1, k = 2 * h * ( t2 - t1 ) * ( t2 - t1 );
@@ -4015,6 +4084,69 @@ export function hopLens( A, B, n, room, most = 10, FIRST = 30, LEAST = 26, MOST 
 		out.push( Object.assign( { h, t, row }, onArc( A, B, h, t ) ) );
 	}
 	return out;
+}
+
+/**
+ * That rainbow with a band's name in it (hopBands): the band's own are next to each other in it, the name is written
+ * past the outermost of them, where a picker's own name is, and the next picker out stands clear of it.
+ *
+ * n: how many pickers. heads: the names, [{ from, to (the first and the last of the rainbow's pickers who are that
+ * band's), w, tall (how wide and how high the name is written) }], from the line outward. past: how far from its own
+ * bead a picker's name ends. first, least, most: hopLens' FIRST, LEAST and MOST.
+ *
+ * Returns { spots (as hopLens gives them), heads: [{ x, y (the middle of the name), foot, top (the arcs that its ground
+ * lies between) and most (how far off the hop it goes: K.hopGround) }] }, or null where `room` won't hold them all, or the hop is too short for a name so
+ * wide to lie between two arcs. The rainbow stands over the line where the way from A to B has its left upward, and
+ * hangs under it where not: either way a name is level, on the side of its bead away from the line. Pure.
+ */
+export function hopStack( A, B, n, room, heads, { first = 30, least = 26, most = 30, past = 21 } = {} ) {
+	const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot( dx, dy ) || 1, out = { x: dy / len, y: -dx / len };
+	const M = { x: ( A.x + B.x ) / 2, y: ( A.y + B.y ) / 2 }, way = out.y > 0 ? 1 : -1;
+	const set = ( step ) => {
+		const spots = [], put = [];
+		let h = first, over = 0, reach = 0;
+		for ( let row = 0; row < n; row++ ) {
+			if ( row ) {
+				h = over ? Math.max( h + step, over + 4 ) : h + step;
+			}
+			spots.push( Object.assign( { h, t: 0.5, row }, onArc( A, B, h, 0.5 ) ) );
+			reach = h;
+			over = 0;
+			const i = heads.findIndex( ( x ) => x.to === row );
+			if ( i >= 0 && spots[ heads[ i ].from ] ) {
+				const hd = heads[ i ], y = spots[ row ].y + way * ( past + hd.tall / 2 ), x = M.x + out.x * ( y - M.y ) / ( out.y || way );
+				over = 8 + 1.04 * Math.max( ...[ -1, 1 ].flatMap( ( sx ) => [ -1, 1 ].map( ( sy ) => arcThrough( A, B, x + sx * hd.w / 2, y + sy * hd.tall / 2 ) ) ) );
+				put[ i ] = { x, y, foot: spots[ hd.from ].h - 8, top: over, most: 12 + 1.06 * ( ( x - M.x ) * out.x + ( y - M.y ) * out.y + Math.abs( out.x ) * hd.w / 2 + Math.abs( out.y ) * hd.tall / 2 ) };
+				reach = over - 17;                               // nobody's name stands past it: it may go as far out as a last picker's name does
+			}
+		}
+		return { spots, heads: put, reach };
+	};
+	for ( let step = most; step >= least - 1e-9; step -= Math.max( 0.5, ( most - least ) / 8 ) ) {
+		const got = set( step );
+		if ( got.reach <= room ) {
+			return { spots: got.spots, heads: got.heads };
+		}
+	}
+	return null;
+}
+
+/**
+ * The ground of a band in a hop's rainbow, as the points round it: between two arcs, `foot` and `top` (hopStack), from
+ * the one end of the hop to the other where both are in the band. An end who isn't in it (a, b) is left outside: the
+ * ground begins a little way off them, round, from the arc halfway between its two. most: how far off the straight line
+ * between the ends it goes at all: past that, the arc is levelled off (a hop down the frame, whose arcs run far out past
+ * the names). Pure.
+ */
+export function hopGround( A, B, foot, top, { a = false, b = false, off = 0.12, round = 0.2, most = Infinity } = {} ) {
+	const mid = ( foot + top ) / 2, t1 = a ? 0 : off, t2 = b ? 1 : 1 - off, n = 48;
+	const edge = ( h ) => Array.from( { length: n + 1 }, ( x, i ) => {
+		const t = t1 + ( t2 - t1 ) * i / n, near = Math.min( a ? 1 : ( t - t1 ) / round, b ? 1 : ( t2 - t ) / round, 1 );
+		const hh = mid + ( h - mid ) * Math.sqrt( Math.max( 0, 1 - ( 1 - near ) * ( 1 - near ) ) );      // round at an end that stops short
+		const f = 4 * t * ( 1 - t ), far = hh * f;
+		return onArc( A, B, h === top && far > 0 && most < Infinity ? hh / Math.pow( 1 + Math.pow( far / most, 12 ), 1 / 12 ) : hh, t );
+	} );
+	return edge( top ).concat( edge( foot ).reverse() );
 }
 
 /**

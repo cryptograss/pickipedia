@@ -2277,6 +2277,70 @@ test( 'a band\'s name over its fork: room of its own over the first picker, and 
 	assert.ok( bare.top < bare.rows[ 0 ].y - 16 );
 } );
 
+test( 'the bands among those tied to both ends of a hop: by a fork\'s rule, the most of whom are here first', () => {
+	// Justin, #connectome, 28 Dec 2026, 21:14Z, of Shay Morgan to Christian Ward: "why doesn't it appear in rainbow hops?"
+	const all = FORKBAND( ROSTER( [ 0, 1, 2, 3, 4, 5 ] ) ), list = K.mutuals( all, 0, 1 );
+	const [ got, ...more ] = K.hopBands( all, 0, 1, list );
+	assert.equal( more.length, 0 );
+	assert.equal( got.band.name, 'The Mountain Boys' );
+	assert.equal( got.m, 0 );
+	assert.deepEqual( got.members, list );                             // the list's own entries, in its order
+	assert.deepEqual( [ ...got.ids ].sort(), [ 0, 1, 2, 3, 4, 5 ] );
+	// one end a guest that night: the band is there all the same, without them
+	const guest = FORKBAND( ROSTER( [ 1, 2, 3, 4, 5 ] ) );
+	assert.deepEqual( [ ...K.hopBands( guest, 0, 1, K.mutuals( guest, 0, 1 ) )[ 0 ].ids ].sort(), [ 1, 2, 3, 4, 5 ] );
+	// a guest among those between is none of theirs
+	const four = FORKBAND( ROSTER( [ 0, 1, 2, 3 ] ) );
+	assert.deepEqual( K.hopBands( four, 0, 1, K.mutuals( four, 0, 1 ) )[ 0 ].members.map( ( x ) => x.id ).sort(), [ 2, 3 ] );
+	// too few of it left in the list, no page, nobody: none
+	assert.deepEqual( K.hopBands( all, 0, 1, list.slice( 0, 1 ) ), [] );
+	const none = FORKBAND( [] );
+	assert.deepEqual( K.hopBands( none, 0, 1, K.mutuals( none, 0, 1 ) ), [] );
+	assert.deepEqual( K.hopBands( all, 0, 1, [] ), [] );
+	// two bands on one hop, and nobody in both: Bass is on both pages, and stands with the band more of whom are here
+	const night = [ 0, 1, 2, 3, 4, 5, 6, 7 ], ties = night.flatMap( ( i ) => night.filter( ( j ) => j > i ).map( ( j ) => [ i, j, [ [ 0, 2, 1, [] ], [ 1, 2, 1, [] ] ] ] ) );
+	const two = K.build( { v: 1, built: '', month: '', featured: [], people: night.map( ( i ) => [ 'P' + i, 0, '' ] ), ties, songs: {}, plays: {}, cast: [ night.map( ( p ) => [ p, '' ] ), night.map( ( p ) => [ p, '' ] ) ],
+		music: [ [ 'lma:a', 'show', 'Band A', '2025-01-01', 'A', 2, '', '' ], [ 'lma:b', 'show', 'Band B', '2025-02-01', 'B', 2, '', '' ] ],
+		bands: [ [ 'Band A', '', -1, '', [], [ 2, 3, 4 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ], [ 'Band B', '', -1, '', [], [ 3, 5, 6, 7 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ] ] } );
+	assert.deepEqual( K.hopBands( two, 0, 1, K.mutuals( two, 0, 1 ) ).map( ( x ) => [ x.band.name, x.members.map( ( m ) => m.id ).sort() ] ), [ [ 'Band B', [ 3, 5, 6, 7 ] ] ] );      // A's other two are no band of three
+	const three = K.build( Object.assign( {}, { v: 1, built: '', month: '', featured: [], people: night.map( ( i ) => [ 'P' + i, 0, '' ] ), ties, songs: {}, plays: {}, cast: [ night.map( ( p ) => [ p, '' ] ), night.map( ( p ) => [ p, '' ] ) ],
+		music: [ [ 'lma:a', 'show', 'Band A', '2025-01-01', 'A', 2, '', '' ], [ 'lma:b', 'show', 'Band B', '2025-02-01', 'B', 2, '', '' ] ],
+		bands: [ [ 'Band A', '', -1, '', [], [ 0, 2, 4 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ], [ 'Band B', '', -1, '', [], [ 3, 5, 6, 7 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ] ] } ) );
+	assert.deepEqual( K.hopBands( three, 0, 1, K.mutuals( three, 0, 1 ) ).map( ( x ) => x.band.name ), [ 'Band B', 'Band A' ] );
+} );
+
+test( 'a band\'s name in a hop\'s rainbow: past its own pickers, under the next one\'s arc, and the ground holds them and no one else', () => {
+	const inside = ( pts, p ) => pts.reduce( ( on, q, i ) => { const o = pts[ ( i || pts.length ) - 1 ]; return ( q.y > p.y ) !== ( o.y > p.y ) && p.x < ( o.x - q.x ) * ( p.y - q.y ) / ( o.y - q.y ) + q.x ? !on : on; }, false );
+	const head = { from: 0, to: 3, w: 190, tall: 19 };
+	// over a level hop, over one that leans, and hanging under one (read from its other end)
+	for ( const [ A, B ] of [ [ { x: 100, y: 500 }, { x: 550, y: 500 } ], [ { x: 100, y: 500 }, { x: 520, y: 380 } ], [ { x: 550, y: 100 }, { x: 100, y: 100 } ] ] ) {
+		const up = B.x > A.x ? -1 : 1, got = K.hopStack( A, B, 6, 300, [ head ] ), [ at ] = got.heads;
+		assert.equal( got.spots.length, 6 );
+		assert.ok( ( at.y - got.spots[ 3 ].y ) * up >= 18 + 9.5, 'past the last of its own, and their name' );
+		const corners = [ -1, 1 ].flatMap( ( sx ) => [ -1, 1 ].map( ( sy ) => ( { x: at.x + sx * head.w / 2, y: at.y + sy * head.tall / 2 } ) ) );
+		corners.forEach( ( q ) => assert.ok( K.arcThrough( A, B, q.x, q.y ) < got.spots[ 4 ].h, 'the next picker\'s arc is clear of it' ) );
+		for ( const ends of [ {}, { a: true }, { a: true, b: true } ] ) {
+			const pts = K.hopGround( A, B, at.foot, at.top, Object.assign( { most: at.most }, ends ) );
+			got.spots.forEach( ( p, i ) => assert.equal( inside( pts, p ), i < 4 ) );
+			corners.forEach( ( q ) => assert.ok( inside( pts, q ) ) );
+			assert.equal( Math.hypot( pts[ 0 ].x - A.x, pts[ 0 ].y - A.y ) < 0.01, !!ends.a );      // as far as an end who is in it, and short of one who isn't
+			assert.equal( pts.some( ( p ) => Math.hypot( p.x - B.x, p.y - B.y ) < 0.01 ), !!ends.b );
+		}
+	}
+	const A = { x: 100, y: 500 }, B = { x: 550, y: 500 };
+	// two bands, one over the other; and with no name, the rainbow is the one it always was
+	const two = K.hopStack( A, B, 5, 400, [ { from: 0, to: 1, w: 120, tall: 19 }, { from: 2, to: 4, w: 120, tall: 19 } ] );
+	assert.ok( two.heads[ 1 ].foot > two.heads[ 0 ].top - 6 && two.spots[ 2 ].h > two.heads[ 0 ].top );
+	assert.deepEqual( K.hopStack( A, B, 3, 200, [] ).spots, K.hopLens( A, B, 3, 200 ) );
+	// no room, or a hop too short for the name: null, and the caller draws it as it was
+	assert.equal( K.hopStack( A, B, 4, 120, [ head ] ), null );
+	assert.equal( K.hopStack( A, { x: 280, y: 500 }, 4, 300, [ head ] ), null );
+	// what goes on an arc is on that arc
+	const p = K.onArc( A, B, 77, 0.3 );
+	assert.ok( Math.abs( K.arcThrough( A, B, p.x, p.y ) - 77 ) < 1e-9 );
+	assert.equal( K.arcThrough( A, B, 90, 480 ), Infinity );
+} );
+
 test( 'a kept graph keeps the band its fork was, and one that drew none is kept as it always was', () => {
 	const night = [ 0, 1, 2, 3, 4, 5 ], raw = { v: 1, built: '', month: null, featured: [], people: [ 'Nobody Here', 'End One', 'End Two', 'Fiddle', 'Bass', 'Guitar', 'Brother' ].map( ( n ) => [ n, 0, '' ] ),
 		music: [ [ 'lma:none', 'show', 'x', '2025', 'x', 2, '', '' ], [ 'lma:night', 'show', '', '2025-12-19', 'x', 2, 'https://archive.org/details/night', '' ] ], cast: [ [], night.map( ( p ) => [ p + 1, '' ] ) ],
