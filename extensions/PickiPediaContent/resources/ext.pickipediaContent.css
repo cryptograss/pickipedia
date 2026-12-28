@@ -732,6 +732,132 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	font-weight: 600;
 }
 
+/* The scene nearest you, at the top of the Main Page: every scene in one cell of a grid, one of them showing, so
+   the box is as tall as the tallest and nothing under it moves when another is picked (scenes/scenes.js). */
+.pp-scene-near {
+	margin-bottom: 1.1em;
+	padding-bottom: .9em;
+	border-bottom: 1px solid var( --scene-line );
+}
+
+.pp-scene-near-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .1em .9em;
+	align-items: baseline;
+	min-height: 1.6em;
+}
+
+.pp-scene-near-title {
+	font: 600 .72em/1.4 var( --scene-mono );
+	letter-spacing: .16em;
+	text-transform: uppercase;
+	color: var( --scene-rust );
+}
+
+.pp-scene-near-title a,
+.pp-scene-near-title a:visited {
+	color: var( --scene-rust );
+}
+
+.pp-scene-near-how {
+	margin-right: auto;
+	font-size: .78em;
+	color: var( --scene-muted );
+}
+
+.pp-scene-near-pick {
+	padding: 0 0 .1em;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	font: inherit;
+	font-size: .82em;
+	color: var( --scene-soft );
+	cursor: pointer;
+}
+
+.pp-scene-near-pick:hover,
+.pp-scene-near-pick[ aria-pressed='true' ] {
+	border-bottom-color: var( --scene-rust );
+	color: var( --scene-ink );
+}
+
+.pp-scene-near-all {
+	display: grid;
+}
+
+.pp-scene-near-one {
+	grid-area: 1 / 1;
+	min-width: 0;
+	visibility: hidden;
+}
+
+.pp-scene-near-one--on {
+	visibility: visible;
+}
+
+/* Until the script has picked, nothing shows, so the wrong scene doesn't flash by. If it never comes, the first does. */
+.client-js .pp-scene-near:not( .pp-scene-near--set ) .pp-scene-near-one {
+	opacity: 0;
+	animation: pp-scene-near-anyway 0s 2s forwards;
+}
+
+@keyframes pp-scene-near-anyway {
+	to {
+		opacity: 1;
+	}
+}
+
+.pp-scene-near-head,
+.pp-scene-near-when {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 0 1em;
+}
+
+.pp-scene-near-name {
+	font: 700 1.7em/1.25 Georgia, 'Iowan Old Style', Charter, serif;
+	letter-spacing: -.01em;
+}
+
+.pp-scene-near-name a,
+.pp-scene-near-name a:visited {
+	color: var( --scene-ink );
+}
+
+.pp-scene-near-sky {
+	font-size: .9em;
+	white-space: nowrap;
+	color: var( --scene-soft );
+}
+
+.pp-scene-near-more {
+	font-size: .82em;
+	white-space: nowrap;
+}
+
+.pp-scene-near-night {
+	display: flex;
+	gap: 0 .7em;
+	align-items: baseline;
+	line-height: 1.55;
+}
+
+.pp-scene-near-time {
+	flex: 0 0 4.7em;
+}
+
+/* One line an event: what doesn't fit is on the scene's page. */
+.pp-scene-near-what {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* The days ahead, a card a day, in as many columns as the page is wide. */
 .pp-scene-days {
 	column-width: 23em;

@@ -83,6 +83,7 @@ content() {
         echo "- $check"
         php "$check" || { echo "*** failed: $check"; bad=1; }
     done
+    node tests/check-scenes.mjs || { echo "*** failed: tests/check-scenes.mjs"; bad=1; }
     return "$bad"
 }
 

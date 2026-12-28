@@ -179,6 +179,21 @@
 				"pickipediacontent-posts-position"
 			]
 		},
+		"ext.pickipediaContent.scenes": {
+			"packageFiles": [
+				"scenes/scenes.js",
+				"scenes/nearest.js"
+			],
+			"messages": [
+				"pickipediacontent-scenes-near",
+				"pickipediacontent-scenes-near-title",
+				"pickipediacontent-scenes-looking",
+				"pickipediacontent-scenes-no-place",
+				"pickipediacontent-scenes-miles",
+				"pickipediacontent-scenes-clock",
+				"pickipediacontent-scenes-clock-title"
+			]
+		},
 		"ext.pickipediaContent.showReport.styles": {
 			"styles": [
 				"showReport/showReport.css"

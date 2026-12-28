@@ -149,5 +149,12 @@
 	"pickipediacontent-search-bacon": "$1 has no page here yet, but is on the bacon graph.",
 	"pickipediacontent-search-bacon-open": "⤢ Open the graph",
 	"pickipediacontent-sidebar-magenta": "magenta",
-	"pickipediacontent-todo-refused": "This to-do list wasn't saved: $1. A verify item is one page, its link that page's address. To ask for several pages, write a <code>```verify</code> block in the Mood, one line per page (<code>Page title: what changed</code>), and magenta adds an item for each; or give each page an item of its own."
+	"pickipediacontent-todo-refused": "This to-do list wasn't saved: $1. A verify item is one page, its link that page's address. To ask for several pages, write a <code>```verify</code> block in the Mood, one line per page (<code>Page title: what changed</code>), and magenta adds an item for each; or give each page an item of its own.",
+	"pickipediacontent-scenes-near": "near me",
+	"pickipediacontent-scenes-near-title": "Show the scene nearest you. Your browser asks you first. PickiPedia never gets your location: the nearest scene is worked out in your browser.",
+	"pickipediacontent-scenes-looking": "looking…",
+	"pickipediacontent-scenes-no-place": "no location given",
+	"pickipediacontent-scenes-miles": "$1 mi away",
+	"pickipediacontent-scenes-clock": "nearest, by your clock",
+	"pickipediacontent-scenes-clock-title": "A guess from your time zone. Press \"near me\" for the real one, or pick a scene."
 }

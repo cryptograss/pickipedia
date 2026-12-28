@@ -126,10 +126,15 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	/**
 	 * __POSTER__, told to the skin from the page as parsed (SkinBroadside::poster). Not read from page_props: those
 	 * are written after the save has answered, so the writer's first look could still be the plain post.
+	 * And the script for the scene nearest you, on a page that shows it.
 	 */
 	public function onOutputPageParserOutput( $outputPage, $parserOutput ): void {
 		if ( $parserOutput->getPageProperty( PostData::PROP_POSTER ) !== null ) {
 			$outputPage->setProperty( PostData::PROP_POSTER, true );
+		}
+		// The scene nearest you, on the Main Page ({{#invoke:Scene|nearest}}): a Lua module can't ask for a script.
+		if ( str_contains( $parserOutput->getRawText(), 'pp-scene-near-all' ) ) {
+			$outputPage->addModules( [ 'ext.pickipediaContent.scenes' ] );
 		}
 	}
 

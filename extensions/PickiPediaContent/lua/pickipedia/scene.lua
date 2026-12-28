@@ -964,7 +964,138 @@ function p.room( frame )
 		.. div( "pp-scene-here-foot", 'Read from the room\'s own calendar by [[PickiPedia:Scene Dumb|the Scene Dumb]].' ) )
 end
 
+---------------------------------------------------------------------------------------------------------
+-- The scene nearest you, for the top of the Main Page (Justin, #interfaces, 28 Dec 2026: "a slick, small
+-- section just above bacon ... geolocate and display a really brief summary of the nearest scene")
+---------------------------------------------------------------------------------------------------------
+
+local NEAR_NIGHTS = 3 -- lines under one scene
+local EVENING = '17:00'
+
+-- Whether an event is over: past its end, or three hours past a start that gives no end. An hour with no
+-- time given is not over until the night is. `hour` counts on past 24 in the small hours of the same night.
+local function isOver( row, hour )
+	local function at( hhmm )
+		local h, m = tostring( hhmm or '' ):match( '^(%d%d):(%d%d)$' )
+		return h and tonumber( h ) + tonumber( m ) / 60 or nil
+	end
+	local start, finish = at( row.start ), at( row['end'] )
+	if not start then return false end
+	if not finish then finish = start + 3 elseif finish <= start then finish = finish + 24 end
+	return hour >= finish
+end
+
+-- The next night with anything still to come: its day, the few of its events to show, in the order of the
+-- hour, and how many there are in all. Where there are more than fit, a jam, a session or a picker with a page
+-- here goes first, then what starts at five or after, then the rest. "Closed for the holidays" on a room's
+-- calendar is no event.
+local function nextNight( rows, now, limit )
+	local days, on = {}, {}
+	for _, row in ipairs( rows ) do
+		local over = row.day == now.night and isOver( row, now.hour + 24 * ( now.day - now.night ) )
+		local closed = tostring( row.title or '' ):lower():find( '%f[%a]closed%f[%A]' )
+		if row.day >= now.night and not over and not closed and row.status ~= 'cancelled' and row.status ~= 'postponed' then
+			if not on[row.day] then
+				on[row.day] = {}
+				days[#days + 1] = row.day
+			end
+			table.insert( on[row.day], row )
+		end
+	end
+	if #days == 0 then return nil, {}, 0 end
+	table.sort( days )
+	local all, picked, taken = on[days[1]], 0, {}
+	for rank = 1, 3 do
+		for i, row in ipairs( all ) do
+			local is = ( KIND[row.kind] or #row.known > 0 ) and 1 or ( row.start or '' ) >= EVENING and 2 or 3
+			if is == rank and picked < limit then
+				picked = picked + 1
+				taken[i] = true
+			end
+		end
+	end
+	local shown = {}
+	for i, row in ipairs( all ) do
+		if taken[i] then shown[#shown + 1] = row end
+	end
+	return days[1], shown, #all
+end
+
+-- "St. Pete (27.76,-82.64);Nashville (36.17,-86.79)", as an #ask in plainlist gives them.
+local function scenesFrom( text )
+	local out = {}
+	for item in tostring( text or '' ):gmatch( '[^;]+' ) do
+		local name, lat, lon = item:match( '^%s*(.-)%s*%((%-?[%d.]+),%s*(%-?[%d.]+)%)%s*$' )
+		if name and name ~= '' and tonumber( lat ) and tonumber( lon ) then
+			out[#out + 1] = { name = name, lat = lat, lon = lon }
+		end
+	end
+	return out
+end
+
+local function nearSky( file, now )
+	local d = {}
+	for _, period in ipairs( forecast( file, now ) ) do
+		if period.day == now.night then d[period.daytime and 'day' or 'night'] = period end
+	end
+	if not d.day and not d.night then return '' end
+	local signs, rain, said = glanceOf( d )
+	local bits = { signs }
+	for _, half in ipairs( { d.day or false, d.night or false } ) do
+		if half and tonumber( half.temp ) then bits[#bits + 1] = tonumber( half.temp ) .. '°' end
+	end
+	if rain then bits[#bits + 1] = '☂' .. rain .. '%' end
+	return '<span class="pp-scene-near-sky" title="' .. esc( said ) .. '">' .. table.concat( bits, ' ' ) .. '</span>'
+end
+
+local function nearLine( row )
+	local title = esc( row.title )
+	local bits = { span( "pp-scene-name", row.page and row.page ~= '' and wikilink( row.page, title ) or extlink( row.url, title ) ) }
+	if KIND[row.kind] then bits[#bits + 1] = chip( KIND[row.kind] ) end
+	if row.status == 'sold out' then bits[#bits + 1] = chip( 'SOLD OUT', true ) end
+	if row.venue and row.venue ~= '' then
+		bits[#bits + 1] = span( "pp-scene-where", ( row.venue_page and row.venue_page ~= '' )
+			and wikilink( row.venue_page, esc( row.venue ) ) or esc( row.venue ) )
+	end
+	local time = clock( row.start )
+	return div( "pp-scene-near-night", span( classes( "pp-scene-time", "pp-scene-near-time" ), time ~= '' and time or '·' )
+		.. span( "pp-scene-near-what", table.concat( bits, ' ' ) ) )
+end
+
+-- {{#invoke:Scene|nearest|now=…|scenes=…}}: every scene in brief, one laid over another, the first of them
+-- showing. Which is nearest is worked out in the reader's own browser (resources/scenes/), so this is one page
+-- for everybody and nobody's place is told to the wiki. A scene whose file is missing or run out is left out.
+function p.nearest( frame )
+	local args = argsOf( frame )
+	local out = {}
+	for _, scene in ipairs( scenesFrom( args.scenes ) ) do
+		local file = load( scene.name )
+		local now = file and nowIn( file.tz, args.now )
+		if now then
+			now.night = now.hour < 3 and now.day - 1 or now.day
+			local day, shown, count = nextNight( file.rows, now, NEAR_NIGHTS )
+			if day then
+				local daytime = #shown > 0 and ( shown[1].start or '' ) ~= '' and shown[1].start < EVENING
+				local when = day == now.night and ( daytime and 'Today' or 'Tonight' ) or day == now.night + 1 and 'Tomorrow' or dayWords( day, true )
+				local lines = {}
+				for _, row in ipairs( shown ) do lines[#lines + 1] = nearLine( row ) end
+				local more = count > #shown and '+ ' .. ( count - #shown ) .. ' more' or 'the days ahead'
+				out[#out + 1] = '<div class="' .. classes( "pp-scene-near-one", #out == 0 and "pp-scene-near-one--on" )
+					.. '" data-scene="' .. esc( scene.name ) .. '" data-lat="' .. scene.lat .. '" data-lon="' .. scene.lon .. '">'
+					.. div( "pp-scene-near-head", span( "pp-scene-near-name", wikilink( scene.name ) ) .. nearSky( file, now ) )
+					.. hazards( file )
+					.. div( "pp-scene-near-when", kicker( when ) .. span( "pp-scene-near-more", wikilink( scene.name, more .. ' →' ) ) )
+					.. table.concat( lines ) .. '</div>'
+			end
+		end
+	end
+	if #out == 0 then return '' end
+	return div( classes( "pp-scene", "pp-scene-near" ), div( "pp-scene-near-bar",
+		span( "pp-scene-near-title", '[[:Category:Scenes|Scenes]]' ) ) .. div( "pp-scene-near-all", table.concat( out ) ) )
+end
+
 -- For the tests, and for anything that wants the arithmetic.
+p._isOver, p._nextNight, p._scenesFrom = isOver, nextNight, scenesFrom
 p._tally = tally
 p._glanceOf, p._isAlert = glanceOf, isAlert
 p._daysFromCivil, p._civilFromDays, p._weekday, p._offsetAt, p._nowIn, p._clock = daysFromCivil, civilFromDays,

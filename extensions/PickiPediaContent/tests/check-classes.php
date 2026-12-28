@@ -15,7 +15,7 @@
 $root = dirname( __DIR__ );
 
 /**
- * Class names this extension emits — from its Lua modules and its PHP.
+ * Class names this extension emits — from its Lua modules, its PHP, and the scenes' script.
  *
  * It used to read only the Lua, which was true until the <todo> tag
  * (#134) rendered its checklist from src/Todo.php. Its classes were then
@@ -54,6 +54,12 @@ function emittedClasses( array $patterns ): array {
 				$found[ $name ] = true;
 			}
 		}
+		// A script's are in single quotes: button.className = 'pp-...'
+		if ( str_ends_with( $file, '.js' ) && preg_match_all( "/'(pp-[a-z0-9_-]+)'/", $source, $matches ) ) {
+			foreach ( $matches[1] as $name ) {
+				$found[ $name ] = true;
+			}
+		}
 	}
 	return array_keys( $found );
 }
@@ -67,7 +73,8 @@ function definedClasses( string $file ): array {
 	return array_values( array_unique( $matches[1] ) );
 }
 
-$emitted = emittedClasses( [ "$root/lua/pickipedia/*.lua", "$root/src/*.php" ] );
+$emitted = emittedClasses( [ "$root/lua/pickipedia/*.lua", "$root/src/*.php",
+	"$root/resources/scenes/*.js" ] );
 $day = definedClasses( "$root/resources/ext.pickipediaContent.css" );
 
 // A class can have nothing to say by day and something to say by night: the
