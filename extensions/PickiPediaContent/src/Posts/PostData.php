@@ -30,6 +30,12 @@ class PostData {
 	 * (Justin, #interfaces, 3 Dec 2026).
 	 */
 	public const PROP_UNLISTED = 'unlisted';
+	/**
+	 * __POSTER__ on a short post: its page is a poster, a band of colour to a paragraph (Post::poster). Justin,
+	 * #interfaces, 28 Dec 2026: "an alternate view for short blog posts; something more resembling an old school
+	 * tweet or a poster."
+	 */
+	public const PROP_POSTER = 'poster';
 	/** What {{#byline:}} on a user page says of its person. */
 	public const BYLINE = [ 'name' => 'byline_name', 'person' => 'byline_person', 'picture' => 'byline_picture',
 		'says' => 'byline_says' ];

@@ -14,6 +14,11 @@
   the post's headings (Headings.mustache): in the side column, and folded
   away over the post's first words.
 
+  A short post marked __POSTER__ (Post::poster) is a poster: its words
+  across the whole window, a band of colour to a paragraph, its writer
+  under them, and what follows any post after that. Its headline is there
+  for whoever listens to the page or searches it, and isn't drawn.
+
   A post has a side column for a video, headings or songs (Post::hasSide).
   Its tiding's card stands under those and does not open one alone: the
   tiding is beside the byline and at the post's foot either way.
@@ -53,23 +58,26 @@ new MutationObserver( function () {
 </header>
 {{#html-site-notice}}<div class="bs-notice" id="siteNotice">{{{.}}}</div>{{/html-site-notice}}
 {{#data-post}}
-<div class="bs-page{{#has-side}} bs-page--side{{/has-side}}{{^is-post}} bs-page--plain{{/is-post}}">
+{{#poster}}
+<main id="bs-post" class="bs-poster mw-body">
+	<h1 class="bs-poster-title" id="firstHeading">{{headline}}</h1>
+	{{{html-user-message}}}
+	<div id="bodyContent" class="bs-bands">
+		{{{html-body-content}}}
+	</div>
+	{{>Byline}}
+</main>
+{{/poster}}
+<div class="bs-page{{#has-side}} bs-page--side{{/has-side}}{{#poster}} bs-page--poster{{/poster}}{{^is-post}} bs-page--plain{{/is-post}}">
 
+	{{#poster}}<div class="bs-main">{{/poster}}
+	{{^poster}}
 	<main id="bs-post" class="bs-main mw-body">
 		<header class="bs-hero">
 			{{#kicker}}<p class="bs-kicker">{{#has-url}}<a href="{{url}}">{{text}}</a>{{/has-url}}{{^has-url}}{{text}}{{/has-url}}</p>{{/kicker}}
 			<h1 class="bs-title" id="firstHeading">{{headline}}</h1>
 			{{#html-dek}}<p class="bs-dek">{{{.}}}</p>{{/html-dek}}
-			{{#author}}
-			<div class="bs-byline">
-				<a class="bs-face"{{#exists}} href="{{url}}"{{/exists}} tabindex="-1" aria-hidden="true">{{#avatar}}<img src="{{src}}"{{#srcset}} srcset="{{.}}"{{/srcset}} width="{{width}}" height="{{height}}" alt="">{{/avatar}}{{^avatar}}<span class="bs-face-initial">{{initial}}</span>{{/avatar}}</a>
-				<div class="bs-byline-words">
-					<a class="bs-author"{{#exists}} rel="author" href="{{url}}"{{/exists}}>{{name}}</a>
-					<div class="bs-meta">{{#published}}<time datetime="{{iso}}">{{text}}</time> · {{/published}}{{minutes}}{{#edited}} · <time datetime="{{iso}}">{{label}}</time>{{/edited}}</div>
-				</div>
-				{{#tiding}}<a class="bs-chip bs-chip--magenta" href="#bs-thread"><span class="bs-dot" aria-hidden="true"></span>{{chip}}</a>{{/tiding}}
-			</div>
-			{{/author}}
+			{{>Byline}}
 		</header>
 		{{{html-user-message}}}
 		{{#html-subtitle}}<div id="contentSub" class="bs-sub">{{{.}}}</div>{{/html-subtitle}}
@@ -83,6 +91,7 @@ new MutationObserver( function () {
 		<div id="bodyContent" class="bs-body">
 			{{{html-body-content}}}
 		</div>
+	{{/poster}}
 		<footer class="bs-end">
 			{{#series}}{{#has-neighbours}}
 			<nav class="bs-turn" aria-label="{{name}}">
@@ -114,7 +123,8 @@ new MutationObserver( function () {
 			{{/tiding}}
 			{{#html-after-content}}<div class="bs-after">{{{.}}}</div>{{/html-after-content}}
 		</footer>
-	</main>
+	{{#poster}}</div>{{/poster}}
+	{{^poster}}</main>{{/poster}}
 
 	{{#is-post}}
 	<aside class="bs-rail" aria-label="{{msg-pickipediacontent-posts-about}}">

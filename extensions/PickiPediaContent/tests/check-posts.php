@@ -400,7 +400,7 @@ echo "\nThe post's headings, beside it and folded over it\n";
 $ext = json_decode( (string)file_get_contents( $skin . '/extension.json' ), true );
 same( 'MediaWiki does not also set its own box of contents into the post',
 	$ext['ValidSkinNames']['broadside']['args'][0]['toc'] ?? null, false );
-$main = preg_match( '#<main\b.*?</main>#s', $page, $m ) ? $m[0] : '';
+$main = preg_match( '#<main\b[^>]*class="bs-main\b.*?</main>#s', $page, $m ) ? $m[0] : '';
 same( 'the page has them twice: folded over the words, and in the side column',
 	[ substr_count( $page, '{{>Headings}}' ), substr_count( $main, '{{>Headings}}' ), substr_count( $within( 'bs-side' ), '{{>Headings}}' ) ],
 	[ 2, 1, 1 ] );
@@ -413,7 +413,8 @@ check( 'where the side column is shown, the folded list is put away, and nowhere
 
 echo "\nA writer with no user page\n";
 $authorBlocks = [];
-preg_match_all( '~\{\{#author\}\}(.*?)\{\{/author\}\}~s', $page, $authorBlocks );
+preg_match_all( '~\{\{#author\}\}(.*?)\{\{/author\}\}~s',
+	$page . file_get_contents( $skin . '/templates/broadside/Byline.mustache' ), $authorBlocks );
 $authorHtml = implode( "\n", $authorBlocks[1] );
 $withoutExists = (string)preg_replace( '~\{\{#exists\}\}.*?\{\{/exists\}\}~s', '', $authorHtml );
 check( 'with no user page, neither their face nor their name has an address or rel="author"',
@@ -422,6 +423,42 @@ check( 'with no user page, neither their face nor their name has an address or r
 check( 'and the user-page link itself is gone too',
 	str_contains( $authorHtml, '{{#exists}}<a href="{{url}}">{{msg-pickipediacontent-posts-user-page}}</a>{{/exists}}' )
 	&& !str_contains( $withoutExists, 'msg-pickipediacontent-posts-user-page' ) );
+
+echo "\nA short post as a poster (__POSTER__)\n";
+$short = '<div id="mw-content-text"><div class="mw-content-ltr mw-parser-output"><p>One of the few rights is the right to copy '
+	. 'ideas/sounds/energies to which you are <a href="/wiki/Privy">otherwise</a> justly privy.' . "\n" . '</p><p>You can copy DNA - and in order to '
+	. 'make yourself; you don\'t need a license.</p><p><br></p><!-- NewPP limit report --></div></div>';
+$drawn = (string)Post::poster( $short );
+same( 'each paragraph is a band, and an empty one is none', substr_count( $drawn, '<p class="bs-band"' ), 2 );
+check( 'how loud is how short: the square root of its characters, and its longest word', str_contains( $drawn, 'style="--bs-n:' )
+	&& preg_match_all( '/--bs-n:([\d.]+);--bs-w:(\d+)/', $drawn, $m ) === 2 && (float)$m[1][0] > (float)$m[1][1] && $m[2] === [ '9', '9' ],
+	$drawn );
+check( 'a long run of words may break after its strokes', str_contains( $drawn, 'ideas/<wbr>sounds/<wbr>energies' ), $drawn );
+same( 'and no word is changed', trim( preg_replace( '/[\s\x{A0}]+/u', ' ', html_entity_decode( strip_tags( $drawn ) ) ) ),
+	trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( $short ) ) ) ) );
+check( 'its links are kept', str_contains( $drawn, '<a href="/wiki/Privy">otherwise</a>' ) );
+check( 'letters past ASCII come through', str_contains( (string)Post::poster( '<p>Dvořák’s “New World” — № 9</p>' ), 'Dvořák’s “New World” — № 9' ) );
+foreach ( [
+	'a heading' => '<div class="mw-heading mw-heading2"><h2>Next</h2></div>',
+	'a list' => '<ul><li>one</li></ul>',
+	'a picture' => '<p><img src="/a.jpg"></p>',
+	'a footnote' => '<p>So<sup class="reference">[1]</sup></p>',
+	'what a bot proposed' => '<p>So <span class="pv-proposed pv-proposed--inline">it says</span></p>',
+	'a whole proposed paragraph' => '<div class="pv-proposed pv-proposed--block"><p>So</p></div>',
+	'a line for the masthead' => '<p class="pp-dek-source">So</p>',
+	'words in no paragraph' => 'So',
+] as $what => $more ) {
+	same( "with $what it reads as posts do", Post::poster( '<p>A line.</p>' . $more ), null );
+}
+same( 'so does a long one', Post::poster( '<p>' . str_repeat( 'word ', 260 ) . '</p>' ), null );
+same( 'and one of many paragraphs', Post::poster( str_repeat( '<p>A line.</p>', Post::POSTER_BANDS + 1 ) ), null );
+same( 'and one with nothing in it', [ Post::poster( '' ), Post::poster( '<p></p>' ) ], [ null, null ] );
+$inks = static function ( string $file, string $pattern ) use ( $skin ): array {
+	preg_match_all( $pattern, (string)file_get_contents( "$skin/resources/skins.broadside/$file" ), $m, PREG_SET_ORDER );
+	return array_map( static fn ( $row ) => [ $row[1], $row[2] ], $m );
+};
+same( 'its pictures are in its own colours', $inks( 'poster.js', "/\[ '(#\w{6})', '(#\w{6})' \]/" ),
+	$inks( 'poster.css', '/\{ background: (#\w{6}); color: (#\w{6}); \}/' ) );
 
 echo $failures ? "\ncheck-posts.php: $failures FAILED\n" : "\ncheck-posts.php: all ok\n";
 exit( $failures ? 1 : 0 );

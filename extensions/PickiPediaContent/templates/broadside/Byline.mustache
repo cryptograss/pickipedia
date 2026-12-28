@@ -1,0 +1,12 @@
+{{! Who wrote it and when, over a post's words or under a poster's. }}
+{{#author}}
+<div class="bs-byline">
+	<a class="bs-face"{{#exists}} href="{{url}}"{{/exists}} tabindex="-1" aria-hidden="true">{{#avatar}}<img src="{{src}}"{{#srcset}} srcset="{{.}}"{{/srcset}} width="{{width}}" height="{{height}}" alt="">{{/avatar}}{{^avatar}}<span class="bs-face-initial">{{initial}}</span>{{/avatar}}</a>
+	<div class="bs-byline-words">
+		<a class="bs-author"{{#exists}} rel="author" href="{{url}}"{{/exists}}>{{name}}</a>
+		<div class="bs-meta">{{#published}}<time datetime="{{iso}}">{{text}}</time>{{/published}}{{^poster}}{{#published}} · {{/published}}{{minutes}}{{/poster}}{{#edited}} · <time datetime="{{iso}}">{{label}}</time>{{/edited}}</div>
+	</div>
+	{{#tiding}}<a class="bs-chip bs-chip--magenta" href="#bs-thread"><span class="bs-dot" aria-hidden="true"></span>{{chip}}</a>{{/tiding}}
+	{{#poster}}<div class="bs-poster-do"><button type="button" class="bs-btn bs-poster-copy">{{msg-pickipediacontent-posts-copy}}</button><button type="button" class="bs-btn bs-poster-slides">{{msg-pickipediacontent-posts-slides}}</button></div>{{/poster}}
+</div>
+{{/author}}

@@ -61,7 +61,8 @@ class SkinBroadside extends \SkinMustache {
 		$title = $this->getTitle();
 		$html = $out->getHTML();
 
-		$data['html-body-content'] = Post::capped( Post::widen( Post::shapeVideos(
+		$poster = $this->poster( $data['html-body-content'] );
+		$data['html-body-content'] = $poster ?? Post::capped( Post::widen( Post::shapeVideos(
 			$data['html-body-content'],
 			PostData::videoShapes( Post::videoCids( $html ) )
 		) ) );
@@ -76,7 +77,11 @@ class SkinBroadside extends \SkinMustache {
 		$post['has-video'] = Post::videoCids( $html ) !== [];
 		// The side column: what plays and what is said. A post whose writer has songs always has one; a
 		// tiding alone doesn't make one (Post::hasSide).
-		$post['has-side'] = !empty( $post['is-post'] ) && Post::hasSide( $post, $hasToc );
+		$post['has-side'] = $poster === null && !empty( $post['is-post'] ) && Post::hasSide( $post, $hasToc );
+		$post['poster'] = $poster !== null;
+		if ( $poster !== null ) {
+			$out->addModules( 'skins.broadside.poster' );
+		}
 		$data['data-post'] = $post;
 
 		$mode = $this->mode();
@@ -88,6 +93,13 @@ class SkinBroadside extends \SkinMustache {
 		$data['user-label'] = $user->isRegistered() ? $user->getName() : null;
 		$data['array-tools'] = self::tools( $data['data-portlets'] ?? [] );
 		return $data;
+	}
+
+	/** The post's words as a poster (Post::poster), if it is marked __POSTER__ and is short and plain enough; else null. */
+	private function poster( string $body ): ?string {
+		$title = $this->getTitle();
+		return $this->getOutput()->getProperty( PostData::PROP_POSTER ) && $title->getNamespace() === NS_USER
+			&& Post::isPostTitle( $title->getText() ) ? Post::poster( $body ) : null;
 	}
 
 	/**
