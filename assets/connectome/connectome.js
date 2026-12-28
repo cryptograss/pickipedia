@@ -4731,6 +4731,10 @@ window.addEventListener( 'message', ( ev ) => {
 		fxApply();
 		return;
 	}
+	if ( ev.data.rabbithole === 'found' ) {                      // what the front page's boxes asked it to look for
+		soughtHeard( ev.data );
+		return;
+	}
 	if ( ev.data.rabbithole === 'bar' ) {                        // the shell's bar, pressed: the link, or the FAQ
 		barAct( ev.data.act );
 		return;
@@ -11353,7 +11357,7 @@ function raise( all ) {
 	RAW = ALL ? WHOLE : K.shownPart( WHOLE );
 	G = K.build( RAW );
 	SHORT = new Map( G.people.filter( ( p ) => p.short.length ).map( ( p ) => [ p.name, p.short.slice().sort( ( x, y ) => wide( y, FONT.named ) - wide( x, FONT.named ) ) ] ) );
-	const offered = K.catalogue( G );
+	offered = K.catalogue( G );
 	finder = new Map( offered.map( ( x ) => [ x.label.toLowerCase(), x ] ) );
 	plainly = K.foldedNames( offered.map( ( x ) => [ x.label, x ] ) );
 	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
@@ -12199,6 +12203,7 @@ if ( $( 'lens' ) ) {
 	} );
 }
 
+let offered = [];                // everything the boxes can find, as K.catalogue lists it
 let finder = new Map();          // everything the boxes can find, by its name in small letters (K.catalogue)
 let plainly = new Map();         // the same, by its name without accents too (K.foldedNames): "Bela Fleck" is Béla Fleck
 
@@ -12210,8 +12215,208 @@ function lookup( text ) {
 
 /** What a box holds: a picker, a song's cut, a show, a record, a track; or nothing the graph knows. */
 function found( box ) {
-	const hit = lookup( $( box ).value );
+	const text = $( box ).value.trim(), mine = PICKED.get( box );
+	if ( mine && mine.text === text ) {
+		return mine.view || mine;                                    // picked from the list under the box: that one, whatever else has its name
+	}
+	const hit = lookup( text );
 	return hit ? hit.view : null;
+}
+
+/*
+ * What is typed in the two boxes, looked for as Rabbithole's own search box looks for it (Justin, #connectome, 28 Dec
+ * 2026, 12:57Z: "'sam bush telluride' still not working for me"): the bar's search answers by the whole of a thing, its
+ * name, its day, its place and who is on it, and these two knew a thing by its whole name alone. There is one way of
+ * finding, the shell's: a box says what was typed ({ connectome: true, seek, id }), the shell answers with what its
+ * own box would ({ rabbithole: 'found' }; Rabbithole's wiki/search.js answerGraph), and it is listed under the box.
+ * Until a shell has answered, and where there is none (the graph alone), the browser's own list stands (#names).
+ *
+ * One listed is picked by a press, or by the arrows and Enter; it fills the box, and "go" goes. Words nobody picked
+ * from go to the first thing listed, as Enter in the bar does; but where nothing has every word, the list is what
+ * is closest, and one of those is for the reader to pick.
+ */
+const PICKED = new Map();        // by box: what was picked from its list, { text, view } or { text, tell }
+const SOUGHT = { heard: false, deaf: false, id: 0, waits: new Map(), box: null, rows: [], at: -1, el: null };
+
+function seekShell( text ) {
+	return new Promise( ( done ) => {
+		if ( !SHELL ) {
+			done( null );
+			return;
+		}
+		const id = ++SOUGHT.id;
+		tell( { seek: text, id } );
+		if ( SOUGHT.deaf ) {
+			done( null );
+			return;
+		}
+		SOUGHT.waits.set( id, done );
+		setTimeout( () => {
+			if ( SOUGHT.waits.delete( id ) ) {
+				SOUGHT.deaf = !SOUGHT.heard;                         // a shell from before it could: not waited for again, unless it does answer
+				done( null );
+			}
+		}, SOUGHT.heard ? 8000 : 4000 );
+	} );
+}
+function soughtHeard( d ) {
+	if ( !SOUGHT.heard ) {
+		SOUGHT.heard = true;
+		SOUGHT.deaf = false;
+		[ 'pa', 'pb' ].forEach( ( id ) => $( id ).removeAttribute( 'list' ) );
+	}
+	const done = SOUGHT.waits.get( d.id );
+	if ( done && SOUGHT.waits.delete( d.id ) ) {
+		done( d );
+	}
+}
+/** What an answer comes to here: each row that opens a graph or plays, the bands and the stones' holders after the pickers. */
+function soughtRows( got, text, box ) {
+	const rows = ( Array.isArray( got.rows ) ? got.rows : [] ).map( ( r ) => {
+		const to = K.soughtView( G, r );
+		return to && { kind: r.kind, text: r.title, miss: r.miss || [], ...to,
+			line: [ r.by, r.date, r.place, r.with && 'with ' + r.with.join( ', ' ), to.tell && 'plays, no graph' ].filter( Boolean ).join( ' · ' ) };
+	} ).filter( Boolean );
+	const also = K.offeredBesides( G, offered, text ).map( ( x ) => ( { kind: x.view.band ? 'band' : 'holder', text: x.label.replace( / · band$/, '' ), miss: [],
+		view: x.view, line: x.view.band ? '' : 'holds a set stone' } ) );
+	const after = got.closest ? 0 : rows.filter( ( r ) => r.kind === 'picker' ).length;
+	// the second box is the far end of a path: a picker, or a band
+	return [ ...rows.slice( 0, after ), ...also, ...rows.slice( after ) ].filter( ( r ) => box !== 'pb' || endOf( r.view ) );
+}
+function soughtShut() {
+	SOUGHT.rows = [];
+	SOUGHT.at = -1;
+	if ( SOUGHT.el ) {
+		SOUGHT.el.hidden = true;
+	}
+	if ( SOUGHT.box ) {
+		$( SOUGHT.box ).setAttribute( 'aria-expanded', 'false' );
+		$( SOUGHT.box ).removeAttribute( 'aria-activedescendant' );
+	}
+	SOUGHT.box = null;
+}
+function soughtMark( at ) {
+	SOUGHT.at = at;
+	[ ...SOUGHT.el.querySelectorAll( '[role="option"]' ) ].forEach( ( el, i ) => {
+		el.setAttribute( 'aria-selected', String( i === at ) );
+		if ( i === at ) {
+			el.scrollIntoView( { block: 'nearest' } );
+		}
+	} );
+	if ( at >= 0 ) {
+		$( SOUGHT.box ).setAttribute( 'aria-activedescendant', 'sought-' + at );
+	} else {
+		$( SOUGHT.box ).removeAttribute( 'aria-activedescendant' );
+	}
+}
+function soughtPick( box, row ) {
+	$( box ).value = row.text;
+	PICKED.set( box, row.view ? { text: row.text, view: row.view } : { text: row.text, tell: row.tell } );
+	$( 'oracle' ).querySelector( '.note' ).textContent = '';
+	soughtShut();
+}
+function soughtShow( box, got, text ) {
+	const form = $( 'oracle' ).querySelector( '.find' ), input = $( box ), rows = soughtRows( got, text, box );
+	if ( !SOUGHT.el ) {
+		SOUGHT.el = h( 'div', { id: 'sought', role: 'listbox', 'aria-label': 'What answers to that', hidden: '',
+			// a press on one of them leaves the box its focus, so the list is not put away under the press
+			onmousedown: ( e ) => e.target.closest( '[role="option"]' ) && e.preventDefault() } );
+		form.append( SOUGHT.el );
+	}
+	if ( SOUGHT.box && SOUGHT.box !== box ) {
+		soughtShut();
+	}
+	Object.assign( SOUGHT, { box, rows, at: -1 } );
+	const read = ( got.read || [] ).map( ( [ typedWord, known ] ) => `“${ typedWord }” read as “${ known }”` ).join( ', ' );
+	SOUGHT.el.replaceChildren(
+		...[ read, got.closest && rows.length ? 'Nothing has every word. The closest:' : '', rows.length ? '' : 'Nothing by that name in the bacon graphs.' ]
+			.filter( Boolean ).map( ( t ) => h( 'p', null, t ) ),
+		...rows.map( ( r, i ) => h( 'div', { id: 'sought-' + i, role: 'option', 'aria-selected': 'false', onclick: () => {
+			soughtPick( box, r );
+			input.focus();
+			soughtShut();
+		} }, h( 'span', { class: 'kind' }, r.kind ), h( 'span', { class: 'what' }, h( 'b', null, r.text ), r.line && h( 'span', null, r.line ),
+			r.miss.length ? h( 'span', { class: 'miss' }, 'without ' + r.miss.join( ', ' ) ) : null ) ) ) );
+	SOUGHT.el.scrollTop = 0;
+	SOUGHT.el.hidden = false;
+	// under its box, as wide as it needs, and no further right than the two boxes go
+	SOUGHT.el.style.top = input.offsetTop + input.offsetHeight + 4 + 'px';
+	SOUGHT.el.style.left = Math.max( 0, Math.min( input.offsetLeft, form.clientWidth - SOUGHT.el.offsetWidth ) ) + 'px';
+	input.setAttribute( 'aria-expanded', 'true' );
+	return rows;
+}
+async function soughtTyped( box ) {
+	const text = $( box ).value.trim();
+	const got = await seekShell( text );
+	if ( !got || $( box ).value.trim() !== text || document.activeElement !== $( box ) || ( PICKED.get( box ) || {} ).text === text ) {
+		return;                                                      // more was typed since, or the reader is elsewhere: this answer is of nothing now
+	}
+	if ( text && G ) {
+		soughtShow( box, got, text );
+	} else {
+		soughtShut();
+	}
+}
+if ( SHELL ) {
+	[ 'pa', 'pb' ].forEach( ( id ) => {
+		const input = $( id );
+		input.setAttribute( 'role', 'combobox' );
+		input.setAttribute( 'aria-autocomplete', 'list' );
+		input.setAttribute( 'aria-controls', 'sought' );
+		input.setAttribute( 'aria-expanded', 'false' );
+		input.addEventListener( 'focus', () => !SOUGHT.heard && seekShell( '' ) );   // the shell reads its songs before the first word, not on it
+		input.addEventListener( 'input', () => {
+			PICKED.delete( id );
+			$( 'oracle' ).querySelector( '.note' ).textContent = '';
+			soughtTyped( id );
+		} );
+		input.addEventListener( 'blur', () => SOUGHT.box === id && soughtShut() );
+		input.addEventListener( 'keydown', ( e ) => {
+			if ( SOUGHT.box !== id || e.isComposing ) {
+				return;
+			}
+			const most = SOUGHT.rows.length;
+			if ( ( e.key === 'ArrowDown' || e.key === 'ArrowUp' ) && most ) {
+				e.preventDefault();
+				// past either end is the box itself, with nothing marked
+				soughtMark( ( SOUGHT.at + 1 + ( e.key === 'ArrowDown' ? 1 : most ) ) % ( most + 1 ) - 1 );
+			} else if ( e.key === 'Enter' && SOUGHT.at >= 0 ) {
+				e.preventDefault();
+				soughtPick( id, SOUGHT.rows[ SOUGHT.at ] );
+			} else if ( e.key === 'Escape' ) {
+				e.preventDefault();
+				e.stopPropagation();                                 // the list is what it puts away, not what is under it
+				soughtShut();
+			}
+		} );
+	} );
+}
+/**
+ * Before "go": a box holding words that are no thing's whole name takes the first thing they find, as Enter in the bar
+ * does. False where the reader has still to pick: nothing has every word, and the closest are listed.
+ */
+async function soughtSettle( note ) {
+	for ( const box of [ 'pa', 'pb' ] ) {
+		const text = $( box ).value.trim();
+		if ( !text || found( box ) ) {
+			continue;
+		}
+		const got = await seekShell( text );
+		if ( $( box ).value.trim() !== text ) {
+			return false;
+		}
+		const rows = got ? soughtRows( got, text, box ) : [];
+		if ( rows.length && got.closest ) {
+			$( box ).focus();
+			soughtShow( box, got, text );
+			note.textContent = `Nothing has every word of “${ text.slice( 0, 80 ) }”. Pick the one you meant.`;
+			return false;
+		}
+		if ( rows.length ) {
+			soughtPick( box, rows[ 0 ] );
+		}
+	}
+	return true;
 }
 
 /**
@@ -12253,12 +12458,14 @@ function bandWay( ex, ey ) {
  * (Enter, or "go"): a box that went as soon as it was filled would leave before the second, which is optional, could
  * be. A song, a show or a record has the view to itself; two pickers are shown together; one picker alone.
  */
-function typed( ev ) {
+async function typed( ev ) {
 	ev.preventDefault();
-	const note = $( 'oracle' ).querySelector( '.note' ), said = [ 'pa', 'pb' ].map( ( id ) => $( id ).value.trim() );
-	if ( !G ) {
+	const note = $( 'oracle' ).querySelector( '.note' );
+	if ( !G || !await soughtSettle( note ) ) {
 		return;
 	}
+	soughtShut();
+	const said = [ 'pa', 'pb' ].map( ( id ) => $( id ).value.trim() );
 	const x = found( 'pa' ), y = found( 'pb' ), lost = said.find( ( t, i ) => t && !( i ? y : x ) );
 	if ( lost !== undefined ) {
 		note.textContent = `The connectome doesn't know “${ lost.slice( 0, 80 ) }” yet.`;
@@ -12266,6 +12473,12 @@ function typed( ev ) {
 	}
 	if ( !x && !y ) {
 		note.textContent = 'Name a picker, a song, a show or a record to start with.';
+		return;
+	}
+	const plays = [ x, y ].find( ( v ) => v && v.tell );
+	if ( plays ) {                                                   // a tape with one picker named: no graph to open, and it plays
+		note.textContent = `“${ plays.text.slice( 0, 80 ) }” names one picker, so it has no graph. Playing it.`;
+		tell( plays.tell );
 		return;
 	}
 	const one = x || y, other = x && y && y !== x ? y : null;
