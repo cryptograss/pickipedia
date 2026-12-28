@@ -1224,6 +1224,7 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
    under the lot, as far as an end who is in it too. In ink: a colour is kept for what two pickers share. */
 .pill.forkband text { font: 600 calc( 17px * var( --t, 1 ) ) var( --ui ); fill: var( --ink ); stroke: var( --surface ); stroke-width: 5px;
 	paint-order: stroke; stroke-linejoin: round; }
+.pill.forkband.small text { font-size: calc( 13px * var( --t, 1 ) ); stroke-width: 4px; }      /* in a hop's rainbow (crewSaid) */
 .pill.forkband rect.reach { fill: transparent; stroke: none; }
 .pill.forkband.hot text, .pill.forkband.held text { text-decoration: underline; text-underline-offset: 3px; }
 .ln.ground { pointer-events: none; }
