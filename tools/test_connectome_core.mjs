@@ -3391,6 +3391,15 @@ test( 'a show off the soundboard: its own tape, a night by any of its tapes, a t
 	assert.deepEqual( K.tapesBest( V, night( 2 ) ), [ 3, 2 ] );                  // the board's tape first, though the room's is the night's own
 	assert.deepEqual( K.tapesBest( V, night( 6 ) ), [ 6 ] );
 	assert.equal( K.tapedSays( V, night( 6 ) ), '' );
+	// and under its name on the graph, with whose tape it is: the fullest first, for the drawing to take what fits
+	const said = { [ V.music[ 2 ].key ]: [ 'Schoeps', '', 'Room Taper', '' ], [ V.music[ 3 ].key ]: [ 'SBD', '', 'Board Taper <board@tapers.example.com>', '' ],
+		[ V.music[ 6 ].key ]: [ '', '', 'Some Body', '' ] };
+	assert.deepEqual( K.tapedOnGraph( V, night( 2 ), said ), [ 'taped off the soundboard by Board Taper', 'taped off the soundboard', 'soundboard' ] );
+	assert.deepEqual( K.tapedOnGraph( V, night( 0 ), null ), [ 'taped off the soundboard', 'soundboard' ] );   // before tapes.json comes
+	assert.deepEqual( K.tapedOnGraph( V, night( 6 ), said ), [ 'taped by Some Body', 'how it was taped' ] );
+	assert.deepEqual( K.tapedOnGraph( V, night( 6 ), null ), [] );
+	assert.deepEqual( [ 'corey (coreyATexampleDOTcom)', 'Joe - joe@example.com', 'Unknown', 'MicroSD > PC > Flac24', 'joel at example dot org', 'joel at exampledotorg', 'Top Hat Crew ( Big Jerry )' ].map( K.taperName ),
+		[ 'corey', 'Joe', '', '', 'joel at example dot org', 'joel', 'Top Hat Crew ( Big Jerry )' ] );
 	assert.ok( K.showSays( V, night( 0 ), false ).includes( 'taped off the soundboard' ) );
 	assert.ok( !K.showSays( V, night( 6 ), false ).some( ( line ) => /taped/.test( String( line ) ) ) );
 	assert.equal( K.build( Object.assign( {}, g, { taped: undefined } ) ).music[ 0 ].taped, '' );   // a graph built before tapes said
@@ -3438,8 +3447,9 @@ test( 'the graph\'s file on a poor line: told as it comes, asked for again when 
 	const cut = all.findIndex( ( b ) => b > 127 ) + 1, halves = [ all.slice( 0, cut ), all.slice( cut ) ];
 	let said = [], asks = [];
 	const say = ( s ) => said.push( s );
-	// Slow and steady is asked for once, however long the whole takes.
-	assert.deepEqual( await K.patientJson( 'g', { quiet: 60, say, get: ( u, o ) => { asks.push( o ); return Promise.resolve( answer( body( [ ...halves, new Uint8Array( 0 ), new Uint8Array( 0 ) ], 35 ) ) ); } } ), JSON.parse( text ) );
+	// Slow and steady is asked for once, however long the whole takes. Its gaps are a third of the quiet it is let: at
+	// 35 ms against 60 a busy machine's own lateness was taken for a line gone quiet, about once in twenty runs.
+	assert.deepEqual( await K.patientJson( 'g', { quiet: 300, say, get: ( u, o ) => { asks.push( o ); return Promise.resolve( answer( body( [ ...halves, new Uint8Array( 0 ), new Uint8Array( 0 ) ], 100 ) ) ); } } ), JSON.parse( text ) );
 	assert.equal( asks.length, 1 );
 	assert.equal( said.some( ( s ) => s.again ), false );
 	assert.equal( said.at( -1 ).bytes, all.length );

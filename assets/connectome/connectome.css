@@ -987,6 +987,10 @@ a.play:focus {
 	fill: var( --ink2 );
 }
 
+/* How a night was taped, under its name: pressed, it opens all its taper wrote. */
+.mu a.taped { cursor: pointer; }
+.mu a.taped:hover text.sub, .mu a.taped:focus-visible text.sub { fill: var( --ink ); text-decoration: underline; }
+
 /* Pickers between two pieces: a line of ink, and on it a tag with the name. */
 .core.th { stroke: var( --ink2 ); }
 .core.th.on { stroke: var( --ink ); }
