@@ -339,6 +339,18 @@ function address( v ) {
 	return '?' + q;
 }
 
+/**
+ * A view's address as a link has it, for a reader to follow, copy or open in a tab of its own (Justin, #connectome, 29
+ * Dec 2026, 04:37Z: "I can't right-click on anything to copy its link or open it in a new tab"). `address` says who
+ * hosts the frame, and in a tab of its own that is the graph with no player round it: never what a link is to say.
+ */
+function linkTo( v ) {
+	return HOME + ( /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname ) + K.shortLink( rawAddress( v ) );
+}
+
+/** A song's own link: Rabbithole, playing it. */
+const songLink = ( cid ) => HOME + '/rabbithole/?track=' + encodeURIComponent( K.shortCid( cid ) ).replace( /%2F/g, '/' );
+
 /** This page's address as the shell's own: without what says it is hosted. */
 function shellAddress() {
 	const q = new URLSearchParams( location.search );
@@ -959,15 +971,31 @@ const RAIL = 'rl';
 
 /*
  * The listener's own word on the song on now, as Rabbithole holds it (its ratings store): { track, sound, awesome, end,
- * href }, or null where the song can't be rated or the graph is in no player. The dials are drawn under the song in the
+ * href, sign, whole }, or null where the song can't be rated or the graph is in no player. The dials are drawn under the song in the
  * middle (Justin, #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings - sound qual and show qual - over to there,
- * right under the song in the middle of the graph"); a press is said to the player, which keeps it, and says back.
+ * right under the song in the middle of the graph"); a press is said to the player, which keeps it, and says back: `sign`
+ * is how the keeping goes, 'saving' and then 'saved' (29 Dec 2026, 04:33Z: "there needs to be some indication that
+ * they've saved / updated"). `whole`: the sound is the whole tape's, and the awesome this song's (the same day, 04:39Z),
+ * so each dial says which, "tape" and "song": beside its picture, or on the narrowest phone, whose dots take the width,
+ * under its dots.
  */
 let shellSignsIn = false;                                           // the player signs a listener in over the graph (its walk message says so): a way to the wiki's sign-in asks for that
 let walkRate = null, toldDials;                                    // toldDials: the last said to the player of whose dials are in sight; the first drawing says it, whatever it is
-const rateSig = () => ( walkRate ? [ walkRate.track, walkRate.sound, walkRate.awesome, walkRate.end || '' ].join( '|' ) : '' );
-const RATE_DIALS = [ [ 'sound', '🎧', 'Sound', [ 'mud', 'rough', 'fair', 'clear', 'pristine' ] ],
-	[ 'awesome', '🔥', 'Awesome', [ 'not for me', 'meh', 'good', 'great', 'awesome' ] ] ];
+const rateSig = () => ( walkRate ? [ walkRate.track, walkRate.sound, walkRate.awesome, walkRate.end || '', walkRate.sign || '', walkRate.whole ? 'whole' : '' ].join( '|' ) : '' );
+const RATE_DIALS = [ [ 'sound', '🎧', 'Sound', [ 'mud', 'rough', 'fair', 'clear', 'pristine' ], 'tape', 'the whole tape' ],
+	[ 'awesome', '🔥', 'Awesome', [ 'not for me', 'meh', 'good', 'great', 'awesome' ], 'song', 'this song' ] ];
+const RATE_WORD = 32;                                                // the width "tape" or "song" takes beside its dial's picture
+/** How the line under the song ends: { say, cls, href, retry }, or null for nothing to say. */
+function rateEnd( r ) {
+	if ( r.end === 'retry' ) {
+		return { say: 'not saved · retry', cls: 'wrong', retry: true, tip: 'Kept in this browser; the wiki did not take it. Press to try again.' };
+	}
+	if ( r.end === 'signin' && r.href ) {
+		return { say: 'sign in to save', cls: '', href: r.href, tip: 'Kept in this browser. Sign in, and it goes on your ratings page.' };
+	}
+	const mine = r.end === 'mine' && r.href ? { href: r.href, tab: true, tip: 'Your ratings, on your own page. Anybody can read them.' } : null;
+	return r.sign ? Object.assign( { say: r.sign === 'saved' ? '✓ saved' : 'saving…', cls: r.sign }, mine ) : mine && Object.assign( { say: 'mine', cls: '' }, mine );
+}
 /** The track whose dials a view draws: the song on now, where that is the song in its middle (a night's, or the cut itself). */
 function dialsOf( v ) {
 	if ( !HOST || MINI || PIC || !G || !v || !walkRate || walkRate.track !== walkNow.cid ) {
@@ -978,11 +1006,13 @@ function dialsOf( v ) {
 	}
 	return v.cut !== undefined && v.playing === undefined && v.a === undefined && v.cut === walkRate.track ? walkRate.track : null;
 }
-/** The dials, set down at x, y in a scene: how wide they are, by the pointer (a finger's are further apart). */
-function addDials( sc, x, y ) {
-	const step = coarse ? 21 : 14, each = 17 + 5 * step, half = each + 6;
-	sc.pills.set( 'rate', { stands: 'rate', label: rateSig(), w: 2 * half, x, y, step, each, r: coarse ? 6 : 4.4, rate: Object.assign( {}, walkRate ), o: 1, delay: 30 } );
-	return { half: half + ( walkRate.end ? 46 : 0 ), y1: y - 11, y2: y + 11 };
+/** The dials, set down at x, y in a scene, with `room` to the nearer edge: how wide they are, by the pointer (a finger's are further apart). */
+function addDials( sc, x, y, room ) {
+	const step = coarse ? 21 : 14, bare = 17 + 5 * step, beside = tx( RATE_WORD );
+	const word = walkRate.whole && room >= bare + beside + 10 ? beside : 0, each = bare + word, half = each + 6;
+	const end = rateEnd( walkRate ), under = coarse && ( !!end || ( walkRate.whole && !word ) );
+	sc.pills.set( 'rate', { stands: 'rate', label: rateSig(), w: 2 * half, x, y, step, each, word, under, r: coarse ? 6 : 4.4, rate: Object.assign( {}, walkRate ), o: 1, delay: 30 } );
+	return { half: half + ( end && !under ? 8 + Math.max( 46, wide( end.say, FONT.sub ) ) : 0 ), y1: y - 11, y2: y + ( coarse ? 13 + tx( 13 ) : 11 ) };                // a finger's keeps the line under it, said or not: nobody's seat moves as it comes
 }
 function drawDials( g, d ) {
 	g.textContent = '';
@@ -990,29 +1020,35 @@ function drawDials( g, d ) {
 	g.setAttribute( 'role', 'group' );
 	g.setAttribute( 'aria-label', 'What you make of the song on now' );
 	layers.pills.appendChild( g );
-	RATE_DIALS.forEach( ( [ key, mark, name, words ], i ) => {
-		const has = d.rate[ key ] || 0, x0 = i ? 6 : -6 - d.each;
-		const dial = s( 'g', { class: 'dial ' + key, role: 'group', 'aria-label': name + ( has ? `, ${ has } of 5` : ', not rated' ) },
+	RATE_DIALS.forEach( ( [ key, mark, name, words, of, ofAll ], i ) => {
+		const has = d.rate[ key ] || 0, x0 = i ? 6 : -6 - d.each, pips = x0 + 17 + d.word;
+		const what = d.rate.whole ? name + ' of ' + ofAll : name;
+		const dial = s( 'g', { class: 'dial ' + key, role: 'group', 'aria-label': what + ( has ? `, ${ has } of 5` : ', not rated' ) },
 			s( 'text', { class: 'mk', x: x0 + 7, y: 4.5, 'text-anchor': 'middle', 'aria-hidden': 'true' }, mark ) );
+		if ( d.rate.whole && ( d.word || d.under ) && !( i && d.under && !d.word && rateEnd( d.rate ) ) ) {
+			dial.appendChild( s( 'text', d.word ? { class: 'of', x: x0 + 20, y: 4, 'aria-hidden': 'true' } :
+				{ class: 'of', x: pips + 2.5 * d.step, y: 13 + tx( 9 ), 'text-anchor': 'middle', 'aria-hidden': 'true' }, of ) );
+		}
 		for ( let n = 1; n <= 5; n++ ) {
-			dial.appendChild( s( 'g', { class: 'rate-pip' + ( n <= has ? ' on' : '' ), role: 'button', tabindex: 0, 'aria-pressed': String( has === n ), 'aria-label': `${ name } ${ n }`,
+			dial.appendChild( s( 'g', { class: 'rate-pip' + ( n <= has ? ' on' : '' ), role: 'button', tabindex: 0, 'aria-pressed': String( has === n ), 'aria-label': `${ what } ${ n }`,
 				'data-dial': key, 'data-n': n },
-			s( 'title', {}, `${ name }: ${ n }, ${ words[ n - 1 ] }` + ( has === n ? ' (press to take it back)' : '' ) ),
-			s( 'rect', { class: 'hit', x: x0 + 17 + ( n - 1 ) * d.step, y: -13, width: d.step, height: 26 } ),
-			s( 'circle', { cx: x0 + 17 + ( n - 0.5 ) * d.step, cy: 0, r: d.r } ) ) );
+			s( 'title', {}, `${ what }: ${ n }, ${ words[ n - 1 ] }` + ( has === n ? ' (press to take it back)' : '' ) ),
+			s( 'rect', { class: 'hit', x: pips + ( n - 1 ) * d.step, y: -13, width: d.step, height: 26 } ),
+			s( 'circle', { cx: pips + ( n - 0.5 ) * d.step, cy: 0, r: d.r } ) ) );
 		}
 		g.appendChild( dial );
 	} );
-	const at = d.each + 14;
-	if ( d.rate.end === 'retry' ) {
-		g.appendChild( s( 'g', { class: 'rate-end wrong rate-retry', role: 'button', tabindex: 0, 'aria-label': 'Try again to keep it on the wiki' },
-			s( 'title', {}, 'Kept in this browser; the wiki did not take it. Press to try again.' ), s( 'text', { x: at, y: 4 }, 'retry' ) ) );
-	} else if ( d.rate.end && d.rate.href ) {
-		const mine = d.rate.end === 'mine';
-		g.appendChild( s( 'a', Object.assign( { class: 'rate-end', href: d.rate.href }, mine ? { target: '_blank', rel: 'noopener' } : { target: '_top' } ),
-			s( 'title', {}, mine ? 'Your ratings, on your own page. Anybody can read them.' : 'Kept in this browser. Sign in, and it goes on your ratings page.' ),
-			s( 'text', { x: at, y: 4 }, mine ? 'mine' : 'sign in' ) ) );
+	const end = rateEnd( d.rate );
+	if ( !end ) {
+		return;
 	}
+	// at the end of the line; for a finger under the second dial's dots, where there is room for a thumb. (Not in the
+	// middle: a show's band stands there, and its mark covered the word.)
+	const at = d.under ? { x: 6 + d.each - 2.5 * d.step, y: 13 + tx( 9 ), 'text-anchor': 'middle' } : { x: d.each + 14, y: 4 };
+	const cls = 'rate-end ' + end.cls + ( end.retry ? ' rate-retry' : '' );
+	g.appendChild( s( end.href ? 'a' : 'g', Object.assign( { class: cls }, end.retry ? { role: 'button', tabindex: 0 } : { role: d.rate.sign ? 'status' : null },
+		end.href ? Object.assign( { href: end.href }, end.tab ? { target: '_blank', rel: 'noopener' } : { target: '_top' } ) : null ),
+	...( end.tip ? [ s( 'title', {}, end.tip ) ] : [] ), s( 'text', at, end.say ) ) );
 }
 /** A pip of the dials pressed, or their "retry": said to the player, whose word comes back with the next it sends. */
 function dialPress( el ) {
@@ -4505,8 +4541,8 @@ function tell( msg ) {
  * circle (from its left edge at a row's left end, from its right edge at the right end, so it never runs out over
  * a turn), or, in the dock's middle, sits over it; in a single column, beside it.
  */
-function stepLabel( g, d, R, href, name ) {
-	const a = s( 'a', { href, 'aria-label': name } );
+function stepLabel( g, d, R, name ) {
+	const a = s( 'a', { class: 'way named', href: songLink( d.cid ), 'aria-label': name } );
 	const lines = [ [ '', d.label ], d.sub ? [ 'sub', d.sub ] : null, d.note ? [ 'note' + ( d.now ? ' now' : ( d.ahead ? ' ahead' : '' ) ), d.note ] : null ].filter( Boolean );
 	const out = d.here ? R + 9 : R;                              // where you are has a ring round it (hereRing): names clear it
 	const x = d.anchor === 'start' ? -R : ( d.anchor === 'end' ? R : ( d.anchor ? 0 : out + 10 ) );
@@ -4798,7 +4834,7 @@ function aPathSong( d ) {
 	const w = { kind: d.sub || d.note || 'a song of your rabbithole', title: d.label, lines: [ pc ? K.called( G, pc ).long : '' ].filter( ( l ) => l && l !== d.label ), acts: [] };
 	if ( song || pc ) {
 		w.hint = 'click: go to it';
-		w.acts.push( act( 'Go to ' + d.label, () => go( song ? { s: song.song, cut: d.cid } : { m: d.piece } ) ) );
+		w.acts.push( goAct( 'Go to ' + d.label, song ? { s: song.song, cut: d.cid } : { m: d.piece } ) );
 	}
 	const play = act( d.path === 'ahead' ? 'Play it now' : 'Play it again', () => tell( { play: d.cid } ) );
 	w.acts.push( play );
@@ -4828,9 +4864,9 @@ function aStep( d ) {
 		m.source ? link( checkAt( pc.m ), m.source, 'source' ) : null;
 	if ( d.queued ) {                                            // ahead of you, not yet heard: it plays when its turn comes
 		const q = { kind: d.note && /^up next/.test( d.note ) ? 'up next' : 'queued', title: d.label, lines: [ d.sub ].filter( Boolean ),
-			hint: 'queued: it plays when its turn comes' + ( fingers ? '' : ' · right click: its pages' ), acts: [] };
+			hint: 'queued: it plays when its turn comes' + ( fingers ? '' : ' · right click: its link and its pages' ), acts: [] };
 		if ( d.piece !== undefined ) {
-			q.acts.push( act( "Who's on it, and where they lead", () => go( { m: d.piece } ) ) );
+			q.acts.push( goAct( "Who's on it, and where they lead", { m: d.piece } ) );
 		}
 		if ( G.songs[ d.label ] ) {
 			q.acts.push( link( "The song's page", pageUrl( 'Song:' + d.label ), 'page' ) );
@@ -4841,14 +4877,14 @@ function aStep( d ) {
 		return q;
 	}
 	const w = { kind: 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ),
-		hint: ( HOST ? 'click: play it again' : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its pages' ), acts: [] };
+		hint: ( HOST ? 'click: play it again' : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its link and its pages' ), acts: [] };
 	w.acts.push( HOST ? act( 'Play it again', () => tell( { play: d.cid, step: d.step } ) )
 		             : link( 'Play it in Rabbithole', HOME + to, 'play' ) );
 	if ( d.piece !== undefined ) {
-		w.acts.push( act( "Who's on it, and where they lead", () => go( { m: d.piece } ) ) );
+		w.acts.push( goAct( "Who's on it, and where they lead", { m: d.piece } ) );
 	}
 	if ( d.now && G.songcast && G.songcast[ d.cid ] ) {          // the song on now: its card (Justin, item 5)
-		w.acts.push( act( "The song's card: its ensemble, and where they lead", () => go( { cut: d.cid } ) ) );
+		w.acts.push( goAct( "The song's card: its ensemble, and where they lead", { cut: d.cid } ) );
 	}
 	if ( G.songs[ d.label ] || G.songs[ walkSong( d ) ] ) {
 		w.acts.push( link( "The song's page", pageUrl( 'Song:' + walkSong( d ) ), 'page' ) );
@@ -4874,7 +4910,7 @@ function aVia( d ) {
 		return { kind: 'a picker', title: d.label, lines: [ 'followed to the next song', 'not in the connectome yet' ], hint: '', acts: [] };
 	}
 	return { kind: 'a picker you followed', title: first( d.id ), lines: [ 'followed to the next song' + instOf( d.id ) ], hint: 'click: who they played with',
-		acts: [ act( 'Go to ' + first( d.id ), () => go( { a: d.id } ) ), pageAct( d.id ) ] };
+		acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
 }
 
 /**
@@ -4894,14 +4930,14 @@ function aRoad( d ) {
 		title: c.name + ( pc.kind === 'show' && c.sub ? ' · ' + c.sub : '' ),
 		lines: [ pc.kind === 'track' ? 'on ' + c.long : ( pc.kind === 'show' ? c.long : c.sub ),
 			'from ' + ( from ? K.clip( from.song, 30 ) : 'a song you heard' ) + ', by way of ' + listNames( d.who ) ],
-		hint: 'click: go to it', acts: [ act( 'Go to ' + K.clip( c.name, 30 ), () => {
+		hint: 'click: go to it', acts: [ Object.assign( act( 'Go to ' + K.clip( c.name, 30 ), () => {
 			road = take;
 			go( { m: d.piece, hand: d.who } );
-		} ) ] };
+		} ), { to: { m: d.piece } } ) ] };
 	if ( take ) {
 		w.acts.push( act( 'Follow ' + first( d.by ) + ' to it', () => tell( { play: cid, via } ) ) );
 	}
-	w.acts.push( ...waysOut( pc ).filter( ( x ) => !( take && x.kind === 'play' ) ), act( 'Go to ' + first( d.by ), () => go( { a: d.by } ) ) );
+	w.acts.push( ...waysOut( pc ).filter( ( x ) => !( take && x.kind === 'play' ) ), goAct( 'Go to ' + first( d.by ), { a: d.by } ) );
 	return w;
 }
 
@@ -5025,7 +5061,7 @@ function flash( el, kind ) {
  * drew. A name over its mark moves up a line to make room, one beside it half a line (instLine).
  */
 function sayInst( el, d, inst ) {
-	const text = el.querySelector( ':scope > a > text' );
+	const text = el.querySelector( ':scope > a:not( .way ) > text' );
 	if ( text ) {
 		instLine( text, inst || d.inst || '' );
 	}
@@ -5239,7 +5275,8 @@ window.addEventListener( 'message', ( ev ) => {
 		rateTo = null;
 	}
 	shellSignsIn = d.signin === true;
-	walkRate = rt ? { track: rt.track, sound: grade( rt.sound ), awesome: grade( rt.awesome ), end: [ 'signin', 'retry', 'mine' ].includes( rt.end ) ? rt.end : null, href: rateTo } : null;
+	walkRate = rt ? { track: rt.track, sound: grade( rt.sound ), awesome: grade( rt.awesome ), end: [ 'signin', 'retry', 'mine' ].includes( rt.end ) ? rt.end : null, href: rateTo,
+		sign: [ 'saving', 'saved' ].includes( rt.sign ) ? rt.sign : null, whole: rt.whole === true } : null;
 	const wasAt = walkAt, wasCid = walkNow.cid, wasSong = nowOfNight( view && view.m !== undefined ? view.m : null );
 	walkNow = { cid: d.now || null, playing: !!d.playing, song: typeof d.nowSong === 'string' && d.nowSong ? d.nowSong : null,
 		night: typeof d.nowNight === 'string' && d.nowNight ? d.nowNight : null };
@@ -5323,8 +5360,8 @@ if ( HOST ) {
 	// Ways out, inside the player: a song plays there, and a page opens in its pane, not over the player.
 	document.addEventListener( 'click', ( ev ) => {
 		const a = ev.target.closest && ev.target.closest( 'a[href]' );
-		if ( !a || a.id === 'faqlink' || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
-			return;                                                  // the FAQ opens over the graph here too (openFaq)
+		if ( !a || a.id === 'faqlink' || a.classList.contains( 'way' ) || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
+			return;                                                  // the FAQ opens over the graph here too (openFaq); a mark is the graph's to answer (asWay)
 		}
 		const u = new URL( a.getAttribute( 'href' ), location.href );
 		// the wiki's own links, whether this page is served from the wiki (all one origin) or from a preview of it
@@ -5550,7 +5587,7 @@ function showScene( v ) {
 		// and what the listener makes of it, right under it. Not where two acts stand either side of the show: their
 		// names are where the dials would go, and the player keeps its own dials then
 		if ( over && dialsOf( v ) ) {
-			const dl = addDials( sc, S.x, y + tx( 6 ) + 13 );
+			const dl = addDials( sc, S.x, y + tx( 6 ) + 13, Math.min( S.x, W - S.x ) );
 			songRow = { half: Math.max( songRow.half, dl.half ), y1: songRow.y1, y2: dl.y2 };
 		}
 		K.clearRow( seatsOf, { x: S.x, half: songRow.half, y1: songRow.y1, y2: songRow.y2 }, 26, { W, H } );
@@ -6221,7 +6258,7 @@ function bandWayScene( v ) {
 	const inSight = new Set( [ ...r.members, ...theirs, ...reached ] ), drawn = runsOf( sc, at );
 	const lens = ( scene, into, skips ) => bandLenses( scene, twos.concat( leaps ), at, into, drawn, W, H, inSight, skips );
 	const got = HOPS && W >= 560 && twos.length ? lens( sc, taken, turnSkips( ( skips ) => lens( newScene(), taken.slice(), skips ).per, Math.floor( turnNow / turns ) ) ) : { round: 0, per: [] };
-	const bandLink = ( bd ) => h( 'a', { class: 'who', href: address( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
+	const bandLink = ( bd ) => h( 'a', { class: 'who', href: linkTo( { pg: bd.name, band: true } ), title: 'Go to ' + bd.name,
 		onclick: ( ev ) => inApp( ev, () => go( { pg: bd.name, band: true } ) ) }, bd.name );
 	const ends = [ bandLink( bx ), by ? bandLink( by ) : nameLink( tip ) ];
 	sc.upright = up;
@@ -6509,7 +6546,7 @@ function twoScene( v ) {
 	const others = ( more > 0 && ways.length ) || turn ? h( 'button', { type: 'button', class: 'turn',
 		title: more > 0 ? `Other ways across: ${ more } more than are drawn here` : 'Back round to the first of them',
 		onclick: () => go( { m: x, mb: y, turn: turn + 1 } ) }, '↻ others' ) : null;
-	const nameOf = ( id ) => h( 'a', { class: 'who', href: address( { m: id } ), title: 'Go to ' + label( { m: id } ),
+	const nameOf = ( id ) => h( 'a', { class: 'who', href: linkTo( { m: id } ), title: 'Go to ' + label( { m: id } ),
 		onclick: ( ev ) => inApp( ev, () => go( { m: id, hand: both } ) ) }, label( { m: id } ) );
 	sc.upright = up;
 	sc.tagged = both;
@@ -6741,7 +6778,7 @@ function bandScene( v ) {
 	// each lineup by its span, a way to it; the one in sight in bold
 	const ways = eras.length > 1 ? eras.map( ( e ) => ( { e, say: K.lineupSpan( G, band, e ) } ) ).concat( [ { e: -1, say: 'all' } ] ) : [];
 	const lineups = ways.length ? [ ' · lineups: ', ...ways.flatMap( ( w, i ) => [ i ? ' · ' : '', w.e === era ? h( 'b', null, w.say ) :
-		h( 'a', { href: address( Object.assign( { pg: band.name, band: true }, w.e === newestEra( band ) ? null : { era: w.e } ) ),
+		h( 'a', { href: linkTo( Object.assign( { pg: band.name, band: true }, w.e === newestEra( band ) ? null : { era: w.e } ) ),
 			onclick: ( ev ) => inApp( ev, () => go( Object.assign( { pg: band.name, band: true }, w.e === newestEra( band ) ? null : { era: w.e } ) ) ) }, w.say ) ] ) ] : [];
 	sc.head = [ h( 'b', null, band.name ), span ? ' (' + span + ')' : '', ' ', h( 'a', { class: 'page', href: pageUrl( band.name ), target: '_top' }, 'page ↗' ) ];
 	sc.sub = [ h( 'b', null, K.plural( members.length, 'member' ) ), ', by the band\'s page', mine.length < members.length ? ' (' + mine.length + ' shown)' : '', ...lineups,
@@ -6799,7 +6836,7 @@ function songScene( v ) {
 	sc.nodes.set( 'song', { stands: 'song', is: 'song', x: lay.C.x, y: lay.C.y, kind: 'song', o: 1, title: scd.song, tier,
 		cuts: [ cuts[ 0 ] ].filter( Boolean ), cut: v.cut, of: K.songOf( G, cuts[ 0 ] ) } );
 	if ( dialsOf( v ) ) {                                            // on now: what the listener makes of it, under its name and whose it is
-		addDials( sc, lay.C.x, lay.C.y + 46 + down( 17 ) + ( K.songOf( G, cuts[ 0 ] ) ? tx( INST_LH + 3 ) : 0 ) + 20 );
+		addDials( sc, lay.C.x, lay.C.y + 46 + down( 17 ) + ( K.songOf( G, cuts[ 0 ] ) ? tx( INST_LH + 3 ) : 0 ) + 20, Math.min( lay.C.x, W - lay.C.x ) );
 	}
 	// Each of the cast with what they play on it, in brackets (Justin, #connectome, 23 Nov 2026, 18:30Z: "show
 	// instruments in parenthesis along with pickers ... You're centered on a song for which we have ensemble
@@ -6956,7 +6993,7 @@ function hearButton( hear, top ) {
 			s( 'rect', { x: ( -w / 2 ).toFixed( 1 ), y: 0, width: w.toFixed( 1 ), height: h1.toFixed( 1 ), rx: ( h1 / 2 ).toFixed( 1 ) } ), r,
 			s( 'path', { class: 'tri', d: `M${ tri.toFixed( 1 ) } ${ ( mid - tx( 7 ) ).toFixed( 1 ) }v${ tx( 14 ).toFixed( 1 ) }l${ tx( 11.5 ).toFixed( 1 ) } ${ ( -tx( 7 ) ).toFixed( 1 ) }z` } ),
 			s( 'text', { class: 'hear-say', x: ( tri + tx( 17 ) ).toFixed( 1 ), y: ( mid + tx( 6 ) ).toFixed( 1 ) }, hear.label ) ),
-		s( 'a', { class: 'hear-all', href: address( Object.assign( {}, view, { card: true } ) ), role: 'button', 'aria-label': hear.all + ': the list of them' },
+		s( 'a', { class: 'hear-all', href: linkTo( Object.assign( {}, view, { card: true } ) ), role: 'button', 'aria-label': hear.all + ': the list of them' },
 			s( 'text', { y: ( h1 + tx( 18 ) ).toFixed( 1 ), 'text-anchor': 'middle' }, hear.all ) ) );
 }
 
@@ -7162,7 +7199,7 @@ function drawHolder( g, d ) {
 		g.appendChild( s( 'text', { class: 'n', x: R + 3, y: -R + 6 }, '×' + d.stones.length ) );
 	}
 	const y = d.below ? R + 17 + down( 13 ) : -R - 8;
-	g.appendChild( s( 'a', { href: address( Object.assign( {}, view, { hold: d.holder, card: true } ) ), 'aria-label': d.name + ': the set stones they hold' },
+	g.appendChild( s( 'a', { href: linkTo( Object.assign( {}, view, { hold: d.holder, card: true } ) ), 'aria-label': d.name + ': the set stones they hold' },
 		s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label ) ) );
 }
 
@@ -7318,12 +7355,12 @@ function drawPiece( g, d ) {
 		g.classList.add( 'sleeved' );
 		hereRing( g, d, R * 1.42 );                                  // round its corners
 		g.appendChild( s( 'rect', { class: 'halo', x: -R - 8, y: -R - 8, width: 2 * R + 16, height: 2 * R + 16 } ) );
-		sleeveMark( g, G.music[ pc.m ], 2 * R, () => drawPiece( g, d ) );
+		sleeveMark( g, G.music[ pc.m ], 2 * R, () => draw.node( g, d ) );
 	} else {
 		hereRing( g, d, R );
 		g.appendChild( s( 'circle', { class: 'halo', r: R + 8 } ) );
 		g.appendChild( s( 'circle', { class: 'ring', r: R } ) );
-		if ( !cover( g, G.music[ pc.m ].art, R, () => drawPiece( g, d ) ) ) {
+		if ( !cover( g, G.music[ pc.m ].art, R, () => draw.node( g, d ) ) ) {
 			g.appendChild( gl );
 		}
 	}
@@ -7335,19 +7372,19 @@ function drawPiece( g, d ) {
 		return;
 	}
 	if ( d.step !== undefined ) {                                // a step of a walk: named as the walk's layout hangs it
-		stepLabel( g, d, R, address( { m: d.piece } ), c.name );
+		stepLabel( g, d, R, c.name );
 		return;
 	}
 	const y = d.below ? R + 17 + down( d.kind === 'subject' ? 17 : 13 ) : ( d.sub ? -R - 7 - tx( 14 ) : -R - 8 );
 	const said = s( 'text', { x: d.dx || 0, y, 'text-anchor': 'middle' }, d.label );
-	const name = s( 'a', { href: address( { m: d.piece } ), 'aria-label': 'Go to ' + c.name }, said );
+	const name = s( 'a', { href: linkTo( { m: d.piece } ), 'aria-label': 'Go to ' + c.name }, said );
 	const under = d.sub ? s( 'text', { class: 'sub', x: d.sdx || 0, y: y + tx( 14 ), 'text-anchor': 'middle' }, d.sub ) : null;
 	if ( under && !d.taped ) {
 		name.appendChild( under );
 	}
 	g.appendChild( name );
 	if ( under && d.taped ) {                                    // how its night was taped is on it: a way to all its taper wrote (pieceZoom)
-		g.appendChild( s( 'a', { class: 'taped', href: address( { m: d.piece, card: true } ), 'aria-label': d.sub.replace( / \u203a$/, '' ) + ': all its taper wrote' }, under ) );
+		g.appendChild( s( 'a', { class: 'taped', href: linkTo( { m: d.piece, card: true } ), 'aria-label': d.sub.replace( / \u203a$/, '' ) + ': all its taper wrote' }, under ) );
 	}
 	if ( d.play ) {
 		g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( said, d.label, d.kind === 'subject' ? FONT.own : FONT.piece ) / 2 + 5, y - tx( 4.5 ), d.play, pc.song, d.playSay ) );
@@ -7372,7 +7409,7 @@ function drawTag( g, d ) {
 	if ( d.extra ) {
 		t.appendChild( s( 'tspan', { class: 'n' }, d.extra ) );
 	}
-	g.appendChild( d.id !== null && d.id >= 0 ? s( 'a', { href: address( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, t ) : t );
+	g.appendChild( d.id !== null && d.id >= 0 ? s( 'a', { href: linkTo( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, t ) : t );
 }
 
 const draw = {
@@ -7392,7 +7429,7 @@ const draw = {
 			const gl = glyph( 'track' );
 			gl.setAttribute( 'transform', 'scale(1.25)' );
 			g.appendChild( gl );
-			stepLabel( g, d, 15, '/rabbithole/?track=' + encodeURIComponent( d.cid ), d.label );
+			stepLabel( g, d, 15, d.label );
 			return;
 		}
 		if ( d.stands === 'act' || d.stands === 'venue' ) {          // a show's band with no one leader, or where it was (showScene)
@@ -7450,7 +7487,7 @@ const draw = {
 			}
 			const to = d.cut ? '/rabbithole/?track=' + encodeURIComponent( d.cut ) : '';
 			// Named, as every middle is (Justin, #connectome, 15 Nov 2026), over whatever of the web runs under the name.
-			g.appendChild( s( 'a', { href: G.songs[ d.title ] ? pageUrl( 'Song:' + d.title ) : address( { s: d.title, cut: d.cut } ),
+			g.appendChild( s( 'a', { href: G.songs[ d.title ] ? pageUrl( 'Song:' + d.title ) : linkTo( { s: d.title, cut: d.cut } ),
 				'aria-label': 'About ' + d.title }, s( 'text', { x: d.dx || 0, y: d.above ? -40 : 46 + down( 17 ), 'text-anchor': 'middle' }, d.label || K.clip( d.title, 30 ) ) ) );
 			if ( d.of && !d.above ) {                                // whose it is, on a line of its own under the name (songScene)
 				g.appendChild( s( 'text', { class: 'of', x: d.dx || 0, y: 46 + down( 17 ) + tx( INST_LH + 3 ), 'text-anchor': 'middle' }, '(' + K.clip( d.of, 40 ) + ')' ) );
@@ -7515,7 +7552,7 @@ const draw = {
 			g.appendChild( s( 'circle', { class: 'dot big' + ( p.page ? '' : ' hollow' ), r: R } ) );
 		}
 		if ( d.stone ) {                                             // on a show's stage, and holding one of its set stones (showScene): its gem, the way to their card
-			g.appendChild( s( 'a', { class: 'hold-stone', href: address( Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ), 'data-hold': d.stone.holder,
+			g.appendChild( s( 'a', { class: 'hold-stone', href: linkTo( Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ), 'data-hold': d.stone.holder,
 				'aria-label': p.name + ': the set stones they hold' },
 			s( 'g', { transform: `translate(${ ( R + 11 ).toFixed( 1 ) } ${ ( -R * 0.25 ).toFixed( 1 ) })` }, gemOf( d.stone.stones[ 0 ], 1.6 ) ) ) );   // beside the mark, clear of its name
 		}
@@ -7541,7 +7578,7 @@ const draw = {
 		text.dataset.y = at.y;
 		text.dataset.up = d.at || d.below ? 0 : ( d.side ? INST_LH / 2 : INST_LH );
 		instLine( text, d.inst || '' );
-		g.appendChild( s( 'a', { href: address( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, text ) );
+		g.appendChild( s( 'a', { href: linkTo( { a: d.id } ), 'aria-label': 'Go to ' + p.name }, text ) );
 		if ( d.play && big && !d.at && !d.side ) {                   // their music, by their name (pickerPlay)
 			g.appendChild( playChip( ( d.dx || 0 ) + drawnWide( text, label, FONT.subject ) / 2 + 6, at.y - tx( 5.5 ), d.play, '', d.playSay ) );
 		}
@@ -8035,7 +8072,7 @@ function put( next, quick ) {
 					if ( p && it.wd !== p ) {
 						it.wd = p;
 						const a = live.node.get( it.d.a ), b = live.node.get( it.d.b );
-						for ( const c of it.el.children ) {
+						for ( const c of it.el.getElementsByTagName( 'path' ) ) {
 							c.setAttribute( 'd', c.plait && a && b ? plait( a, b, it.q, c.plait.side, c.plait.k ) : p );
 						}
 					}
@@ -8112,7 +8149,7 @@ function heardTag( t ) {
 	const font = heardFont(), label = cut( t.say, font, tx( 190 ) ), w = wide( label, font ) + tx( 27 ), high = tx( 17 ), h = heardRow( t.cid );
 	const say = h ? K.heardSays( Object.assign( {}, h, { who: t.who, n: t.n } ) ) : t.say, mark = phones();
 	mark.setAttribute( 'transform', `translate(${ ( -w / 2 + tx( 11 ) ).toFixed( 1 ) } -0.5) scale(${ ( tx( 1 ) * 0.95 ).toFixed( 3 ) })` );
-	const a = s( 'a', { class: 'hd-tag', href: h ? address( heardTo( h ) ) : null, 'aria-label': say, 'data-cid': t.cid }, s( 'title', null, say ),
+	const a = s( 'a', { class: 'hd-tag', href: h ? linkTo( heardTo( h ) ) : null, 'aria-label': say, 'data-cid': t.cid }, s( 'title', null, say ),
 		...( coarse ? [ s( 'rect', { class: 'reach', x: -w / 2 - 6, y: -20, width: w + 12, height: 40 } ) ] : [] ),
 		s( 'rect', { class: 'plate', x: ( -w / 2 ).toFixed( 1 ), y: ( -high / 2 ).toFixed( 1 ), width: w.toFixed( 1 ), height: high.toFixed( 1 ), rx: ( high / 2 ).toFixed( 1 ) } ),
 		mark, s( 'text', { x: ( -w / 2 + tx( 20 ) ).toFixed( 1 ), y: tx( 4 ).toFixed( 1 ) }, label ) );
@@ -8121,7 +8158,7 @@ function heardTag( t ) {
 
 /** How far a circle of a scene reaches from its middle. */
 function reachOf( it ) {
-	const r = [ ...it.el.querySelectorAll( 'circle.ring, circle.here' ) ].map( ( c ) => +c.getAttribute( 'r' ) || 0 ), im = it.el.querySelector( ':scope > image, :scope > .sleeve image' );
+	const r = [ ...it.el.querySelectorAll( 'circle.ring, circle.here' ) ].map( ( c ) => +c.getAttribute( 'r' ) || 0 ), im = it.el.querySelector( ':scope > .way > image, :scope > .way > .sleeve image' );
 	return Math.max( 14, ...r, im ? Math.max( +im.getAttribute( 'width' ) || 0, +im.getAttribute( 'height' ) || 0 ) / 2 : 0 );
 }
 
@@ -8369,7 +8406,7 @@ function hearNote( w, d ) {
 		return w;
 	}
 	return Object.assign( {}, w, { lines: ( w.lines || [] ).concat( found.map( ( x ) => '🎧 ' + K.heardSays( x.h ) ) ),
-		acts: ( w.acts || [] ).concat( found.filter( ( x ) => !( view.cut === x.h.cid ) ).map( ( x ) => act( x.h.song + ', being heard now', () => go( heardTo( x.h ) ) ) ) ) } );
+		acts: ( w.acts || [] ).concat( found.filter( ( x ) => !( view.cut === x.h.cid ) ).map( ( x ) => goAct( x.h.song + ', being heard now', heardTo( x.h ) ) ) ) } );
 }
 
 /* ------------------------------------------------------------------------------------------------------------
@@ -8404,7 +8441,7 @@ function licenceOut( id ) {
 /** A picker's name, off the graph: it goes to them, here. Asked for in a new tab, it opens the graph on them. */
 function nameLink( id ) {
 	const p = P( id );
-	return h( 'a', { class: 'who' + ( p.page ? '' : ' new' ), href: address( { a: id } ), title: 'Go to ' + p.name + ( p.page ? '' : ' (no page yet)' ),
+	return h( 'a', { class: 'who' + ( p.page ? '' : ' new' ), href: linkTo( { a: id } ), title: 'Go to ' + p.name + ( p.page ? '' : ' (no page yet)' ),
 		onclick: ( ev ) => inApp( ev, () => go( { a: id } ) ) }, p.name );
 }
 
@@ -10167,7 +10204,7 @@ function holderCard( el ) {
 	const gem = s( 'svg', { class: 'card-gem', width: 34, height: 34, viewBox: '-17 -17 34 34', 'aria-hidden': 'true' }, gemOf( hd.stones[ 0 ], 2.2 ) );
 	const name = id !== undefined ? Object.assign( nameLink( id ), { className: 'card-name who' } ) : h( 'b', { class: 'card-name' }, hd.name );
 	const show = K.called( G, pc ).name;
-	const toPiece = ( x ) => h( 'a', { href: address( { m: x.id } ), onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) }, K.called( G, x ).name );
+	const toPiece = ( x ) => h( 'a', { href: linkTo( { m: x.id } ), onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) }, K.called( G, x ).name );
 	// each stone in short lines, none cut: its number and when it was minted; its set, favourite and price; its message
 	const here = hd.stones.flatMap( ( st ) => {
 		const p = K.stoneParts( st );
@@ -10221,7 +10258,7 @@ function venueCard( el ) {
 	const others = K.showsAt( G, pc.m );
 	const toPiece = ( x ) => {
 		const mm = G.music[ x.m ];
-		return h( 'a', { href: address( { m: x.id } ), title: K.called( G, x ).name, onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) },
+		return h( 'a', { href: linkTo( { m: x.id } ), title: K.called( G, x ).name, onclick: ( ev ) => inApp( ev, () => go( { m: x.id } ) ) },
 			[ mm.artist || K.called( G, x ).name, K.night( mm.date ) ].filter( Boolean ).join( ', ' ) );
 	};
 	const most = 12;
@@ -10486,7 +10523,7 @@ function saidEls( line ) {
 	}
 	if ( line.on !== undefined ) {                                   // a track's record: its name goes to the record's own graph
 		const rec = M( line.on ), n = rec ? rec.cast.length : 0;
-		return rec ? [ 'a track on ', h( 'a', { class: 'to-record', href: address( { m: line.on } ),
+		return rec ? [ 'a track on ', h( 'a', { class: 'to-record', href: linkTo( { m: line.on } ),
 			title: `The bacon graph of ${ line.title }: ${ K.plural( n, 'picker' ) } on it, of those the sources name`,
 			onclick: ( ev ) => inApp( ev, () => {
 				zoomClose();
@@ -10782,7 +10819,7 @@ function cardLines( el, p, does, col ) {
 
 const COL_FEW = 5;
 /** An href and a click to a view, for a link in a card's column. */
-const colTo = ( v ) => ( { href: address( v ), onclick: ( ev ) => {
+const colTo = ( v ) => ( { href: linkTo( v ), onclick: ( ev ) => {
 	if ( ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey ) {
 		return;
 	}
@@ -11116,8 +11153,71 @@ function tieLines( u, v ) {
  * --------------------------------------------------------------------------------------------------------- */
 
 const act = ( label, run ) => ( { label, run, kind: 'in' } );
+/** An act that goes to a view, and says which (`to`): what a link to the mark it is on leads to (wayOf). */
+const goAct = ( label, to ) => ( { label, run: () => go( to ), to, kind: 'in' } );
 const link = ( label, href, kind ) => ( { label, href, kind } );
 const pageAct = ( id ) => link( P( id ).page ? first( id ) + "'s page" : 'Start ' + first( id ) + "'s page", pageUrl( first( id ) ), 'page' );
+
+/**
+ * Where a link to a mark leads: a song heard, or on the path, to the song, playing (what somebody sends a friend);
+ * anything else, to what a click on it opens. The one in the middle, which goes nowhere, is a link to itself. '' for a
+ * mark that is no place.
+ */
+function wayOf( d ) {
+	if ( MINI || !d ) {
+		return '';
+	}
+	if ( d.cid && ( d.path || d.step !== undefined || d.queued ) ) {
+		return songLink( d.cid );
+	}
+	const w = whatOf( d ), to = w && w.acts && w.acts[ 0 ];
+	if ( to && ( to.href || to.to ) ) {
+		return to.href || linkTo( to.to );
+	}
+	if ( d.stands === 'song' && d.cut !== undefined ) {
+		return songLink( d.cut );
+	}
+	return d.stands === 'piece' && d.piece !== undefined ? linkTo( { m: d.piece } ) : d.stands === 'picker' && d.id >= 0 ? linkTo( { a: d.id } ) : '';
+}
+
+/*
+ * A mark is a link: what it is made of stands in an <a>, so the browser's own menu copies its link or opens it in a tab
+ * of its own, and a middle click or ctrl and a click does too, as on any page. A plain click is the graph's, as it was.
+ * Where it leads is asked when a pointer comes to it (wayOn), not for the hundreds a view draws. The name beside a mark
+ * was a link already, and stays one of its own.
+ */
+function asWay( g, kind ) {
+	if ( PIC || /\b(rate|day|rn|nowsong)\b/.test( g.getAttribute( 'class' ) || '' ) ) {
+		return;
+	}
+	const mine = kind === 'line' ? [ ...g.children ].filter( ( c ) => c.classList.contains( 'hit' ) ) :
+		[ ...g.children ].filter( ( c ) => c.nodeName !== 'a' && !c.querySelector( 'a' ) );
+	if ( mine.length ) {
+		const a = s( 'a', { class: 'way', tabindex: -1 } );
+		g.insertBefore( a, mine[ 0 ] );
+		a.append( ...mine );
+	}
+}
+for ( const kind of [ 'node', 'pill', 'line' ] ) {
+	const plain = draw[ kind ];
+	draw[ kind ] = ( g, d ) => {
+		plain( g, d );
+		asWay( g, kind );
+	};
+}
+
+/** A pointer has come to a mark: its links say where they lead now. */
+function wayOn( g ) {
+	const it = live[ g.dataset.kind ].get( g.dataset.k ), ways = [ ...g.children ].filter( ( c ) => c.classList.contains( 'way' ) );
+	const to = ways.length && it && !it.dead ? wayOf( it.d ) : '';
+	for ( const a of ways ) {
+		if ( to ) {
+			a.setAttribute( 'href', to );
+		} else {
+			a.removeAttribute( 'href' );
+		}
+	}
+}
 
 /** A picker a step further out: nobody the one in the middle has a tie to, but one of their company has played with them. */
 function aFar( d ) {
@@ -11130,8 +11230,8 @@ function aFar( d ) {
 	return { kind: 'a picker' + instOf( id ) + ( mid === undefined ? ' · a step out' : ' · two hops out' ), title: name, tipTitle: name + instOf( id ),
 		lines: [ mid === undefined ? `has played with ${ first( by ) }, who is on this` : `two hops from ${ first( mid ) }, by way of ${ first( by ) }` + ( also ? ` and ${ K.plural( also, 'other' ) }` : '' ), ...tieLines( by, id ) ],
 		hint: 'click: go to ' + name,
-		acts: [ act( 'Go to ' + name, () => go( { a: id, keep: [ by ] } ) ),
-			...( mid === undefined ? [] : [ act( `${ first( mid ) } & ${ name }: the ways between`, () => go( { a: mid, b: id } ) ) ] ), pageAct( id ) ] };
+		acts: [ goAct( 'Go to ' + name, { a: id, keep: [ by ] } ),
+			...( mid === undefined ? [] : [ goAct( `${ first( mid ) } & ${ name }: the ways between`, { a: mid, b: id } ) ] ), pageAct( id ) ] };
 }
 
 function aSong( d ) {
@@ -11149,7 +11249,7 @@ function aSong( d ) {
 		w.acts.push( act( cardOn( view ) ? 'Put its card away' : 'Its card', cardTurn ) );
 	} else if ( d.cut !== undefined && G.songcast[ d.cut ] ) {            // the song on now, beside who's taking it: its own graph
 		w.hint = 'click: go to ' + d.title;
-		w.acts.push( act( 'Go to ' + d.title, () => go( { s: d.title, cut: d.cut } ) ) );
+		w.acts.push( goAct( 'Go to ' + d.title, { s: d.title, cut: d.cut } ) );
 	}
 	return w;
 }
@@ -11161,7 +11261,7 @@ function aPickerOfPage( d ) {
 	}
 	const id = d.id, name = first( id );
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name,
-		acts: [ act( 'Go to ' + name, () => go( { a: id } ) ), pageAct( id ) ] };
+		acts: [ goAct( 'Go to ' + name, { a: id } ), pageAct( id ) ] };
 	if ( d.by !== undefined && d.tie ) {
 		w.kind += ' · a step out';
 		w.lines.push( K.together( d.tie ) + ' with ' + first( d.by ) );
@@ -11193,7 +11293,7 @@ function aBand( d ) {
 		lines: [ K.plural( d.count, 'member' ) + ( d.span ? ' in this lineup' : '' ) + ', by its page' + ( d.eras > 1 ? '; ' + K.plural( d.eras, 'lineup' ) + ' in all' : '' ),
 			'a lineup is who you\'d expect to see then, not who played' ],
 		hint: others.length ? 'click: ' + say( others[ 0 ] ) : 'click a member: go to them',
-		acts: others.map( ( e ) => act( say( e ).replace( /^./, ( c ) => c.toUpperCase() ), () => go( to( e ) ) ) )
+		acts: others.map( ( e ) => goAct( say( e ).replace( /^./, ( c ) => c.toUpperCase() ), to( e ) ) )
 			.concat( [ link( 'Open the band\'s page ↗', pageUrl( d.title ), 'page' ) ] ) };
 }
 
@@ -11203,7 +11303,7 @@ function aForkBand( d ) {
 	return { kind: 'a band', title: d.band, tipTitle: d.band + ', a band',
 		lines: [ listNames( d.ids ) + ': in the band, by its page', 'together on ' + K.called( G, M( pc ) ).name + ( K.when( G.music[ d.m ].date ) ? ', ' + K.when( G.music[ d.m ].date ) : '' ) ],
 		hint: 'click: ' + d.band + ' in the middle',
-		acts: [ act( d.band + ' in the middle', () => go( { pg: d.band, band: true } ) ), link( 'Open the band\'s page ↗', pageUrl( d.band ), 'page' ) ] };
+		acts: [ goAct( d.band + ' in the middle', { pg: d.band, band: true } ), link( 'Open the band\'s page ↗', pageUrl( d.band ), 'page' ) ] };
 }
 
 /** A member round their band (bandScene): what the page says they play, the lineups they were in, and whom of the band they played with. */
@@ -11211,7 +11311,7 @@ function aMemberOfBand( d ) {
 	const id = d.id, name = first( id ), band = K.bandPage( G, view.pg );
 	const all = band ? K.bandMembers( G, band ) : [], x = all.find( ( y ) => y.id === id );
 	const w = { kind: 'a member' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name,
-		acts: [ act( 'Go to ' + name, () => go( { a: id } ) ), pageAct( id ) ] };
+		acts: [ goAct( 'Go to ' + name, { a: id } ), pageAct( id ) ] };
 	if ( x && x.eras.length ) {
 		w.lines.push( 'in ' + x.eras.map( ( e ) => G.music[ e ].title ).join( ', ' ) + ', by the band\'s page' );
 	}
@@ -11224,7 +11324,7 @@ function aMemberOfBand( d ) {
 function aPickerOfSong( d ) {
 	const id = d.id, name = first( id ), role = d.cutOf ? d.cutOf.role : '';
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [],
-		hint: 'click: go to ' + name, acts: [ act( 'Go to ' + name, () => go( { a: id } ) ) ] };
+		hint: 'click: go to ' + name, acts: [ goAct( 'Go to ' + name, { a: id } ) ] };
 	if ( d.next ) {                                              // a road the walk can take from the song on now
 		w.acts.push( act( 'Follow ' + name + ' to ' + K.clip( d.next.song, 28 ), () => tell( { play: d.next.cid, via: d.next.via } ) ) );
 	}
@@ -11250,11 +11350,11 @@ function aPicker( d ) {
 	}
 	const id = d.id, name = first( id );
 	const w = { kind: 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ), lines: [], hint: 'click: go to ' + name, acts: [] };
-	const goTo = act( 'Go to ' + name, () => go( { a: id } ) );
+	const goTo = goAct( 'Go to ' + name, { a: id } );
 	if ( view.x ) {                                                  // on one of several ways: each picker is a way on
 		if ( d.span ) {
 			w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
-			w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
+			w.acts.push( goTo, goAct( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, { a: d.span[ 0 ], b: d.span[ 1 ] } ) );
 		} else {
 			w.lines.push( K.plural( K.company( G, id ).length, 'picker' ) + ' played with' );
 			w.acts.push( goTo );
@@ -11276,18 +11376,18 @@ function aPicker( d ) {
 			w.lines.push( K.together( d.tie ), K.clip( top.short, 44 ) + ( d.tie.ev.length > 1 ? `, and ${ d.tie.ev.length - 1 } more` : '' ),
 				web.length ? `and with ${ K.plural( web.length, 'other' ) } here: ${ listNames( web ) }` : '',
 				onward( id ).length ? 'and on to ' + listNames( onward( id ) ) : '' );
-			w.acts.push( goTo, act( `${ name } & ${ first( view.a ) }: what they share`, () => go( { a: view.a, b: id } ) ) );
+			w.acts.push( goTo, goAct( `${ name } & ${ first( view.a ) }: what they share`, { a: view.a, b: id } ) );
 		}
 	} else if ( id === view.a || id === view.b ) {
 		w.lines.push( K.plural( K.company( G, id ).length, 'picker' ) + ' played with' );
 		w.acts.push( goTo );
 	} else if ( d.span ) {                                           // round a hop of the way across: tied to both its ends
 		w.lines.push( ...tieLines( d.span[ 0 ], id ), ...tieLines( d.span[ 1 ], id ) );
-		w.acts.push( goTo, act( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, () => go( { a: d.span[ 0 ], b: d.span[ 1 ] } ) ) );
+		w.acts.push( goTo, goAct( `${ first( d.span[ 0 ] ) } & ${ first( d.span[ 1 ] ) }: their whole rainbow`, { a: d.span[ 0 ], b: d.span[ 1 ] } ) );
 	} else if ( scene.upright && !scene.chain ) {                    // top to bottom, two with a tie or those tied to both: a way on to each
 		w.lines.push( ...tieLines( view.a, id ), ...tieLines( view.b, id ) );
-		w.acts.push( goTo, act( `${ name } & ${ first( view.a ) }: what they share`, () => go( { a: view.a, b: id } ) ),
-			act( `${ name } & ${ first( view.b ) }: what they share`, () => go( { a: id, b: view.b } ) ) );
+		w.acts.push( goTo, goAct( `${ name } & ${ first( view.a ) }: what they share`, { a: view.a, b: id } ),
+			goAct( `${ name } & ${ first( view.b ) }: what they share`, { a: id, b: view.b } ) );
 	} else {
 		const on = sel.picker === id;
 		w.lines.push( ...tieLines( view.a, id ), ...tieLines( view.b, id ) );
@@ -11304,7 +11404,7 @@ function aShowPicker( d ) {
 	const also = [ ...new Set( [ ...scene.lines.values() ].filter( ( l ) => l.role === 'shared' && ( l.u === id || l.v === id ) ).map( ( l ) => ( l.u === id ? l.v : l.u ) ) ) ];
 	const w = { kind: ( d.lead ? 'whose show it was · ' : recordView( view ) ? 'on ' + recordSays() + ' · ' : 'on its stage · ' ) + 'a picker' + plays, title: name, tipTitle: name + plays,
 		lines: [ d.act ? ( d.lead ? d.act : 'with ' + d.act ) : '', also.length ? 'has played elsewhere with ' + listNames( also ) + ', here too' : '' ],
-		hint: 'click: go to ' + name, acts: [ act( 'Go to ' + name, () => go( { a: id } ) ) ] };
+		hint: 'click: go to ' + name, acts: [ goAct( 'Go to ' + name, { a: id } ) ] };
 	w.acts.push( pageAct( id ) );
 	return w;
 }
@@ -11314,14 +11414,14 @@ function aShowTie( d ) {
 	const t = d.tie, top = leads( t );
 	return { kind: 'two pickers of ' + ( recordView( view ) ? recordSays() : 'this show' ), title: `${ first( d.u ) } & ${ first( d.v ) }`,
 		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ) ], hint: 'click: open these two',
-		acts: [ act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) ] };
+		acts: [ goAct( 'Open these two', { a: d.u, b: d.v } ) ] };
 }
 
 /** A strand between two of a show's stage: one thing they share besides it. It goes there; the two of them are the next way on. */
 function aShowStrand( d ) {
 	const w = aPiece( d );
 	w.kind += ` · ${ first( d.u ) } & ${ first( d.v ) } both on it`;
-	w.acts.splice( 1, 0, act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) );
+	w.acts.splice( 1, 0, goAct( 'Open these two', { a: d.u, b: d.v } ) );
 	return w;
 }
 
@@ -11334,13 +11434,13 @@ function aShowMark( d ) {
 	const own = band ? K.bandPage( G, d.title ) : null;          // a band with a verified page: itself in the middle (bandScene)
 	if ( own && ( own.eras.length || own.stints.length ) ) {
 		w.hint = 'click: ' + own.name + ' in the middle';
-		w.acts.push( act( own.name + ' in the middle', () => go( { pg: own.name, band: true } ) ) );
+		w.acts.push( goAct( own.name + ' in the middle', { pg: own.name, band: true } ) );
 	}
 	if ( !band ) {                                                  // where it was: its card, the show still in the middle (venueCard)
 		const more = K.showsAt( G, M( view.m ).m ).length;
 		w.lines = [ d.city || '', more ? K.plural( more, 'other show' ) + ' here, that bacon graphs hold' : '' ];
 		w.hint = 'click: its card';
-		w.acts.push( act( 'Its card', () => go( Object.assign( {}, view, { venue: true, hold: undefined, card: true } ) ) ) );
+		w.acts.push( goAct( 'Its card', Object.assign( {}, view, { venue: true, hold: undefined, card: true } ) ) );
 	}
 	if ( d.page ) {
 		w.acts.push( link( 'Its page on PickiPedia ↗', wikiUrl( d.page ), 'page' ) );
@@ -11352,9 +11452,9 @@ function aShowMark( d ) {
 function aHolder( d ) {
 	const w = { kind: 'holds ' + ( d.stones.length > 1 ? d.stones.length + ' of its set stones' : 'one of its set stones' ), title: d.name,
 		lines: d.stones.slice( 0, 3 ).map( ( st ) => { const p = K.stoneParts( st ); return [ '◆ #' + st.token, p.minted, ...p.rest ].filter( Boolean ).join( ' · ' ); } ),
-		hint: 'click: their set stones', acts: [ act( 'Their set stones', () => go( Object.assign( {}, view, { hold: d.holder, card: true } ) ) ) ] };
+		hint: 'click: their set stones', acts: [ goAct( 'Their set stones', Object.assign( {}, view, { hold: d.holder, card: true } ) ) ] };
 	if ( d.picker !== null ) {
-		w.acts.push( act( 'Go to ' + d.name, () => go( { a: d.picker } ) ) );
+		w.acts.push( goAct( 'Go to ' + d.name, { a: d.picker } ) );
 	}
 	return w;
 }
@@ -11365,7 +11465,7 @@ function aPickerBetween( d ) {
 	const w = { kind: ( d.who.length > 1 ? K.plural( d.who.length, 'picker' ) + ' on both · ' : '' ) + 'a picker' + instOf( id ), title: name, tipTitle: name + instOf( id ),
 		lines: [ 'on both ' + K.called( G, M( d.px ) ).name + ' and ' + K.called( G, M( d.py ) ).name, d.who.length > 1 ? 'as ' + ( d.who.length > 2 ? 'are ' : 'is ' ) + listNames( d.who.slice( 1 ) ) : '' ],
 		hint: 'click: go to ' + name, choice: d.who.length > 1,
-		acts: d.who.slice( 0, 4 ).map( ( p ) => act( 'Go to ' + first( p ), () => go( { a: p, keep: d.who } ) ) ) };
+		acts: d.who.slice( 0, 4 ).map( ( p ) => goAct( 'Go to ' + first( p ), { a: p, keep: d.who } ) ) };
 	w.acts.push( pageAct( id ) );
 	// A line between two pieces opens the two (Justin, #connectome, 11 Dec 2026, 00:24Z: "a relationship graph of those
 	// records, rather than just getting centered on the picker who was selected to represent that connection"). So
@@ -11375,7 +11475,7 @@ function aPickerBetween( d ) {
 	// Between the two of a graph of two (twoScene), a line is one picker of the graph already open: it goes to them.
 	const own = twoView( view ) && ( ( d.px === view.m && d.py === view.mb ) || ( d.px === view.mb && d.py === view.m ) );
 	if ( !own && M( d.px ) && M( d.py ) ) {
-		const open = act( 'Open these two', () => go( { m: d.px, mb: d.py } ) );
+		const open = goAct( 'Open these two', { m: d.px, mb: d.py } );
 		if ( d.tag && d.who.length === 1 ) {
 			w.acts.splice( 1, 0, open );
 		} else {
@@ -11414,7 +11514,7 @@ function aPiece( d ) {
 	const w = { kind: m.kind === 'show' ? 'a show' : K.isEra( m ) ? 'a lineup, by the band\'s page' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
 		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : ( n.rec ? 'on ' + d.e.songs[ 0 ] + ' together' : '' ),
 			stonesLine( d.piece ), tapeNote( pc ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
-		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
+		acts: [ goAct( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), { m: d.piece, hand: [ d.u, d.v ] } ) ] };
 	if ( spreads( d ) ) {
 		w.hint = `click: go to it · click ${ n.rec ? 'the ' + d.e.songs.length + ' tracks: the list of them' : '+' + ( d.e.songs.length - 1 ) + ': the list of all ' + d.e.songs.length + ' tracks' }`;
 		w.acts.push( act( `All ${ d.e.songs.length } tracks ${ first( d.u ) } & ${ first( d.v ) } share on it`, () => spreadOut( d ) ) );
@@ -11443,7 +11543,7 @@ function aPieceAmong( d ) {
 		lines: [ pc.kind === 'track' ? 'on ' + c.long : ( pc.kind === 'show' ? c.long : c.sub ) ], hint: 'click: go to it', acts: [] };
 	if ( twoView( view ) && ( d.piece === view.m || d.piece === view.mb ) ) {   // one of the two of a graph of two: its own graph
 		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
-		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who || [] } ) ) );
+		w.acts.push( goAct( 'Go to ' + K.clip( c.name, 30 ), { m: d.piece, hand: d.who || [] } ) );
 	} else if ( d.piece === view.m ) {
 		w.lines.push( K.plural( pc.cast.length, 'picker' ) + ' on it, of those the sources here name' );
 		w.hint = 'click a picker on a line: go to them';
@@ -11454,7 +11554,7 @@ function aPieceAmong( d ) {
 	} else {
 		const web = webFrom( ( l ) => ( l.px === d.piece ? l.py : ( l.py === d.piece ? l.px : undefined ) ) );
 		w.lines.push( 'by way of ' + listNames( d.who ), web.length ? `shares pickers with ${ K.plural( web.length, 'other' ) } here` : '' );
-		w.acts.push( act( 'Go to ' + K.clip( c.name, 30 ), () => go( { m: d.piece, hand: d.who } ) ) );
+		w.acts.push( goAct( 'Go to ' + K.clip( c.name, 30 ), { m: d.piece, hand: d.who } ) );
 	}
 	w.lines.push( stonesLine( d.piece ), tapeNote( pc ), K.tierSays( m ) + ' · ' + sourceSays( pc.m ) );
 	w.acts.push( ...watchActs( m, c.name ) );                         // a video of it: watched here
@@ -11467,7 +11567,7 @@ function aFarLine( d ) {
 	const t = d.tie, top = leads( t );
 	return { kind: 'two hops', title: `${ first( view.a ) } ⟷ ${ first( d.c ) }`,
 		lines: [ `by way of ${ first( d.u ) }: ${ K.together( t ) }`, K.clip( top.short, 44 ) ], hint: 'click: open these two',
-		acts: [ act( 'Open these two', () => go( { a: view.a, b: d.c } ) ) ] };
+		acts: [ goAct( 'Open these two', { a: view.a, b: d.c } ) ] };
 }
 
 /**
@@ -11476,7 +11576,7 @@ function aFarLine( d ) {
  */
 function spreadActs( t, a, b ) {
 	return t.ev.filter( ( e ) => e.how === K.TRACK && e.songs && e.songs.length > 1 ).slice( 0, 3 )
-		.map( ( e ) => act( `All ${ e.songs.length } tracks on ${ K.clip( G.music[ e.m ].title || G.music[ e.m ].key, 26 ) }`, () => go( { a, b, rec: e.m } ) ) );
+		.map( ( e ) => goAct( `All ${ e.songs.length } tracks on ${ K.clip( G.music[ e.m ].title || G.music[ e.m ].key, 26 ) }`, { a, b, rec: e.m } ) );
 }
 
 /** Who says a tie's music happened: its sources by name, three at the most ("as Discogs and archive.org have it"). */
@@ -11493,10 +11593,10 @@ function aTie( d ) {
 	if ( mid ) {                                                     // a line out of the one in the middle
 		const other = d.u === view.a ? d.v : d.u;
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: view.a, b: other } ) ), ...spreadActs( t, view.a, other ) );
+		w.acts.push( goAct( 'Open these two', { a: view.a, b: other } ), ...spreadActs( t, view.a, other ) );
 	} else if ( view.x || view.b === undefined ) {                   // between two of those in sight: their own rainbow
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ), ...spreadActs( t, d.u, d.v ) );
+		w.acts.push( goAct( 'Open these two', { a: d.u, b: d.v } ), ...spreadActs( t, d.u, d.v ) );
 	} else if ( d.role === 'direct' ) {
 		w.acts.push( act( 'Everything they share', () => {
 			choose( { picker: null } );
@@ -11510,7 +11610,7 @@ function aTie( d ) {
 		// existing rainbow graph. And of course, 'back' needs to take me back to the previous rainbow." Lighting
 		// the way was the click until then; it is the sheet's second button now, and a held finger's.
 		w.hint = 'click: open these two';
-		w.acts.push( act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) );
+		w.acts.push( goAct( 'Open these two', { a: d.u, b: d.v } ) );
 		if ( d.c !== undefined && !d.quiet ) {
 			w.acts.push( act( 'Light this way across', () => choose( { picker: d.c } ) ) );
 		}
@@ -11529,7 +11629,7 @@ function aTie( d ) {
 function aSame( d ) {
 	const name = first( d.same );
 	return { kind: 'the same picker', title: name, lines: [ 'on both of these ways' ], hint: 'click: go to ' + name,
-		acts: [ act( 'Go to ' + name, () => go( { a: d.same } ) ), pageAct( d.same ) ] };
+		acts: [ goAct( 'Go to ' + name, { a: d.same } ), pageAct( d.same ) ] };
 }
 function aSpoke( d ) {
 	const end = scene.nodes.get( d.b ) || scene.nodes.get( d.a ), w = end ? whatOf( end ) : null;
@@ -11554,7 +11654,7 @@ function aBundle( d ) {
 	return { kind: K.plural( n, 'line' ) + ' run as one', title: `${ end } and ${ K.plural( n, 'picker' ) }`,
 		lines: [ 'no one show or record joins them all', ...d.bundle.map( of ) ],
 		hint: `click: open ${ end } & ${ first( d.bundle[ 0 ].id ) }`, choice: n > 1,
-		acts: d.bundle.map( ( x ) => act( `${ end } & ${ first( x.id ) }`, () => go( { a: d.u, b: x.id } ) ) ) };
+		acts: d.bundle.map( ( x ) => goAct( `${ end } & ${ first( x.id ) }`, { a: d.u, b: x.id } ) ) };
 }
 function aLine( d ) {
 	if ( d.bundle ) {
@@ -11584,7 +11684,7 @@ function whatOf( d ) {
 			const w = aShowPicker( d );
 			if ( d.stone && w ) {                                      // and holds one of its set stones
 				w.lines = [ ...w.lines, ...d.stone.stones.slice( 0, 2 ).map( ( st ) => '◆ holds set stone #' + st.token + ' · ' + K.mintSays( st ) ) ];
-				w.acts.push( act( 'Their set stones', () => go( Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ) ) );
+				w.acts.push( goAct( 'Their set stones', Object.assign( {}, view, { hold: d.stone.holder, card: true } ) ) );
 			}
 			return w;
 		}
@@ -11729,6 +11829,22 @@ function holdOpen() {
 	}
 }
 
+/** A link, copied: the button says so, and stays; where the browser won't, the link stands in its place, to copy by hand. */
+function copyButton( url ) {
+	const b = h( 'button', { type: 'button', class: 'in copy', onclick: () => {
+		const did = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText( url ) : Promise.reject( new Error( 'no clipboard' ) );
+		did.then( () => {
+			b.textContent = 'Copied';
+			b.classList.add( 'did' );
+		}, () => {
+			const say = h( 'input', { class: 'copy', readonly: true, value: url, 'aria-label': 'The link', onfocus: ( e ) => e.target.select() } );
+			b.replaceWith( say );
+			say.focus();
+		} );
+	} }, 'Copy its link' );
+	return b;
+}
+
 function openSheet( g, tapped ) {
 	const w = what( g );
 	if ( !w ) {
@@ -11746,15 +11862,20 @@ function openSheet( g, tapped ) {
 	// are a choice, and stay.
 	const go1 = w.acts[ 0 ], taps = !!( go1 && go1.run ), said = taps && !!w.hint && !w.choice;
 	const acts = w.acts.filter( ( a ) => !( said && a === go1 ) );
-	const foot = w.hint && ( taps || !/^click:/.test( w.hint ) ) ? w.hint.replace( /^click/, 'tap' ) : '';
+	const it = live[ g.dataset.kind ].get( held ), way = it && !it.dead ? wayOf( it.d ) : '';
+	if ( way ) {                                                     // what a mouse has in its own menu (asWay), for a finger too
+		acts.push( { copy: new URL( way, location.href ).href } );
+	}
+	// (a mouse's sheet is a right click's: it says what a click does, and not what a right click does)
+	const foot = w.hint && ( taps || !/^click:/.test( w.hint ) ) ? ( fingers ? w.hint.replace( /^click/, 'tap' ) : w.hint.replace( / · right click:.*$/, '' ) ) : '';
 	// Opened by a tap, there being nowhere to go: the one place the graph says a hold asks about anything.
-	const more = tapped ? 'hold a finger on anything: what it is' : '';
+	const more = tapped && fingers ? 'hold a finger on anything: what it is' : '';
 	sheet.replaceChildren( ...[
 		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Back to the graph', onclick: closeSheet }, '×' ),
 		h( 'div', { class: 'k' }, w.kind ),
 		h( 'b', null, w.title ),
 		...w.lines.filter( Boolean ).map( ( l ) => h( 'div', { class: 'l' }, l ) ),
-		acts.length ? h( 'div', { class: 'acts' }, acts.map( ( a ) => a.href ?
+		acts.length ? h( 'div', { class: 'acts' }, acts.map( ( a ) => a.copy ? copyButton( a.copy ) : a.href ?
 			h( 'a', { class: a.kind, href: a.href, target: a.kind === 'source' ? '_blank' : '_top', rel: a.kind === 'source' ? 'noopener' : null },
 				a.kind === 'play' ? playMark() : null, a.label ) :
 			h( 'button', { type: 'button', class: a === go1 ? 'in first' : 'in', onclick: () => {
@@ -11831,12 +11952,12 @@ svg.addEventListener( 'contextmenu', ( e ) => {
 		holdOpen();
 		return;
 	}
-	// A step of your rabbithole, with a mouse: a click plays it again, so its pages (the song's, its record's) were a
-	// finger's alone. A right click opens its sheet (Justin, #connectome, 17 Dec 2026, 04:18Z: "Is there a place from
-	// the view where it links to its record on the wiki?").
+	// A mouse has the browser's own menu, on every mark: its link to copy, or to open in a tab (asWay). A step of your
+	// rabbithole has its sheet too, in the corner: a click plays it again, so its pages (the song's, its record's) were a
+	// finger's alone (Justin, #connectome, 17 Dec 2026, 04:18Z: "Is there a place from the view where it links to its
+	// record on the wiki?"). It came up in place of the menu until he missed the menu (29 Dec 2026, 04:37Z).
 	const g = view && view.walk && !MINI ? pick( e ) : null;
 	if ( g && g.dataset.k && /^w\d+$/.test( g.dataset.k ) ) {
-		e.preventDefault();
 		openSheet( g, true );
 	}
 } );
@@ -11871,6 +11992,7 @@ svg.addEventListener( 'pointerover', ( e ) => {
 	const g = e.target.closest( '[data-k]' );
 	hush();
 	if ( g ) {
+		wayOn( g );
 		tipBy = { x: e.clientX, y: e.clientY };
 		hover( g );
 		tipBy = null;
