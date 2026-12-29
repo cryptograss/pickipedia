@@ -3458,6 +3458,86 @@ function trackLike( G, m, song ) {
 	return like.length === 1 ? like[ 0 ] : undefined;
 }
 
+/* ------------------------------------------------------------------------------------------------------------
+ * Who else is listening: a song somebody is hearing, where a graph has it
+ * --------------------------------------------------------------------------------------------------------- */
+
+/**
+ * The songs others are hearing, as Rabbithole says them ({ cid, song, n, who: [name] }), found in the graph: each with
+ * its song's name, `cut` (the graph has the cut itself), `piece` (the track or the night it is, where the graph holds
+ * one) and `music` (the records and the shows it is on, in G.music). One the graph has nowhere is left out.
+ * `nightOf( row )`: the night a song of a tape is of, as a piece.
+ */
+export function heardRows( G, rows, nightOf = () => undefined ) {
+	return ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => r && typeof r.cid === 'string' && r.cid && r.n > 0 ).map( ( r ) => {
+		const step = walkSteps( G, [ { cid: r.cid, song: r.song } ] )[ 0 ], piece = step.piece !== undefined ? step.piece : nightOf( r );
+		const music = new Set( ( step.cut && step.cut.on ) || [] );
+		if ( piece !== undefined ) {
+			music.add( G.pieces[ piece ].m );
+		}
+		return { cid: r.cid, song: tapeTitle( step.song ), named: !!( step.cut || r.song ), n: Math.floor( r.n ), cut: !!step.cut, piece, music: [ ...music ],
+			who: ( Array.isArray( r.who ) ? r.who : [] ).filter( ( w ) => typeof w === 'string' && w.trim() ).map( ( w ) => w.trim() ).slice( 0, Math.floor( r.n ) ) };
+	} ).filter( ( r ) => r.cut || r.piece !== undefined );
+}
+
+/**
+ * Is what a mark stands for the song somebody is hearing (2), or a record or a show that has it (1)? 0 for neither.
+ * A mark: `cut`, a song's cid; or a piece, by itself (`piece`) or as a line says it (`e`, an entry of a tie: a record
+ * by itself is the whole of it, a song of one is that song).
+ */
+export function heardOn( G, h, d ) {
+	if ( d.cut !== undefined ) {
+		return d.cut === h.cid ? 2 : 0;
+	}
+	const one = d.e && d.e.how === TRACK && !d.e.rec && ( d.e.songs || [] ).length ? d.e.songs[ 0 ] : null;
+	const pc = d.e ? { m: d.e.m, kind: one ? 'track' : '', song: one } : G.pieces[ d.piece ];
+	if ( !pc || !h.music.includes( pc.m ) ) {
+		return 0;
+	}
+	return pc.kind !== 'track' ? 1 : ( songKey( pc.song ) === songKey( h.song ) ? 2 : 0 );
+}
+
+/**
+ * What goes round a mark, or along it, for those hearing it: one tag for each of the first three named, and one for
+ * the rest; round a record or a show, one for each song of it being heard, by the song. Each { cid, say, who, song },
+ * `say` what it reads: a name is never alone where it is a song of the thing and not the thing itself, and never
+ * without the headphones the graph draws before it, so nobody is taken for a picker on it. At most `most` of them.
+ */
+export function heardTags( found, most = 4 ) {
+	const people = ( n ) => ( n === 1 ? 'somebody' : n + ' people' ), out = [];
+	for ( const { h, on } of found ) {
+		const others = h.n - h.who.length;
+		if ( on === 1 ) {
+			const by = h.who.length ? h.who[ 0 ] + ( h.n > 1 ? ' +' + ( h.n - 1 ) : '' ) : people( h.n );
+			out.push( { cid: h.cid, say: by + ( h.named ? ' · ' + clip( h.song, 24 ) : '' ), who: h.who, n: h.n, song: h.song } );
+			continue;
+		}
+		const named = h.who.slice( 0, 3 ), left = others + h.who.length - named.length;
+		named.forEach( ( w ) => out.push( { cid: h.cid, say: w, who: [ w ], n: 1, song: h.song } ) );
+		if ( left ) {
+			out.push( { cid: h.cid, say: named.length ? '+' + left : people( left ), who: [], n: left, song: h.song } );
+		}
+	}
+	return out.slice( 0, most );
+}
+
+/** Who is hearing a song, in a sentence: "Skyler Golden and 2 others are hearing August". */
+export function heardSays( h ) {
+	const named = h.who.slice( 0, 3 ), left = h.n - named.length;
+	const all = named.concat( left ? [ named.length ? left + ( left === 1 ? ' other' : ' others' ) : ( left === 1 ? 'Somebody' : left + ' people' ) ] : [] );
+	return ( all.length > 1 ? all.slice( 0, -1 ).join( ', ' ) + ' and ' + all[ all.length - 1 ] : all[ 0 ] ) + ( h.n > 1 ? ' are' : ' is' ) + ' hearing ' + ( h.named ? h.song : 'a song of this' ) + ' right now';
+}
+
+/**
+ * Where something going round is, `p` of the way through a turn (0 to 1): { x, y, front }, from the middle of an orbit
+ * `rx` by `ry`, leaned a little. Seen from under: it passes in front over the top, unhurried, and behind along the
+ * bottom, quicker, where a mark's own name is and nothing may cover it. front: 1 at the top, 0 at the bottom.
+ */
+export function orbitAt( p, rx, ry ) {
+	const t = 2 * Math.PI * ( p - Math.floor( p ) ), a = t - 0.55 * Math.sin( t ), x = rx * Math.sin( a ), y = -ry * Math.cos( a ), lean = -0.09;
+	return { x: x * Math.cos( lean ) - y * Math.sin( lean ), y: x * Math.sin( lean ) + y * Math.cos( lean ), front: ( 1 + Math.cos( a ) ) / 2 };
+}
+
 /** What a walk comes to: how many songs, how many of them reached by following someone, and since when. A warp is
  *  the rabbit sent where nothing connects (walkScene): nobody on the song before led there. */
 export function walkSum( steps ) {

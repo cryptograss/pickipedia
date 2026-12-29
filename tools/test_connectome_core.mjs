@@ -3513,3 +3513,52 @@ test( 'a record\'s graph: what each plays without the brackets, and fewer strand
 	assert.equal( K.strandsEach( Array( 40 ).fill( 9 ), 9, 90 ), 2 );
 	assert.equal( K.strandsEach( Array( 120 ).fill( 9 ), 9, 90 ), 1 );   // one at the least, over the number or not
 } );
+
+/*
+ * Who else is hearing it (Justin, #connectome, 29 Dec 2026, 03:59Z): "if you get to a node that is a song that someone
+ * else is hearing, I want there to be an orbiting sensation with their name if available ... if the line or node is a
+ * record or show, and the song they're hearing is within that record or show, I also want to do the orbiting thing, and
+ * allow the user to drill down."
+ */
+const HG = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:v', 'record', 'Justin', '2025', 'Vowel Sounds', 2, '', '' ], [ 'lma:s', 'show', 'Band', '2025-01-01', 'S', 2, '', '' ],
+	[ 'arthel:m', 'record', 'Justin', '2024', '4masks', 2, '', '' ] ], cast: [ [], [], [] ],
+	ties: [ [ 0, 1, [ [ 0, 3, 3, [ 'Hell', 'Jig' ] ], [ 1, 2, 1, [] ], [ 2, 3, 1, [ 'Jig' ] ] ] ] ],
+	songcast: { QmHell: { song: 'Hell', on: [ 0 ], pickers: [ [ 0, '', '' ], [ 1, '', '' ] ] }, QmJig: { song: 'Jig', on: [ 0 ], pickers: [] }, QmOwn: { song: 'Alone', on: [], pickers: [] } } } );
+const heard = ( rows ) => K.heardRows( HG, rows, ( r ) => ( r.night === 'lma:s' ? HG.whole[ 1 ] : undefined ) );
+
+test( 'a song somebody is hearing is found in the graph: the cut, its record, or the night of its tape; one it has nowhere is left out', () => {
+	const rows = heard( [ { cid: 'QmHell', song: 'BUY', n: 2, who: [ 'Skyler Golden', '', 7 ] }, { cid: 'archive.org/s/t1', song: '01. Southbound', night: 'lma:s', n: 1, who: [] },
+		{ cid: 'archive.org/s/t2', song: null, night: 'lma:s', n: 1 }, { cid: 'QmOwn', n: 1 }, { cid: 'QmNobody', song: 'BUY', n: 3 }, { cid: 'QmJig', n: 0 }, null, 'x' ] );
+	assert.deepEqual( rows.map( ( r ) => [ r.song, r.named, r.music, r.who, r.n ] ), [ [ 'Hell', true, [ 0 ], [ 'Skyler Golden' ], 2 ], [ 'Southbound', true, [ 1 ], [], 1 ],
+		[ rows[ 2 ].song, false, [ 1 ], [], 1 ], [ 'Alone', true, [], [], 1 ] ] );
+	assert.deepEqual( heard( null ), [] );
+} );
+
+test( 'a mark is the song they are on, or a record or a show that has it, or neither', () => {
+	const [ hell, night ] = heard( [ { cid: 'QmHell', n: 1 }, { cid: 'archive.org/s/t1', song: 'Southbound', night: 'lma:s', n: 1 } ] ), ev = HG.adj[ 0 ].get( 1 ).ev;
+	const on = ( h, d ) => K.heardOn( HG, h, d ), e = ( m ) => ev.find( ( x ) => x.m === m );
+	assert.deepEqual( [ { cut: 'QmHell' }, { cut: 'QmJig' }, { piece: HG.whole[ 0 ] }, { piece: K.trackOn( HG, 0, 'Hell' ) }, { piece: K.trackOn( HG, 0, 'Jig' ) }, { piece: HG.whole[ 2 ] }, { piece: HG.whole[ 1 ] } ]
+		.map( ( d ) => on( hell, d ) ), [ 2, 0, 1, 2, 0, 0, 0 ] );
+	assert.deepEqual( [ { e: K.asRecord( HG, e( 0 ) ) }, { e: Object.assign( {}, e( 0 ), { one: 'Hell', songs: [ 'Hell' ] } ) }, { e: Object.assign( {}, e( 0 ), { one: 'Jig', songs: [ 'Jig' ] } ) }, { e: e( 1 ) }, { e: K.asRecord( HG, e( 2 ) ) } ]
+		.map( ( d ) => on( hell, d ) ), [ 1, 2, 0, 0, 0 ] );      // a line by the record, by the song, by another song of it, by a show, by another record
+	assert.deepEqual( [ on( night, { piece: HG.whole[ 1 ] } ), on( night, { e: e( 1 ) } ), on( night, { piece: HG.whole[ 0 ] } ) ], [ 1, 1, 0 ] );
+} );
+
+test( 'a tag is a name for the song itself, and a name and the song for a record or a show; the rest are counted', () => {
+	const [ h, night ] = heard( [ { cid: 'QmHell', n: 5, who: [ 'Skyler Golden', 'Fibonacci', 'Rowan', 'Jake' ] }, { cid: 'archive.org/s/t2', night: 'lma:s', n: 1 } ] );
+	const say = ( found, most ) => K.heardTags( found, most ).map( ( t ) => t.say );
+	assert.deepEqual( say( [ { h, on: 2 } ] ), [ 'Skyler Golden', 'Fibonacci', 'Rowan', '+2' ] );
+	assert.deepEqual( say( [ { h: Object.assign( {}, h, { n: 3, who: [] } ), on: 2 } ] ), [ '3 people' ] );
+	assert.deepEqual( say( [ { h, on: 1 }, { h: Object.assign( {}, h, { n: 1, who: [] } ), on: 1 }, { h: night, on: 1 } ] ), [ 'Skyler Golden +4 · Hell', 'somebody · Hell', 'somebody' ] );
+	assert.equal( say( Array( 9 ).fill( { h, on: 1 } ), 4 ).length, 4 );
+	assert.equal( K.heardSays( h ), 'Skyler Golden, Fibonacci, Rowan and 2 others are hearing Hell right now' );
+	assert.equal( K.heardSays( night ), 'Somebody is hearing a song of this right now' );
+} );
+
+test( 'what goes round goes in front over the top, unhurried, and behind along the bottom, and comes back to where it was', () => {
+	const at = ( p ) => K.orbitAt( p, 100, 40 );
+	assert.ok( at( 0 ).y < -39 && at( 0 ).front === 1 && at( 0.5 ).y > 39 && at( 0.5 ).front < 1e-9 );
+	assert.ok( Math.hypot( at( 1.25 ).x - at( 0.25 ).x, at( 1.25 ).y - at( 0.25 ).y ) < 1e-9 && Math.hypot( at( -0.75 ).x - at( 0.25 ).x, at( -0.75 ).y - at( 0.25 ).y ) < 1e-9 );
+	const front = Array.from( { length: 1000 }, ( x, i ) => at( i / 1000 ) ).filter( ( q ) => q.front > 0.5 ).length;
+	assert.ok( front > 600, 'in front for ' + front / 10 + '% of the way round' );
+} );

@@ -4064,9 +4064,10 @@ function pathPiece( st ) {
 		return st.piece;
 	}
 	const key = pathId( st.cid );
-	if ( key === st.cid ) {
-		return undefined;
-	}
+	return key === st.cid ? undefined : nightByKey( key );
+}
+/** A record or a show of the graph by its key, as a piece; undefined where it holds none by it. */
+function nightByKey( key ) {
 	if ( !nightPieces || nightPieces.G !== G ) {
 		nightPieces = { G, by: new Map( G.music.map( ( m, i ) => [ m.key, G.whole[ i ] ] ).filter( ( e ) => e[ 0 ] && e[ 1 ] !== undefined ) ) };
 	}
@@ -4915,6 +4916,14 @@ window.addEventListener( 'message', ( ev ) => {
 		FX = ev.data;                                                // what the ensemble list is showing now
 		fxHeard( FX );
 		fxApply();
+		return;
+	}
+	if ( ev.data.rabbithole === 'heard' ) {                      // what the others who are listening are hearing (hearSay)
+		const now = Array.isArray( ev.data.now ) ? ev.data.now.slice( 0, 40 ) : [], same = JSON.stringify( now ) === JSON.stringify( HEARD );
+		HEARD = now;
+		if ( !same && G && view && scene ) {
+			hearSay();
+		}
 		return;
 	}
 	if ( ev.data.rabbithole === 'found' ) {                      // what the front page's boxes asked it to look for
@@ -6583,7 +6592,8 @@ function songScene( v ) {
  * --------------------------------------------------------------------------------------------------------- */
 
 const layers = {};
-[ 'faint', 'lines', 'dots', 'pills', 'nodes' ].forEach( ( n ) => {
+// 'under' and 'over': those hearing what a mark is, going round behind it and in front (hearing)
+[ 'faint', 'lines', 'dots', 'under', 'pills', 'nodes', 'over' ].forEach( ( n ) => {
 	layers[ n ] = s( 'g', { class: 'L-' + n } );
 	svg.appendChild( layers[ n ] );
 } );
@@ -7794,6 +7804,317 @@ function put( next, quick ) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------
+ * Who else is hearing it
+ *
+ * Justin, #connectome, 29 Dec 2026, 03:59Z: "I want the animation to feel like orbiting - if you get to a node that is a
+ * song that someone else is hearing, I want there to be an orbiting sensation with their name if available. And if it's
+ * a line, I want it to feel like the energy is going up and down the line, again with their name(s). But not in a way
+ * that confuses what the name means. Also, if the line or node is a record or show, and the song they're hearing is
+ * within that record or show, I also want to do the orbiting thing, and allow the user to drill down."
+ *
+ * The shell says who is hearing what (Rabbithole's here.js; never the reader themselves). A name here is a listener's
+ * and not a picker's, so it is written as no picker's is: on an ink tag, behind a pair of headphones, always moving,
+ * never by a mark. Round a mark it goes on an orbit, in front over the top and behind along the bottom, where the
+ * mark's own name is. Along a line it rides, under what the line says, and light runs up and down the line; a line
+ * with no room to ride has its tag stand by its pill. On a record or a show a tag says the song too, and a press goes
+ * down to it: to the song's own graph, or the track's.
+ * --------------------------------------------------------------------------------------------------------- */
+let HEARD = [];                         // what the others are hearing, as the shell last said it
+const hearing = { marks: [], raf: 0, paused: null, held: 0, turn: 1 };
+const TURN_MS = 15000, RIDE_MS = 13000, SURGE_MS = 2900;
+
+/** The night a tape's song is of, where the graph holds it: as the shell says it, whichever tape of it they are on, else by the tape's own name. */
+function nightOfTape( r ) {
+	const at = r.night ? nightByKey( r.night ) : undefined;
+	return at === undefined ? pathPiece( { cid: r.cid } ) : at;
+}
+
+/** Where a tag leads: the song's own graph, or its track's, or the night's it is of. */
+function heardTo( h ) {
+	if ( h.cut ) {
+		return { s: G.songcast[ h.cid ].song, cut: h.cid };
+	}
+	const track = h.piece !== undefined ? K.trackOn( G, G.pieces[ h.piece ].m, h.song ) : undefined;
+	return { m: track !== undefined ? track : h.piece };
+}
+const heardRow = ( cid ) => K.heardRows( G, HEARD.filter( ( r ) => r.cid === cid ), nightOfTape )[ 0 ] || null;
+
+/** Those hearing what a mark of this scene stands for: [{ h, on }], the song itself before a record or a show that has it. */
+function hearers( d, rows ) {
+	const said = d.stands === 'song' ? { cut: d.cut } : d.stands === 'loose' ? { cut: d.cid } : d.stands === 'piece' && !d.more ? ( d.e ? { e: d.e } : { piece: d.piece } ) : null;
+	return said ? rows.map( ( h ) => ( { h, on: K.heardOn( G, h, said ) } ) ).filter( ( x ) => x.on ).sort( ( x, y ) => y.on - x.on ) : [];
+}
+
+/** The headphones before a listener's name, about a middle. */
+const phones = () => s( 'g', { class: 'hp' }, s( 'path', { d: 'M-4.6 1.6v-1.8a4.6 4.6 0 0 1 9.2 0v1.8' } ),
+	s( 'rect', { x: -5.7, y: 0.6, width: 2.9, height: 4.6, rx: 1.2 } ), s( 'rect', { x: 2.8, y: 0.6, width: 2.9, height: 4.6, rx: 1.2 } ) );
+const heardFont = () => `600 ${ tx( 11.5 ).toFixed( 2 ) }px ${ HEAR.ui }`;
+/** A listener's tag, about its own middle: a way to the song they are on. */
+function heardTag( t ) {
+	const font = heardFont(), label = cut( t.say, font, tx( 190 ) ), w = wide( label, font ) + tx( 27 ), high = tx( 17 ), h = heardRow( t.cid );
+	const say = h ? K.heardSays( Object.assign( {}, h, { who: t.who, n: t.n } ) ) : t.say, mark = phones();
+	mark.setAttribute( 'transform', `translate(${ ( -w / 2 + tx( 11 ) ).toFixed( 1 ) } -0.5) scale(${ ( tx( 1 ) * 0.95 ).toFixed( 3 ) })` );
+	const a = s( 'a', { class: 'hd-tag', href: h ? address( heardTo( h ) ) : null, 'aria-label': say, 'data-cid': t.cid }, s( 'title', null, say ),
+		...( coarse ? [ s( 'rect', { class: 'reach', x: -w / 2 - 6, y: -20, width: w + 12, height: 40 } ) ] : [] ),
+		s( 'rect', { class: 'plate', x: ( -w / 2 ).toFixed( 1 ), y: ( -high / 2 ).toFixed( 1 ), width: w.toFixed( 1 ), height: high.toFixed( 1 ), rx: ( high / 2 ).toFixed( 1 ) } ),
+		mark, s( 'text', { x: ( -w / 2 + tx( 20 ) ).toFixed( 1 ), y: tx( 4 ).toFixed( 1 ) }, label ) );
+	return { el: a, w, h: high, t };
+}
+
+/** How far a circle of a scene reaches from its middle. */
+function reachOf( it ) {
+	const r = [ ...it.el.querySelectorAll( 'circle.ring, circle.here' ) ].map( ( c ) => +c.getAttribute( 'r' ) || 0 ), im = it.el.querySelector( ':scope > image, :scope > .sleeve image' );
+	return Math.max( 14, ...r, im ? Math.max( +im.getAttribute( 'width' ) || 0, +im.getAttribute( 'height' ) || 0 ) / 2 : 0 );
+}
+
+/** Whose marks the others' songs are on now, drawn; called when a view is drawn and when the shell says who is hearing what. */
+function hearSay() {
+	cancelAnimationFrame( hearing.raf );
+	hearing.marks = [];
+	hearing.paused = null;
+	layers.under.replaceChildren();
+	layers.over.replaceChildren();
+	const rows = G && view && scene && !PIC && !MINI ? K.heardRows( G, HEARD, nightOfTape ) : [];
+	if ( rows.length ) {
+		const done = new Set();                                      // the songs a circle of this view is already going round for
+		for ( const it of live.node.values() ) {
+			if ( it.dead || it.d.kind === 'dot' ) {
+				continue;
+			}
+			const found = hearers( it.d, rows ).filter( ( x ) => !done.has( x.h.cid ) );
+			if ( found.length ) {
+				found.forEach( ( x ) => done.add( x.h.cid ) );
+				orbit( it, K.heardTags( found, coarse ? 3 : 4 ) );
+			}
+		}
+		// The lines, where no circle here is it: those that say so, a strand by its own piece, any other by its pill.
+		const said = [ ...live.pill ].filter( ( [ , p ] ) => !p.dead && !p.d.shy && p.d.stands === 'piece' && !p.d.more && p.d.e );
+		const lines = [];
+		for ( const [ key, it ] of live.line ) {
+			const d = it.d;
+			if ( it.dead || !d.o || !( d.u >= 0 ) || !( d.v >= 0 ) ) {
+				continue;
+			}
+			// (a strand 's<key>' has its pill at 'm<key>', a tie '<u-v>' at 'm<u-v>.<piece>', a trunk 'tka3' at 'mtka<piece>')
+			const [ , pill ] = said.find( ( [ k, p ] ) => ( !d.strand ? k.indexOf( 'm' + key + '.' ) === 0 : d.role === 'trunk' ? k === 'm' + key.slice( 0, 3 ) + d.e.m : k === 'm' + key.slice( 1 ) ) &&
+				( !d.strand || p.d.e.m === d.e.m ) ) || [];
+			const found = hearers( d.strand ? d : ( d.stands === 'tie' && pill ? pill.d : {} ), rows ).filter( ( x ) => !done.has( x.h.cid ) );
+			if ( found.length ) {
+				lines.push( { it, pill, found, first: d.role === 'direct' ? 0 : pill ? 1 : 2 } );
+			}
+		}
+		// light on up to three lines of a song, its names on the first of them: between the two themselves before a fork's
+		const named = new Set(), lit = new Map();
+		for ( const x of lines.sort( ( p, q ) => p.first - q.first ) ) {
+			const at = x.found.filter( ( f ) => ( lit.get( f.h.cid ) || 0 ) < 3 );
+			if ( !at.length ) {
+				continue;
+			}
+			at.forEach( ( f ) => lit.set( f.h.cid, ( lit.get( f.h.cid ) || 0 ) + 1 ) );
+			const fresh = at.filter( ( f ) => !named.has( f.h.cid ) );
+			fresh.forEach( ( f ) => named.add( f.h.cid ) );
+			surge( x.it, x.pill, K.heardTags( fresh, 2 ) );
+		}
+	}
+	stage.classList.toggle( 'heard', hearing.marks.length > 0 );
+	if ( hearing.marks.length ) {
+		hearTick( performance.now() );
+	}
+}
+
+/** Tags going round a circle. */
+function orbit( it, tags ) {
+	const R = reachOf( it ), made = tags.map( heardTag ), widest = Math.max( ...made.map( ( t ) => t.w ) );
+	const m = { it, kind: 'orbit', tags: made, rx: R + 12 + widest / 2, ry: R + 21, trail: [], ring: [] };
+	for ( const [ where, half ] of [ [ 'under', 0 ], [ 'over', 1 ] ] ) {     // the way it goes, faint: behind the mark, and in front
+		const pts = Array.from( { length: 33 }, ( x, i ) => orbitPlace( m, ( half ? -0.25 : 0.25 ) + 0.5 * i / 32, true ) );
+		const path = s( 'path', { class: 'hd-way', d: 'M' + pts.map( ( p ) => p.x.toFixed( 1 ) + ' ' + p.y.toFixed( 1 ) ).join( 'L' ) } );
+		layers[ where ].appendChild( path );
+		m.ring.push( path );
+	}
+	made.forEach( ( t, i ) => {
+		t.at = i / made.length;
+		t.dots = [ 2.8, 2.1, 1.4 ].map( ( r ) => s( 'circle', { class: 'hd-dot', r } ) );
+		layers.over.append( ...t.dots, t.el );
+	} );
+	hearing.marks.push( m );
+}
+/** Where a tag of an orbit is, about its mark. even: by the shape alone, for drawing the way itself. */
+function orbitPlace( m, p, even ) {
+	if ( !even ) {
+		return K.orbitAt( p, m.rx, m.ry );
+	}
+	const a = 2 * Math.PI * p, x = m.rx * Math.sin( a ), y = -m.ry * Math.cos( a ), lean = -0.09;
+	return { x: x * Math.cos( lean ) - y * Math.sin( lean ), y: x * Math.sin( lean ) + y * Math.cos( lean ) };
+}
+
+/** A line's tags set to ride it, spread along it. */
+function hearRide( m ) {
+	m.tags.forEach( ( t, i ) => {
+		t.at = i / Math.max( 1, m.tags.length );
+		layers.under.appendChild( t.el );
+	} );
+}
+
+/** Light up and down a line, and its tags riding it. */
+function surge( it, pill, tags ) {
+	const main = it.el.querySelector( '.thread, .core' ), lit = it.el.querySelector( '.glow' ) || main;
+	if ( !main ) {
+		return;
+	}
+	const colour = getComputedStyle( lit ).stroke, m = { it, kind: 'surge', pill, main, said: tags, tags: tags.map( heardTag ), beams: [] };
+	for ( const k of [ 0, 1 ] ) {                                    // one going up as the other comes down
+		for ( const [ part, w ] of [ [ 1, 7 ], [ 0.66, 11 ], [ 0.34, 15 ], [ 0.5, 0 ] ] ) {      // a glow that thins to its ends, and the light in it
+			const beam = s( 'path', w ? { class: 'hd-glow', 'stroke-width': w, style: 'stroke:' + colour } : { class: 'hd-beam' } );
+			layers.under.appendChild( beam );
+			m.beams.push( { el: beam, k, part } );
+		}
+	}
+	hearRide( m );
+	m.wide = Math.max( 0, ...m.tags.map( ( x ) => x.w ) );
+	hearing.marks.push( m );
+}
+
+/** Whether a box is clear of the scene's circles, their names as near as can be reckoned, and its pills but `not`. */
+function hearClear( box, not ) {
+	for ( const p of live.pill.values() ) {
+		if ( p !== not && !p.dead && !p.d.shy && Math.abs( p.tx - box.x ) < ( p.d.w || 40 ) / 2 + box.w / 2 && Math.abs( p.ty - box.y ) < pillHalf( p.d ) + box.h / 2 ) {
+			return false;
+		}
+	}
+	for ( const n of live.node.values() ) {
+		if ( n.dead ) {
+			continue;
+		}
+		const d = n.d, x = n.tx, y = n.ty, R = d.kind === 'dot' ? 6 : reachOf( n ) + 3, name = d.kind === 'dot' || d.bare ? 0 : wide( d.label || d.title || '', d.kind === 'subject' ? FONT.subject : FONT.named ) / 2 + 3;
+		const over = d.kind !== 'subject' && !d.below && !d.at && !d.side && d.stands === 'picker', mid = over ? y - R - tx( 11 ) : y + R + tx( 13 );
+		if ( ( Math.abs( x - box.x ) < R + box.w / 2 && Math.abs( y - box.y ) < R + box.h / 2 ) ||
+			( name && !d.at && !d.side && Math.abs( x + ( d.dx || 0 ) - box.x ) < name + box.w / 2 && Math.abs( mid - box.y ) < tx( 11 ) + box.h / 2 ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function hearTick( t ) {
+	const moving = !still;
+	for ( const m of hearing.marks ) {
+		if ( m.it.dead || !m.it.el.isConnected ) {
+			continue;
+		}
+		if ( m.kind === 'orbit' ) {
+			m.ring.forEach( ( r ) => r.setAttribute( 'transform', `translate(${ m.it.x.toFixed( 1 ) } ${ m.it.y.toFixed( 1 ) })` ) );
+			m.tags.forEach( ( tag ) => {
+				const p = moving ? ( hearing.paused === tag ? hearing.held : t ) / TURN_MS + tag.at : tag.at, a = orbitPlace( m, p );
+				const near = 0.34 + 0.66 * Math.min( 1, a.front * 1.5 ), k = 0.84 + 0.16 * a.front, up = a.front > 0.42;
+				tag.el.setAttribute( 'transform', `translate(${ ( m.it.x + a.x ).toFixed( 1 ) } ${ ( m.it.y + a.y ).toFixed( 1 ) }) scale(${ k.toFixed( 3 ) })` );
+				tag.el.setAttribute( 'opacity', near.toFixed( 2 ) );
+				if ( tag.up !== up ) {                               // in front over the top, behind along the bottom
+					tag.up = up;
+					layers[ up ? 'over' : 'under' ].append( ...tag.dots, tag.el );
+				}
+				tag.dots.forEach( ( dot, i ) => {                         // what it leaves behind it
+					const b = orbitPlace( m, p - 0.055 - 0.022 * i - tag.w / 3400 );
+					dot.setAttribute( 'cx', ( m.it.x + b.x ).toFixed( 1 ) );
+					dot.setAttribute( 'cy', ( m.it.y + b.y ).toFixed( 1 ) );
+					dot.setAttribute( 'opacity', moving ? ( near * ( 0.75 - 0.2 * i ) ).toFixed( 2 ) : 0 );
+				} );
+			} );
+			continue;
+		}
+		const d = m.main.getAttribute( 'd' );
+		if ( !d ) {
+			continue;
+		}
+		if ( m.d !== d ) {
+			m.d = d;
+			m.beams.forEach( ( b ) => b.el.setAttribute( 'd', d ) );
+			m.len = m.main.getTotalLength();
+			// the run of the line a tag may ride: clear of the circles at its ends, and as much of it past the pill as shows it
+			const w = m.wide, pw = m.pill ? m.pill.d.w : 0;
+			m.from = 34 + w / 2;
+			m.ride = m.len - 2 * m.from > 0.9 * w + pw * 0.5;
+			if ( m.ride && m.stand ) {                                   // a line drawn out while the graph moves: room now for each to ride
+				m.tags.forEach( ( tag ) => tag.el.remove() );
+				m.tags = m.said.map( heardTag );
+				hearRide( m );
+			}
+			m.stand = null;
+			if ( !m.ride && m.tags.length ) {                            // no room to ride: beside the pill, or in the middle of a line that has none
+				const mid = m.main.getPointAtLength( m.len / 2 ), c = m.pill ? { x: m.pill.tx, y: m.pill.ty } : mid;
+				const tags = m.said, place = ( tag ) => {
+					const off = ( m.pill ? pillHalf( m.pill.d ) : 0 ) + tag.h / 2 + 3, beside = ( pw + tag.w ) / 2 + 4, high = m.tags.length * ( tag.h + 2 );
+					return [ [ 0, off ], [ 0, -off ], [ pw / 3, off ], [ -pw / 3, off ], [ pw / 3, -off ], [ -pw / 3, -off ], [ beside, 0 ], [ -beside, 0 ] ].map( ( [ x, y ] ) => ( { x: c.x + x, y: c.y + y } ) )
+						.find( ( q ) => hearClear( { x: q.x, y: q.y, w: tag.w, h: high }, m.pill ) );
+				};
+				const first = tags[ 0 ], all = tags.reduce( ( n, x ) => n + x.n, 0 ), one = tags.every( ( x ) => x.cid === first.cid );
+				const who = one ? tags.flatMap( ( x ) => x.who ) : first.who;
+				const as = ( say ) => {                                    // one tag for all of them: a second below it would lie on another line
+					if ( m.tags.length === 1 && m.tags[ 0 ].t.say === say ) {
+						return;
+					}
+					m.tags.forEach( ( tag ) => tag.el.remove() );
+					m.tags = [ Object.assign( heardTag( Object.assign( {}, first, { say, who, n: one ? all : first.n } ) ), { at: 0 } ) ];
+				};
+				as( tags.length === 1 ? first.say : one && who.length ? who[ 0 ] + ' +' + ( all - 1 ) : String( all ) );
+				m.stand = place( m.tags[ 0 ] );
+				if ( !m.stand ) {                                         // nowhere for a name: the headphones and how many, their names in its note
+					as( String( all ) );
+					m.stand = place( m.tags[ 0 ] ) || { x: c.x + pw / 2, y: c.y - ( m.pill ? pillHalf( m.pill.d ) : 0 ) };
+				}
+			}
+		}
+		const span = Math.min( 90, m.len * 0.3 );
+		m.beams.forEach( ( b ) => {
+			const u = moving ? ( 1 + Math.sin( 2 * Math.PI * ( t / SURGE_MS + b.k / 2 ) ) ) / 2 : 0.5, long = span * b.part, at = u * m.len - long / 2;
+			b.el.setAttribute( 'stroke-dasharray', `${ long.toFixed( 1 ) } ${ ( m.len + 2 * span ).toFixed( 1 ) }` );
+			b.el.setAttribute( 'stroke-dashoffset', ( -at ).toFixed( 1 ) );
+			b.el.setAttribute( 'opacity', m.it.o.toFixed( 2 ) );
+		} );
+		m.tags.forEach( ( tag, i ) => {
+			let at;
+			if ( m.ride ) {
+				const u = moving ? ( 1 - Math.cos( 2 * Math.PI * ( ( hearing.paused === tag ? hearing.held : t ) / RIDE_MS + tag.at ) ) ) / 2 : ( i ? 1 : 0 );
+				at = m.main.getPointAtLength( m.from + u * ( m.len - 2 * m.from ) );
+			} else {
+				at = { x: m.stand.x, y: m.stand.y + ( i ? ( m.pill && m.stand.y < m.pill.y ? -1 : 1 ) * i * ( tag.h + 2 ) : 0 ) };
+				if ( !tag.up ) {
+					tag.up = true;
+					layers.over.appendChild( tag.el );
+				}
+			}
+			tag.el.setAttribute( 'transform', `translate(${ at.x.toFixed( 1 ) } ${ at.y.toFixed( 1 ) })` );
+			tag.el.setAttribute( 'opacity', m.it.o.toFixed( 2 ) );
+		} );
+	}
+	if ( moving || svg.classList.contains( 'sliding' ) ) {           // (one who asked for no motion has them set down where the marks come to rest)
+		hearing.raf = requestAnimationFrame( hearTick );
+	}
+}
+// A tag under a pointer stands still to be read, and to be pressed; let go, it goes on from where it stood
+svg.addEventListener( 'pointerover', ( e ) => {
+	const a = e.target.closest && e.target.closest( '.hd-tag' ), m = a && hearing.marks.find( ( x ) => x.tags.some( ( t ) => t.el === a ) );
+	const tag = m ? m.tags.find( ( t ) => t.el === a ) : null;
+	if ( tag === hearing.paused ) {
+		return;
+	}
+	if ( hearing.paused ) {
+		hearing.paused.at -= ( performance.now() - hearing.held ) / hearing.turn;
+	}
+	Object.assign( hearing, { paused: tag, held: performance.now(), turn: m && m.kind === 'surge' ? RIDE_MS : TURN_MS } );
+} );
+
+/** What a mark's note says of those hearing it, and the way down to each song; nothing where nobody is. */
+function hearNote( w, d ) {
+	const found = w && HEARD.length ? hearers( d, K.heardRows( G, HEARD, nightOfTape ) ).slice( 0, 3 ) : [];
+	if ( !found.length ) {
+		return w;
+	}
+	return Object.assign( {}, w, { lines: ( w.lines || [] ).concat( found.map( ( x ) => '🎧 ' + K.heardSays( x.h ) ) ),
+		acts: ( w.acts || [] ).concat( found.filter( ( x ) => !( view.cut === x.h.cid ) ).map( ( x ) => act( x.h.song + ', being heard now', () => go( heardTo( x.h ) ) ) ) ) } );
+}
+
+/* ------------------------------------------------------------------------------------------------------------
  * Ways out: a picker's name and page, a piece's pages and sources. There was a list beside the graph that said the
  * view over again with these in it; it is gone (Justin, #connectome, 21 Nov 2026, 01:56Z: "The "middle" drawer
  * (with <picker>'s page and "has played with") now seems superfluous. Nix it. We can add that information later
@@ -8368,6 +8689,7 @@ function show( quick, again ) {
 	pathOver( scene, view );                                         // the rabbithole's path through it, where it is on it
 	stage.classList.toggle( 'pathed', !!scene.pathed );
 	put( scene, quick );
+	hearSay();                                                       // whoever else is hearing what is drawn here
 	const dials = scene.pills.has( 'rate' ) && walkRate ? walkRate.track : null;
 	if ( dials !== toldDials ) {                                     // the player's own dials give way while these are in sight (Rabbithole's RateSong)
 		toldDials = dials;
@@ -10987,7 +11309,7 @@ function aLine( d ) {
 
 function what( g ) {
 	const kind = g.dataset.kind, it = live[ kind ].get( g.dataset.k );
-	return !it || it.dead ? null : whatOf( it.d );
+	return !it || it.dead ? null : hearNote( whatOf( it.d ), it.d );
 }
 function whatOf( d ) {
 	const out = view.m !== undefined;                                // out: the graph is inside out
@@ -11366,6 +11688,20 @@ svg.addEventListener( 'click', ( e ) => {
 		closeSheet();
 		hush();
 		watchOpen( a.dataset.cid, a.dataset.say );
+		return;
+	}
+	if ( a && a.classList.contains( 'hd-tag' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
+		e.preventDefault();                                          // somebody else's song: down to it
+		closeSheet();
+		hush();
+		const h = heardRow( a.dataset.cid ), to = h && heardTo( h );
+		if ( to && ( to.cut !== undefined ? view.cut === to.cut : view.m === to.m && view.mb === undefined ) ) {
+			if ( h.cid !== walkNow.cid ) {                               // as far down as the graph goes: hear it too, now, next or by a chase
+				tell( Object.assign( { play: h.cid }, h.named ? { song: h.song } : {} ) );
+			}
+		} else if ( to ) {
+			go( to );
+		}
 		return;
 	}
 	if ( a && ( a.classList.contains( 'play' ) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
