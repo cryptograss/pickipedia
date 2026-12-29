@@ -19,6 +19,11 @@
  * a song off one tape is of the show the link names by another; whose night it was; and where and when. The songs'
  * names are in card-songs.json (song_index.py --files).
  *
+ * A studio cut has a row by its track, the first 12 letters of its cid (16 of a bafy…), as a link's ?track= has it (Justin,
+ * #connectome, 29 Dec 2026, 04:15Z: "it'll be very helpful for the social card to say what song is about to play"):
+ *
+ *     { "t:<12 letters>": [ "song", "<its name>", "<whose, or nothing>" ] }
+ *
  * The picture a link carries is not here: it is drawn when the link is shared (assets/connectome/picture.php).
  *
  * Built at deploy from graph.json, beside it (Jenkinsfile, the Connectome stage). The repo's own copy is
@@ -53,6 +58,19 @@ export function cardTitles( g ) {
 	for ( const [ alias, id ] of G.aka ) {
 		if ( !( alias in out ) && out[ G.music[ id ].key ] ) {
 			out[ alias ] = out[ G.music[ id ].key ];
+		}
+	}
+	// Each track by the start of its cid: a cut a Song page states (songcast), and one out by itself (release:<cid>).
+	const cuts = Object.entries( g.songcast || {} ).map( ( [ cid, cut ] ) => [ cid, cut.song, G.people[ cut.artist ] ? G.people[ cut.artist ].name : '' ] );
+	for ( const m of G.music ) {
+		if ( m.key.startsWith( 'release:' ) ) {
+			cuts.push( [ m.key.slice( 8 ), out[ m.key ] ? out[ m.key ][ 2 ] : '', m.artist || '' ] );
+		}
+	}
+	for ( const [ cid, song, whose ] of cuts ) {
+		const at = 't:' + cid.slice( 0, cid.startsWith( 'b' ) ? 16 : 12 );      // as an address says it (rabbithole: src/cid.js)
+		if ( song && /^\w{12,}$/.test( cid ) && !( at in out ) ) {
+			out[ at ] = [ 'song', song, whose ];
 		}
 	}
 	return out;

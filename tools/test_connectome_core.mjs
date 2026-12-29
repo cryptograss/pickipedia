@@ -1487,6 +1487,56 @@ function along( pa, pb, off, steps = 48 ) {
 }
 const FRAMES = [ [ 945, 600 ], [ 1500, 900 ], [ 700, 480 ], [ 620, 760 ], [ 844, 520 ] ];
 
+/* A graph that stands still while it is zoomed, and the songs come from (Justin, #connectome, 29 Dec 2026, 04:07Z). */
+
+test( 'assign gives each row a column of its own at the least cost all told, and ends whatever it is handed', () => {
+	assert.deepEqual( K.assign( [ [ 1, 2 ], [ 1, 100 ] ] ), [ 1, 0 ] );             // not the first in line's own best
+	assert.deepEqual( K.assign( [ [ 5, 1, 9 ] ] ), [ 1 ] );
+	assert.deepEqual( K.assign( [] ), [] );
+	assert.deepEqual( K.assign( [ [ NaN, 1 ], [ Infinity, 2 ] ] ).slice().sort(), [ 0, 1 ] );
+	// against every way of it, on small tables off a fixed run of numbers
+	let seed = 7;
+	const next = () => ( seed = ( seed * 48271 ) % 2147483647 ) % 100;
+	const ways = ( n, m, taken = [] ) => ( taken.length === n ? [ taken ] : [ ...Array( m ).keys() ].filter( ( j ) => !taken.includes( j ) ).flatMap( ( j ) => ways( n, m, taken.concat( j ) ) ) );
+	for ( let k = 0; k < 40; k++ ) {
+		const n = 1 + k % 5, m = n + k % 3, costs = Array.from( { length: n }, () => Array.from( { length: m }, next ) );
+		const sum = ( w ) => w.reduce( ( t, j, i ) => t + costs[ i ][ j ], 0 );
+		assert.equal( sum( K.assign( costs ) ), Math.min( ...ways( n, m ).map( sum ) ) );
+	}
+} );
+
+test( 'a ring of more than twelve goes back to where it stood, all together', () => {
+	const ring = ( n, r ) => Array.from( { length: n }, ( _, i ) => ( { x: r * Math.cos( i / n * 2 * Math.PI ), y: r * Math.sin( i / n * 2 * Math.PI ) } ) );
+	const was = ring( 23, 300 ), now = ring( 23, 280 );
+	assert.deepEqual( K.seatClose( now, was ), was.map( ( _, i ) => i ) );
+	// asked for in another order, each still has their own; one new takes what is left
+	const order = was.map( ( _, i ) => ( i * 7 ) % 23 ), wants = order.map( ( i ) => was[ i ] );
+	wants[ 4 ] = null;
+	const got = K.seatClose( now, wants );
+	assert.deepEqual( got, order );
+	assert.equal( new Set( got ).size, 23 );
+} );
+
+test( 'the bead places of a picker\'s graph are the same ones round the oval at any size of it', () => {
+	const at = ( W, H, dots ) => {
+		const L = K.ego( { W, H, named: 9, dots } );
+		return L.free.map( ( p ) => Math.round( Math.atan2( ( p.y - L.C.y ) / L.ry, ( p.x - L.C.x ) / L.rx ) * 180 / Math.PI ) );
+	};
+	const big = at( 1480, 800, 30 ), small = at( 1380, 746, 30 );
+	assert.ok( big.length >= 30 );
+	assert.deepEqual( at( 1480, 800, 5 ), big );                                    // and however many of them are taken
+	const near = small.filter( ( a ) => big.some( ( b ) => Math.min( Math.abs( a - b ), 360 - Math.abs( a - b ) ) <= 1 ) );
+	assert.ok( near.length >= 0.9 * small.length, `${ near.length } of ${ small.length }` );
+} );
+
+test( 'the trail is the songs before the path\'s, the latest first, a place once, and the middle never on its own trail', () => {
+	const steps = [ 'a', 'b', 'mid', 'c', 'b', 'd', 'mid' ].map( ( cid ) => ( { cid } ) );
+	const trail = ( lo, most ) => K.trailOf( steps, lo, ( st ) => st.cid === 'mid', ( st ) => st.cid, most ).map( ( t ) => t.back + t.step.cid );
+	assert.deepEqual( trail( 6 ), [ '1d', '2b', '3c', '4a' ] );
+	assert.deepEqual( trail( 6, 2 ), [ '1d', '2b' ] );
+	assert.deepEqual( trail( 0 ), [] );
+} );
+
 test( 'the web bows away from the middle: neighbours along the rim, nothing through the middle, nothing over a seat', () => {
 	for ( const [ W, H ] of FRAMES ) {
 		for ( let n = 2; n <= 8; n++ ) {

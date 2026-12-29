@@ -84,6 +84,7 @@ let view = null;
 let sel = { picker: null };
 let scene = null;
 let was = new Map();             // where each thing in sight is, by what it stands for, as the view changes
+let homes = null;                // where each stood round the middle when this view first seated them (seatHome); null: a new view
 let fingers = false;             // the last pointer down was a finger or a pen: nothing hovers, so a touch asks before it acts
 let held = null;                 // the mark whose sheet is open
 const alone = window.parent === window;   // a page of its own, not the graph over a wiki page: its steps are the browser's too
@@ -835,7 +836,7 @@ function othersButton( a, b, rec, per, turns = 1, beads = 0, to = null ) {
 }
 
 function newScene() {
-	return { nodes: new Map(), lines: new Map(), pills: new Map(), head: '', sub: [] };
+	return { nodes: new Map(), lines: new Map(), pills: new Map(), head: '', sub: [], homes: new Map( homes || [] ), oval: null, client: [ svg.clientWidth, svg.clientHeight ] };
 }
 
 function addNode( sc, id, at, kind, more ) {
@@ -3175,6 +3176,79 @@ function slide( is, C ) {
 	return w ? { x: C.x - w.x, y: C.y - w.y } : { x: 0, y: 0 };
 }
 
+const HOME_NEAR = 0.4;                  // as near its own place as still counts as it, the oval's half width being 1
+/**
+ * Seats round the middle that stay put while the view does (Justin, #connectome, 29 Dec 2026, 04:07Z, of one graph a step
+ * of the wheel apart: "the nodes have jumped all over the place ... Things need to be stable when zooming and not jump
+ * around"). Where each was first seated in this view is kept, as a place on the oval and not on the page (homes), and
+ * each layout of the same view after that gives them that place, or the nearest to it there is: the wheel in and out
+ * again, a card's column, a window narrowed, all come back to the graph the reader knew. Whoever a smaller frame leaves
+ * out keeps their place for when there is room. all: every place there is, where that is more than `places`: whoever is
+ * new to a view already seated takes the one nearest where they want to be. leave: one whose own place this frame hasn't
+ * got (a name's room is on it, or the frame ends short of it) is left out of it, seat -1, and is not moved round to
+ * another ("compress but not really move too much, other than possibly omitting some": his words of 17 Dec 2026).
+ *
+ * is: what each stands for; first( is ): where a newcomer wants to be, on the page, or null. Returns each one's index
+ * into the places it was seated in, and those: { at, seats }.
+ */
+function seatHome( sc, lay, places, is, first, all, leave ) {
+	const unit = ( p ) => ( { x: ( p.x - lay.C.x ) / lay.rx, y: ( p.y - lay.C.y ) / lay.ry } );
+	const aim = ( k ) => {
+		const w = first ? first( k ) : null;
+		return w ? unit( w ) : null;
+	};
+	sc.oval = { C: { x: lay.C.x, y: lay.C.y }, rx: lay.rx, ry: lay.ry };
+	const known = !!homes && is.some( ( k ) => homes.has( k ) );
+	const from = known && all && all.length >= is.length ? all : places, on = from.map( unit );
+	const wants = is.map( ( k ) => ( known ? homes.get( k ) || null : aim( k ) ) );
+	let seats;
+	if ( known && leave ) {
+		const open = new Set( on.map( ( _, k ) => k ) );
+		seats = wants.map( ( w ) => {
+			let best = -1, far = HOME_NEAR;
+			for ( const k of w ? open : [] ) {
+				const d = Math.hypot( on[ k ].x - w.x, on[ k ].y - w.y );
+				if ( d < far ) {
+					far = d;
+					best = k;
+				}
+			}
+			open.delete( best );
+			return best;
+		} );
+	} else {
+		seats = K.seatClose( on, wants );
+	}
+	if ( known ) {                                                   // those new to it, after everybody who was there
+		const free = new Set( on.map( ( _, k ) => k ) );
+		seats.forEach( ( s, i ) => wants[ i ] && free.delete( s ) );
+		// whoever was in sight some other way (a step further out, say) chooses before those who come from nowhere
+		const come = is.map( ( k, i ) => ( { i, w: wants[ i ] ? null : aim( k ) } ) ).filter( ( c ) => !wants[ c.i ] );
+		come.filter( ( c ) => c.w ).concat( come.filter( ( c ) => !c.w ) ).forEach( ( { i, w } ) => {
+			const open = [ ...free ];
+			seats[ i ] = !open.length ? -1 : !w ? open[ 0 ] : open.reduce( ( best, s ) => ( Math.hypot( on[ s ].x - w.x, on[ s ].y - w.y ) <
+				Math.hypot( on[ best ].x - w.x, on[ best ].y - w.y ) ? s : best ), open[ 0 ] );
+			free.delete( seats[ i ] );
+		} );
+	}
+	is.forEach( ( k, i ) => {
+		if ( seats[ i ] >= 0 && !sc.homes.has( k ) ) {
+			sc.homes.set( k, on[ seats[ i ] ] );
+		}
+	} );
+	return { at: from, seats };
+}
+
+/** Where those a step out from the ring want to be: straight out past the one on it whose company they are, so the line
+ *  to them is short and crosses little. seated: [{ id, by }]; seatOf: where each of the ring sits. For seatHome. */
+function beyond( lay, seated, seatOf ) {
+	const by = new Map( seated.map( ( c ) => [ 'p' + c.id, seatOf.get( c.by ) ] ) );
+	return ( is ) => {
+		const p = by.get( is );
+		return p ? { x: lay.C.x + ( p.x - lay.C.x ) * 1.42, y: lay.C.y + ( p.y - lay.C.y ) * 1.42 } : null;
+	};
+}
+
 /** Where something in sight would be if the whole picture slid as one; null when it isn't in sight. */
 function wanted( is, pan ) {
 	const w = was.get( is );
@@ -3483,14 +3557,28 @@ function egoScene( v ) {
 	// places leaves out the quietest, and the ring of places turns to where those left stood (K.seatCost), so the rest
 	// keep their side; everyone together moves the least (K.seatClose).
 	const before = !PIC && scene && scene.ring && scene.ring.a === a ? scene.ring : null;
+	const homeIn = ( L, is ) => {
+		const w = homes && homes.get( is );
+		return w ? { x: L.C.x + w.x * L.rx, y: L.C.y + w.y * L.ry } : null;
+	};
 	const squeezeTo = ( L ) => ( w ) => ( w && before ? { x: L.C.x + ( w.x - before.C.x ) * L.rx / before.rx, y: L.C.y + ( w.y - before.C.y ) * L.ry / before.ry } : w );
 	// (a step further: wherever a screen's frame has room for it; in a picture, where a frame measured in its words has)
 	const deepRoom = !PIC || !!K.ego( { W: Ww, H: Hw, named: want, dots: 0, far: true } ).far;
 	const ringO = { W, H, named: want, dots: playing && carded ? Math.ceil( need * 1.5 ) + 2 : need, far: deepRoom, over: !!playing };
-	let lay = ringFor( ringO, carded );
-	if ( before && !carded && want > 1 ) {
+	let lay = ringFor( ringO, carded ), held = { of: want, turn: 0 };
+	if ( before && homes && !carded && !playing && before.of > want && want > 1 ) {
+		// Fewer than this view has had round it: the ring as it was, the seats of those left out standing empty, so nobody
+		// moves round to even them out (Justin, #connectome, 29 Dec 2026, 04:07Z: "stable when zooming")
+		const L = K.ego( Object.assign( {}, ringO, { named: before.of, turn: before.turn } ) );
+		const at = K.seatClose( L.named, ring.slice( 0, want ).map( ( c ) => homeIn( L, 'p' + c.id ) || squeezeTo( L )( was.get( 'p' + c.id ) ) ) );
+		const kept = new Set( at.filter( ( i ) => i >= 0 ) );
+		L.named = L.named.filter( ( _, i ) => kept.has( i ) );
+		L.far = L.far && L.far.filter( ( _, i ) => kept.has( i ) );
+		held = { of: before.of, turn: before.turn };
+		lay = L;
+	} else if ( before && !carded && want > 1 ) {
 		const keeps = ring.slice( 0, want ).map( ( c ) => 'p' + c.id ).concat( playing ? [ 'song' ] : [] );
-		const costOf = ( L ) => K.seatCost( L.named, keeps.map( ( is ) => squeezeTo( L )( was.get( is ) ) ) );
+		const costOf = ( L ) => K.seatCost( L.named, keeps.map( ( is ) => homeIn( L, is ) || squeezeTo( L )( was.get( is ) ) ) );
 		const step = 360 / want;
 		let best = costOf( lay );
 		for ( let k = -6; k <= 6; k++ ) {
@@ -3499,6 +3587,7 @@ function egoScene( v ) {
 			if ( c < best ) {
 				best = c;
 				lay = L;
+				held.turn = k * step / 13;
 			}
 		}
 	}
@@ -3529,7 +3618,7 @@ function egoScene( v ) {
 	// (where each of the company wants to be, the oval as it is now: above)
 	const squeeze = squeezeTo( lay );
 	if ( !PIC ) {
-		sc.ring = { a, C: { x: lay.C.x, y: lay.C.y }, rx: lay.rx, ry: lay.ry };
+		sc.ring = Object.assign( { a, C: { x: lay.C.x, y: lay.C.y }, rx: lay.rx, ry: lay.ry }, held );
 	}
 	let songAt = null;
 	if ( playing && lay.named.length > 1 ) {
@@ -3566,7 +3655,7 @@ function egoScene( v ) {
 	const pan = playing ? { x: 0, y: 0 } : slide( 'p' + a, lay.C );
 	const left = playing ? squeeze( was.get( 'p' + a ) ) : null;
 	const wantOf = ( is ) => {
-		const w = before ? squeeze( was.get( is ) ) : wanted( is, pan );
+		const w = before ? homeIn( lay, is ) || squeeze( was.get( is ) ) : wanted( is, pan );
 		return w && left && Math.hypot( w.x - lay.C.x, w.y - lay.C.y ) < 24 ? left : w;
 	};
 	let seats = ( before ? K.seatClose : K.seat )( lay.named, mine.map( ( c ) => wantOf( 'p' + c.id ) ) );
@@ -3609,12 +3698,19 @@ function egoScene( v ) {
 	// No bead on the song's mark or under its name, now the song may sit in any seat: a bead's own name is written
 	// beside it, so the room kept is a name's width either side.
 	const offSong = ( p ) => !songAt || Math.abs( p.x - songAt.x ) > 78 || p.y < songAt.y - 52 - tx( 17 ) || p.y > songAt.y + 46;
-	const spots = ( out ? K.spread( out.open.filter( offSong ), ring.length - n ) : K.clearOf( lay.dots.filter( offSong ), names.map( ( nm, i ) => {
+	const inPlace = !!homes && ring.slice( n ).some( ( c ) => homes.has( 'p' + c.id ) );   // the beads have their places in this view
+	const spots = ( out ? ( inPlace ? out.open.filter( offSong ) : K.spread( out.open.filter( offSong ), ring.length - n ) ) : K.clearOf( ( inPlace ? lay.free : lay.dots ).filter( offSong ), names.map( ( nm, i ) => {
 		const pos = lay.named[ seats[ i ] ];
 		return nameBox( pos, nm.dx, wide( nm.label, FONT.named ) / 2, pos.below ? 18 : -18 - tx( 18 ), pos.below ? 18 + tx( 18 ) : -18 );
 	} ), 10 ) );
-	const shown = n + spots.length;
-	const beads = ( before ? K.seatClose : K.seat )( spots, ring.slice( n, shown ).map( ( c ) => wantOf( 'p' + c.id ) ) );
+	const shown = Math.min( ring.length, n + spots.length );
+	const beads = seatHome( sc, lay, spots, ring.slice( n, shown ).map( ( c ) => 'p' + c.id ), wantOf, null, true ).seats;
+	mine.forEach( ( c, i ) => {                                      // and the ring's own places, for the next time it is laid out (homeIn)
+		if ( !sc.homes.has( 'p' + c.id ) ) {
+			const p = lay.named[ seats[ i ] ];
+			sc.homes.set( 'p' + c.id, { x: ( p.x - lay.C.x ) / lay.rx, y: ( p.y - lay.C.y ) / lay.ry } );
+		}
+	} );
 	// Where the line the reader came by says what it is: a little past halfway out, or further, until its band
 	// is clear of the middle's own name (Justin, #connectome, 15 Nov 2026: a label never on the middle's name).
 	// And beside the middle's name, the way to play their music, where any of it plays (pickerPlay): the name is that
@@ -3766,6 +3862,9 @@ function egoScene( v ) {
 	ring.slice( 0, shown ).forEach( ( c, i ) => {
 		const named = i < n;
 		const pos = named ? lay.named[ seats[ i ] ] : spots[ beads[ i - n ] ];
+		if ( !pos ) {
+			return;                                                      // a bead whose place this frame hasn't got (seatHome)
+		}
 		const by = named && came.has( c.id );
 		addNode( sc, c.id, pos, named ? 'named' : 'dot',
 			Object.assign( { r: dotRadius( c.tie.w ), delay: named ? 80 + i * 40 : 300, tie: c.apart ? undefined : c.tie }, named ? names[ i ] : null ) );
@@ -3851,8 +3950,8 @@ function egoScene( v ) {
 		return undefined;
 	};
 	ring.slice( 0, shown ).forEach( ( c, i ) => {
-		const pos = i < n ? seatOf.get( c.id ) : spots[ beads[ i - n ] ], len = Math.hypot( pos.x - lay.C.x, pos.y - lay.C.y );
-		if ( c.apart || said.has( lineKey( a, c.id ) ) ) {
+		const pos = i < n ? seatOf.get( c.id ) : spots[ beads[ i - n ] ], len = pos ? Math.hypot( pos.x - lay.C.x, pos.y - lay.C.y ) : 0;
+		if ( !pos || c.apart || said.has( lineKey( a, c.id ) ) ) {
 			return;
 		}
 		const fk = i < n ? forkOf.get( c.id ) : undefined;
@@ -4001,12 +4100,13 @@ let walkAhead = [];                     // what is queued after the song on now,
  * of the song (or rapidly if I click 'next')").
  *
  * A playlist's next song is ahead all along. A quest's or a chase's (`own`: Rabbithole lined it up itself) is not drawn
- * until the song on now has LEAD_MS left: then the way to it draws itself over those seconds, out of the song, through
+ * until the song on now has leadMs left: then the way to it draws itself over those seconds, out of the song, through
  * whoever is followed, to the next one (walkLead; Rabbithole says how many seconds are left). A song that changes before
  * its way ahead was up -- next pressed, or a song whose length nobody knew -- gets the same in QUICK_MS, and the graph
  * goes to the new song when that is done (walkGoing; goFromHost holds the move).
  */
-const LEAD_MS = 10000, QUICK_MS = 560;
+const QUICK_MS = 560;
+let leadMs = 30000;                     // how long before a song ends the way ahead starts to come up, as the player says it (walk.js LEAD_S)
 let walkLead = null;                    // the last seconds of the song on now: { t0, total, held }; held: how far in it stopped, paused
 let walkGoing = null;                   // the song changed with its way ahead not up: { from, to, t0, total }
 let walkCame = null;                    // the queued song that came on, until the walk has it as a hop (one is written at its first note)
@@ -4173,11 +4273,29 @@ function pathOver( sc, v ) {
 			boxes.push( { x: d.x, y: d.y, hw: ( d.w || 40 ) / 2 + 3, hh: 14 } );
 		}
 	}
+	const O = sc.oval;                                               // the oval everybody sits round: a song's place is kept by it (homes)
+	const settle = ( is, at ) => O && !sc.homes.has( is ) && sc.homes.set( is, { x: ( at.x - O.C.x ) / O.rx, y: ( at.y - O.C.y ) / O.ry } );
 	const over = ( mine ) => boxes.filter( ( b ) => mine.some( ( m ) => Math.abs( m.x - b.x ) < m.hw + b.hw && Math.abs( m.y - b.y ) < m.hh + b.hh ) ).length;
 	// A place for a song of the path: out from `from` (who is followed, or the middle) the way `ang` points, as near
 	// that as leaves it clear of everything else; null where the frame has no room.
-	const seat = ( from, ang, lw, far ) => {
+	const seat = ( from, ang, lw, far, is ) => {
 		let best = null;
+		const stood = O && homes && homes.get( is );                  // where it stood when this view was first drawn: there, or the nearest clear of everything
+		if ( stood ) {
+			const home = { x: O.C.x + stood.x * O.rx, y: O.C.y + stood.y * O.ry };
+			for ( const r of [ 0, 14, 28, 44, 62, 82, 104, 130, 160 ] ) {
+				for ( let turn = 0; turn < ( r ? 360 : 1 ); turn += 30 ) {
+					const x = Math.max( 22 + lw / 2, Math.min( W - 22 - lw / 2, home.x + r * Math.cos( turn * Math.PI / 180 ) ) );
+					const y = Math.max( 62, Math.min( H - 104, home.y + r * Math.sin( turn * Math.PI / 180 ) ) );
+					const hits = over( [ { x, y, hw: 22, hh: 22 }, { x, y: y + 41, hw: lw / 2 + 4, hh: 20 } ] );
+					const cost = hits * 170 + Math.hypot( x - home.x, y - home.y );
+					if ( !best || cost < best.cost ) {
+						best = { x: Math.round( x ), y: Math.round( y ), cost, hits };
+					}
+				}
+			}
+			return best;
+		}
 		for ( const r of far ? [ 150, 185, 120, 225, 96 ] : [ 82, 104, 128, 156, 62, 190 ] ) {
 			for ( const turn of [ 0, 20, -20, 40, -40, 62, -62, 88, -88, 118, -118, 150, -150 ] ) {
 				const a = ang + turn * Math.PI / 180, x = from.x + r * Math.cos( a ), y = from.y + r * Math.sin( a );
@@ -4200,10 +4318,11 @@ function pathOver( sc, v ) {
 		const label = cut( K.tapeTitle( st.song ) || st.song, FONT.piece, W < 560 ? 104 : 150 );   // a phone has less room for a name
 		const lw = Math.max( wide( label, FONT.piece ), wide( sub, FONT.sub ) );
 		const ang = viaAt ? Math.atan2( viaAt.y - A.y, viaAt.x - A.x ) : lean;
-		const at = seat( viaAt || A, ang, lw, !viaAt );
+		const at = seat( viaAt || A, ang, lw, !viaAt, 'path:' + pathId( st.cid ) );
 		if ( !at ) {
 			return;
 		}
+		settle( 'path:' + pathId( st.cid ), at );
 		boxes.push( { x: at.x, y: at.y, hw: 22, hh: 22 }, { x: at.x, y: at.y + 41, hw: lw / 2 + 4, hh: 20 } );
 		const key = 'path~' + pathId( st.cid ), piece = pathPiece( st );
 		const up = how === 'ahead' && st.own && w.rise;              // a quest's or a chase's: coming up as the song ends
@@ -4233,6 +4352,102 @@ function pathOver( sc, v ) {
 	if ( p.ahead ) {
 		end( p.ahead, p.walked ? 'behind' : 'ahead', p.ahead.via, p.ahead.why, p.walked ? 'after this' : 'up next', Math.PI * 0.18 );
 	}
+	if ( p.behind && !is( p.behind ) ) {
+		trailBack( sc, { steps, p, is, boxes, settle, W, H, A } );
+	}
+}
+/**
+ * The songs before the one before: the trail on back, a song at a time, as far as there is room (Justin, #connectome, 29
+ * Dec 2026, 04:07Z: "let's show more than just the most recent track played - show as many as we have room for!"). Each
+ * goes on from the one after it on the same band, and says how far back it is, so the order reads off the graph. One is
+ * set down only where it and its name lie clear of everything and its band clear of every mark and of the rest of the
+ * path. The way that gets the most of them on is taken (a few ways followed at once, TRAIL_WAYS), the shortest of those;
+ * the first with no place ends the trail. The further back, the fainter.
+ */
+const TRAIL_MOST = 9, TRAIL_WAYS = 10;
+function trailBack( sc, { steps, p, is, boxes, settle, W, H, A } ) {
+	const O = sc.oval, trail = K.trailOf( steps, p.lo, is, ( st ) => pathId( st.cid ), TRAIL_MOST );
+	const nodeOf = ( st ) => sc.nodes.get( 'path~' + pathId( st.cid ) );
+	const first = trail.length > 1 ? nodeOf( trail[ 0 ].step ) : null;
+	if ( !first ) {
+		return;
+	}
+	const marks = [ ...sc.nodes.values() ].filter( ( d ) => d.kind !== 'dot' && d !== first );
+	const ahead = p.ahead && nodeOf( p.ahead );
+	const fixed = boxes.concat( [ { x: 34, y: H - 22, hw: 40, hh: 24 }, { x: W - 118, y: H - 22, hw: 62, hh: 24 }, { x: 46, y: 18, hw: 52, hh: 22 } ] );   // and the stage's own buttons
+	const meets = ( list, x, y, hw, hh ) => list.some( ( b ) => Math.abs( x - b.x ) < hw + b.hw && Math.abs( y - b.y ) < hh + b.hh );
+	// how near a point is to the line between two others; whether two lines cross
+	const off = ( m, a, b ) => {
+		const dx = b.x - a.x, dy = b.y - a.y, t = Math.max( 0, Math.min( 1, ( ( m.x - a.x ) * dx + ( m.y - a.y ) * dy ) / ( dx * dx + dy * dy || 1 ) ) );
+		return Math.hypot( m.x - a.x - t * dx, m.y - a.y - t * dy );
+	};
+	const side = ( a, b, m ) => Math.sign( ( b.x - a.x ) * ( m.y - a.y ) - ( b.y - a.y ) * ( m.x - a.x ) );
+	const cross = ( a, b, c, d ) => side( a, b, c ) !== side( a, b, d ) && side( c, d, a ) !== side( c, d, b );
+	const songs = trail.slice( 1 ).map( ( { step: st, back } ) => {
+		const label = cut( K.tapeTitle( st.song ) || st.song, FONT.piece, W < 560 ? 96 : 124 ), sub = back + ' back', id = pathId( st.cid );
+		const stood = O && homes && homes.get( 'path:' + id );
+		return { st, back, id, label, sub, half: Math.max( wide( label, FONT.piece ), wide( sub, FONT.sub ) ) / 2 + 5,
+			home: stood ? { x: O.C.x + stood.x * O.rx, y: O.C.y + stood.y * O.ry } : null };
+	} );
+	const low = tx( 21 ), under = 20 + low;                          // half as high as a name and the word under it, and how far under the mark that is
+	let ways = [ { at: [ first ], bands: [ [ A, first ] ].concat( ahead ? [ [ A, ahead ] ] : [] ), mine: [], cost: 0 } ], best = ways[ 0 ];
+	for ( const song of songs ) {
+		if ( sc.nodes.has( 'path~' + song.id ) ) {
+			break;                                                       // it is on the graph already, ahead: the trail has come round to it
+		}
+		const next = [];
+		for ( const way of ways ) {
+			const from = way.at[ way.at.length - 1 ], to = way.at.length > 1 ? way.at[ way.at.length - 2 ] : A;
+			const on = Math.atan2( from.y - to.y, from.x - to.x ), found = [];
+			const consider = ( x, y, cost ) => {
+				const at = { x: Math.round( x ), y: Math.round( y ) };
+				if ( x < 8 + Math.max( 24, song.half ) || x > W - 8 - Math.max( 24, song.half ) || y < 40 || y > H - 14 - under - low ||
+					meets( fixed, x, y, 24, 24 ) || meets( fixed, x, y + under, song.half, low ) || meets( way.mine, x, y, 24, 24 ) || meets( way.mine, x, y + under, song.half, low ) ||
+					marks.some( ( m ) => off( m, from, at ) < ( m.kind === 'far' ? 13 : 26 ) ) ||
+					way.at.some( ( m ) => m !== from && off( m, from, at ) < 30 ) ||
+					way.bands.some( ( [ a, b ] ) => a !== from && b !== from && cross( a, b, from, at ) ) ) {
+					return;
+				}
+				found.push( { at, cost } );
+			};
+			if ( song.home ) {
+				consider( song.home.x, song.home.y, 0 );
+			}
+			if ( !found.length ) {
+				for ( const r of [ 92, 112, 134, 158, 184, 214, 250, 290, 340 ] ) {
+					for ( let turn = -165; turn <= 165; turn += 15 ) {
+						const a = on + turn * Math.PI / 180, x = from.x + r * Math.cos( a ), y = from.y + r * Math.sin( a );
+						consider( x, y, song.home ? Math.hypot( x - song.home.x, y - song.home.y ) : Math.abs( turn ) * 0.35 + r );
+					}
+				}
+			}
+			// the cheapest few, none beside another
+			found.sort( ( a, b ) => a.cost - b.cost );
+			const few = [];
+			for ( const c of found ) {
+				if ( few.length < 6 && few.every( ( q ) => Math.hypot( q.at.x - c.at.x, q.at.y - c.at.y ) > 60 ) ) {
+					few.push( c );
+				}
+			}
+			few.forEach( ( c ) => next.push( { at: way.at.concat( [ c.at ] ), bands: way.bands.concat( [ [ from, c.at ] ] ), cost: way.cost + c.cost,
+				mine: way.mine.concat( [ { x: c.at.x, y: c.at.y, hw: 24, hh: 24 }, { x: c.at.x, y: c.at.y + under, hw: song.half, hh: low } ] ) } ) );
+		}
+		if ( !next.length ) {
+			break;
+		}
+		ways = next.sort( ( a, b ) => a.cost - b.cost ).slice( 0, TRAIL_WAYS );
+		best = ways[ 0 ];
+	}
+	best.at.slice( 1 ).forEach( ( at, i ) => {
+		const { st, back, id, label, sub } = songs[ i ], key = 'path~' + id, prev = trail[ i ].step;
+		settle( 'path:' + id, at );
+		const piece = pathPiece( st ), o = Math.max( 0.55, 1 - 0.08 * ( back - 1 ) );
+		const common = { x: at.x, y: at.y, kind: 'named', label, path: 'behind', back, o, delay: 0, cid: st.cid, is: 'path:' + id };
+		sc.nodes.set( key, piece !== undefined && M( piece ) ? Object.assign( { piece, stands: 'piece', below: true, sub, gemsOff: true }, common ) :
+			Object.assign( { stands: 'loose', anchor: 'middle', sub: '', note: sub }, common ) );
+		sc.lines.set( 'path~t' + back, { a: key, b: 'path~' + pathId( prev.cid ), stands: 'thread', role: 'path', path: 'behind', who: [], w: 6, o, quiet: true,
+			warp: prev.why === 'warp', delay: 0 } );
+	} );
 }
 // The snake's measures: a song's circle; the room at each side for a turn, and how far out it bows; the first row,
 // from a row to the next (its names, the gap a turn's name sits in, the roads over the next row), and how far out
@@ -4560,6 +4775,29 @@ function dayOf( t ) {
 	return typeof t === 'number' ? new Date( t ).toLocaleDateString( undefined, { day: 'numeric', month: 'short' } ) : '';
 }
 
+/**
+ * A song of the path through a graph (pathOver): pressed, the graph goes to it, as it goes to anything pressed. Until 29
+ * Dec 2026 it was taken for a pill on a line between two pickers, which it is not, and a press on it did nothing but
+ * throw an error (Justin, #connectome, 04:03Z: "I can't click the previous or next tracks in the bacon graph").
+ */
+function aPathSong( d ) {
+	const song = G.songcast && G.songcast[ d.cid ], pc = d.piece !== undefined ? M( d.piece ) : null, m = pc ? G.music[ pc.m ] : null;
+	const w = { kind: d.sub || d.note || 'a song of your rabbithole', title: d.label, lines: [ pc ? K.called( G, pc ).long : '' ].filter( ( l ) => l && l !== d.label ), acts: [] };
+	if ( song || pc ) {
+		w.hint = 'click: go to it';
+		w.acts.push( act( 'Go to ' + d.label, () => go( song ? { s: song.song, cut: d.cid } : { m: d.piece } ) ) );
+	}
+	const play = act( d.path === 'ahead' ? 'Play it now' : 'Play it again', () => tell( { play: d.cid } ) );
+	w.acts.push( play );
+	if ( w.acts[ 0 ] === play ) {                                    // nothing here has it: it plays, being all it can do
+		w.hint = 'click: ' + play.label.toLowerCase();
+	}
+	if ( m && m.page ) {
+		w.acts.push( link( m.kind === 'show' ? "The show's page" : "The record's page", wikiUrl( m.page ), 'page' ) );
+	}
+	return w;
+}
+
 /** A step of the walk: play it again; turn it inside out; its page. Every step is a song already in the walk,
  *  so the play says where it sits (the contract of 15 Nov 2026: the graph sends { play, step }; the player
  *  marks that hop back and keeps its mode and picker — going back in the rabbithole, not starting a new one,
@@ -4664,9 +4902,14 @@ function aRoad( d ) {
 let hostTo = null;
 let booted = false;                      // the graph's first view is shown: a go() after it is someone moving it
 let hostFresh = false;
+/** When the reader last moved a graph the music was steering, till the shell says it has heard (steering), or 1.5 s. */
+let movedOff = 0;
 function goFromHost( to, fresh ) {
 	if ( typeof to !== 'string' ) {
 		return;
+	}
+	if ( movedOff && performance.now() < movedOff + 1500 ) {
+		return;                          // said before the shell heard the reader had moved: it took them straight back (29 Dec 2026)
 	}
 	if ( walkGoing && performance.now() < walkGoing.t0 + walkGoing.total ) {
 		heldGo = { to, fresh };                                      // the way ahead is drawing: the move waits for it (riseDone)
@@ -4946,6 +5189,9 @@ window.addEventListener( 'message', ( ev ) => {
 	walkChasing = d.chasing || null;
 	walkChaseMode = d.chaseMode || null;
 	cardRabbitSay();                                                 // the card's rabbit says where the rabbit is now
+	if ( d.steering === true ) {
+		movedOff = 0;                                                // it has heard: what it says from here on is said knowing
+	}
 	if ( SHELL && typeof d.steering === 'boolean' && d.steering !== steering ) {
 		steering = d.steering;                                       // the reader steers, or the music does: the bar and the way come, or neither
 		if ( steering ) {
@@ -4979,8 +5225,9 @@ window.addEventListener( 'message', ( ev ) => {
 	playSay();
 	walkAt = typeof d.at === 'number' ? d.at : null;
 	{
-		// The way ahead: how much of the song is left, where the player says (its last LEAD_MS); and a song that changed.
-		const t = performance.now(), left = typeof d.lead === 'number' && d.lead >= 0 && d.lead * 1000 <= LEAD_MS ? d.lead * 1000 : null;
+		// The way ahead: how much of the song is left, where the player says (its last leadMs); and a song that changed.
+		leadMs = typeof d.leadOf === 'number' && d.leadOf >= 1 && d.leadOf <= 600 ? d.leadOf * 1000 : 10000;   // a player from before 29 Dec 2026 doesn't say: its ten seconds
+		const t = performance.now(), left = typeof d.lead === 'number' && d.lead >= 0 && d.lead * 1000 <= leadMs ? d.lead * 1000 : null;
 		if ( wasCid && d.now && wasCid !== d.now ) {
 			const to = wasAhead.find( ( a ) => a.cid === d.now ) || null;
 			const up = !!walkLead && ( walkLead.held !== null ? walkLead.held : t - walkLead.t0 ) >= walkLead.total - 500;
@@ -4994,11 +5241,11 @@ window.addEventListener( 'message', ( ev ) => {
 		} else if ( left === null ) {
 			walkLead = null;
 		} else {
-			const t0 = t - ( LEAD_MS - left );
+			const t0 = t - ( leadMs - left );
 			if ( !walkLead || Math.abs( t0 - walkLead.t0 ) > 900 ) {
-				walkLead = { t0, total: LEAD_MS, held: null };
+				walkLead = { t0, total: leadMs, held: null };
 			}
-			walkLead.held = d.playing ? null : LEAD_MS - left;
+			walkLead.held = d.playing ? null : leadMs - left;
 		}
 		const last = walkHops && walkHops.length ? walkHops[ walkHops.length - 1 ] : null;
 		if ( walkCame && ( ( last && last.cid === walkCame.cid ) || walkCame.cid !== walkNow.cid ) ) {
@@ -5376,12 +5623,18 @@ function showScene( v ) {
 		return { bow: STRAIGHT, clear: false };
 	};
 	const seatMark = ( p, k ) => ( { k, x1: p.x - 13, x2: p.x + 13, y1: p.y - 13, y2: p.y + 13 } );
-	let seats = K.seat( lay.named, mine.map( toward ) );
+	// Laid out again, everybody has the seat they had: which seats show the most of what they share (below) is asked once,
+	// when the view is come to, and again only in a frame of another shape, not at every step of the wheel.
+	const settledIn = !!homes && scene && scene.stacked === stack && [ 0, 1 ].every( ( k ) => {
+		const now = [ svg.clientWidth, svg.clientHeight ][ k ] / Math.max( 1, scene.client[ k ] );
+		return now > 0.6 && now < 1.7;
+	} ) && mine.every( ( id ) => homes.has( 'p' + id ) );
+	let seats = settledIn ? seatHome( sc, lay, lay.named, mine.map( ( id ) => 'p' + id ) ).seats : K.seat( lay.named, mine.map( toward ) );
 	// One act, under the show: no side of theirs says who sits where, so they sit where the most of what they share
 	// can be drawn (K.seatsFor). Up past the show's name, a strand from the act under it has no way round it: Dom sat
 	// there at Dee's, and of the seven things he and Kyle share besides that night not one was drawn (Justin,
 	// #connectome, 27 Nov 2026, 08:24Z: "Why do Kyle and Dom appear to have so few connections?")
-	if ( ( stack || rec ) && mine.length > 1 ) {
+	if ( !settledIn && ( stack || rec ) && mine.length > 1 ) {
 		const lead = stack && actKey[ 0 ] === 'p' + acts[ 0 ].lead ? acts[ 0 ].lead : null;
 		const who = lead === null ? mine : mine.concat( [ lead ] );
 		const placeOf = ( s ) => ( s < 0 ? actAt[ 0 ] : lay.named[ s ] ), keyOf = ( s ) => ( s < 0 ? actKey[ 0 ] : 's' + s );
@@ -5406,6 +5659,14 @@ function showScene( v ) {
 			return n && ( who[ i ] === lead || who[ j ] === lead ) ? n + 1 : n;   // a leader's spoke says the first of them
 		};
 		seats = K.seatsFor( seats, lead === null ? [] : [ -1 ], want, room );
+	}
+	sc.stacked = stack;
+	sc.oval = { C: { x: C.x, y: C.y }, rx, ry };
+	if ( !settledIn ) {
+		mine.forEach( ( id, i ) => {
+			const p = lay.named[ seats[ i ] ];
+			sc.homes.set( 'p' + id, { x: ( p.x - lay.C.x ) / lay.rx, y: ( p.y - lay.C.y ) / lay.ry } );
+		} );
 	}
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	for ( const [ id, p ] of seatOf ) {
@@ -5627,7 +5888,7 @@ function pieceScene( v ) {
 	}
 	const n = lay.named.length;
 	const pan = slide( 'm' + v.m, lay.C );
-	const seats = K.seat( lay.named, L.named.slice( 0, n ).map( ( x ) => wanted( 'm' + x.id, pan ) ) );
+	const { seats } = seatHome( sc, lay, lay.named, L.named.slice( 0, n ).map( ( x ) => 'm' + x.id ), ( is ) => wanted( is, pan ) );
 	// Each piece's name and the line under it, as they will be written, so no bead is set down under them.
 	const names = L.named.slice( 0, n ).map( ( x, i ) => pieceLabel( x.id, lay.named[ seats[ i ] ], W ) );
 	const written = names.map( ( nm, i ) => {
@@ -5637,7 +5898,7 @@ function pieceScene( v ) {
 	} );
 	const spots = K.clearOf( lay.dots, written, 10 );
 	const all = L.named.concat( L.rest ).slice( 0, n + spots.length );
-	const beads = K.seat( spots, all.slice( n ).map( ( x ) => wanted( 'm' + x.id, pan ) ) );
+	const { seats: beads } = seatHome( sc, lay, spots, all.slice( n ).map( ( x ) => 'm' + x.id ), ( is ) => wanted( is, pan ) );
 	const own = pieceLabel( v.m, { x: lay.C.x, y: lay.C.y }, W, true );
 	// A record or a show in the middle: the whole of it, from the top, by its name (wholePlay); a track, its own play
 	const whole = MINI || me.kind === 'track' ? null : wholePlay( me.m );
@@ -6274,8 +6535,7 @@ function pageScene( v ) {
 		.slice( 0, W > 700 && H > 560 ? 20 : ( W > 460 || H > 500 ? 12 : 8 ) );
 	const lay = K.ego( { W, H, named: Math.min( ids.length, 12 ), dots: outer.length } );
 	const n = lay.named.length, mine = ids.slice( 0, n );
-	const pan = slide( 'page', lay.C );
-	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'p' + id, pan ) ) );
+	const { seats } = seatHome( sc, lay, lay.named, mine.map( ( id ) => 'p' + id ), ( is ) => was.get( is ) || null );
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	for ( const id of mine ) {						// a spoke to each: on the page together, which says nothing more
 		sc.lines.set( 'sp' + id, { a: 'page', b: 'p' + id, u: -1, v: id, tie: { played: false, tier: 0, w: 0.2 },
@@ -6297,24 +6557,14 @@ function pageScene( v ) {
 			return { x: pos.x + nm.dx, y: pos.y + ( pos.below ? 24 : -32 ), w: wide( nm.label, FONT.named ) / 2 + 3 };
 		} );
 		const clash = ( b, d ) => Math.abs( b.x - d.x ) < b.w + d.w && Math.abs( b.y - d.y ) < tx( 22 );
-		// each one a step out sits, as near as there's room, by the one on the page whose company they are, so
-		// the line out to them is short and crosses nothing (the strongest first, as the list is ordered)
-		const turn = ( pt ) => Math.atan2( pt.y - lay.C.y, pt.x - lay.C.x );
-		const open = lay.dots.map( ( d, k ) => k );
-		const oseats = seated.map( ( c ) => {
-			const want = turn( seatOf.get( c.by ) );
-			let best = 0, gap = Infinity;
-			open.forEach( ( k, at ) => {
-				const d = Math.abs( Math.atan2( Math.sin( turn( lay.dots[ k ] ) - want ), Math.cos( turn( lay.dots[ k ] ) - want ) ) );
-				if ( d < gap ) {
-					gap = d;
-					best = at;
-				}
-			} );
-			return open.splice( best, 1 )[ 0 ];
-		} );
+		// each one a step out sits, as near as there's room, by the one on the page whose company they are (beyond)
+		const { at: oplaces, seats: oseats } = seatHome( sc, lay, lay.dots, seated.map( ( c ) => 'p' + c.id ), beyond( lay, seated, seatOf ), lay.free, true );
 		seated.forEach( ( c, i ) => {
-			const at = lay.dots[ oseats[ i ] ], nm = nameAt( first( c.id ), at, W, FONT.far );
+			const at = oplaces[ oseats[ i ] ];
+			if ( !at ) {
+				return;                                              // this frame hasn't got their place (seatHome)
+			}
+			const nm = nameAt( first( c.id ), at, W, FONT.far );
 			const box = { x: at.x + nm.dx, y: at.y + ( at.below ? 24 : -14 ), w: wide( nm.label, FONT.far ) / 2 + 2 };
 			const hit = taken.some( ( b ) => clash( b, box ) );
 			if ( !hit ) {
@@ -6323,7 +6573,7 @@ function pageScene( v ) {
 			addNode( sc, c.id, at, hit ? 'dot' : 'far', Object.assign( { r: 4, by: c.by, tie: c.tie, delay: 360 }, hit ? {} : nm ) );
 			addLine( sc, c.by, c.id, c.tie, { o: 0.4, quiet: true, fine: true, role: 'far', c: c.id, delay: 360 } );
 		} );
-		sc.far = seated.map( ( c, i ) => ( { id: c.id, at: lay.dots[ oseats[ i ] ], tie: c.tie, by: c.by } ) );
+		sc.far = seated.map( ( c, i ) => ( { id: c.id, at: oplaces[ oseats[ i ] ], tie: c.tie, by: c.by } ) ).filter( ( c ) => !!c.at );
 	}
 	sc.web = lay.web;
 	sc.head = [ h( 'b', null, v.pg ), ' ', h( 'a', { class: 'page', href: pageUrl( v.pg ), target: '_top' }, 'page ↗' ) ];
@@ -6360,7 +6610,9 @@ function bandScene( v ) {
 	const small = !( W > 460 || H > 500 );
 	// every place a bead might go (where there's no room a step further): each takes the one nearest straight out from their own
 	const ring = ( turn ) => K.ego( { W, H, named: mine.length, dots: 99, far: true, turn } );
-	let lay = ring( 0 );
+	const heldTurn = homes && scene && typeof scene.bandTurn === 'number' ? scene.bandTurn : null;   // laid out again: the ring stays as it was turned
+	let lay = ring( heldTurn || 0 );
+	sc.bandTurn = heldTurn || 0;
 	const C = lay.C, pan = slide( 'band', C );
 	const hear = MINI || PIC ? null : hearSays( band.name );       // what of theirs there is to hear: a button under the name (hearButton)
 	// what the middle says, under it: the band's name, the lineup's span under that, and the button
@@ -6374,12 +6626,13 @@ function bandScene( v ) {
 		const over = ( p ) => Math.max( 0, Math.min( p.x + hw, midBox.x2 ) - Math.max( p.x - hw, midBox.x1 ) ) * Math.max( 0, Math.min( p.y + down( p ), midBox.y2 ) - Math.max( p.y - up( p ), midBox.y1 ) );
 		const under = ( l ) => l.named.reduce( ( sum, p ) => sum + over( p ), 0 );
 		let least = under( lay );
-		for ( let d = 5; least > 0 && d <= 180 / mine.length; d += 5 ) {
+		for ( let d = 5; heldTurn === null && least > 0 && d <= 180 / mine.length; d += 5 ) {
 			for ( const turn of [ d, -d ] ) {
 				const l = ring( turn ), n = under( l );
 				if ( n < least ) {
 					least = n;
 					lay = l;
+					sc.bandTurn = turn;
 				}
 			}
 		}
@@ -6408,7 +6661,7 @@ function bandScene( v ) {
 		const off = ( q, by ) => ( { x: Math.max( 12, Math.min( W - 12, q.x + by.dx ) ), y: Math.max( 12, Math.min( H - 12, q.y + by.dy ) ) } );
 		lay.far = lay.far.map( ( f, i ) => ( moved.has( i ) ? { main: off( f.main, moved.get( i ) ), sides: f.sides.map( ( q ) => off( q, moved.get( i ) ) ) } : f ) );
 	}
-	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'p' + id, pan ) ) );
+	const { seats } = seatHome( sc, lay, lay.named, mine.map( ( id ) => 'p' + id ), ( is ) => wanted( is, pan ) );
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	const said = era !== undefined && era >= 0 ? G.music[ era ].title : band.name;
 	sc.nodes.set( 'band', { stands: 'band', is: 'band', x: C.x, y: C.y, kind: 'band', o: 1, title: band.name, span, count: members.length, eras: eras.length, hear } );
@@ -6503,8 +6756,9 @@ function songScene( v ) {
 	// the song's card out: everyone on it keeps a seat, round a ring with one more place, the upper right one left empty
 	const lay = ringFor( { W, H, named: Math.min( ids.length, 12 ) + ( cardOn( v ) && ids.length > 1 ? 1 : 0 ), dots: outer.length }, cardOn( v ) );
 	const n = lay.named.length, mine = ids.slice( 0, n );
-	const pan = slide( 'c' + v.cut, lay.C );
-	const seats = K.seat( lay.named, mine.map( ( id ) => wanted( 'c' + v.cut + '·' + id, pan ) ) );
+	// each keeps the place they had, from one song to the next too (seatHome)
+	const hadAt = ( is ) => was.get( is ) || null;
+	const { seats } = seatHome( sc, lay, lay.named, mine.map( ( id ) => 'p' + id ), hadAt );
 	const seatOf = new Map( mine.map( ( id, i ) => [ id, lay.named[ seats[ i ] ] ] ) );
 	for ( const id of mine ) {						// a spoke to each of the cast: they are on it (ON_IT), which is not a tie between two
 		sc.lines.set( 'sp' + id, { a: 'song', b: 'p' + id, u: -1, v: id, tie: { played: true, tier, w: 0.35 },
@@ -6544,9 +6798,13 @@ function songScene( v ) {
 				[ { x: pos.x + nm.dx, y: y + tx( INST_LH ), w: wide( nm.inst, FONT.inst ) / 2 + 3 } ] : [] );
 		} );
 		const clash = ( b, d ) => Math.abs( b.x - d.x ) < b.w + d.w && Math.abs( b.y - d.y ) < tx( 22 );
-		const oseats = K.seat( lay.dots, seated.map( ( c ) => wanted( 'c' + v.cut + '·o' + c.id, pan ) ) );
+		const { at: oplaces, seats: oseats } = seatHome( sc, lay, lay.dots, seated.map( ( c ) => 'p' + c.id ), beyond( lay, seated, seatOf ), lay.free, true );
 		seated.forEach( ( c, i ) => {
-			const at = lay.dots[ oseats[ i ] ], nm = nameAt( first( c.id ), at, W, FONT.far );
+			const at = oplaces[ oseats[ i ] ];
+			if ( !at ) {
+				return;                                              // this frame hasn't got their place (seatHome)
+			}
+			const nm = nameAt( first( c.id ), at, W, FONT.far );
 			const box = { x: at.x + nm.dx, y: at.y + ( at.below ? 24 : -14 ), w: wide( nm.label, FONT.far ) / 2 + 2 };
 			const hit = taken.some( ( b ) => clash( b, box ) );
 			if ( !hit ) {
@@ -6555,7 +6813,7 @@ function songScene( v ) {
 			addNode( sc, c.id, at, hit ? 'dot' : 'far', Object.assign( { r: 4, by: c.by, tie: c.tie, delay: 360 }, hit ? {} : nm ) );
 			addLine( sc, c.by, c.id, c.tie, { o: 0.4, quiet: true, fine: true, role: 'far', c: c.id, delay: 360 } );
 		} );
-		sc.far = seated.map( ( c, i ) => ( { id: c.id, at: lay.dots[ oseats[ i ] ], tie: c.tie, by: c.by } ) );
+		sc.far = seated.map( ( c, i ) => ( { id: c.id, at: oplaces[ oseats[ i ] ], tie: c.tie, by: c.by } ) ).filter( ( c ) => !!c.at );
 	}
 	sc.web = lay.web;
 	sc.head = [ h( 'b', null, scd.song ), h( 'a', { class: 'play', href: HOME + '/rabbithole/?track=' + encodeURIComponent( v.cut ),
@@ -8304,6 +8562,7 @@ function show( quick, again ) {
 	// A view brought back, into another frame than it was drawn for (the window resized since, the player docked):
 	// laid out afresh, with everything wanting the place it had.
 	was = kept ? settled( kept.scene ) : again && scene ? settled( scene ) : whereabouts();
+	homes = kept ? kept.scene.homes : again && scene ? scene.homes : null;
 	if ( !again ) {
 		turned = performance.now();
 	}
@@ -8496,6 +8755,7 @@ function go( v, quiet, asWas ) {
 	if ( booted && !quiet ) {
 		// The reader moved the graph, not Rabbithole's traverse: the player turns traverse off, and back on if
 		// this is the song on now (Justin, #connectome, 18 Nov 2026).
+		movedOff = SHELL && !steering && !( view.cut && view.cut === walkNow.cid ) ? performance.now() : 0;
 		tell( { moved: true, cut: view.cut || null } );
 	}
 	// The page stays where the reader has it (Justin, #connectome, 15 Nov 2026: not to the top on every click).
@@ -10970,6 +11230,9 @@ function what( g ) {
 }
 function whatOf( d ) {
 	const out = view.m !== undefined;                                // out: the graph is inside out
+	if ( d.path && d.cid ) {                                         // a song of the rabbithole's path, whatever is in the middle
+		return aPathSong( d );
+	}
 	if ( d.same !== undefined ) {
 		return aSame( d );
 	}

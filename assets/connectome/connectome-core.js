@@ -3945,20 +3945,82 @@ export function seat( places, wants ) {
 }
 
 /**
+ * Rows to columns, one each, at the least cost all told (the Hungarian way of it): costs[ row ][ column ], no more rows
+ * than columns. Returns each row's column. Forty rows over sixty columns is some hundred thousand steps.
+ */
+export function assign( costs ) {
+	const n = costs.length, m = n ? costs[ 0 ].length : 0;
+	const u = new Float64Array( n + 1 ), v = new Float64Array( m + 1 ), p = new Int32Array( m + 1 ), way = new Int32Array( m + 1 );
+	for ( let i = 1; i <= n; i++ ) {
+		p[ 0 ] = i;
+		let j0 = 0;
+		const least = new Float64Array( m + 1 ).fill( Infinity ), used = new Uint8Array( m + 1 );
+		do {
+			used[ j0 ] = 1;
+			const i0 = p[ j0 ];
+			let step = Infinity, j1 = 0;
+			for ( let j = 1; j <= m; j++ ) {
+				if ( used[ j ] ) {
+					continue;
+				}
+				const c = costs[ i0 - 1 ][ j - 1 ], cur = ( Number.isFinite( c ) ? c : 1e12 ) - u[ i0 ] - v[ j ];   // no number: as dear as can be, and never no end to it
+				if ( cur < least[ j ] ) {
+					least[ j ] = cur;
+					way[ j ] = j0;
+				}
+				if ( least[ j ] < step ) {
+					step = least[ j ];
+					j1 = j;
+				}
+			}
+			for ( let j = 0; j <= m; j++ ) {
+				if ( used[ j ] ) {
+					u[ p[ j ] ] += step;
+					v[ j ] -= step;
+				} else {
+					least[ j ] -= step;
+				}
+			}
+			j0 = j1;
+		} while ( p[ j0 ] );
+		do {
+			const j1 = way[ j0 ];
+			p[ j0 ] = p[ j1 ];
+			j0 = j1;
+		} while ( j0 );
+	}
+	const out = new Array( n ).fill( -1 );
+	for ( let j = 1; j <= m; j++ ) {
+		if ( p[ j ] ) {
+			out[ p[ j ] - 1 ] = j - 1;
+		}
+	}
+	return out;
+}
+
+/**
  * seat, for a view laid out again where it stood (a frame of another size): those who were in it are seated so that,
  * all together, they move the least (each way's length to the fourth: one long way costs more than several short), rather than the first in line taking the nearest place and the last whatever
- * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact for up
- * to 12 places (every way of seating them, over which places are taken); with more, or more who want one than there
- * are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
+ * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact: up to 12
+ * places by every way of seating them, over which places are taken; with more, by assign. With more who want one than
+ * there are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
  */
 export function seatClose( places, wants ) {
 	const who = wants.map( ( w, i ) => ( w ? i : -1 ) ).filter( ( i ) => i >= 0 );
 	const m = places.length;
-	if ( m > 12 || who.length > m ) {
+	if ( who.length > m ) {
 		return seat( places, wants );
 	}
 	// a long way for one costs more than a short way for several: the square of the square
 	const far = ( p, w ) => ( ( p.x - w.x ) * ( p.x - w.x ) + ( p.y - w.y ) * ( p.y - w.y ) ) ** 2;
+	if ( m > 12 ) {
+		const out = wants.map( () => -1 );
+		assign( who.map( ( i ) => places.map( ( p ) => far( p, wants[ i ] ) ) ) ).forEach( ( k, j ) => {
+			out[ who[ j ] ] = k;
+		} );
+		const taken = new Set( out ), free = places.map( ( _, i ) => i ).filter( ( i ) => !taken.has( i ) );
+		return out.map( ( at ) => ( at < 0 && free.length ? free.shift() : at ) );
+	}
 	const size = 1 << m, cost = new Float64Array( size ).fill( Infinity ), from = new Int32Array( size ).fill( -1 );
 	const count = ( mask ) => {
 		let c = 0;
@@ -4729,7 +4791,7 @@ export function ego( { W, H, named, dots, far = false, turn = 0 } ) {
 	const deep = !!far && n > 1 && ( W / 2 - 130 ) / DEEP >= 136 && ( H / 2 - 62 ) / DEEP >= 104;
 	const ry = deep ? Math.min( ( H / 2 - 62 ) / DEEP, 230 ) : Math.max( 84, Math.min( H * 0.29, 230 ) );
 	const rx = deep ? Math.min( ( W / 2 - 130 ) / DEEP, ry * 1.9 ) : Math.max( 110, Math.min( W * 0.3, ry * 1.9 ) );
-	const out = { C, named: [], dots: [], rx, ry, web: n > 1 && ( deep || ( rx >= 170 && ry >= 130 ) ), far: deep ? [] : null };
+	const out = { C, named: [], dots: [], free: [], rx, ry, web: n > 1 && ( deep || ( rx >= 170 && ry >= 130 ) ), far: deep ? [] : null };
 	const on = ( deg, f ) => ( { x: Math.round( C.x + rx * f * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( C.y + ry * f * Math.sin( deg * Math.PI / 180 ) ) } );
 	for ( let i = 0; i < n; i++ ) {
 		const deg = -90 + 360 / n / 4 + ( 360 / n ) * i + turn;         // turn: the whole ring round by so many degrees (gapFor)
@@ -4757,6 +4819,7 @@ export function ego( { W, H, named, dots, far = false, turn = 0 } ) {
 				free.push( { x: Math.round( x ), y: Math.round( y ) } );
 			}
 		}
+		out.free.push( ...free );                                    // every place there is, taken or not: the same ones round the oval at any size
 		const take = deep ? free.length : Math.min( left, free.length );
 		for ( let i = 0; i < take; i++ ) {
 			out.dots.push( free[ Math.floor( i * free.length / take ) ] );
@@ -5476,4 +5539,24 @@ export function patientJson( url, { get = fetch, quiet = 8000, most = 3, say = (
 		};
 		ask();
 	} );
+}
+
+/**
+ * The songs played before the one a path comes from, the latest first: the trail behind it (Justin, #connectome, 29 Dec
+ * 2026, 04:07Z: "let's show more than just the most recent track played - show as many as we have room for!"). steps:
+ * walkSteps of the walk; lo: the first step of the middle (pathThrough); is( step ): whether a step is the middle's own
+ * music; idOf( step ): what place a step is, two songs of one night being one. A place already on the trail, or the
+ * middle come round again, is passed over: it has its mark. { step, back }: back counts from the middle, 1 the song
+ * right before it, by the places drawn.
+ */
+export function trailOf( steps, lo, is, idOf, most = 12 ) {
+	const out = [], seen = new Set();
+	for ( let k = lo - 1; k >= 0 && out.length < most; k-- ) {
+		const st = steps[ k ], id = idOf( st );
+		if ( !is( st ) && !seen.has( id ) ) {
+			seen.add( id );
+			out.push( { step: st, back: out.length + 1 } );
+		}
+	}
+	return out;
 }
