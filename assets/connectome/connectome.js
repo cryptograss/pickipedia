@@ -1713,63 +1713,78 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 			}
 			return true;
 		};
-		if ( sel.picker !== null || !tie ) {
-			seat( 34, true );                                          // a lit way on the straight line
-		}
-		sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
-		// a fork that is a band has its place before the others: where the frame runs short, theirs is the one given up
-		const isBand = ( g ) => ( K.forkBand( G, g, g.members.map( ( m ) => m.id ), [ a, b ] ) ? 0 : 1 );
-		for ( const g of K.trunks( G, pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 ), { most: strong } ).groups.sort( ( x, y ) => isBand( x ) - isBand( y ) ) ) {
-			if ( trunked.length >= most ) {
-				break;
+		const near = pool.filter( ( m ) => m.id !== sel.picker ).slice( 0, 40 );
+		const plant = ( crews ) => {                                  // the forks there is room for, the bands' first; how many bands are named
+			begun = false;
+			edge[ 0 ] = edge[ 1 ] = trunked.length = 0;
+			inTrunk.clear();
+			onTrunk.clear();
+			if ( sel.picker !== null || !tie ) {
+				seat( 34, true );                                          // a lit way on the straight line
 			}
-			const says = ( e, room ) => pillsFor( { ev: [ e ] }, room, 1, undefined, e, true ).shown[ 0 ];
-			const each = Math.max( 92, Math.min( 240, ( across - 24 ) / 2 ) );
-			const key = says( g.say, g.far ? each : Math.min( 240, across - 34 ) );
-			let far = g.far ? says( g.far.say, each ) : null;
-			const forkOf = ( fw ) => ( g.side === 'a' ? K.fork( W, H, en.la, en.lb, key.w, fw ) : K.fork( W, H, en.la, en.lb, fw, key.w ) );
-			let at = forkOf( far ? far.w : 0 );
-			if ( !at && far ) {                                         // no room to say both: the far end's trunk says nothing
-				far = null;
-				at = forkOf( 0 );
-			}
-			if ( !at ) {
-				continue;
-			}
-			if ( far && ( bandOver( g, g.members, a, b, at ) || {} ).cut && forkOf( 0 ) ) {      // a band's name is worth more than what the far end's trunk says
-				far = null;
-				at = forkOf( 0 );
-			}
-			const room = Math.max( 64, Math.min( 200, 2 * ( 1 - TURN ) * ( at.fan + 16 ) - 6 ) );     // a name under its circle: no wider than the branches run level either side
-			const mark = ( m ) => ( { r: R_OF( m.id ), w: Math.min( room, wide( first( m.id ), FONT.named ) ) } );
-			let members, band;                                        // band: whose fork it is, where it is a band's: its name goes over the first of them
-			const halfOf = () => K.trunkHalf( members.map( mark ), at, band ? band.h : 0 );
-			const fill = ( lines ) => {                                  // as many of them as have room, with the band's name over them on so many lines
-				const over = () => ( lines ? bandOver( g, members, a, b, at, lines ) : null );
-				members = g.members.slice();
-				band = over();
-				while ( members.length > 1 && !seat( halfOf(), false ) ) {
-					members = members.slice( 0, -1 );
-					band = over();
+			sharing( tie ? tie.ev : [] ).forEach( ( x ) => seat( x.fit ? ROW() : 3, true ) );
+			// a fork that is a band has its place before the others: where the frame runs short, theirs is the one given up
+			const isBand = ( g ) => ( K.forkBand( G, g, g.members.map( ( m ) => m.id ), [ a, b ] ) ? 0 : 1 );
+			for ( const g of K.trunks( G, near, { most: strong, crews, ends: [ a, b ] } ).groups.sort( ( x, y ) => isBand( x ) - isBand( y ) ) ) {
+				if ( trunked.length >= most ) {
+					break;
 				}
-				return band ? members.length : 0;
-			};
-			// The name whole, on two lines if one won't hold it; cut to one where the second line costs one of its pickers
-			// a place; and none where too few of the band have room under it: then as many as have without it.
-			const two = fill( 2 );
-			if ( two < g.members.length && fill( 1 ) <= two && !( two && fill( 2 ) ) ) {
-				fill( 0 );
+				const says = ( e, room ) => pillsFor( { ev: [ e ] }, room, 1, undefined, e, true ).shown[ 0 ];
+				const each = Math.max( 92, Math.min( 240, ( across - 24 ) / 2 ) );
+				const key = says( g.say, g.far ? each : Math.min( 240, across - 34 ) );
+				let far = g.far ? says( g.far.say, each ) : null;
+				const forkOf = ( fw ) => ( g.side === 'a' ? K.fork( W, H, en.la, en.lb, key.w, fw ) : K.fork( W, H, en.la, en.lb, fw, key.w ) );
+				let at = forkOf( far ? far.w : 0 );
+				if ( !at && far ) {                                         // no room to say both: the far end's trunk says nothing
+					far = null;
+					at = forkOf( 0 );
+				}
+				if ( !at ) {
+					continue;
+				}
+				if ( far && ( bandOver( g, g.members, a, b, at ) || {} ).cut && forkOf( 0 ) ) {      // a band's name is worth more than what the far end's trunk says
+					far = null;
+					at = forkOf( 0 );
+				}
+				const room = Math.max( 64, Math.min( 200, 2 * ( 1 - TURN ) * ( at.fan + 16 ) - 6 ) );     // a name under its circle: no wider than the branches run level either side
+				const mark = ( m ) => ( { r: R_OF( m.id ), w: Math.min( room, wide( first( m.id ), FONT.named ) ) } );
+				let members, band;                                        // band: whose fork it is, where it is a band's: its name goes over the first of them
+				const halfOf = () => K.trunkHalf( members.map( mark ), at, band ? band.h : 0 );
+				const fill = ( lines ) => {                                  // as many of them as have room, with the band's name over them on so many lines
+					const over = () => ( lines ? bandOver( g, members, a, b, at, lines ) : null );
+					members = g.members.slice();
+					band = over();
+					while ( members.length > 1 && !seat( halfOf(), false ) ) {
+						members = members.slice( 0, -1 );
+						band = over();
+					}
+					return band ? members.length : 0;
+				};
+				// The name whole, on two lines if one won't hold it; cut to one where the second line costs one of its pickers
+				// a place; and none where too few of the band have room under it: then as many as have without it.
+				const two = fill( 2 );
+				if ( two < g.members.length && fill( 1 ) <= two && !( two && fill( 2 ) ) ) {
+					fill( 0 );
+				}
+				if ( members.length < 2 ) {
+					continue;
+				}
+				seat( halfOf(), true );
+				trunked.push( { g, members, key, far, room, band, marks: members.map( mark ) } );
+				members.forEach( ( m ) => inTrunk.add( m.id ) );
+				onTrunk.add( K.pieceFor( G, g.say ) );
+				if ( far ) {
+					onTrunk.add( K.pieceFor( G, g.far.say ) );
+				}
 			}
-			if ( members.length < 2 ) {
-				continue;
-			}
-			seat( halfOf(), true );
-			trunked.push( { g, members, key, far, room, band, marks: members.map( mark ) } );
-			members.forEach( ( m ) => inTrunk.add( m.id ) );
-			onTrunk.add( K.pieceFor( G, g.say ) );
-			if ( far ) {
-				onTrunk.add( K.pieceFor( G, g.far.say ) );
-			}
+			return trunked.filter( ( x ) => x.band ).length;
+		};
+		// The bands among them (Justin, #connectome, 29 Dec 2026, 20:53Z, of Jason Carter to Ronnie McCoury: "Not seeing the
+		// band name(s) is a bit odd"). Two that share their pickers are both named where the frame has room for a fork
+		// of each; where it hasn't, the one more of whom are here, whole.
+		const crews = K.hopBands( G, a, b, near ), both = K.hopBands( G, a, b, near, { lend: true } );
+		if ( !( both.length > crews.length && plant( both ) >= both.length ) ) {
+			plant( crews );
 		}
 		pool = pool.filter( ( m ) => !inTrunk.has( m.id ) );
 	}

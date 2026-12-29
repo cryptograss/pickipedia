@@ -1622,12 +1622,18 @@ export function mutuals( G, a, b ) {
  * at most `most` strong, its loudest; the rest of its company are left, and are not gathered again under that
  * piece. Each piece is said once: one a group goes by, or says at its far end, is no other group's.
  *
+ * crews: the bands among them (hopBands), each to be a group of its own before the rest are gathered, by a show or a
+ * record billed to that band (Justin, #connectome, 29 Dec 2026, 20:53Z, of Jason Carter to Ronnie McCoury: "they were
+ * in Travelin' McCourys and Del McCoury band together for years, and everybody else in that band ... is already on
+ * this chart. Not seeing the band name(s) is a bit odd"): the biggest group took Del McCoury with two of the
+ * Travelin' McCourys, and so was neither band. ends: the two all this is between.
+ *
  * Returns { groups: [ { side: 'a' | 'b' (the end its piece is shared with), m (the piece, in G.music), say (what
  * to call it, as an entry of a tie: the record, with its one song where all of them share just the one), members: [mutual],
  * far: null | { m, say } (another piece every one of them shares with the other end), same (all of them share
  * the group's own piece with the other end too: one stage, or one record, with both) } ], left: [mutual] }.
  */
-export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
+export function trunks( G, mutuals, { min = 2, most = 6, not = [], crews = [], ends = [] } = {} ) {
 	const said = new Set( not ), done = new Set();              // pieces said; and ( side, piece ) once gathered
 	const sayOf = ( m, evs ) => {
 		const tracks = evs.every( ( e ) => e.how === TRACK && e.songs.length );
@@ -1638,13 +1644,13 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 	const first = ( x, y ) => ( y.n - x.n ) || ( y.rank - x.rank ) || ( G.music[ y.m ].tier - G.music[ x.m ].tier ) || ( x.side < y.side ? -1 : x.side > y.side ? 1 : 0 ) || ( x.m - y.m );
 	const groups = [];
 	let left = mutuals.slice();
-	for ( ;; ) {
+	const gather = ( list, crew ) => {                           // the biggest group of a list, taken out of those left; false for none
 		const by = new Map();
-		for ( const x of left ) {
+		for ( const x of list ) {
 			for ( const [ side, t ] of [ [ 'a', x.ta ], [ 'b', x.tb ] ] ) {
 				for ( const e of t.ev ) {
 					const key = side + e.m;
-					if ( said.has( e.m ) || done.has( key ) ) {
+					if ( said.has( e.m ) || done.has( key ) || ( crew && billedBand( G, e.m ) !== crew.band ) ) {
 						continue;
 					}
 					if ( !by.has( key ) ) {
@@ -1659,9 +1665,10 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 			}
 		}
 		const cands = [ ...by.values() ].filter( ( c ) => c.members.length >= min ).map( ( c ) => Object.assign( c, { n: Math.min( most, c.members.length ),
-			rank: standing( G.music[ c.m ], Math.min( ...c.evs.map( ( e ) => e.how ) ) ) } ) ).sort( first );
+			rank: standing( G.music[ c.m ], Math.min( ...c.evs.map( ( e ) => e.how ) ) ) } ) ).sort( first )
+			.filter( ( c ) => !crew || forkBand( G, { m: c.m, far: null }, c.members.slice( 0, most ).map( ( x ) => x.id ), ends ) );
 		if ( !cands.length ) {
-			break;
+			return false;
 		}
 		const c = cands[ 0 ], members = c.members.slice( 0, most ), evs = c.evs.slice( 0, most );
 		done.add( c.side + c.m );
@@ -1671,7 +1678,8 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 		const all = other( members[ 0 ] ).ev.map( ( e ) => e.m ).filter( ( m, i, l ) => l.indexOf( m ) === i )
 			.filter( ( m ) => members.every( ( x ) => other( x ).ev.some( ( e ) => e.m === m ) ) );
 		const evOf = ( m ) => members.map( ( x ) => other( x ).ev.find( ( e ) => e.m === m ) );
-		const far = all.filter( ( m ) => !said.has( m ) ).map( ( m ) => ( { m, evs: evOf( m ) } ) )
+		const theirs = ( m ) => !!crew && crews.some( ( o ) => o !== crew && billedBand( G, m ) === o.band );      // another band's night is its own fork's to say
+		const far = all.filter( ( m ) => !said.has( m ) && !theirs( m ) ).map( ( m ) => ( { m, evs: evOf( m ) } ) )
 			.map( ( o ) => Object.assign( o, { rank: standing( G.music[ o.m ], Math.min( ...o.evs.map( ( e ) => e.how ) ) ) } ) )
 			.sort( ( x, y ) => ( y.rank - x.rank ) || ( G.music[ y.m ].tier - G.music[ x.m ].tier ) || ( x.m - y.m ) )[ 0 ] || null;
 		if ( far ) {
@@ -1680,6 +1688,13 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 		groups.push( { side: c.side, m: c.m, say: sayOf( c.m, evs ), members, far: far ? { m: far.m, say: sayOf( far.m, far.evs ) } : null, same: all.includes( c.m ) } );
 		const gone = new Set( members );
 		left = left.filter( ( x ) => !gone.has( x ) );
+		return true;
+	};
+	for ( const crew of crews ) {
+		gather( left.filter( ( x ) => crew.members.some( ( y ) => y.id === x.id ) ), crew );
+	}
+	while ( gather( left ) ) {
+		// the next biggest
 	}
 	return { groups, left };
 }
@@ -1723,11 +1738,13 @@ export function forkBand( G, group, ids, ends ) {
  * list: the hop's mutuals( G, u, v ), in any order. A band is here by forkBand's own rule and no looser one: those of
  * `list` who were on one show or record of the band's with one end of the hop, by whichever piece the most of them
  * were. The band the most of whom are here comes first, the ends among them; of two as many, the one whose piece comes
- * first (standing()). Nobody is counted in two.
+ * first (standing()). Nobody is counted in two. lend: bands that share their pickers would so leave the second with too
+ * few to stand (The Del McCoury Band has all of The Travelin' McCourys but their guitarist), and it has one of them from
+ * the first, where the first still stands without (lendTo): for whoever has room for both (pairScene).
  *
  * Returns [{ band, m, ids, of (as forkBand has them), members (theirs in `list`, in its order) }]. Pure.
  */
-export function hopBands( G, u, v, list ) {
+export function hopBands( G, u, v, list, { lend = false } = {} ) {
 	const by = new Map();                                        // a piece billed to a band with a page: who of the list were on it with an end
 	for ( const x of ( G.bands || [] ).length ? list : [] ) {
 		for ( const t of [ x.ta, x.tb ] ) {
@@ -1756,11 +1773,45 @@ export function hopBands( G, u, v, list ) {
 			}
 		}
 		if ( !best ) {
-			return out;
+			break;
 		}
 		best.members.forEach( ( x ) => taken.add( x.id ) );
 		out.push( best );
 	}
+	for ( let more = lend && out.length ? lendTo( G, u, v, list, billed, out, taken ) : null; more; more = lendTo( G, u, v, list, billed, out, taken ) ) {
+		out.push( more );
+	}
+	return out;
+}
+
+/**
+ * One more band for hopBands, with one picker lent by a band already in `out`, or null: somebody of its own that no
+ * other band has, one who is in both, and forkBand's rule kept by the two of them. The lender gives them up here.
+ */
+function lendTo( G, u, v, list, billed, out, taken ) {
+	const stands = ( m, members ) => ( members.length > 1 ? forkBand( G, { m, far: null }, members.map( ( x ) => x.id ), [ u, v ] ) : null );
+	let best = null;
+	for ( const [ m, on ] of billed ) {
+		const band = billedBand( G, m );
+		if ( out.some( ( o ) => o.band === band ) ) {
+			continue;
+		}
+		const roster = new Set( bandMembers( G, band ).map( ( x ) => x.id ) ), here = list.filter( ( x ) => on.has( x ) && roster.has( x.id ) );
+		const own = here.filter( ( x ) => !taken.has( x.id ) );
+		for ( const x of own.length ? here.filter( ( y ) => taken.has( y.id ) ) : [] ) {
+			const from = out.find( ( o ) => o.members.includes( x ) ), left = from.members.filter( ( y ) => y !== x ), kept = stands( from.m, left );
+			const members = here.filter( ( y ) => y === x || own.includes( y ) ), got = kept && stands( m, members ), rank = got ? standing( G.music[ m ], STAGE ) : 0;
+			if ( rank && ( !best || got.ids.length > best.got.ids.length || ( got.ids.length === best.got.ids.length && rank > best.rank ) ) ) {
+				best = { got, members, rank, from, left, kept };
+			}
+		}
+	}
+	if ( !best ) {
+		return null;
+	}
+	Object.assign( best.from, best.kept, { members: best.left } );
+	best.members.forEach( ( x ) => taken.add( x.id ) );
+	return Object.assign( best.got, { members: best.members, rank: best.rank } );
 }
 
 /** The band with a verified page that a show or a record is billed to (bandPage), or one of its acts is; null for none. Asked once of each piece. */
