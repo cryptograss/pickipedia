@@ -1000,15 +1000,47 @@ test( 'a show leads with its own name, else its venue, else its band; the rest i
 test( 'a line says a song or a show no other line here has said; with none left, nothing', () => {
 	// Justin, #connectome, 15 Nov 2026: not the same song on every line, and not the first by the alphabet
 	const t = tie( KYLE, JUSTIN );                                    // Silver 44 and Victory on 4masks, and a show
-	const first = K.unsaid( G, t, new Set() );
-	assert.equal( first.e.songs[ 0 ], 'Silver 44' );
-	const next = K.unsaid( G, t, new Set( [ first.piece ] ) );
-	assert.equal( next.e.songs[ 0 ], 'Victory' );                     // the other song of the same record
-	assert.deepEqual( next.e.songs, [ 'Victory', 'Silver 44' ] );
-	const heard = new Set( [ first.piece, next.piece ] );
-	assert.equal( G.music[ K.unsaid( G, t, heard ).e.m ].kind, 'show' );   // then the show they played
-	heard.add( K.unsaid( G, t, heard ).piece );
+	const heard = new Set(), next = () => {
+		const say = K.unsaid( G, t, heard );
+		heard.add( say.piece );
+		return say;
+	};
+	const record = next();                                           // the record itself, with the two songs of it they are on
+	assert.deepEqual( [ G.pieces[ record.piece ].kind, K.naming( G, record.e ).short, record.e.songs ], [ 'record', '4masks · 2 tracks', [ 'Silver 44', 'Victory' ] ] );
+	assert.equal( G.music[ next().e.m ].kind, 'show' );                 // then the show they played
+	const song = next();                                              // and with both said on other lines, a song of the record
+	assert.deepEqual( [ G.pieces[ song.piece ].kind, song.e.songs ], [ 'track', [ 'Silver 44', 'Victory' ] ] );
+	assert.deepEqual( next().e.songs, [ 'Victory', 'Silver 44' ] );
 	assert.equal( K.unsaid( G, t, heard ), undefined );                 // nothing left unsaid: no label
+} );
+
+test( 'a line between two pickers says a record by itself, with how many tracks of it they are on; a song only where it is asked for', () => {
+	// Justin, #connectome, 29 Dec 2026, 03:59Z: "it makes more sense to show records and show as line connections more
+	// than individual songs/tracks - especially when it's a rainbow relation"
+	const g = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:v', 'record', 'Justin', '2025', 'Vowel Sounds', 2, '', '' ], [ 'lma:s', 'show', 'Band', '2025-01-01', 'S', 2, '', '' ] ],
+		cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 3, 3, [ 'August', 'Hell', 'Jig' ] ], [ 1, 2, 1, [] ] ] ] ] } );
+	const [ e, night ] = [ 0, 1 ].map( ( m ) => g.adj[ 0 ].get( 1 ).ev.find( ( x ) => x.m === m ) ), r = K.asRecord( g, e );
+	const n = K.naming( g, r );
+	assert.deepEqual( [ n.glyph, n.short, n.song + n.few, n.long, n.songs ], [ 'record', 'Vowel Sounds · 3 tracks', 'Vowel Sounds (3)', 'Justin – Vowel Sounds (2025)', [ 'August', 'Hell', 'Jig' ] ] );
+	assert.equal( K.pieceFor( g, r ), g.whole[ 0 ] );
+	assert.equal( K.naming( g, K.asRecord( g, Object.assign( {}, e, { songs: [ 'Hell' ] } ) ) ).short, 'Vowel Sounds' );    // one track: its name alone
+	// a show is as it was; and a song that is asked for keeps being it: spread out between the two (one), or a tine (asSong)
+	assert.equal( K.asRecord( g, night ), night );
+	for ( const asked of [ { one: 'Hell', songs: [ 'Hell' ] }, { asSong: true } ] ) {
+		const x = Object.assign( {}, e, asked );
+		assert.equal( K.asRecord( g, x ), x );
+		assert.equal( K.naming( g, x ).glyph, 'track' );
+	}
+} );
+
+test( 'a record played whole is every track of it that plays, each its own cut of the song', () => {
+	// Vowel Sounds went from the top without its Barlow's Jig, and 4masks without Masks, whose players no source names
+	const cut = ( song, on, number ) => ( { song, on: [ on ], number, artist: 0, writers: [], pickers: [] } );
+	const g = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:four', 'record', 'A', '2024', 'Four', 2, '', '' ], [ 'arthel:v', 'record', 'A', '2025', 'V', 2, '', '' ] ],
+		cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 3, 1, [ 'Jig' ] ], [ 1, 3, 2, [ 'Jig', 'Lost' ] ] ] ] ], plays: { Jig: 'QmFour', Lost: 'QmLost' },
+		songcast: { QmJigV: cut( 'Jig', 1, '10' ), QmLost: cut( 'Lost', 1, '2' ), 'arthel:v|Silent': cut( 'Silent', 1, '3' ), QmFour: cut( 'Jig', 0, '6' ), QmMasks: cut( 'Masks', 0, '9' ) } } );
+	assert.deepEqual( K.tracksOf( g, 1 ).map( ( [ cid ] ) => cid ), [ 'QmLost', 'QmJigV' ] );      // in the record's order, and not the one with no track
+	assert.deepEqual( K.tracksOf( g, 0 ).map( ( [ cid ] ) => cid ), [ 'QmFour', 'QmMasks' ] );
 } );
 
 /* ---- whose a song is: at the other end of its line, its recording artist, then its writer, then the rest ---- */
@@ -1072,7 +1104,7 @@ test( 'a song may end at its artist or its writer, and at another of its ensembl
 	assert.equal( K.claim( OG_, OC, OG_.adj[ OM ].get( OC ).ev[ 0 ] ), 2 );
 	// what a line says: the first thing it may, ending there
 	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM ] ) ), undefined );
-	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM, OA ] ) ).piece, one );
+	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM, OA ] ) ).piece, OG_.whole[ 0 ] );    // its record, where a song of it may
 } );
 
 test( 'of those who come in by one record, its artist first, then its writer: no sideman takes its first place while they wait', () => {
@@ -1094,7 +1126,7 @@ test( 'a step further says a song only where it may end: with its artist out of 
 	// Artist in the ring too: Far may stand at One's end, and is the louder
 	const both = K.beyond( OG_, OM, [ OH, OA ] );
 	assert.deepEqual( ids( both ), [ [ OF, OT ], [] ] );
-	assert.equal( both[ 0 ][ 0 ].say.piece, K.trackOn( OG_, 0, 'One' ) );
+	assert.equal( both[ 0 ][ 0 ].say.piece, OG_.whole[ 0 ] );                 // said by its record
 	// the way the reader came stays, whatever it says
 	assert.deepEqual( ids( K.beyond( OG_, OM, [ OH ], 2, [ OH, OF ] ) ), [ [ OF, OT ] ] );
 } );
@@ -2181,10 +2213,10 @@ test( 'those who share one show with an end are one group: the most first, each 
 	assert.equal( K.trunks( TRUNKS, K.mutuals( TRUNKS, 0, 1 ), { min: 9 } ).left.length, 5 );
 } );
 
-test( 'a trunk says the one song all of its pickers share with the end, else the record', () => {
+test( 'a trunk says the record, with the one song all of its pickers share with the end, where there is one', () => {
 	const m = ( id, a, b ) => ( { id, ta: { ev: a }, tb: { ev: b } } );
 	const one = K.trunks( TRUNKS, [ m( 2, [ { m: 3, how: 3, songs: [ 'A Song', 'B' ] } ], [ { m: 0, how: 2, songs: [] } ] ), m( 3, [ { m: 3, how: 3, songs: [ 'A Song' ] } ], [ { m: 1, how: 2, songs: [] } ] ) ] );
-	assert.deepEqual( one.groups[ 0 ].say, { m: 3, how: K.TRACK, songs: [ 'A Song' ] } );
+	assert.deepEqual( one.groups[ 0 ].say, { m: 3, how: K.TRACK, songs: [ 'A Song' ], rec: true } );
 	assert.equal( one.groups[ 0 ].far, null );                      // nothing all of them share with the other end
 	assert.equal( one.groups[ 0 ].same, false );
 	const none = K.trunks( TRUNKS, [ m( 2, [ { m: 3, how: 3, songs: [ 'A Song' ] } ], [] ), m( 3, [ { m: 3, how: 1, songs: [] } ], [] ) ] );

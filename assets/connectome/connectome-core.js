@@ -1623,7 +1623,7 @@ export function mutuals( G, a, b ) {
  * piece. Each piece is said once: one a group goes by, or says at its far end, is no other group's.
  *
  * Returns { groups: [ { side: 'a' | 'b' (the end its piece is shared with), m (the piece, in G.music), say (what
- * to call it, as an entry of a tie: its one song where all of them share just the one), members: [mutual],
+ * to call it, as an entry of a tie: the record, with its one song where all of them share just the one), members: [mutual],
  * far: null | { m, say } (another piece every one of them shares with the other end), same (all of them share
  * the group's own piece with the other end too: one stage, or one record, with both) } ], left: [mutual] }.
  */
@@ -1633,7 +1633,7 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 		const tracks = evs.every( ( e ) => e.how === TRACK && e.songs.length );
 		const common = tracks ? evs[ 0 ].songs.filter( ( song ) => evs.every( ( e ) => e.songs.includes( song ) ) ) : [];
 		const how = Math.min( ...evs.map( ( e ) => e.how ) );
-		return common.length === 1 ? { m, how: TRACK, songs: common } : { m, how: how >= STAGE ? STAGE : RECORD, songs: [] };
+		return common.length === 1 ? asRecord( G, { m, how: TRACK, songs: common } ) : { m, how: how >= STAGE ? STAGE : RECORD, songs: [] };
 	};
 	const first = ( x, y ) => ( y.n - x.n ) || ( y.rank - x.rank ) || ( G.music[ y.m ].tier - G.music[ x.m ].tier ) || ( x.side < y.side ? -1 : x.side > y.side ? 1 : 0 ) || ( x.m - y.m );
 	const groups = [];
@@ -3121,9 +3121,30 @@ export function times( tie ) {
 	return parts.join( ', ' );
 }
 
+/**
+ * An entry of a tie as a line between two pickers says it: by its record, not by a song of it. Justin, #connectome,
+ * 29 Dec 2026, 03:59Z: "I still think it makes more sense to show records and show as line connections more than
+ * individual songs/tracks - especially when it's a rainbow relation"; and 19 Dec, 22:04Z, of a fork: "in the same way
+ * it's more coherent for people to see show names instead of songs names from shows, this is also true of records".
+ * What comes back stands for the record (naming, pieceFor), and has the songs of it the two are on together, a press
+ * away. An entry that is one song on purpose keeps being it: a track of a record spread out between two (`one`), and
+ * one asked for by its song (`asSong`: a fork's tine, a song of a record another line in sight has said).
+ */
+export function asRecord( G, e ) {
+	return e && e.how === TRACK && !e.rec && !e.asSong && e.one === undefined && ( e.songs || [] ).length && G.music[ e.m ].kind !== 'show' ?
+		Object.assign( {}, e, { rec: true } ) : e;
+}
+
 /** What to call one record or show two pickers share: its short name, a briefer one for a tight spot, and the whole of it. */
 export function naming( G, e ) {
 	const m = G.music[ e.m ];
+	if ( e.rec && m.kind !== 'show' ) {
+		// the record, and how many tracks of it they are on together, where that is more than one: whole at the end of
+		// it, however much of the title is cut, and shorter in a tight spot (`few`)
+		const n = e.songs.length, song = m.title || m.key, plus = n > 1 ? ` · ${ n } tracks` : '';
+		return { glyph: 'record', short: song + plus, brief: song + plus, song, plus, few: n > 1 ? ` (${ n })` : '', by: '', sur: '', rec: true,
+			long: [ m.artist, m.title ].filter( Boolean ).join( ' – ' ) + ( m.date ? ` (${ when( m.date ) })` : '' ), songs: e.songs };
+	}
 	if ( m.kind === 'show' ) {
 		// A show is known by the band and the night, where its source names the band: a taper's tape, and
 		// cryptograss's own shows (Justin, #connectome, 15 Nov 2026: by the band, not the show's title).
@@ -3220,6 +3241,16 @@ export function playOf( G, m, song ) {
 }
 
 /**
+ * A record of ours, its tracks that play, in its order: [ [ cid, cut ] ]. Each is this record's own cut of the song: by
+ * the song's one cid in G.plays, Vowel Sounds went without its Barlow's Jig, which 4masks has a cut of too.
+ */
+export function tracksOf( G, mi ) {
+	const m = G.music[ mi ];
+	return Object.entries( G.songcast || {} ).filter( ( [ cid, c ] ) => ( c.on || [] ).includes( mi ) && playOf( G, m, c.song ) === '/rabbithole/?track=' + encodeURIComponent( cid ) )
+		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
+}
+
+/**
  * The track of a song on this record (m, as graph.json numbers it), out of the cuts its Song page states (songcast):
  * a song cut on two records plays the one asked from (Justin, #connectome, 21 Dec 2026, 01:59Z: Barlow's Jig pressed
  * on Vowel Sounds played the 4masks cut, the page's first). A cut on this record with no track of its own plays
@@ -3244,8 +3275,8 @@ function cutHere( G, m, song ) {
 /**
  * What a line between two pickers says, of what they share that no other line in sight has said (`heard`, the
  * pieces said so far): Justin, #connectome, 15 Nov 2026, "try not to use the same connecting show/song more than
- * once". Their entries in the order they come (see standing), the ones named up front where there are any; within
- * a record, each song they share on it in turn, so two who share ten songs need not say the alphabet's first.
+ * once". Their entries in the order they come (see standing), the ones named up front where there are any; and once
+ * every show and record of theirs is said, each song they share in turn (sayings).
  * Returns { piece, e }, e with the song to say first; undefined when everything has been said.
  */
 export function unsaid( G, tie, heard ) {
@@ -3260,7 +3291,9 @@ export function unsaid( G, tie, heard ) {
 /**
  * Everything a line between two pickers may say, in the order it's said: what they share that is named up front (on
  * one stage or one track, a Full or Permanent Release; where there's nothing such, the first thing; with a lens on,
- * what it takes in before them), the entry `first` first, and each song of a track on its own. Yields { piece, e }, e with that song first.
+ * what it takes in before them), the entry `first` first: each show and each record (asRecord), and only after all of
+ * those each song of theirs on its own, for a line whose records are said on others already. Yields { piece, e }, e
+ * with that song first.
  */
 export function* sayings( G, tie, first = null ) {
 	const ev = tie.ev.filter( ( e ) => e.how >= STAGE && G.music[ e.m ].tier >= FULL );
@@ -3269,9 +3302,14 @@ export function* sayings( G, tie, first = null ) {
 	if ( lensed.length ) {                                         // with a lens on, what it takes in is said first
 		pool = lensed.concat( pool.filter( ( e ) => !lensed.includes( e ) ) );
 	}
-	for ( const e of ( first && pool.includes( first ) ? [ first ].concat( pool.filter( ( x ) => x !== first ) ) : pool ) ) {
-		for ( const song of ( e.how === TRACK && e.songs.length ? e.songs : [ null ] ) ) {
-			const one = song === null ? e : Object.assign( {}, e, { songs: [ song, ...e.songs.filter( ( x ) => x !== song ) ] } );
+	const said = first && pool.includes( first ) ? [ first ].concat( pool.filter( ( x ) => x !== first ) ) : pool;
+	for ( const e of said ) {
+		const one = asRecord( G, e );
+		yield { piece: pieceFor( G, one ), e: one };
+	}
+	for ( const e of said ) {
+		for ( const song of asRecord( G, e ).rec ? e.songs : [] ) {
+			const one = Object.assign( {}, e, { songs: [ song, ...e.songs.filter( ( x ) => x !== song ) ], asSong: true } );
 			yield { piece: pieceFor( G, one ), e: one };
 		}
 	}
@@ -3325,11 +3363,19 @@ export function claim( G, who, e ) {
 /** What a line ending at `end` says of a tie, with `seen` in view: the first of its sayings() that may end there (mayEnd); undefined when none may. */
 export function lineSays( G, tie, end, seen, first = null ) {
 	for ( const say of sayings( G, tie, first ) ) {
-		if ( mayEnd( G, say.piece, end, seen ) ) {
+		if ( maySay( G, say, end, seen ) ) {
 			return say;
 		}
 	}
 	return undefined;
+}
+
+/** May a line that says this end at `end`: as its piece may (mayEnd), and a record where any song of it the two are on together may. */
+export function maySay( G, say, end, seen ) {
+	return say.e.rec ? say.e.songs.some( ( song ) => {
+		const t = trackOn( G, say.e.m, song );
+		return t === undefined || mayEnd( G, t, end, seen );
+	} ) : mayEnd( G, say.piece, end, seen );
 }
 
 /* ------------------------------------------------------------------------------------------------------------
@@ -3565,9 +3611,9 @@ function castOf( G, st ) {
 	return st.piece !== undefined ? G.pieces[ st.piece ].cast : [];
 }
 
-/** The piece one entry of a tie stands for: the track, where the sources name one (the first of several); else the record or the show. */
+/** The piece one entry of a tie stands for: the track, where the sources name one (the first of several); else the record or the show, as where a line says it so (asRecord). */
 export function pieceFor( G, e ) {
-	const t = e.how === TRACK && e.songs.length ? trackOn( G, e.m, e.songs[ 0 ] ) : undefined;
+	const t = !e.rec && e.how === TRACK && e.songs.length ? trackOn( G, e.m, e.songs[ 0 ] ) : undefined;
 	return t === undefined ? G.whole[ e.m ] : t;
 }
 

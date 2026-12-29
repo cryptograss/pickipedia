@@ -1114,14 +1114,22 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 	const worth = tie.ev.filter( ( e ) => e.how >= K.STAGE && G.music[ e.m ].tier >= K.FULL );
 	let pool = worth.length ? worth : tie.ev.slice( 0, 1 );        // nothing named up front: still say the one thing
 	// `entry`: the one to say, as fresh() chose it, its song first
-	const came = entry || ( prefer === undefined ? null : ( tie.ev.find( ( e ) => K.pieceFor( G, e ) === prefer ) || tie.ev.find( ( e ) => e.m === M( prefer ).m ) ) );
+	let came = entry;
+	if ( !came && prefer !== undefined ) {
+		const by = M( prefer );
+		came = tie.ev.find( ( e ) => e.m === by.m );
+		if ( came && by.kind === 'track' && came.songs.includes( by.song ) ) {      // come by a track of it: the line says that track
+			came = Object.assign( {}, came, { songs: [ by.song, ...came.songs.filter( ( x ) => x !== by.song ) ], asSong: true } );
+		}
+	}
 	if ( came ) {                                                 // the piece the reader came by is the one to say
 		pool = [ came ].concat( pool.filter( ( e ) => ( came.one !== undefined ? e !== came : e.m !== came.m ) ) );
 	}
-	for ( const e of pool ) {
+	for ( const said of pool ) {
 		if ( shown.length >= most ) {
 			break;
 		}
+		const e = K.asRecord( G, said );                             // a record says itself, not a song of it
 		let n = K.naming( G, e );
 		const artist = by && n.glyph !== 'show' ? ( G.music[ e.m ].artist || '' ) : '';
 		if ( artist && n.glyph === 'track' && n.by && sameWho( n.by, artist ) ) {
@@ -1129,7 +1137,7 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		}
 		// a track of ours, or a tape (K.tapePlay); a record of ours, whole, from the top (wholePlay; Justin, #connectome,
 		// 19 Dec 2026, 22:43Z, of the records on a fork's stem: "how come the records don't have play buttons?")
-		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : ( ( wholePlay( e.m ) || {} ).to || '' );
+		const play = n.glyph !== 'record' ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : ( ( wholePlay( e.m ) || {} ).to || ( n.rec ? K.playOf( G, G.music[ e.m ], e.songs[ 0 ] ) : '' ) );
 		const watch = videoOf( G.music[ e.m ] );                     // a video of it: a ▶ to watch it, in the graph
 		// A show's set stones ride inside its pill, at its right end (Justin, #connectome, 22 Nov 2026, 21:55Z: "Let's
 		// put the set stones _inside_ the show pill"): their room is the pill's too.
@@ -1148,9 +1156,11 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 		const gemW = ( stones ? gemsIn( stones ) + 4 : 0 ) + ( sleeve ? K.sleeveBox( sleeve, PILL_SLEEVE ).w - 19 : 0 ) + flaw;   // the stones; what a sleeve takes over a glyph; "Defective"
 		// a show's year stays whole at the end of it, however much of the rest is cut
 		const yearEnd = n.glyph === 'show' && n.year ? ' · ' + n.year : '';
-		// a song's "+n" stays whole at the end of it too: a name and its author too long for a pill give up the author
+		// a song's "+n" stays whole at the end of it too: a name and its author too long for a pill give up the author;
+		// and a record's tracks, "8 tracks" or, where that is too long, "(8)"
+		const tail = n.few || n.plus;
 		let label = yearEnd ? K.clip( n.short.slice( 0, -yearEnd.length ), 34 - yearEnd.length ) + yearEnd :
-			( n.glyph === 'track' && n.short.length > 34 ? K.clip( n.song, 34 - n.plus.length ) + n.plus : K.clip( n.short, 34 ) );
+			( n.plus !== undefined && n.short.length > 34 ? K.clip( n.song, 34 - tail.length ) + tail : K.clip( n.short, 34 ) );
 		let w = pad + gemW + wide( label, FONT.pill );
 		if ( used + w - gemW > room && !shown.length ) {                     // the first one always goes in: briefer, then cut to fit
 			label = n.brief;
@@ -1173,11 +1183,11 @@ function pillsFor( tie, room, most, prefer, entry, bare, by ) {
 				const yr = n.year ? ' · ' + n.year : '';
 				label = fits( K.clip( n.crew + ' · ' + n.who, n.crew.length + 11 ) + yr ) ? shrink( n.crew + ' · ' + n.who, yr ) :
 					( fits( K.clip( n.who, 10 ) + yr ) ? shrink( n.who, yr ) : shrink( n.who, '' ) );
-			} else if ( n.glyph === 'track' ) {
+			} else if ( n.plus !== undefined ) {
 				// a song gives up its author's first names, then its author (that is `brief`), then letters of its
 				// name, never its "+n"
 				const sur = n.sur ? n.song + ' · ' + n.sur + n.plus : '';
-				label = sur && fits( sur ) ? sur : ( fits( n.brief ) ? n.brief : shrink( n.song, n.plus ) );
+				label = sur && fits( sur ) ? sur : ( fits( n.brief ) ? n.brief : shrink( n.song, tail ) );
 			} else if ( n.named ) {
 				// a show with a name of its own gives up its night before any of its name (K.naming)
 				label = shrink( n.who, '' );
@@ -1620,7 +1630,7 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 		const thin = Math.min( evs.length - said, H > 460 ? 12 : 6 );
 		// (a show's name on two lines only in a frame with room round the line between the two: on a phone a taller pill
 		// there stood in an end's name; seen at 390x844, Jason Mraz and Chaska Potter)
-		return evs.slice( 0, said + thin ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, small ? 'artist' : true ).shown[ 0 ] : null } ) );
+		return evs.slice( 0, said + thin ).map( ( e ) => K.asRecord( G, e ) ).map( ( e, i ) => ( { e, fit: i < said ? pillsFor( tie, pillRoom, 1, undefined, e, false, small ? 'artist' : true ).shown[ 0 ] : null } ) );
 	};
 	const tallOf = ( list ) => list.reduce( ( sum, x ) => sum + ( x.fit ? 2 * rowOf( x.fit ) : 6 ), 0 );
 
@@ -1725,7 +1735,9 @@ function pairScene( a, b, rec, plain, most = Infinity, strong = 6 ) {
 		pool = pool.filter( ( m ) => !inTrunk.has( m.id ) );
 	}
 	// Each piece is said once ([[Cryptograss:Bacon graphs/Priority]], rule 5): what a trunk says is not a strand of its own as well.
-	const shared = sharing( tie ? tie.ev.filter( ( e ) => !onTrunk.has( K.pieceFor( G, e ) ) ) : [] );
+	// But a record the two are on tracks of together keeps its strand, with how many: that is what is between the two, and
+	// a trunk by the same record is who else is on it (they were a song's name and the record's until records said themselves).
+	const shared = sharing( tie ? tie.ev.filter( ( e ) => K.asRecord( G, e ).rec || !onTrunk.has( K.pieceFor( G, e ) ) ) : [] );
 
 	// The room left, in strands with names on them: most to those who have played with both, some to the ways by two.
 	const span = H - TOP - BOTTOM - tallOf( shared ) - trunked.reduce( ( sum, x ) => sum + 2 * K.trunkHalf( x.marks, K.fork( W, H, en.la, en.lb, x.g.side === 'a' ? x.key.w : ( x.far ? x.far.w : 0 ), x.g.side === 'a' ? ( x.far ? x.far.w : 0 ) : x.key.w ), x.band ? x.band.h : 0 ), 0 );
@@ -3844,7 +3856,7 @@ function egoScene( v ) {
 	// and a song only where it may end at them (K.mayEnd)
 	const fresh = ( tie, by, end ) => {
 		for ( const say of K.sayings( G, tie, by ) ) {
-			if ( !heard.has( say.piece ) && K.mayEnd( G, say.piece, end, seen ) ) {
+			if ( !heard.has( say.piece ) && K.maySay( G, say, end, seen ) ) {
 				return say;
 			}
 		}
@@ -3870,7 +3882,7 @@ function egoScene( v ) {
 			const all = [ ...K.sayings( G, c.tie, c.by ) ], tine = forks[ fk ].e.how === K.TRACK;
 			// on a record's fork, their track of it first; then whatever else of theirs plays
 			for ( const x of ( tine ? all.filter( ( y ) => y.e.m === forks[ fk ].e.m ) : [] ).concat( all ) ) {
-				if ( !heard.has( x.piece ) && ( K.plays( G.music[ x.e.m ] ) || ( tine && x.e.m === forks[ fk ].e.m ) ) && K.mayEnd( G, x.piece, c.id, seen ) ) {
+				if ( !heard.has( x.piece ) && ( K.plays( G.music[ x.e.m ] ) || ( tine && x.e.m === forks[ fk ].e.m ) ) && K.maySay( G, x, c.id, seen ) ) {
 					say = x;
 					break;
 				}
@@ -5532,7 +5544,7 @@ function showScene( v ) {
 				return;
 			}
 			const x = also[ i ];
-			sc.lines.set( 'ss' + lineKey( t.u, t.v ) + '.' + x.piece, { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, e: x.e, piece: x.piece,
+			sc.lines.set( 'ss' + lineKey( t.u, t.v ) + '.' + x.piece, { a: 'p' + t.u, b: 'p' + t.v, u: t.u, v: t.v, tie: t.tie, e: K.asRecord( G, x.e ), piece: x.piece,
 				stands: 'piece', strand: true, role: 'shared', fine: true, w: strandWidth( x.e ), o: 0.85, bow: K.strandBow( pa, pb, lane.base, k, gap ),
 				delay: 300 + i * 18 } );
 		} );
@@ -6617,11 +6629,9 @@ function wholePlay( mi ) {
 	if ( !m || m.kind !== 'record' ) {
 		return null;
 	}
-	const ours = new Set( Object.values( G.plays || {} ) );
-	const tracks = Object.entries( G.songcast || {} ).filter( ( [ cid, c ] ) => ours.has( cid ) && ( c.on || [] ).includes( mi ) )
-		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
+	const tracks = K.tracksOf( G, mi );
 	return tracks.length ? { to: '/rabbithole/?tracks=' + tracks.map( ( [ cid ] ) => cid ).join( '|' ) + '&whole=record',
-		way: tracks.map( ( [ cid, c ] ) => ( { play: cid, song: c.song } ) ), why: 'record', say: 'Play this record from the top in Rabbithole' } : null;
+		way: tracks.map( ( [ cid, c ] ) => ( { play: cid, song: c.song } ) ), why: 'record', say: 'Play this record in Rabbithole' } : null;
 }
 
 /**
@@ -6733,7 +6743,14 @@ function playSaid( q ) {
 		return { way: [ { play: q.get( 'record' ), whole: true } ], why: 'show' };
 	}
 	if ( q.get( 'whole' ) ) {
-		return { way: String( q.get( 'tracks' ) || '' ).split( '|' ).filter( Boolean ).map( ( cid ) => ( { play: cid } ) ), why: 'record' };
+		// a record: its tracks by name, and what it is called, for the list the shell opens of it, each with now, next and
+		// chase (Justin, #connectome, 29 Dec 2026, 03:59Z: "it makes more sense to show the track list with now/next/chase,
+		// like we do for a show")
+		const cids = String( q.get( 'tracks' ) || '' ).split( '|' ).filter( Boolean ), of = ( cid ) => ( G.songcast || {} )[ cid ] || {};
+		const on = ( of( cids[ 0 ] ).on || [] ).find( ( mi ) => cids.every( ( cid ) => ( of( cid ).on || [] ).includes( mi ) ) && ( wholePlay( mi ) || { way: [] } ).way.length === cids.length );
+		const m = on === undefined ? null : G.music[ on ];
+		return { way: cids.map( ( cid ) => Object.assign( { play: cid }, of( cid ).song ? { song: of( cid ).song } : null ) ), why: 'record',
+			title: m ? [ m.artist, m.title || m.key ].filter( Boolean ).join( ' – ' ) : null };
 	}
 	// a tape named whole (K.tapePlay): the song of it asked for, which Rabbithole finds on the tape
 	return q.get( 'track' ) ? Object.assign( { play: q.get( 'track' ) }, q.get( 'song' ) ? { song: q.get( 'song' ) } : null ) : null;
@@ -7416,8 +7433,9 @@ const draw = {
 			gl.setAttribute( 'transform', `translate(${ -d.w / 2 + 14 } 0)` );
 			g.appendChild( gl );
 		}
-		// "+n": the other tracks of the record these two share. A mark of its own: its click spreads them out between the two.
-		const plus = spreads( d ) ? /^(.*\S)\s(\+\d+)$/.exec( d.label ) : null;
+		// "8 tracks" ("(8)" in a tight spot): the ones of a record these two are on together; "+n", the others beside a song
+		// of it. A mark of its own: its click lists them under it (openDrop).
+		const plus = spreads( d ) ? /^(.*\S)\s(\+\d+|· \d+ tracks|\(\d+\))$/.exec( d.label ) : null;
 		const t = s( 'text', { x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4.3 ) - up }, plus ? plus[ 1 ] + ' ' : d.label );
 		if ( plus ) {
 			const n = s( 'tspan', { class: 'plus' }, plus[ 2 ] );
@@ -7429,7 +7447,7 @@ const draw = {
 			g.appendChild( s( 'text', { class: d.wrap ? 'by wrap' : 'by', x: -d.w / 2 + ( sleeve ? sleeve.w + 6 : 25 ), y: tx( 4 ) + 0.45 * half }, d.byline ) );
 		}
 		if ( d.play ) {                                              // a track that plays: the rabbit takes you there
-			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song, d.glyph === 'record' ? 'Play this record from the top in Rabbithole' : undefined ) );
+			g.appendChild( playChip( d.w / 2 - 37, 0, d.play, d.song, d.glyph === 'record' ? 'Play this record in Rabbithole' : undefined ) );
 		} else if ( d.watch ) {                                      // a video of it: watched here, over the graph
 			g.appendChild( watchChip( d.w / 2 - 37, 0, d.watch, watchName( G.music[ d.e.m ], K.called( G, M( K.pieceFor( G, d.e ) ) ).name ) ) );
 		}
@@ -7467,7 +7485,7 @@ function openDrop( d, pill ) {
 	const shown = songs.length > most ? songs.slice( 0, most - 1 ) : songs;
 	const m = G.music[ d.e.m ];
 	const row = ( song ) => {
-		const piece = K.pieceFor( G, Object.assign( {}, d.e, { songs: [ song, ...songs.filter( ( x ) => x !== song ) ] } ) );
+		const piece = K.pieceFor( G, Object.assign( {}, d.e, { songs: [ song, ...songs.filter( ( x ) => x !== song ) ], rec: false } ) );
 		const by = K.authorsOf( G, song ), who = by === null ? '' : ( by === K.TRAD ? 'trad.' : by.join( ' & ' ) );
 		const b = h( 'button', { type: 'button', role: 'menuitem', class: 'drop-song', title: 'Go to ' + song,
 			onclick: () => {
@@ -10491,12 +10509,15 @@ function onward( id ) {
 	return ( scene.far || [] ).filter( ( f ) => f.by === id ).map( ( f ) => f.id );
 }
 
+/** What the first thing a tie stands on is called, a record by itself (K.asRecord). */
+const leads = ( t ) => K.naming( G, K.asRecord( G, t.ev[ 0 ] ) );
+
 function tieLines( u, v ) {
 	const t = G.adj[ u ].get( v );
 	if ( !t ) {
 		return [];
 	}
-	const top = t.ev[ 0 ] ? K.naming( G, t.ev[ 0 ] ) : null;
+	const top = t.ev[ 0 ] ? leads( t ) : null;
 	return [ `with ${ first( u ) }: ${ K.times( t ) }` + ( top && t.ev.length === 1 ? ` (${ K.clip( top.short, 40 ) })` : '' ) ];
 }
 
@@ -10668,7 +10689,7 @@ function aPicker( d ) {
 			w.lines.push( P( id ).page ? '' : 'no page yet' );
 			w.acts.push( goTo );
 		} else {
-			const top = K.naming( G, d.tie.ev[ 0 ] );
+			const top = leads( d.tie );
 			const web = webFrom( ( l ) => ( l.u === id ? l.v : ( l.v === id ? l.u : undefined ) ) );
 			w.lines.push( K.together( d.tie ), K.clip( top.short, 44 ) + ( d.tie.ev.length > 1 ? `, and ${ d.tie.ev.length - 1 } more` : '' ),
 				web.length ? `and with ${ K.plural( web.length, 'other' ) } here: ${ listNames( web ) }` : '',
@@ -10708,7 +10729,7 @@ function aShowPicker( d ) {
 
 /** A line between two of a show's stage: everything else they share; it opens the two of them. */
 function aShowTie( d ) {
-	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
+	const t = d.tie, top = leads( t );
 	return { kind: 'two pickers of ' + ( recordView( view ) ? recordSays() : 'this show' ), title: `${ first( d.u ) } & ${ first( d.v ) }`,
 		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ) ], hint: 'click: open these two',
 		acts: [ act( 'Open these two', () => go( { a: d.u, b: d.v } ) ) ] };
@@ -10809,11 +10830,11 @@ function stonesLine( piece ) {
 function aPiece( d ) {
 	const pc = M( d.piece ), m = G.music[ d.e.m ], n = K.naming( G, d.e );
 	const w = { kind: m.kind === 'show' ? 'a show' : K.isEra( m ) ? 'a lineup, by the band\'s page' : ( n.glyph === 'track' ? ( d.e.songs.length > 1 ? 'tracks on a record' : 'a track' ) : 'a record' ),
-		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : '',
+		title: n.short, lines: [ n.long !== n.short ? n.long : '', d.e.songs.length > 1 ? d.e.songs.slice( 0, 6 ).join( ', ' ) + ( d.e.songs.length > 6 ? ', …' : '' ) : ( n.rec ? 'on ' + d.e.songs[ 0 ] + ' together' : '' ),
 			stonesLine( d.piece ), tapeNote( pc ), K.tierSays( m ) + ' · ' + sourceSays( d.e.m ) ], hint: "click: go to it · who's on it, and where they lead",
 		acts: [ act( 'Go to ' + K.clip( K.called( G, pc ).name, 30 ), () => go( { m: d.piece, hand: [ d.u, d.v ] } ) ) ] };
 	if ( spreads( d ) ) {
-		w.hint = `click: go to it · click +${ d.e.songs.length - 1 }: the list of all ${ d.e.songs.length } tracks`;
+		w.hint = `click: go to it · click ${ n.rec ? 'the ' + d.e.songs.length + ' tracks: the list of them' : '+' + ( d.e.songs.length - 1 ) + ': the list of all ' + d.e.songs.length + ' tracks' }`;
 		w.acts.push( act( `All ${ d.e.songs.length } tracks ${ first( d.u ) } & ${ first( d.v ) } share on it`, () => spreadOut( d ) ) );
 	}
 	w.acts.push( ...watchActs( m, K.called( G, pc ).name ) );         // a video of it: watched here
@@ -10861,7 +10882,7 @@ function aPieceAmong( d ) {
 
 /** A line a step out from the middle: how the far one is reached, and the way to see them and the middle together. */
 function aFarLine( d ) {
-	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
+	const t = d.tie, top = leads( t );
 	return { kind: 'two hops', title: `${ first( view.a ) } ⟷ ${ first( d.c ) }`,
 		lines: [ `by way of ${ first( d.u ) }: ${ K.together( t ) }`, K.clip( top.short, 44 ) ], hint: 'click: open these two',
 		acts: [ act( 'Open these two', () => go( { a: view.a, b: d.c } ) ) ] };
@@ -10883,7 +10904,7 @@ function saidBy( t ) {
 }
 
 function aTie( d ) {
-	const t = d.tie, top = K.naming( G, t.ev[ 0 ] );
+	const t = d.tie, top = leads( t );
 	const w = { kind: 'two pickers', title: `${ first( d.u ) } & ${ first( d.v ) }`,
 		lines: [ K.together( t ), K.clip( top.short, 44 ) + ( t.ev.length > 1 ? `, and ${ t.ev.length - 1 } more` : '' ), saidBy( t ) ], hint: '', acts: [] };
 	const mid = !view.x && view.b === undefined && view.a !== undefined && ( d.u === view.a || d.v === view.a );
@@ -10947,7 +10968,7 @@ function aSpoke( d ) {
  */
 function aBundle( d ) {
 	const end = first( d.u ), n = d.bundle.length;
-	const of = ( x ) => first( x.id ) + ( x.tie.ev.length ? ': ' + K.clip( K.naming( G, x.tie.ev[ 0 ] ).short, 40 ) + ( x.tie.ev.length > 1 ? `, and ${ x.tie.ev.length - 1 } more` : '' ) : '' );
+	const of = ( x ) => first( x.id ) + ( x.tie.ev.length ? ': ' + K.clip( leads( x.tie ).short, 40 ) + ( x.tie.ev.length > 1 ? `, and ${ x.tie.ev.length - 1 } more` : '' ) : '' );
 	return { kind: K.plural( n, 'line' ) + ' run as one', title: `${ end } and ${ K.plural( n, 'picker' ) }`,
 		lines: [ 'no one show or record joins them all', ...d.bundle.map( of ) ],
 		hint: `click: open ${ end } & ${ first( d.bundle[ 0 ].id ) }`, choice: n > 1,
