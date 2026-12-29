@@ -786,7 +786,7 @@ a.play:focus {
 	right: 8px;
 	bottom: 8px;
 	left: 8px;
-	z-index: 6;
+	z-index: 7;                     /* over the key's button and the options (6), which lay on its last line on a phone */
 	max-width: 440px;
 	margin: 0 auto;
 	padding: 10px 12px 12px;

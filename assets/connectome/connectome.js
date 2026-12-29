@@ -87,6 +87,7 @@ let was = new Map();             // where each thing in sight is, by what it sta
 let homes = null;                // where each stood round the middle when this view first seated them (seatHome); null: a new view
 let fingers = false;             // the last pointer down was a finger or a pen: nothing hovers, so a touch asks before it acts
 let held = null;                 // the mark whose sheet is open
+let heldAs = null;               // and which it is: its kind of mark, and its link (or its name), for a graph drawn again under it (sheetStays)
 const alone = window.parent === window;   // a page of its own, not the graph over a wiki page: its steps are the browser's too
 // Inside Rabbithole, as its "Your rabbithole" (Justin, #connectome, 15 Nov 2026): the player says what has been on,
 // and the graph asks it to play, to open a page in its pane, to open the drawer. MINI: the few steps the dock has
@@ -9003,9 +9004,15 @@ function show( quick, again ) {
 	}
 	document.title = K.pageTitle( { challenge: !!GAME, a: view.way || view.walk || view.a === undefined || view.a === null ? '' : ( view.bands && view.bands[ 0 ] ) || first( view.a ),
 		b: view.way || view.walk || view.b === undefined ? '' : ( view.bands && view.bands[ 1 ] ) || first( view.b ), of: label( view ) } );
-	closeSheet();
+	const stays = !!again && sheetStays();
+	if ( !stays ) {
+		closeSheet();
+	}
 	closeDrop();
 	hush();
+	if ( stays ) {
+		sheetAgain();
+	}
 }
 
 /**
@@ -11850,12 +11857,8 @@ function openSheet( g, tapped ) {
 	}
 	closeSheet();
 	held = g.dataset.k;
-	g.classList.add( 'held' );
-	if ( g.dataset.kind === 'node' ) {
-		warm( held, true );
-	} else {
-		g.classList.add( 'hot' );
-	}
+	heldAs = { kind: g.dataset.kind, is: markIs( g ), says: sheetSays( w ), tapped: !!tapped };
+	sheetLight();
 	// A tap does the first: no button for it where the hint says so. Several of a kind (the pickers on one line)
 	// are a choice, and stay.
 	const go1 = w.acts[ 0 ], taps = !!( go1 && go1.run ), said = taps && !!w.hint && !w.choice;
@@ -11895,9 +11898,55 @@ function openSheet( g, tapped ) {
 	}
 }
 
+/** Which mark this is, whatever place it has: where its link goes, or its name where it has none. */
+function markIs( g ) {
+	const it = live[ g.dataset.kind ].get( g.dataset.k ), w = it && !it.dead ? what( g ) : null;
+	return w ? wayOf( it.d ) || w.title : null;
+}
+
+/** The held mark, lit: a picker with the lines that reach them, anything else by itself. */
+function sheetLight() {
+	const it = live[ heldAs.kind ].get( held );
+	it.el.classList.add( 'held' );
+	if ( heldAs.kind === 'node' ) {
+		warm( held, true );
+	} else {
+		it.el.classList.add( 'hot' );
+	}
+}
+
+/**
+ * A graph draws itself again when the player says something new: the next song on, its queue found, a pause. A sheet
+ * open over it was put away each time, and the reader still reading it, or on the way to "Copy its link" (seen on the
+ * live site, 29 Dec 2026, a second or two into a song). It stays while the mark it is about is still there; a view the
+ * reader went to themselves has none of the last one's.
+ */
+function sheetStays() {
+	const it = held === null ? null : live[ heldAs.kind ].get( held );
+	return !!it && !it.dead && markIs( it.el ) === heldAs.is;
+}
+
+/** What a sheet about it says, to tell when that has changed ("you are here", once the song is over). */
+function sheetSays( w ) {
+	return JSON.stringify( [ w.kind, w.title, w.lines, w.hint, w.acts.map( ( a ) => a.label ) ] );
+}
+
+/** The graph drawn again under an open sheet: its mark lit again, and what it says put right where that has changed. */
+function sheetAgain() {
+	const g = live[ heldAs.kind ].get( held ).el;
+	if ( sheetSays( what( g ) ) === heldAs.says ) {
+		sheetLight();
+		return;
+	}
+	const top = sheet.scrollTop;
+	openSheet( g, heldAs.tapped );
+	sheet.scrollTop = top;
+}
+
 function closeSheet() {
 	if ( held !== null ) {
 		held = null;
+		heldAs = null;
 		sheet.hidden = true;
 		hush();
 	}
