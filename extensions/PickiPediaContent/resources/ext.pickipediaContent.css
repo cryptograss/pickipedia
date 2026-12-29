@@ -766,6 +766,11 @@ body.page-Main_Page.action-view #firstHeading { display: none; }
 	color: var( --scene-muted );
 }
 
+/* The names, in the bar's own row: held apart only so the nearest can be put first once the connection has said. */
+.pp-scene-near-names {
+	display: contents;
+}
+
 .pp-scene-near-pick {
 	padding: 0 0 .1em;
 	border: 0;

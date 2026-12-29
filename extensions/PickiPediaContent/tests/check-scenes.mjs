@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync( new URL( '../resources/scenes/nearest.js', import.meta.url ), 'utf8' );
 const module = { exports: {} };
 new Function( 'module', source )( module );
-const { miles, byDistance, placeOfClock } = module.exports;
+const { miles, byDistance, placeOfClock, placeOfConnection } = module.exports;
 
 const scenes = [ { name: 'Asheville', lat: 35.570972, lon: -82.552725 }, { name: 'Nashville', lat: 36.1718, lon: -86.785002 },
 	{ name: 'St. Pete', lat: 27.762727, lon: -82.644131 } ];
@@ -29,4 +29,14 @@ assert.equal( first( zone( 480, 420 ) ), 'Nashville', 'Pacific' );
 assert.equal( first( zone( 0, -60 ) ), 'Asheville', 'London' );
 assert.equal( zone( -660, -600 ).lon, 150, 'Sydney, whose winter is July' );
 assert.ok( Number.isFinite( placeOfClock( 2026 ).lon ), 'and this machine\'s own clock' );
+
+// The connection's town, taken unless the clock says it can't be.
+const eastern = zone( 300, 240 );
+const stPete = { place: 'St. Petersburg, Florida', lat: 27.77, lon: -82.68 };
+assert.equal( first( placeOfConnection( stPete, eastern ) ), 'St. Pete', 'Justin, in St. Pete, was shown Asheville' );
+assert.equal( placeOfConnection( { place: 'Amsterdam, The Netherlands', lat: 52.37, lon: 4.88 }, eastern ), null, 'a VPN' );
+assert.equal( placeOfConnection( { place: 'Suva, Fiji', lat: -18.1, lon: 178.4 }, { lat: 38, lon: -180 } ).lat, -18.1, 'across the date line' );
+for ( const nothing of [ {}, null, undefined, { place: 'x' }, { place: 'x', lat: '1', lon: '2' } ] ) {
+	assert.equal( placeOfConnection( nothing, eastern ), null );
+}
 console.log( 'check-scenes: ok' );
