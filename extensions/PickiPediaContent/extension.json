@@ -191,7 +191,9 @@
 				"pickipediacontent-scenes-no-place",
 				"pickipediacontent-scenes-miles",
 				"pickipediacontent-scenes-clock",
-				"pickipediacontent-scenes-clock-title"
+				"pickipediacontent-scenes-clock-title",
+				"pickipediacontent-scenes-connection",
+				"pickipediacontent-scenes-connection-title"
 			]
 		},
 		"ext.pickipediaContent.showReport.styles": {
