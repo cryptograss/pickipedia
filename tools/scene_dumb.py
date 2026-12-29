@@ -25,7 +25,8 @@ What it reads, all of it on the wiki, so adding a room needs no pull request (as
   Category:Recurring events  {{Jam}} and {{Recurring event}}: a weekday and a time, laid on the days ahead.
   Category:Calendar pictures {{Calendar picture}}: a schedule a room posts as a picture, with the picture on
                              the page and a {{Calendar night}} for each act it names, written by an emergent
-                             or a person who read it. This tool reads the page, never the picture.
+                             or a person who read it (Calendar:Ruby's Elixir/2026-12). This tool reads the
+                             page, never the picture.
   Category:Festival editions and Category:Shows: what people wrote down themselves.
 
 What it does with a calendar address, in this order and no other (read_calendar):

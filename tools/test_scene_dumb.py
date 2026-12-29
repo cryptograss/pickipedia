@@ -806,7 +806,7 @@ def pictured_wiki(picture="https://inn.example/up/dec-2026.webp", calendar=True)
 {{Calendar night|date=the 20th|act=Nobody}}
 }}
 </proposed>""" % picture
-    wiki["pictures"] = {"Inn calendar, December 2026": {
+    wiki["pictures"] = {"Calendar:The Station Inn/2026-12": {
         "params": sd.template_calls(source, ["Calendar picture"])[0][1], "proposed": True,
         "nights": [call[1] for call in sd.template_calls(source, ["Calendar night"])]}}
     return wiki
@@ -817,11 +817,11 @@ def test_a_room_whose_calendar_is_a_picture_is_read_from_the_page_that_wrote_it_
     empty = "https://inn.example/events"
     data, log = sd.build_scene("Nashville", pictured_wiki(), FakeNet({empty: page}), D(2026, 12, 18), 14)
     got = [(row["date"], row["start"], row["end"], row["title"], row["kind"], row["url"], row["known"]) for row in rows(data)]
-    link = "/wiki/Inn_calendar,_December_2026"
+    link = "/wiki/Calendar:The_Station_Inn/2026-12"
     assert got == [("2026-12-18", "18:30", "21:30", "Sierra Hull (Blues Open Mic)", "open mic", link, ["Sierra Hull"]),
                    ("2026-12-18", "22:00", "02:00", "Magic the Band", "show", link, []),
                    ("2026-12-19", "", "", "Closed", "show", link, [])]
-    assert "Inn calendar, December 2026: 1 lines give no day or no act" in log
+    assert "Calendar:The Station Inn/2026-12: 1 lines give no day or no act" in log
     source = data["sources"][0]
     assert (source["page"], source["reader"], source["found"], source["kept"], source["base"]) == \
         ("The Station Inn", "picture", 3, 3, "https://pickipedia.xyz")
@@ -836,7 +836,7 @@ def test_a_picture_gone_from_its_page_or_run_out_asks_for_the_next():
         data, _ = sd.build_scene("Nashville", pictured_wiki(**more), FakeNet({INN: page}), today, 14)
         return next(s["notes"] for s in data["sources"] if s["url"] == INN), len(data["events"])
     there, gone = '<img src="/up/dec-2026.webp">', '<img src="/up/jan-2027.webp">'
-    asks = "the picture read on Inn calendar, December 2026 "
+    asks = "the picture read on Calendar:The Station Inn/2026-12 "
     plain = said(there)[0]
     assert asks not in plain                                         # nothing new to read, so no new words to wake anyone
     assert said('{"src":"https:\\/\\/inn.example\\/up\\/dec-2026.webp"}')[0].count(asks) == 0
