@@ -4124,6 +4124,57 @@ export function assign( costs ) {
 	return out;
 }
 
+/** seatStill's: how near its own place still counts as it; how far from it one may be sat at all while others can be
+ *  left out; and how many of them may be left out, as a share. In the oval's own measure, its half width being 1. */
+const STILL = { near: 0.4, far: 0.8, out: 0.1 };
+
+/**
+ * seat, for a view laid out again where it stood, when some of it may be left out and none of it is to jump (Justin,
+ * #connectome, 29 Dec 2026, 04:07Z). Each takes a place by their own, first in line first: a free one, or one whose
+ * sitter has another by theirs to go to. Whoever is left has a long way to go, and is left out, seat -1, but only so many:
+ * past a tenth of those there's room for, the ones with the shortest way to go take what places are left, however far
+ * (all of them left out, a window made shorter emptied its graph: 2 beads round Sam Bush, of 12). Nobody new to the view
+ * is seated here (a want of null: -1). places and wants as unit( p ) in connectome.js has them. Pure.
+ */
+export function seatStill( places, wants, { near, far, out } = STILL ) {
+	const seats = wants.map( () => -1 ), has = new Map();                // has: who is in each place, by the place
+	const off = wants.map( ( w ) => ( w ? places.map( ( p ) => Math.hypot( p.x - w.x, p.y - w.y ) ) : [] ) );
+	const by = off.map( ( d ) => d.map( ( _, k ) => k ).sort( ( p, q ) => d[ p ] - d[ q ] ) );
+	const sit = ( i, most, asked ) => by[ i ].some( ( k ) => {
+		if ( !( off[ i ][ k ] < most ) || asked.has( k ) ) {
+			return false;
+		}
+		asked.add( k );
+		if ( has.has( k ) && !sit( has.get( k ), near, asked ) ) {
+			return false;
+		}
+		has.set( k, i );
+		seats[ i ] = k;
+		return true;
+	} );
+	for ( const most of [ near, far ] ) {
+		wants.forEach( ( w, i ) => w && seats[ i ] < 0 && sit( i, most, new Set() ) );
+	}
+	const enough = Math.ceil( Math.min( wants.filter( Boolean ).length, places.length ) * ( 1 - out ) );
+	while ( has.size < enough ) {
+		let who = -1, at = -1, least = Infinity;
+		wants.forEach( ( w, i ) => {
+			const k = w && seats[ i ] < 0 ? by[ i ].find( ( x ) => !has.has( x ) ) : undefined;
+			if ( k !== undefined && off[ i ][ k ] < least ) {
+				least = off[ i ][ k ];
+				who = i;
+				at = k;
+			}
+		} );
+		if ( who < 0 ) {
+			break;
+		}
+		has.set( at, who );
+		seats[ who ] = at;
+	}
+	return seats;
+}
+
 /**
  * seat, for a view laid out again where it stood (a frame of another size): those who were in it are seated so that,
  * all together, they move the least (each way's length to the fourth: one long way costs more than several short), rather than the first in line taking the nearest place and the last whatever

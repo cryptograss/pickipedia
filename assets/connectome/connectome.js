@@ -342,10 +342,11 @@ function address( v ) {
 /**
  * A view's address as a link has it, for a reader to follow, copy or open in a tab of its own (Justin, #connectome, 29
  * Dec 2026, 04:37Z: "I can't right-click on anything to copy its link or open it in a new tab"). `address` says who
- * hosts the frame, and in a tab of its own that is the graph with no player round it: never what a link is to say.
+ * hosts the frame, and in a tab of its own that is the graph with no player round it: never what a link is to say. The
+ * lens stays on, as it does for a click (go).
  */
 function linkTo( v ) {
-	return HOME + ( /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname ) + K.shortLink( rawAddress( v ) );
+	return HOME + ( /^\/bacon(\/|$)/.test( location.pathname ) ? '/bacon' : location.pathname ) + K.shortLink( rawAddress( v.lens === undefined ? Object.assign( {}, v, { lens: K.lens() } ) : v ) );
 }
 
 /** A song's own link: Rabbithole, playing it. */
@@ -3224,7 +3225,6 @@ function slide( is, C ) {
 	return w ? { x: C.x - w.x, y: C.y - w.y } : { x: 0, y: 0 };
 }
 
-const HOME_NEAR = 0.4;                  // as near its own place as still counts as it, the oval's half width being 1
 /**
  * Seats round the middle that stay put while the view does (Justin, #connectome, 29 Dec 2026, 04:07Z, of one graph a step
  * of the wheel apart: "the nodes have jumped all over the place ... Things need to be stable when zooming and not jump
@@ -3233,8 +3233,9 @@ const HOME_NEAR = 0.4;                  // as near its own place as still counts
  * again, a card's column, a window narrowed, all come back to the graph the reader knew. Whoever a smaller frame leaves
  * out keeps their place for when there is room. all: every place there is, where that is more than `places`: whoever is
  * new to a view already seated takes the one nearest where they want to be. leave: one whose own place this frame hasn't
- * got (a name's room is on it, or the frame ends short of it) is left out of it, seat -1, and is not moved round to
- * another ("compress but not really move too much, other than possibly omitting some": his words of 17 Dec 2026).
+ * got (a name's room is on it, or the frame ends short of it), with none by it to be had either, may be left out of it,
+ * seat -1, and not be moved far round to another ("compress but not really move too much, other than possibly omitting
+ * some": his words of 17 Dec 2026). That is a few of them and no more (K.seatStill).
  *
  * is: what each stands for; first( is ): where a newcomer wants to be, on the page, or null. Returns each one's index
  * into the places it was seated in, and those: { at, seats }.
@@ -3251,19 +3252,7 @@ function seatHome( sc, lay, places, is, first, all, leave ) {
 	const wants = is.map( ( k ) => ( known ? homes.get( k ) || null : aim( k ) ) );
 	let seats;
 	if ( known && leave ) {
-		const open = new Set( on.map( ( _, k ) => k ) );
-		seats = wants.map( ( w ) => {
-			let best = -1, far = HOME_NEAR;
-			for ( const k of w ? open : [] ) {
-				const d = Math.hypot( on[ k ].x - w.x, on[ k ].y - w.y );
-				if ( d < far ) {
-					far = d;
-					best = k;
-				}
-			}
-			open.delete( best );
-			return best;
-		} );
+		seats = K.seatStill( on, wants );
 	} else {
 		seats = K.seatClose( on, wants );
 	}
@@ -6668,9 +6657,9 @@ function bandScene( v ) {
 	const small = !( W > 460 || H > 500 );
 	// every place a bead might go (where there's no room a step further): each takes the one nearest straight out from their own
 	const ring = ( turn ) => K.ego( { W, H, named: mine.length, dots: 99, far: true, turn } );
-	const heldTurn = homes && scene && typeof scene.bandTurn === 'number' ? scene.bandTurn : null;   // laid out again: the ring stays as it was turned
+	const heldTurn = homes && homes.has( 'turn' ) ? homes.get( 'turn' ) : null;      // laid out again: the ring stays as it was turned
 	let lay = ring( heldTurn || 0 );
-	sc.bandTurn = heldTurn || 0;
+	sc.homes.set( 'turn', heldTurn || 0 );
 	const C = lay.C, pan = slide( 'band', C );
 	const hear = MINI || PIC ? null : hearSays( band.name );       // what of theirs there is to hear: a button under the name (hearButton)
 	// what the middle says, under it: the band's name, the lineup's span under that, and the button
@@ -6690,7 +6679,7 @@ function bandScene( v ) {
 				if ( n < least ) {
 					least = n;
 					lay = l;
-					sc.bandTurn = turn;
+					sc.homes.set( 'turn', turn );
 				}
 			}
 		}
@@ -8164,6 +8153,7 @@ function reachOf( it ) {
 
 /** Whose marks the others' songs are on now, drawn; called when a view is drawn and when the shell says who is hearing what. */
 function hearSay() {
+	const on = document.activeElement, held = on && on.matches( '.hd-tag:focus-visible' ) ? on.dataset.cid : null;
 	cancelAnimationFrame( hearing.raf );
 	hearing.marks = [];
 	hearing.paused = null;
@@ -8214,6 +8204,10 @@ function hearSay() {
 	stage.classList.toggle( 'heard', hearing.marks.length > 0 );
 	if ( hearing.marks.length ) {
 		hearTick( performance.now() );
+	}
+	const again = held && [ ...svg.querySelectorAll( '.hd-tag' ) ].find( ( t ) => t.dataset.cid === held );
+	if ( again ) {                                                   // the one the keyboard was on, drawn anew
+		again.focus( { preventScroll: true } );
 	}
 }
 
@@ -8386,9 +8380,12 @@ function hearTick( t ) {
 		hearing.raf = requestAnimationFrame( hearTick );
 	}
 }
-// A tag under a pointer stands still to be read, and to be pressed; let go, it goes on from where it stood
-svg.addEventListener( 'pointerover', ( e ) => {
-	const a = e.target.closest && e.target.closest( '.hd-tag' ), m = a && hearing.marks.find( ( x ) => x.tags.some( ( t ) => t.el === a ) );
+// A tag under a pointer stands still to be read, and to be pressed; let go, it goes on from where it stood. So does one
+// come to by the keyboard: one going round changes layers as it goes, and an element moved in the page loses its focus.
+const holdTag = ( e ) => {
+	const at = e.type !== 'focusout' && e.target.closest ? e.target.closest( '.hd-tag' ) : null, on = document.activeElement;
+	const a = at || ( e.type !== 'focusout' && on && on.matches( '.hd-tag:focus-visible' ) ? on : null );
+	const m = a && hearing.marks.find( ( x ) => x.tags.some( ( t ) => t.el === a ) );
 	const tag = m ? m.tags.find( ( t ) => t.el === a ) : null;
 	if ( tag === hearing.paused ) {
 		return;
@@ -8397,7 +8394,8 @@ svg.addEventListener( 'pointerover', ( e ) => {
 		hearing.paused.at -= ( performance.now() - hearing.held ) / hearing.turn;
 	}
 	Object.assign( hearing, { paused: tag, held: performance.now(), turn: m && m.kind === 'surge' ? RIDE_MS : TURN_MS } );
-} );
+};
+[ 'pointerover', 'focusin', 'focusout' ].forEach( ( on ) => svg.addEventListener( on, holdTag ) );
 
 /** What a mark's note says of those hearing it, and the way down to each song; nothing where nobody is. */
 function hearNote( w, d ) {

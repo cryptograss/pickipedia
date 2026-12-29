@@ -3095,6 +3095,31 @@ test( 'a cut is said short in a link, and read back from its beginning', () => {
 	assert.equal( K.cutFrom( null, 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
 } );
 
+test( 'seatStill: laid out again, each keeps their place, and a graph is never emptied', () => {
+	const on = ( deg, r = 1 ) => ( { x: r * Math.cos( deg * Math.PI / 180 ), y: r * Math.sin( deg * Math.PI / 180 ) } );
+	const ring = ( n ) => Array.from( { length: n }, ( _, i ) => on( 360 * i / n ) );
+	const moved = ( places, wants, seats ) => seats.map( ( s, i ) => ( s < 0 ? null : Math.hypot( places[ s ].x - wants[ i ].x, places[ s ].y - wants[ i ].y ) ) );
+	// the same places: nobody moves, whatever order they come in, and one new to it waits
+	assert.deepEqual( K.seatStill( ring( 6 ), [ on( 120 ), null, on( 0 ), on( 300 ) ] ), [ 2, -1, 0, 5 ] );
+	// two who want one place: the second has the next, and where that is taken its sitter makes room, all of them near their own
+	const tight = [ 0, 20, 40, 200 ].map( ( d ) => on( d ) ), three = [ on( 2 ), on( 18 ), on( 4 ) ], got = K.seatStill( tight, three );
+	assert.equal( new Set( got ).size, 3 );
+	assert.ok( moved( tight, three, got ).every( ( d ) => d !== null && d < 0.8 ), String( got ) );
+	// thirty with a home, one of them across the ring from every place left: left out, and nobody jumps for it
+	const places = [ ...ring( 60 ).slice( 0, 29 ), on( 175 ) ], wants = [ ...ring( 60 ).slice( 0, 29 ), on( 270 ) ], still = K.seatStill( places, wants );
+	assert.equal( still[ 29 ], -1 );
+	assert.deepEqual( still.slice( 0, 29 ), places.slice( 0, 29 ).map( ( _, i ) => i ) );
+	// half of the ring gone, with places for all on the other: nine of ten at least are seated, however far that is
+	const half = Array.from( { length: 20 }, ( _, i ) => on( 180 + 9 * i ) ), all = ring( 20 ), seats = K.seatStill( half, all );
+	assert.equal( seats.filter( ( s ) => s < 0 ).length, 2 );
+	assert.equal( new Set( seats.filter( ( s ) => s >= 0 ) ).size, 18 );
+	// fewer places than there are of them, none at all, and nobody
+	assert.equal( K.seatStill( ring( 5 ), ring( 20 ) ).filter( ( s ) => s >= 0 ).length, 5 );
+	assert.deepEqual( K.seatStill( [], [ on( 0 ) ] ), [ -1 ] );
+	assert.deepEqual( K.seatStill( ring( 3 ), [] ), [] );
+	assert.deepEqual( K.seatStill( [ { x: NaN, y: NaN } ], [ on( 0 ) ] ), [ -1 ] );
+} );
+
 test( 'seatClose: laid out again, everyone together moves the least, none across the ring', () => {
 	// Five who stood round a middle, a sixth place over the gap they left (Justin, #connectome, 17 Dec 2026, 01:23Z:
 	// "compress but not really move too much"). First in line choosing first (seat), the last had to cross to the

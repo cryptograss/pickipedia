@@ -1186,11 +1186,11 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 @media ( prefers-reduced-motion: reduce ) { .pk circle.here.on { animation: none; } }
 .pk text.note.now { font-size: 13px; }
 .pk text.note.ahead { fill: var( --ink ); font-style: italic; }
-.pk.ahead > circle.ring { stroke-dasharray: 4 3; }
-.pk.mu.ahead > circle.ring { fill: var( --surface ); }
-.pk.ahead > a > text:not( .note ) { font-style: italic; }
+.pk.ahead > circle.ring, .pk.ahead > .way > circle.ring { stroke-dasharray: 4 3; }
+.pk.mu.ahead > circle.ring, .pk.mu.ahead > .way > circle.ring { fill: var( --surface ); }
+.pk.ahead > a:not( .way ) > text:not( .note ) { font-style: italic; }
 .ln.th.ahead:not( .warp ) .core.th { stroke-dasharray: 7 5; }
-.pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
+.pill.ahead > rect:not( .reach ), .pill.ahead > .way > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
 /* The rabbithole's path (connectome.js pathOver, walkScene). On a graph: a band under the lines, the song before out past
    whoever was followed here, the song to come out past whoever is followed there. In "Your rabbithole": its own lines. */
@@ -1202,13 +1202,13 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .ln.path .march { fill: none; stroke: var( --surface ); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: .1 17; opacity: .95;
 	animation: path-march 1.2s linear infinite; }
 @keyframes path-march { to { stroke-dashoffset: -17.1; } }
-.pk.onpath > circle.halo, .pk.onpath > rect.halo { fill: color-mix( in srgb, var( --behind ) 26%, var( --surface ) ); opacity: 1; }
-.pk.onpath.ahead > circle.halo, .pk.onpath.ahead > rect.halo { fill: color-mix( in srgb, var( --ahead ) 22%, var( --surface ) ); }
+.pk.onpath > .halo, .pk.onpath > .way > .halo { fill: color-mix( in srgb, var( --behind ) 26%, var( --surface ) ); opacity: 1; }
+.pk.onpath.ahead > .halo, .pk.onpath.ahead > .way > .halo { fill: color-mix( in srgb, var( --ahead ) 22%, var( --surface ) ); }
 .pk.onpath text.sub, .pk.onpath text.note { font: 700 11.5px var( --ui ); fill: color-mix( in srgb, var( --behind ) 52%, var( --ink ) ); }
 .pk.onpath.ahead text.sub, .pk.onpath.ahead text.note { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
 .ln.th.behind:not( .road ):not( .web ) .core.th { stroke: var( --behind ); stroke-width: 3.2; opacity: 1; }
 .ln.th.ahead:not( .road ):not( .web ) .core.th { stroke: var( --ahead ); stroke-width: 2.6; }
-.pill.ahead > rect:not( .reach ) { stroke: var( --ahead ); }
+.pill.ahead > rect:not( .reach ), .pill.ahead > .way > rect:not( .reach ) { stroke: var( --ahead ); }
 .pk text.note.ahead { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
 /* The way ahead coming up, in the song's last seconds or as it changes (riseOn sets how long and from when): a line
    draws itself from its near end, a song or a name fades in. */

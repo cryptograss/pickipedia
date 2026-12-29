@@ -39,3 +39,18 @@ test( 'a mouse\'s right click is the browser\'s own menu', () => {
 	assert.ok( menus.length );
 	assert.ok( menus.some( ( m ) => /mouse/.test( m ) ), 'the pointer is asked about' );
 } );
+
+test( 'what a mark is made of keeps its look inside its link', () => {
+	// The shapes stand in an <a class="way"> on the page, and by themselves in a picture (asWay): a rule for one as the
+	// mark's own child is a rule for it there too. (The path's cyan and pink, and its dashes, went when the link came.)
+	const rules = CSS.replace( /\/\*[\s\S]*?\*\//g, '' ).match( /[^{}]+(?=\{)/g ).map( ( r ) => r.split( /,(?![^(]*\))/ ).map( ( x ) => x.trim() ) );
+	const alone = rules.flatMap( ( r ) => r.filter( ( x ) => /^\.(pk|pill)[^ ]* > (circle|rect|image|path|g|text|\.halo)\b/.test( x ) )
+		.filter( ( x ) => !r.includes( x.replace( ' > ', ' > .way > ' ) ) ) );
+	assert.deepEqual( alone, [] );
+	assert.ok( rules.some( ( r ) => r.includes( '.pk.onpath > .way > .halo' ) ) );
+} );
+
+test( 'a link keeps the lens that is on, as a click does', () => {
+	assert.ok( /v\.lens === undefined \? Object\.assign\( \{\}, v, \{ lens: K\.lens\(\) \} \) : v/.test( fn( 'linkTo' ) ) );
+	assert.ok( /view\.lens = v\.lens !== undefined \? v\.lens : K\.lens\(\);/.test( JS ) );
+} );
