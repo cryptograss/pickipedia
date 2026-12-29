@@ -1000,15 +1000,47 @@ test( 'a show leads with its own name, else its venue, else its band; the rest i
 test( 'a line says a song or a show no other line here has said; with none left, nothing', () => {
 	// Justin, #connectome, 15 Nov 2026: not the same song on every line, and not the first by the alphabet
 	const t = tie( KYLE, JUSTIN );                                    // Silver 44 and Victory on 4masks, and a show
-	const first = K.unsaid( G, t, new Set() );
-	assert.equal( first.e.songs[ 0 ], 'Silver 44' );
-	const next = K.unsaid( G, t, new Set( [ first.piece ] ) );
-	assert.equal( next.e.songs[ 0 ], 'Victory' );                     // the other song of the same record
-	assert.deepEqual( next.e.songs, [ 'Victory', 'Silver 44' ] );
-	const heard = new Set( [ first.piece, next.piece ] );
-	assert.equal( G.music[ K.unsaid( G, t, heard ).e.m ].kind, 'show' );   // then the show they played
-	heard.add( K.unsaid( G, t, heard ).piece );
+	const heard = new Set(), next = () => {
+		const say = K.unsaid( G, t, heard );
+		heard.add( say.piece );
+		return say;
+	};
+	const record = next();                                           // the record itself, with the two songs of it they are on
+	assert.deepEqual( [ G.pieces[ record.piece ].kind, K.naming( G, record.e ).short, record.e.songs ], [ 'record', '4masks · 2 tracks', [ 'Silver 44', 'Victory' ] ] );
+	assert.equal( G.music[ next().e.m ].kind, 'show' );                 // then the show they played
+	const song = next();                                              // and with both said on other lines, a song of the record
+	assert.deepEqual( [ G.pieces[ song.piece ].kind, song.e.songs ], [ 'track', [ 'Silver 44', 'Victory' ] ] );
+	assert.deepEqual( next().e.songs, [ 'Victory', 'Silver 44' ] );
 	assert.equal( K.unsaid( G, t, heard ), undefined );                 // nothing left unsaid: no label
+} );
+
+test( 'a line between two pickers says a record by itself, with how many tracks of it they are on; a song only where it is asked for', () => {
+	// Justin, #connectome, 29 Dec 2026, 03:59Z: "it makes more sense to show records and show as line connections more
+	// than individual songs/tracks - especially when it's a rainbow relation"
+	const g = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:v', 'record', 'Justin', '2025', 'Vowel Sounds', 2, '', '' ], [ 'lma:s', 'show', 'Band', '2025-01-01', 'S', 2, '', '' ] ],
+		cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 3, 3, [ 'August', 'Hell', 'Jig' ] ], [ 1, 2, 1, [] ] ] ] ] } );
+	const [ e, night ] = [ 0, 1 ].map( ( m ) => g.adj[ 0 ].get( 1 ).ev.find( ( x ) => x.m === m ) ), r = K.asRecord( g, e );
+	const n = K.naming( g, r );
+	assert.deepEqual( [ n.glyph, n.short, n.song + n.few, n.long, n.songs ], [ 'record', 'Vowel Sounds · 3 tracks', 'Vowel Sounds (3)', 'Justin – Vowel Sounds (2025)', [ 'August', 'Hell', 'Jig' ] ] );
+	assert.equal( K.pieceFor( g, r ), g.whole[ 0 ] );
+	assert.equal( K.naming( g, K.asRecord( g, Object.assign( {}, e, { songs: [ 'Hell' ] } ) ) ).short, 'Vowel Sounds' );    // one track: its name alone
+	// a show is as it was; and a song that is asked for keeps being it: spread out between the two (one), or a tine (asSong)
+	assert.equal( K.asRecord( g, night ), night );
+	for ( const asked of [ { one: 'Hell', songs: [ 'Hell' ] }, { asSong: true } ] ) {
+		const x = Object.assign( {}, e, asked );
+		assert.equal( K.asRecord( g, x ), x );
+		assert.equal( K.naming( g, x ).glyph, 'track' );
+	}
+} );
+
+test( 'a record played whole is every track of it that plays, each its own cut of the song', () => {
+	// Vowel Sounds went from the top without its Barlow's Jig, and 4masks without Masks, whose players no source names
+	const cut = ( song, on, number ) => ( { song, on: [ on ], number, artist: 0, writers: [], pickers: [] } );
+	const g = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:four', 'record', 'A', '2024', 'Four', 2, '', '' ], [ 'arthel:v', 'record', 'A', '2025', 'V', 2, '', '' ] ],
+		cast: [ [], [] ], ties: [ [ 0, 1, [ [ 0, 3, 1, [ 'Jig' ] ], [ 1, 3, 2, [ 'Jig', 'Lost' ] ] ] ] ], plays: { Jig: 'QmFour', Lost: 'QmLost' },
+		songcast: { QmJigV: cut( 'Jig', 1, '10' ), QmLost: cut( 'Lost', 1, '2' ), 'arthel:v|Silent': cut( 'Silent', 1, '3' ), QmFour: cut( 'Jig', 0, '6' ), QmMasks: cut( 'Masks', 0, '9' ) } } );
+	assert.deepEqual( K.tracksOf( g, 1 ).map( ( [ cid ] ) => cid ), [ 'QmLost', 'QmJigV' ] );      // in the record's order, and not the one with no track
+	assert.deepEqual( K.tracksOf( g, 0 ).map( ( [ cid ] ) => cid ), [ 'QmFour', 'QmMasks' ] );
 } );
 
 /* ---- whose a song is: at the other end of its line, its recording artist, then its writer, then the rest ---- */
@@ -1072,7 +1104,7 @@ test( 'a song may end at its artist or its writer, and at another of its ensembl
 	assert.equal( K.claim( OG_, OC, OG_.adj[ OM ].get( OC ).ev[ 0 ] ), 2 );
 	// what a line says: the first thing it may, ending there
 	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM ] ) ), undefined );
-	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM, OA ] ) ).piece, one );
+	assert.equal( K.lineSays( OG_, OG_.adj[ OM ].get( OH ), OH, new Set( [ OM, OA ] ) ).piece, OG_.whole[ 0 ] );    // its record, where a song of it may
 } );
 
 test( 'of those who come in by one record, its artist first, then its writer: no sideman takes its first place while they wait', () => {
@@ -1094,7 +1126,7 @@ test( 'a step further says a song only where it may end: with its artist out of 
 	// Artist in the ring too: Far may stand at One's end, and is the louder
 	const both = K.beyond( OG_, OM, [ OH, OA ] );
 	assert.deepEqual( ids( both ), [ [ OF, OT ], [] ] );
-	assert.equal( both[ 0 ][ 0 ].say.piece, K.trackOn( OG_, 0, 'One' ) );
+	assert.equal( both[ 0 ][ 0 ].say.piece, OG_.whole[ 0 ] );                 // said by its record
 	// the way the reader came stays, whatever it says
 	assert.deepEqual( ids( K.beyond( OG_, OM, [ OH ], 2, [ OH, OF ] ) ), [ [ OF, OT ] ] );
 } );
@@ -1486,6 +1518,56 @@ function along( pa, pb, off, steps = 48 ) {
 	return out;
 }
 const FRAMES = [ [ 945, 600 ], [ 1500, 900 ], [ 700, 480 ], [ 620, 760 ], [ 844, 520 ] ];
+
+/* A graph that stands still while it is zoomed, and the songs come from (Justin, #connectome, 29 Dec 2026, 04:07Z). */
+
+test( 'assign gives each row a column of its own at the least cost all told, and ends whatever it is handed', () => {
+	assert.deepEqual( K.assign( [ [ 1, 2 ], [ 1, 100 ] ] ), [ 1, 0 ] );             // not the first in line's own best
+	assert.deepEqual( K.assign( [ [ 5, 1, 9 ] ] ), [ 1 ] );
+	assert.deepEqual( K.assign( [] ), [] );
+	assert.deepEqual( K.assign( [ [ NaN, 1 ], [ Infinity, 2 ] ] ).slice().sort(), [ 0, 1 ] );
+	// against every way of it, on small tables off a fixed run of numbers
+	let seed = 7;
+	const next = () => ( seed = ( seed * 48271 ) % 2147483647 ) % 100;
+	const ways = ( n, m, taken = [] ) => ( taken.length === n ? [ taken ] : [ ...Array( m ).keys() ].filter( ( j ) => !taken.includes( j ) ).flatMap( ( j ) => ways( n, m, taken.concat( j ) ) ) );
+	for ( let k = 0; k < 40; k++ ) {
+		const n = 1 + k % 5, m = n + k % 3, costs = Array.from( { length: n }, () => Array.from( { length: m }, next ) );
+		const sum = ( w ) => w.reduce( ( t, j, i ) => t + costs[ i ][ j ], 0 );
+		assert.equal( sum( K.assign( costs ) ), Math.min( ...ways( n, m ).map( sum ) ) );
+	}
+} );
+
+test( 'a ring of more than twelve goes back to where it stood, all together', () => {
+	const ring = ( n, r ) => Array.from( { length: n }, ( _, i ) => ( { x: r * Math.cos( i / n * 2 * Math.PI ), y: r * Math.sin( i / n * 2 * Math.PI ) } ) );
+	const was = ring( 23, 300 ), now = ring( 23, 280 );
+	assert.deepEqual( K.seatClose( now, was ), was.map( ( _, i ) => i ) );
+	// asked for in another order, each still has their own; one new takes what is left
+	const order = was.map( ( _, i ) => ( i * 7 ) % 23 ), wants = order.map( ( i ) => was[ i ] );
+	wants[ 4 ] = null;
+	const got = K.seatClose( now, wants );
+	assert.deepEqual( got, order );
+	assert.equal( new Set( got ).size, 23 );
+} );
+
+test( 'the bead places of a picker\'s graph are the same ones round the oval at any size of it', () => {
+	const at = ( W, H, dots ) => {
+		const L = K.ego( { W, H, named: 9, dots } );
+		return L.free.map( ( p ) => Math.round( Math.atan2( ( p.y - L.C.y ) / L.ry, ( p.x - L.C.x ) / L.rx ) * 180 / Math.PI ) );
+	};
+	const big = at( 1480, 800, 30 ), small = at( 1380, 746, 30 );
+	assert.ok( big.length >= 30 );
+	assert.deepEqual( at( 1480, 800, 5 ), big );                                    // and however many of them are taken
+	const near = small.filter( ( a ) => big.some( ( b ) => Math.min( Math.abs( a - b ), 360 - Math.abs( a - b ) ) <= 1 ) );
+	assert.ok( near.length >= 0.9 * small.length, `${ near.length } of ${ small.length }` );
+} );
+
+test( 'the trail is the songs before the path\'s, the latest first, a place once, and the middle never on its own trail', () => {
+	const steps = [ 'a', 'b', 'mid', 'c', 'b', 'd', 'mid' ].map( ( cid ) => ( { cid } ) );
+	const trail = ( lo, most ) => K.trailOf( steps, lo, ( st ) => st.cid === 'mid', ( st ) => st.cid, most ).map( ( t ) => t.back + t.step.cid );
+	assert.deepEqual( trail( 6 ), [ '1d', '2b', '3c', '4a' ] );
+	assert.deepEqual( trail( 6, 2 ), [ '1d', '2b' ] );
+	assert.deepEqual( trail( 0 ), [] );
+} );
 
 test( 'the web bows away from the middle: neighbours along the rim, nothing through the middle, nothing over a seat', () => {
 	for ( const [ W, H ] of FRAMES ) {
@@ -2181,10 +2263,10 @@ test( 'those who share one show with an end are one group: the most first, each 
 	assert.equal( K.trunks( TRUNKS, K.mutuals( TRUNKS, 0, 1 ), { min: 9 } ).left.length, 5 );
 } );
 
-test( 'a trunk says the one song all of its pickers share with the end, else the record', () => {
+test( 'a trunk says the record, with the one song all of its pickers share with the end, where there is one', () => {
 	const m = ( id, a, b ) => ( { id, ta: { ev: a }, tb: { ev: b } } );
 	const one = K.trunks( TRUNKS, [ m( 2, [ { m: 3, how: 3, songs: [ 'A Song', 'B' ] } ], [ { m: 0, how: 2, songs: [] } ] ), m( 3, [ { m: 3, how: 3, songs: [ 'A Song' ] } ], [ { m: 1, how: 2, songs: [] } ] ) ] );
-	assert.deepEqual( one.groups[ 0 ].say, { m: 3, how: K.TRACK, songs: [ 'A Song' ] } );
+	assert.deepEqual( one.groups[ 0 ].say, { m: 3, how: K.TRACK, songs: [ 'A Song' ], rec: true } );
 	assert.equal( one.groups[ 0 ].far, null );                      // nothing all of them share with the other end
 	assert.equal( one.groups[ 0 ].same, false );
 	const none = K.trunks( TRUNKS, [ m( 2, [ { m: 3, how: 3, songs: [ 'A Song' ] } ], [] ), m( 3, [ { m: 3, how: 1, songs: [] } ], [] ) ] );
@@ -3013,6 +3095,31 @@ test( 'a cut is said short in a link, and read back from its beginning', () => {
 	assert.equal( K.cutFrom( null, 'QmS3QEZFa1c7' ), 'QmS3QEZFa1c7' );
 } );
 
+test( 'seatStill: laid out again, each keeps their place, and a graph is never emptied', () => {
+	const on = ( deg, r = 1 ) => ( { x: r * Math.cos( deg * Math.PI / 180 ), y: r * Math.sin( deg * Math.PI / 180 ) } );
+	const ring = ( n ) => Array.from( { length: n }, ( _, i ) => on( 360 * i / n ) );
+	const moved = ( places, wants, seats ) => seats.map( ( s, i ) => ( s < 0 ? null : Math.hypot( places[ s ].x - wants[ i ].x, places[ s ].y - wants[ i ].y ) ) );
+	// the same places: nobody moves, whatever order they come in, and one new to it waits
+	assert.deepEqual( K.seatStill( ring( 6 ), [ on( 120 ), null, on( 0 ), on( 300 ) ] ), [ 2, -1, 0, 5 ] );
+	// two who want one place: the second has the next, and where that is taken its sitter makes room, all of them near their own
+	const tight = [ 0, 20, 40, 200 ].map( ( d ) => on( d ) ), three = [ on( 2 ), on( 18 ), on( 4 ) ], got = K.seatStill( tight, three );
+	assert.equal( new Set( got ).size, 3 );
+	assert.ok( moved( tight, three, got ).every( ( d ) => d !== null && d < 0.8 ), String( got ) );
+	// thirty with a home, one of them across the ring from every place left: left out, and nobody jumps for it
+	const places = [ ...ring( 60 ).slice( 0, 29 ), on( 175 ) ], wants = [ ...ring( 60 ).slice( 0, 29 ), on( 270 ) ], still = K.seatStill( places, wants );
+	assert.equal( still[ 29 ], -1 );
+	assert.deepEqual( still.slice( 0, 29 ), places.slice( 0, 29 ).map( ( _, i ) => i ) );
+	// half of the ring gone, with places for all on the other: nine of ten at least are seated, however far that is
+	const half = Array.from( { length: 20 }, ( _, i ) => on( 180 + 9 * i ) ), all = ring( 20 ), seats = K.seatStill( half, all );
+	assert.equal( seats.filter( ( s ) => s < 0 ).length, 2 );
+	assert.equal( new Set( seats.filter( ( s ) => s >= 0 ) ).size, 18 );
+	// fewer places than there are of them, none at all, and nobody
+	assert.equal( K.seatStill( ring( 5 ), ring( 20 ) ).filter( ( s ) => s >= 0 ).length, 5 );
+	assert.deepEqual( K.seatStill( [], [ on( 0 ) ] ), [ -1 ] );
+	assert.deepEqual( K.seatStill( ring( 3 ), [] ), [] );
+	assert.deepEqual( K.seatStill( [ { x: NaN, y: NaN } ], [ on( 0 ) ] ), [ -1 ] );
+} );
+
 test( 'seatClose: laid out again, everyone together moves the least, none across the ring', () => {
 	// Five who stood round a middle, a sixth place over the gap they left (Justin, #connectome, 17 Dec 2026, 01:23Z:
 	// "compress but not really move too much"). First in line choosing first (seat), the last had to cross to the
@@ -3480,4 +3587,53 @@ test( 'a record\'s graph: what each plays without the brackets, and fewer strand
 	assert.equal( K.strandsEach( Array( 10 ).fill( 9 ), 9, 90 ), 9 );
 	assert.equal( K.strandsEach( Array( 40 ).fill( 9 ), 9, 90 ), 2 );
 	assert.equal( K.strandsEach( Array( 120 ).fill( 9 ), 9, 90 ), 1 );   // one at the least, over the number or not
+} );
+
+/*
+ * Who else is hearing it (Justin, #connectome, 29 Dec 2026, 03:59Z): "if you get to a node that is a song that someone
+ * else is hearing, I want there to be an orbiting sensation with their name if available ... if the line or node is a
+ * record or show, and the song they're hearing is within that record or show, I also want to do the orbiting thing, and
+ * allow the user to drill down."
+ */
+const HG = K.build( { people: [ [ 'A', 1 ], [ 'B', 1 ] ], music: [ [ 'arthel:v', 'record', 'Justin', '2025', 'Vowel Sounds', 2, '', '' ], [ 'lma:s', 'show', 'Band', '2025-01-01', 'S', 2, '', '' ],
+	[ 'arthel:m', 'record', 'Justin', '2024', '4masks', 2, '', '' ] ], cast: [ [], [], [] ],
+	ties: [ [ 0, 1, [ [ 0, 3, 3, [ 'Hell', 'Jig' ] ], [ 1, 2, 1, [] ], [ 2, 3, 1, [ 'Jig' ] ] ] ] ],
+	songcast: { QmHell: { song: 'Hell', on: [ 0 ], pickers: [ [ 0, '', '' ], [ 1, '', '' ] ] }, QmJig: { song: 'Jig', on: [ 0 ], pickers: [] }, QmOwn: { song: 'Alone', on: [], pickers: [] } } } );
+const heard = ( rows ) => K.heardRows( HG, rows, ( r ) => ( r.night === 'lma:s' ? HG.whole[ 1 ] : undefined ) );
+
+test( 'a song somebody is hearing is found in the graph: the cut, its record, or the night of its tape; one it has nowhere is left out', () => {
+	const rows = heard( [ { cid: 'QmHell', song: 'BUY', n: 2, who: [ 'Skyler Golden', '', 7 ] }, { cid: 'archive.org/s/t1', song: '01. Southbound', night: 'lma:s', n: 1, who: [] },
+		{ cid: 'archive.org/s/t2', song: null, night: 'lma:s', n: 1 }, { cid: 'QmOwn', n: 1 }, { cid: 'QmNobody', song: 'BUY', n: 3 }, { cid: 'QmJig', n: 0 }, null, 'x' ] );
+	assert.deepEqual( rows.map( ( r ) => [ r.song, r.named, r.music, r.who, r.n ] ), [ [ 'Hell', true, [ 0 ], [ 'Skyler Golden' ], 2 ], [ 'Southbound', true, [ 1 ], [], 1 ],
+		[ rows[ 2 ].song, false, [ 1 ], [], 1 ], [ 'Alone', true, [], [], 1 ] ] );
+	assert.deepEqual( heard( null ), [] );
+} );
+
+test( 'a mark is the song they are on, or a record or a show that has it, or neither', () => {
+	const [ hell, night ] = heard( [ { cid: 'QmHell', n: 1 }, { cid: 'archive.org/s/t1', song: 'Southbound', night: 'lma:s', n: 1 } ] ), ev = HG.adj[ 0 ].get( 1 ).ev;
+	const on = ( h, d ) => K.heardOn( HG, h, d ), e = ( m ) => ev.find( ( x ) => x.m === m );
+	assert.deepEqual( [ { cut: 'QmHell' }, { cut: 'QmJig' }, { piece: HG.whole[ 0 ] }, { piece: K.trackOn( HG, 0, 'Hell' ) }, { piece: K.trackOn( HG, 0, 'Jig' ) }, { piece: HG.whole[ 2 ] }, { piece: HG.whole[ 1 ] } ]
+		.map( ( d ) => on( hell, d ) ), [ 2, 0, 1, 2, 0, 0, 0 ] );
+	assert.deepEqual( [ { e: K.asRecord( HG, e( 0 ) ) }, { e: Object.assign( {}, e( 0 ), { one: 'Hell', songs: [ 'Hell' ] } ) }, { e: Object.assign( {}, e( 0 ), { one: 'Jig', songs: [ 'Jig' ] } ) }, { e: e( 1 ) }, { e: K.asRecord( HG, e( 2 ) ) } ]
+		.map( ( d ) => on( hell, d ) ), [ 1, 2, 0, 0, 0 ] );      // a line by the record, by the song, by another song of it, by a show, by another record
+	assert.deepEqual( [ on( night, { piece: HG.whole[ 1 ] } ), on( night, { e: e( 1 ) } ), on( night, { piece: HG.whole[ 0 ] } ) ], [ 1, 1, 0 ] );
+} );
+
+test( 'a tag is a name for the song itself, and a name and the song for a record or a show; the rest are counted', () => {
+	const [ h, night ] = heard( [ { cid: 'QmHell', n: 5, who: [ 'Skyler Golden', 'Fibonacci', 'Rowan', 'Jake' ] }, { cid: 'archive.org/s/t2', night: 'lma:s', n: 1 } ] );
+	const say = ( found, most ) => K.heardTags( found, most ).map( ( t ) => t.say );
+	assert.deepEqual( say( [ { h, on: 2 } ] ), [ 'Skyler Golden', 'Fibonacci', 'Rowan', '+2' ] );
+	assert.deepEqual( say( [ { h: Object.assign( {}, h, { n: 3, who: [] } ), on: 2 } ] ), [ '3 people' ] );
+	assert.deepEqual( say( [ { h, on: 1 }, { h: Object.assign( {}, h, { n: 1, who: [] } ), on: 1 }, { h: night, on: 1 } ] ), [ 'Skyler Golden +4 · Hell', 'somebody · Hell', 'somebody' ] );
+	assert.equal( say( Array( 9 ).fill( { h, on: 1 } ), 4 ).length, 4 );
+	assert.equal( K.heardSays( h ), 'Skyler Golden, Fibonacci, Rowan and 2 others are hearing Hell right now' );
+	assert.equal( K.heardSays( night ), 'Somebody is hearing a song of this right now' );
+} );
+
+test( 'what goes round goes in front over the top, unhurried, and behind along the bottom, and comes back to where it was', () => {
+	const at = ( p ) => K.orbitAt( p, 100, 40 );
+	assert.ok( at( 0 ).y < -39 && at( 0 ).front === 1 && at( 0.5 ).y > 39 && at( 0.5 ).front < 1e-9 );
+	assert.ok( Math.hypot( at( 1.25 ).x - at( 0.25 ).x, at( 1.25 ).y - at( 0.25 ).y ) < 1e-9 && Math.hypot( at( -0.75 ).x - at( 0.25 ).x, at( -0.75 ).y - at( 0.25 ).y ) < 1e-9 );
+	const front = Array.from( { length: 1000 }, ( x, i ) => at( i / 1000 ) ).filter( ( q ) => q.front > 0.5 ).length;
+	assert.ok( front > 600, 'in front for ' + front / 10 + '% of the way round' );
 } );

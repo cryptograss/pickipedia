@@ -85,3 +85,16 @@ test( 'a night that answers to its show page\'s key too is named the same by eit
 	assert.deepEqual( titles[ 'lma:sgp' ], TITLES[ 'lma:sgp' ] );                   // a key the graph holds is its own piece's
 	assert.deepEqual( cardTitles( GRAPH ), TITLES );                               // and a graph that says no such thing reads as it did
 } );
+
+test( 'a studio cut has a row by its track as a link says it, the first 12 letters of its cid: the song, and whose', () => {
+	// Justin, #connectome, 29 Dec 2026, 04:15Z: "it'll be very helpful for the social card to say what song is about to play"
+	const cid = 'QmaLmZVsT3FBxyzxyzxyz', lone = 'QmNogiUdf4xRxyzxyzxyz';
+	const music = MUSIC.concat( [ [ 'release:' + lone, 'track', '', '2024', 'Reuben\'s Train', 2, '', '' ] ] );
+	const t = cardTitles( { ...GRAPH, music, cast: music.map( () => [] ), songcast: {
+		[ cid ]: { song: 'Vowel Sounds', on: [ 0 ], number: 1, recorded: '', artist: JUSTIN, writers: [], pickers: [] },
+		'arthel:4masks|Lost': { song: 'Lost', on: [ 0 ], number: 2, recorded: '', artist: null, writers: [], pickers: [] }   // no cid: nothing a link plays
+	} } );
+	assert.deepEqual( t[ 't:QmaLmZVsT3FB' ], [ 'song', 'Vowel Sounds', 'Justin' ] );
+	assert.deepEqual( t[ 't:QmNogiUdf4xR' ], [ 'song', 'Reuben\'s Train', '' ] );
+	assert.deepEqual( Object.keys( t ).filter( ( k ) => k.startsWith( 't:' ) ).length, 2 );
+} );

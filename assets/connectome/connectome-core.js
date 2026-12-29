@@ -1623,7 +1623,7 @@ export function mutuals( G, a, b ) {
  * piece. Each piece is said once: one a group goes by, or says at its far end, is no other group's.
  *
  * Returns { groups: [ { side: 'a' | 'b' (the end its piece is shared with), m (the piece, in G.music), say (what
- * to call it, as an entry of a tie: its one song where all of them share just the one), members: [mutual],
+ * to call it, as an entry of a tie: the record, with its one song where all of them share just the one), members: [mutual],
  * far: null | { m, say } (another piece every one of them shares with the other end), same (all of them share
  * the group's own piece with the other end too: one stage, or one record, with both) } ], left: [mutual] }.
  */
@@ -1633,7 +1633,7 @@ export function trunks( G, mutuals, { min = 2, most = 6, not = [] } = {} ) {
 		const tracks = evs.every( ( e ) => e.how === TRACK && e.songs.length );
 		const common = tracks ? evs[ 0 ].songs.filter( ( song ) => evs.every( ( e ) => e.songs.includes( song ) ) ) : [];
 		const how = Math.min( ...evs.map( ( e ) => e.how ) );
-		return common.length === 1 ? { m, how: TRACK, songs: common } : { m, how: how >= STAGE ? STAGE : RECORD, songs: [] };
+		return common.length === 1 ? asRecord( G, { m, how: TRACK, songs: common } ) : { m, how: how >= STAGE ? STAGE : RECORD, songs: [] };
 	};
 	const first = ( x, y ) => ( y.n - x.n ) || ( y.rank - x.rank ) || ( G.music[ y.m ].tier - G.music[ x.m ].tier ) || ( x.side < y.side ? -1 : x.side > y.side ? 1 : 0 ) || ( x.m - y.m );
 	const groups = [];
@@ -3121,9 +3121,30 @@ export function times( tie ) {
 	return parts.join( ', ' );
 }
 
+/**
+ * An entry of a tie as a line between two pickers says it: by its record, not by a song of it. Justin, #connectome,
+ * 29 Dec 2026, 03:59Z: "I still think it makes more sense to show records and show as line connections more than
+ * individual songs/tracks - especially when it's a rainbow relation"; and 19 Dec, 22:04Z, of a fork: "in the same way
+ * it's more coherent for people to see show names instead of songs names from shows, this is also true of records".
+ * What comes back stands for the record (naming, pieceFor), and has the songs of it the two are on together, a press
+ * away. An entry that is one song on purpose keeps being it: a track of a record spread out between two (`one`), and
+ * one asked for by its song (`asSong`: a fork's tine, a song of a record another line in sight has said).
+ */
+export function asRecord( G, e ) {
+	return e && e.how === TRACK && !e.rec && !e.asSong && e.one === undefined && ( e.songs || [] ).length && G.music[ e.m ].kind !== 'show' ?
+		Object.assign( {}, e, { rec: true } ) : e;
+}
+
 /** What to call one record or show two pickers share: its short name, a briefer one for a tight spot, and the whole of it. */
 export function naming( G, e ) {
 	const m = G.music[ e.m ];
+	if ( e.rec && m.kind !== 'show' ) {
+		// the record, and how many tracks of it they are on together, where that is more than one: whole at the end of
+		// it, however much of the title is cut, and shorter in a tight spot (`few`)
+		const n = e.songs.length, song = m.title || m.key, plus = n > 1 ? ` · ${ n } tracks` : '';
+		return { glyph: 'record', short: song + plus, brief: song + plus, song, plus, few: n > 1 ? ` (${ n })` : '', by: '', sur: '', rec: true,
+			long: [ m.artist, m.title ].filter( Boolean ).join( ' – ' ) + ( m.date ? ` (${ when( m.date ) })` : '' ), songs: e.songs };
+	}
 	if ( m.kind === 'show' ) {
 		// A show is known by the band and the night, where its source names the band: a taper's tape, and
 		// cryptograss's own shows (Justin, #connectome, 15 Nov 2026: by the band, not the show's title).
@@ -3220,6 +3241,16 @@ export function playOf( G, m, song ) {
 }
 
 /**
+ * A record of ours, its tracks that play, in its order: [ [ cid, cut ] ]. Each is this record's own cut of the song: by
+ * the song's one cid in G.plays, Vowel Sounds went without its Barlow's Jig, which 4masks has a cut of too.
+ */
+export function tracksOf( G, mi ) {
+	const m = G.music[ mi ];
+	return Object.entries( G.songcast || {} ).filter( ( [ cid, c ] ) => ( c.on || [] ).includes( mi ) && playOf( G, m, c.song ) === '/rabbithole/?track=' + encodeURIComponent( cid ) )
+		.sort( ( x, y ) => ( parseInt( x[ 1 ].number, 10 ) || 999 ) - ( parseInt( y[ 1 ].number, 10 ) || 999 ) );
+}
+
+/**
  * The track of a song on this record (m, as graph.json numbers it), out of the cuts its Song page states (songcast):
  * a song cut on two records plays the one asked from (Justin, #connectome, 21 Dec 2026, 01:59Z: Barlow's Jig pressed
  * on Vowel Sounds played the 4masks cut, the page's first). A cut on this record with no track of its own plays
@@ -3244,8 +3275,8 @@ function cutHere( G, m, song ) {
 /**
  * What a line between two pickers says, of what they share that no other line in sight has said (`heard`, the
  * pieces said so far): Justin, #connectome, 15 Nov 2026, "try not to use the same connecting show/song more than
- * once". Their entries in the order they come (see standing), the ones named up front where there are any; within
- * a record, each song they share on it in turn, so two who share ten songs need not say the alphabet's first.
+ * once". Their entries in the order they come (see standing), the ones named up front where there are any; and once
+ * every show and record of theirs is said, each song they share in turn (sayings).
  * Returns { piece, e }, e with the song to say first; undefined when everything has been said.
  */
 export function unsaid( G, tie, heard ) {
@@ -3260,7 +3291,9 @@ export function unsaid( G, tie, heard ) {
 /**
  * Everything a line between two pickers may say, in the order it's said: what they share that is named up front (on
  * one stage or one track, a Full or Permanent Release; where there's nothing such, the first thing; with a lens on,
- * what it takes in before them), the entry `first` first, and each song of a track on its own. Yields { piece, e }, e with that song first.
+ * what it takes in before them), the entry `first` first: each show and each record (asRecord), and only after all of
+ * those each song of theirs on its own, for a line whose records are said on others already. Yields { piece, e }, e
+ * with that song first.
  */
 export function* sayings( G, tie, first = null ) {
 	const ev = tie.ev.filter( ( e ) => e.how >= STAGE && G.music[ e.m ].tier >= FULL );
@@ -3269,9 +3302,14 @@ export function* sayings( G, tie, first = null ) {
 	if ( lensed.length ) {                                         // with a lens on, what it takes in is said first
 		pool = lensed.concat( pool.filter( ( e ) => !lensed.includes( e ) ) );
 	}
-	for ( const e of ( first && pool.includes( first ) ? [ first ].concat( pool.filter( ( x ) => x !== first ) ) : pool ) ) {
-		for ( const song of ( e.how === TRACK && e.songs.length ? e.songs : [ null ] ) ) {
-			const one = song === null ? e : Object.assign( {}, e, { songs: [ song, ...e.songs.filter( ( x ) => x !== song ) ] } );
+	const said = first && pool.includes( first ) ? [ first ].concat( pool.filter( ( x ) => x !== first ) ) : pool;
+	for ( const e of said ) {
+		const one = asRecord( G, e );
+		yield { piece: pieceFor( G, one ), e: one };
+	}
+	for ( const e of said ) {
+		for ( const song of asRecord( G, e ).rec ? e.songs : [] ) {
+			const one = Object.assign( {}, e, { songs: [ song, ...e.songs.filter( ( x ) => x !== song ) ], asSong: true } );
 			yield { piece: pieceFor( G, one ), e: one };
 		}
 	}
@@ -3325,11 +3363,19 @@ export function claim( G, who, e ) {
 /** What a line ending at `end` says of a tie, with `seen` in view: the first of its sayings() that may end there (mayEnd); undefined when none may. */
 export function lineSays( G, tie, end, seen, first = null ) {
 	for ( const say of sayings( G, tie, first ) ) {
-		if ( mayEnd( G, say.piece, end, seen ) ) {
+		if ( maySay( G, say, end, seen ) ) {
 			return say;
 		}
 	}
 	return undefined;
+}
+
+/** May a line that says this end at `end`: as its piece may (mayEnd), and a record where any song of it the two are on together may. */
+export function maySay( G, say, end, seen ) {
+	return say.e.rec ? say.e.songs.some( ( song ) => {
+		const t = trackOn( G, say.e.m, song );
+		return t === undefined || mayEnd( G, t, end, seen );
+	} ) : mayEnd( G, say.piece, end, seen );
 }
 
 /* ------------------------------------------------------------------------------------------------------------
@@ -3410,6 +3456,86 @@ function trackLike( G, m, song ) {
 	const k = songKey( song ), like = G.pieces.map( ( pc, x ) => x ).filter( ( x ) => G.pieces[ x ].kind === 'track' && G.pieces[ x ].m === m &&
 		songKey( G.pieces[ x ].song ) === k );
 	return like.length === 1 ? like[ 0 ] : undefined;
+}
+
+/* ------------------------------------------------------------------------------------------------------------
+ * Who else is listening: a song somebody is hearing, where a graph has it
+ * --------------------------------------------------------------------------------------------------------- */
+
+/**
+ * The songs others are hearing, as Rabbithole says them ({ cid, song, n, who: [name] }), found in the graph: each with
+ * its song's name, `cut` (the graph has the cut itself), `piece` (the track or the night it is, where the graph holds
+ * one) and `music` (the records and the shows it is on, in G.music). One the graph has nowhere is left out.
+ * `nightOf( row )`: the night a song of a tape is of, as a piece.
+ */
+export function heardRows( G, rows, nightOf = () => undefined ) {
+	return ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => r && typeof r.cid === 'string' && r.cid && r.n > 0 ).map( ( r ) => {
+		const step = walkSteps( G, [ { cid: r.cid, song: r.song } ] )[ 0 ], piece = step.piece !== undefined ? step.piece : nightOf( r );
+		const music = new Set( ( step.cut && step.cut.on ) || [] );
+		if ( piece !== undefined ) {
+			music.add( G.pieces[ piece ].m );
+		}
+		return { cid: r.cid, song: tapeTitle( step.song ), named: !!( step.cut || r.song ), n: Math.floor( r.n ), cut: !!step.cut, piece, music: [ ...music ],
+			who: ( Array.isArray( r.who ) ? r.who : [] ).filter( ( w ) => typeof w === 'string' && w.trim() ).map( ( w ) => w.trim() ).slice( 0, Math.floor( r.n ) ) };
+	} ).filter( ( r ) => r.cut || r.piece !== undefined );
+}
+
+/**
+ * Is what a mark stands for the song somebody is hearing (2), or a record or a show that has it (1)? 0 for neither.
+ * A mark: `cut`, a song's cid; or a piece, by itself (`piece`) or as a line says it (`e`, an entry of a tie: a record
+ * by itself is the whole of it, a song of one is that song).
+ */
+export function heardOn( G, h, d ) {
+	if ( d.cut !== undefined ) {
+		return d.cut === h.cid ? 2 : 0;
+	}
+	const one = d.e && d.e.how === TRACK && !d.e.rec && ( d.e.songs || [] ).length ? d.e.songs[ 0 ] : null;
+	const pc = d.e ? { m: d.e.m, kind: one ? 'track' : '', song: one } : G.pieces[ d.piece ];
+	if ( !pc || !h.music.includes( pc.m ) ) {
+		return 0;
+	}
+	return pc.kind !== 'track' ? 1 : ( songKey( pc.song ) === songKey( h.song ) ? 2 : 0 );
+}
+
+/**
+ * What goes round a mark, or along it, for those hearing it: one tag for each of the first three named, and one for
+ * the rest; round a record or a show, one for each song of it being heard, by the song. Each { cid, say, who, song },
+ * `say` what it reads: a name is never alone where it is a song of the thing and not the thing itself, and never
+ * without the headphones the graph draws before it, so nobody is taken for a picker on it. At most `most` of them.
+ */
+export function heardTags( found, most = 4 ) {
+	const people = ( n ) => ( n === 1 ? 'somebody' : n + ' people' ), out = [];
+	for ( const { h, on } of found ) {
+		const others = h.n - h.who.length;
+		if ( on === 1 ) {
+			const by = h.who.length ? h.who[ 0 ] + ( h.n > 1 ? ' +' + ( h.n - 1 ) : '' ) : people( h.n );
+			out.push( { cid: h.cid, say: by + ( h.named ? ' · ' + clip( h.song, 24 ) : '' ), who: h.who, n: h.n, song: h.song } );
+			continue;
+		}
+		const named = h.who.slice( 0, 3 ), left = others + h.who.length - named.length;
+		named.forEach( ( w ) => out.push( { cid: h.cid, say: w, who: [ w ], n: 1, song: h.song } ) );
+		if ( left ) {
+			out.push( { cid: h.cid, say: named.length ? '+' + left : people( left ), who: [], n: left, song: h.song } );
+		}
+	}
+	return out.slice( 0, most );
+}
+
+/** Who is hearing a song, in a sentence: "Skyler Golden and 2 others are hearing August". */
+export function heardSays( h ) {
+	const named = h.who.slice( 0, 3 ), left = h.n - named.length;
+	const all = named.concat( left ? [ named.length ? left + ( left === 1 ? ' other' : ' others' ) : ( left === 1 ? 'Somebody' : left + ' people' ) ] : [] );
+	return ( all.length > 1 ? all.slice( 0, -1 ).join( ', ' ) + ' and ' + all[ all.length - 1 ] : all[ 0 ] ) + ( h.n > 1 ? ' are' : ' is' ) + ' hearing ' + ( h.named ? h.song : 'a song of this' ) + ' right now';
+}
+
+/**
+ * Where something going round is, `p` of the way through a turn (0 to 1): { x, y, front }, from the middle of an orbit
+ * `rx` by `ry`, leaned a little. Seen from under: it passes in front over the top, unhurried, and behind along the
+ * bottom, quicker, where a mark's own name is and nothing may cover it. front: 1 at the top, 0 at the bottom.
+ */
+export function orbitAt( p, rx, ry ) {
+	const t = 2 * Math.PI * ( p - Math.floor( p ) ), a = t - 0.55 * Math.sin( t ), x = rx * Math.sin( a ), y = -ry * Math.cos( a ), lean = -0.09;
+	return { x: x * Math.cos( lean ) - y * Math.sin( lean ), y: x * Math.sin( lean ) + y * Math.cos( lean ), front: ( 1 + Math.cos( a ) ) / 2 };
 }
 
 /** What a walk comes to: how many songs, how many of them reached by following someone, and since when. A warp is
@@ -3565,9 +3691,9 @@ function castOf( G, st ) {
 	return st.piece !== undefined ? G.pieces[ st.piece ].cast : [];
 }
 
-/** The piece one entry of a tie stands for: the track, where the sources name one (the first of several); else the record or the show. */
+/** The piece one entry of a tie stands for: the track, where the sources name one (the first of several); else the record or the show, as where a line says it so (asRecord). */
 export function pieceFor( G, e ) {
-	const t = e.how === TRACK && e.songs.length ? trackOn( G, e.m, e.songs[ 0 ] ) : undefined;
+	const t = !e.rec && e.how === TRACK && e.songs.length ? trackOn( G, e.m, e.songs[ 0 ] ) : undefined;
 	return t === undefined ? G.whole[ e.m ] : t;
 }
 
@@ -3945,20 +4071,133 @@ export function seat( places, wants ) {
 }
 
 /**
+ * Rows to columns, one each, at the least cost all told (the Hungarian way of it): costs[ row ][ column ], no more rows
+ * than columns. Returns each row's column. Forty rows over sixty columns is some hundred thousand steps.
+ */
+export function assign( costs ) {
+	const n = costs.length, m = n ? costs[ 0 ].length : 0;
+	const u = new Float64Array( n + 1 ), v = new Float64Array( m + 1 ), p = new Int32Array( m + 1 ), way = new Int32Array( m + 1 );
+	for ( let i = 1; i <= n; i++ ) {
+		p[ 0 ] = i;
+		let j0 = 0;
+		const least = new Float64Array( m + 1 ).fill( Infinity ), used = new Uint8Array( m + 1 );
+		do {
+			used[ j0 ] = 1;
+			const i0 = p[ j0 ];
+			let step = Infinity, j1 = 0;
+			for ( let j = 1; j <= m; j++ ) {
+				if ( used[ j ] ) {
+					continue;
+				}
+				const c = costs[ i0 - 1 ][ j - 1 ], cur = ( Number.isFinite( c ) ? c : 1e12 ) - u[ i0 ] - v[ j ];   // no number: as dear as can be, and never no end to it
+				if ( cur < least[ j ] ) {
+					least[ j ] = cur;
+					way[ j ] = j0;
+				}
+				if ( least[ j ] < step ) {
+					step = least[ j ];
+					j1 = j;
+				}
+			}
+			for ( let j = 0; j <= m; j++ ) {
+				if ( used[ j ] ) {
+					u[ p[ j ] ] += step;
+					v[ j ] -= step;
+				} else {
+					least[ j ] -= step;
+				}
+			}
+			j0 = j1;
+		} while ( p[ j0 ] );
+		do {
+			const j1 = way[ j0 ];
+			p[ j0 ] = p[ j1 ];
+			j0 = j1;
+		} while ( j0 );
+	}
+	const out = new Array( n ).fill( -1 );
+	for ( let j = 1; j <= m; j++ ) {
+		if ( p[ j ] ) {
+			out[ p[ j ] - 1 ] = j - 1;
+		}
+	}
+	return out;
+}
+
+/** seatStill's: how near its own place still counts as it; how far from it one may be sat at all while others can be
+ *  left out; and how many of them may be left out, as a share. In the oval's own measure, its half width being 1. */
+const STILL = { near: 0.4, far: 0.8, out: 0.1 };
+
+/**
+ * seat, for a view laid out again where it stood, when some of it may be left out and none of it is to jump (Justin,
+ * #connectome, 29 Dec 2026, 04:07Z). Each takes a place by their own, first in line first: a free one, or one whose
+ * sitter has another by theirs to go to. Whoever is left has a long way to go, and is left out, seat -1, but only so many:
+ * past a tenth of those there's room for, the ones with the shortest way to go take what places are left, however far
+ * (all of them left out, a window made shorter emptied its graph: 2 beads round Sam Bush, of 12). Nobody new to the view
+ * is seated here (a want of null: -1). places and wants as unit( p ) in connectome.js has them. Pure.
+ */
+export function seatStill( places, wants, { near, far, out } = STILL ) {
+	const seats = wants.map( () => -1 ), has = new Map();                // has: who is in each place, by the place
+	const off = wants.map( ( w ) => ( w ? places.map( ( p ) => Math.hypot( p.x - w.x, p.y - w.y ) ) : [] ) );
+	const by = off.map( ( d ) => d.map( ( _, k ) => k ).sort( ( p, q ) => d[ p ] - d[ q ] ) );
+	const sit = ( i, most, asked ) => by[ i ].some( ( k ) => {
+		if ( !( off[ i ][ k ] < most ) || asked.has( k ) ) {
+			return false;
+		}
+		asked.add( k );
+		if ( has.has( k ) && !sit( has.get( k ), near, asked ) ) {
+			return false;
+		}
+		has.set( k, i );
+		seats[ i ] = k;
+		return true;
+	} );
+	for ( const most of [ near, far ] ) {
+		wants.forEach( ( w, i ) => w && seats[ i ] < 0 && sit( i, most, new Set() ) );
+	}
+	const enough = Math.ceil( Math.min( wants.filter( Boolean ).length, places.length ) * ( 1 - out ) );
+	while ( has.size < enough ) {
+		let who = -1, at = -1, least = Infinity;
+		wants.forEach( ( w, i ) => {
+			const k = w && seats[ i ] < 0 ? by[ i ].find( ( x ) => !has.has( x ) ) : undefined;
+			if ( k !== undefined && off[ i ][ k ] < least ) {
+				least = off[ i ][ k ];
+				who = i;
+				at = k;
+			}
+		} );
+		if ( who < 0 ) {
+			break;
+		}
+		has.set( at, who );
+		seats[ who ] = at;
+	}
+	return seats;
+}
+
+/**
  * seat, for a view laid out again where it stood (a frame of another size): those who were in it are seated so that,
  * all together, they move the least (each way's length to the fourth: one long way costs more than several short), rather than the first in line taking the nearest place and the last whatever
- * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact for up
- * to 12 places (every way of seating them, over which places are taken); with more, or more who want one than there
- * are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
+ * is left, which sent a picker across the ring (17 Dec 2026: 95 degrees, as a frame lost two places). Exact: up to 12
+ * places by every way of seating them, over which places are taken; with more, by assign. With more who want one than
+ * there are places, it is seat. The newcomers fill what's left, in order. Returns each one's place, as seat does.
  */
 export function seatClose( places, wants ) {
 	const who = wants.map( ( w, i ) => ( w ? i : -1 ) ).filter( ( i ) => i >= 0 );
 	const m = places.length;
-	if ( m > 12 || who.length > m ) {
+	if ( who.length > m ) {
 		return seat( places, wants );
 	}
 	// a long way for one costs more than a short way for several: the square of the square
 	const far = ( p, w ) => ( ( p.x - w.x ) * ( p.x - w.x ) + ( p.y - w.y ) * ( p.y - w.y ) ) ** 2;
+	if ( m > 12 ) {
+		const out = wants.map( () => -1 );
+		assign( who.map( ( i ) => places.map( ( p ) => far( p, wants[ i ] ) ) ) ).forEach( ( k, j ) => {
+			out[ who[ j ] ] = k;
+		} );
+		const taken = new Set( out ), free = places.map( ( _, i ) => i ).filter( ( i ) => !taken.has( i ) );
+		return out.map( ( at ) => ( at < 0 && free.length ? free.shift() : at ) );
+	}
 	const size = 1 << m, cost = new Float64Array( size ).fill( Infinity ), from = new Int32Array( size ).fill( -1 );
 	const count = ( mask ) => {
 		let c = 0;
@@ -4729,7 +4968,7 @@ export function ego( { W, H, named, dots, far = false, turn = 0 } ) {
 	const deep = !!far && n > 1 && ( W / 2 - 130 ) / DEEP >= 136 && ( H / 2 - 62 ) / DEEP >= 104;
 	const ry = deep ? Math.min( ( H / 2 - 62 ) / DEEP, 230 ) : Math.max( 84, Math.min( H * 0.29, 230 ) );
 	const rx = deep ? Math.min( ( W / 2 - 130 ) / DEEP, ry * 1.9 ) : Math.max( 110, Math.min( W * 0.3, ry * 1.9 ) );
-	const out = { C, named: [], dots: [], rx, ry, web: n > 1 && ( deep || ( rx >= 170 && ry >= 130 ) ), far: deep ? [] : null };
+	const out = { C, named: [], dots: [], free: [], rx, ry, web: n > 1 && ( deep || ( rx >= 170 && ry >= 130 ) ), far: deep ? [] : null };
 	const on = ( deg, f ) => ( { x: Math.round( C.x + rx * f * Math.cos( deg * Math.PI / 180 ) ), y: Math.round( C.y + ry * f * Math.sin( deg * Math.PI / 180 ) ) } );
 	for ( let i = 0; i < n; i++ ) {
 		const deg = -90 + 360 / n / 4 + ( 360 / n ) * i + turn;         // turn: the whole ring round by so many degrees (gapFor)
@@ -4757,6 +4996,7 @@ export function ego( { W, H, named, dots, far = false, turn = 0 } ) {
 				free.push( { x: Math.round( x ), y: Math.round( y ) } );
 			}
 		}
+		out.free.push( ...free );                                    // every place there is, taken or not: the same ones round the oval at any size
 		const take = deep ? free.length : Math.min( left, free.length );
 		for ( let i = 0; i < take; i++ ) {
 			out.dots.push( free[ Math.floor( i * free.length / take ) ] );
@@ -5476,4 +5716,24 @@ export function patientJson( url, { get = fetch, quiet = 8000, most = 3, say = (
 		};
 		ask();
 	} );
+}
+
+/**
+ * The songs played before the one a path comes from, the latest first: the trail behind it (Justin, #connectome, 29 Dec
+ * 2026, 04:07Z: "let's show more than just the most recent track played - show as many as we have room for!"). steps:
+ * walkSteps of the walk; lo: the first step of the middle (pathThrough); is( step ): whether a step is the middle's own
+ * music; idOf( step ): what place a step is, two songs of one night being one. A place already on the trail, or the
+ * middle come round again, is passed over: it has its mark. { step, back }: back counts from the middle, 1 the song
+ * right before it, by the places drawn.
+ */
+export function trailOf( steps, lo, is, idOf, most = 12 ) {
+	const out = [], seen = new Set();
+	for ( let k = lo - 1; k >= 0 && out.length < most; k-- ) {
+		const st = steps[ k ], id = idOf( st );
+		if ( !is( st ) && !seen.has( id ) ) {
+			seen.add( id );
+			out.push( { step: st, back: out.length + 1 } );
+		}
+	}
+	return out;
 }

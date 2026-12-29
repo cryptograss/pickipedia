@@ -45,6 +45,7 @@
 	   18:04Z: "I'm not sure I love the green color for 'playing' - maybe like a leathery brown?"). Green stays the button
 	   that plays; this is the thing playing. 6.3 to 1 on the day's paper, 7.8 to 1 on the night's. */
 	--leather: #85522b;
+	--saved: #3c6749;                                               /* "✓ saved", by a song's dials */
 	--play-on: #3c6749;
 	--ui: system-ui, -apple-system, "Segoe UI", sans-serif;
 	--name: Georgia, "Times New Roman", serif;
@@ -78,6 +79,7 @@
 		--board-wash: light-dark( #e9f2d3, #26341a );
 		--blue: light-dark( #2f6fb3, #4f94d4 );
 		--leather: light-dark( #85522b, #d6a877 );
+		--saved: light-dark( #3c6749, #8fcf9f );
 		--link: light-dark( #0645ad, #8fb1f2 );
 		--hover: light-dark( #f0efec, #2f2832 );
 		--halo: light-dark( rgba( 11, 11, 11, 0.07 ), rgba( 236, 227, 216, 0.12 ) );
@@ -624,8 +626,12 @@ body.mini #optbtn, body.mini #opts, body.mini #more { display: none; }
 
 .pk.nopage text { fill: var( --ink ); }
 .pk.subject text { font-size: calc( 17px * var( --t, 1 ) ); }
-.pk a:hover text,
-.pk a:focus text { text-decoration: underline; }
+.pk a:not( .way ):hover text,
+.pk a:not( .way ):focus text,
+.pk a.named:hover text,
+.pk a.named:focus text { text-decoration: underline; }
+/* What a mark is made of stands in a link (connectome.js asWay), which looks like none. */
+#g a.way:not( .named ) { outline: none; text-decoration: none; }
 
 .pk .rab { fill: var( --ink ); }
 .pk .rab .eye { fill: var( --surface ); }
@@ -1032,8 +1038,8 @@ a.play:focus {
 
 .pill.tag.lit text { fill: var( --ink ); }
 
-.pill.tag a:hover text,
-.pill.tag a:focus text { text-decoration: underline; }
+.pill.tag a:not( .way ):hover text,
+.pill.tag a:not( .way ):focus text { text-decoration: underline; }
 
 /* The way out to a wiki page, said as one. */
 a.out {
@@ -1180,11 +1186,11 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 @media ( prefers-reduced-motion: reduce ) { .pk circle.here.on { animation: none; } }
 .pk text.note.now { font-size: 13px; }
 .pk text.note.ahead { fill: var( --ink ); font-style: italic; }
-.pk.ahead > circle.ring { stroke-dasharray: 4 3; }
-.pk.mu.ahead > circle.ring { fill: var( --surface ); }
-.pk.ahead > a > text:not( .note ) { font-style: italic; }
+.pk.ahead > circle.ring, .pk.ahead > .way > circle.ring { stroke-dasharray: 4 3; }
+.pk.mu.ahead > circle.ring, .pk.mu.ahead > .way > circle.ring { fill: var( --surface ); }
+.pk.ahead > a:not( .way ) > text:not( .note ) { font-style: italic; }
 .ln.th.ahead:not( .warp ) .core.th { stroke-dasharray: 7 5; }
-.pill.ahead > rect:not( .reach ) { stroke-dasharray: 3 2; }
+.pill.ahead > rect:not( .reach ), .pill.ahead > .way > rect:not( .reach ) { stroke-dasharray: 3 2; }
 #stage:not( .walking ) #legend .wk { display: none; }
 /* The rabbithole's path (connectome.js pathOver, walkScene). On a graph: a band under the lines, the song before out past
    whoever was followed here, the song to come out past whoever is followed there. In "Your rabbithole": its own lines. */
@@ -1196,13 +1202,13 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .ln.path .march { fill: none; stroke: var( --surface ); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: .1 17; opacity: .95;
 	animation: path-march 1.2s linear infinite; }
 @keyframes path-march { to { stroke-dashoffset: -17.1; } }
-.pk.onpath > circle.halo, .pk.onpath > rect.halo { fill: color-mix( in srgb, var( --behind ) 26%, var( --surface ) ); opacity: 1; }
-.pk.onpath.ahead > circle.halo, .pk.onpath.ahead > rect.halo { fill: color-mix( in srgb, var( --ahead ) 22%, var( --surface ) ); }
+.pk.onpath > .halo, .pk.onpath > .way > .halo { fill: color-mix( in srgb, var( --behind ) 26%, var( --surface ) ); opacity: 1; }
+.pk.onpath.ahead > .halo, .pk.onpath.ahead > .way > .halo { fill: color-mix( in srgb, var( --ahead ) 22%, var( --surface ) ); }
 .pk.onpath text.sub, .pk.onpath text.note { font: 700 11.5px var( --ui ); fill: color-mix( in srgb, var( --behind ) 52%, var( --ink ) ); }
 .pk.onpath.ahead text.sub, .pk.onpath.ahead text.note { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
 .ln.th.behind:not( .road ):not( .web ) .core.th { stroke: var( --behind ); stroke-width: 3.2; opacity: 1; }
 .ln.th.ahead:not( .road ):not( .web ) .core.th { stroke: var( --ahead ); stroke-width: 2.6; }
-.pill.ahead > rect:not( .reach ) { stroke: var( --ahead ); }
+.pill.ahead > rect:not( .reach ), .pill.ahead > .way > rect:not( .reach ) { stroke: var( --ahead ); }
 .pk text.note.ahead { fill: color-mix( in srgb, var( --ahead ) 72%, var( --ink ) ); }
 /* The way ahead coming up, in the song's last seconds or as it changes (riseOn sets how long and from when): a line
    draws itself from its near end, a song or a name fades in. */
@@ -1214,6 +1220,24 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 	.ln.rising .band, .ln.th.rising .core.th, .pk.rising, .pill.rising, .ln.path .march { animation: none; }
 }
 #stage:not( .pathed ):not( .walking ) #legend .pt { display: none; }
+/*
+ * Who else is hearing it (connectome.js hearSay; Justin, #connectome, 29 Dec 2026, 03:59Z: "an orbiting sensation with
+ * their name ... But not in a way that confuses what the name means"). A listener's name is paper on ink behind a pair
+ * of headphones: a picker's is ink on paper, by their circle, and what a line says has a border in the line's colour.
+ */
+.hd-tag { cursor: pointer; }
+.hd-tag .plate { fill: var( --ink ); stroke: var( --surface ); stroke-width: 1.5; }
+.hd-tag .reach { fill: transparent; }
+.hd-tag text { font: 600 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --surface ); }
+.hd-tag .hp path { fill: none; stroke: var( --surface ); stroke-width: 1.5; }
+.hd-tag .hp rect { fill: var( --surface ); }
+.hd-tag:hover .plate, .hd-tag:focus-visible .plate { stroke: var( --link ); stroke-width: 2; }
+.hd-tag:focus { outline: none; }
+.hd-way { fill: none; stroke: var( --ink2 ); stroke-width: 1; stroke-dasharray: 1.5 5; stroke-linecap: round; opacity: .5; pointer-events: none; }
+.hd-dot { fill: var( --ink ); pointer-events: none; }
+.hd-glow { fill: none; stroke-linecap: round; stroke-opacity: .42; pointer-events: none; }
+.hd-beam { fill: none; stroke: var( --surface ); stroke-width: 2.4; stroke-linecap: round; pointer-events: none; }
+#stage:not( .heard ) #legend .hd { display: none; }
 #legend .lg.pt line { stroke-width: 6; stroke-linecap: round; opacity: .6; }
 #legend .lg.pt line.behind { stroke: var( --behind ); }
 #legend .lg.pt line.ahead { stroke: var( --ahead ); }
@@ -1248,6 +1272,13 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .pill.rate .rate-end text { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 3px; paint-order: stroke;
 	text-decoration: underline; }
 .pill.rate .rate-end.wrong text { fill: #b3261e; }
+/* which of them is the whole tape's and which this song's; and how the keeping of a press goes (29 Dec 2026) */
+.pill.rate text.of { font: 400 calc( 11.5px * var( --t, 1 ) ) var( --ui ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 3px; paint-order: stroke; }
+.pill.rate g.rate-end:not( .rate-retry ) { cursor: default; }
+.pill.rate .rate-end.saving text { text-decoration: none; fill: var( --muted ); }
+.pill.rate .rate-end.saved text { text-decoration: none; font-weight: 600; fill: var( --saved ); animation: rate-saved .9s ease-out; }
+@keyframes rate-saved { from { fill: var( --surface ); stroke: var( --saved ); stroke-width: 9px; } to { fill: var( --saved ); stroke: var( --surface ); stroke-width: 3px; } }
+@media ( prefers-reduced-motion: reduce ) { .pill.rate .rate-end.saved text { animation: none; } }
 .pill.rn text { font: italic 400 calc( 12px * var( --t, 1 ) ) var( --name ); fill: var( --ink2 ); stroke: var( --surface ); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 
 /* In the player, the graph sits right under the player's own bar, with no search or "connect to" over it
