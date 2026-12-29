@@ -67,34 +67,13 @@ function start( box ) {
 		return button;
 	};
 
-	let settled = false; // picked by name, or placed by the browser: the connection's guess comes too late
-	const locate = ( quietly ) => {
-		if ( !quietly ) {
-			settled = true;
-			say( mw.msg( 'pickipediacontent-scenes-looking' ) );
-		}
-		navigator.geolocation.getCurrentPosition( ( position ) => {
-			const first = nearest.byDistance( scenes, {
-				lat: position.coords.latitude, lon: position.coords.longitude
-			} )[ 0 ];
-			// Picked by name while the browser was looking: that stands.
-			if ( quietly && kept().by === 'name' ) {
-				return;
-			}
-			settled = true;
-			keep( { by: 'place', name: first.name } );
-			show( first.name );
-			say( mw.msg( 'pickipediacontent-scenes-miles', Math.round( first.miles ).toLocaleString() ) );
-		}, () => {
-			if ( !quietly ) {
-				say( mw.msg( 'pickipediacontent-scenes-no-place' ) );
-			}
-		}, { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 } );
-	};
-
 	const clock = nearest.placeOfClock( new Date().getFullYear() );
-	const choice = kept();
-	const known = scenes.some( ( scene ) => scene.name === choice.name );
+	let choice = kept();
+	let known = scenes.some( ( scene ) => scene.name === choice.name );
+	// Goes up when the reader presses something or the browser says where it is: an answer to what was asked
+	// before that comes too late, and is dropped.
+	let turn = 0;
+
 	// The names to pick from: the nearest few, and the one kept.
 	const names = document.createElement( 'span' );
 	names.className = 'pp-scene-near-names';
@@ -107,7 +86,7 @@ function start( box ) {
 		names.textContent = '';
 		few.forEach( ( scene ) => {
 			const button = pick( scene.name, () => {
-				settled = true;
+				turn++;
 				keep( { by: 'name', name: scene.name } );
 				show( scene.name );
 				say( '' );
@@ -116,6 +95,69 @@ function start( box ) {
 			names.appendChild( button );
 		} );
 	};
+
+	// The scene nearest the town the connection comes out in, after `first`, words of what came before.
+	// Where there's no telling, what is showing stands, and so does what was said.
+	const byConnection = ( first ) => {
+		const asked = turn;
+		fetch( '/where', { credentials: 'omit' } )
+			.then( ( answer ) => answer.ok ? answer.json() : {} )
+			.then( ( said ) => {
+				const place = nearest.placeOfConnection( said, clock );
+				if ( !place || turn !== asked ) {
+					return;
+				}
+				// Only a press of "near me" gets here with a scene kept: nearest is what was asked for, so it goes.
+				if ( known ) {
+					keep( {} );
+					choice = {};
+					known = false;
+				}
+				const near = nearest.byDistance( scenes, place );
+				row( near );
+				show( near[ 0 ].name );
+				say( first + mw.msg( 'pickipediacontent-scenes-connection', place.place ) + ' · ',
+					mw.msg( 'pickipediacontent-scenes-connection-title' ) );
+				// Their license asks for the link wherever what they say is shown.
+				const credit = document.createElement( 'a' );
+				credit.href = 'https://db-ip.com';
+				credit.textContent = 'DB-IP';
+				credit.title = 'IP Geolocation by DB-IP';
+				how.appendChild( credit );
+			} )
+			.catch( () => {} );
+	};
+
+	const locate = ( quietly ) => {
+		if ( !quietly ) {
+			turn++;
+			say( mw.msg( 'pickipediacontent-scenes-looking' ) );
+		}
+		const asked = turn;
+		navigator.geolocation.getCurrentPosition( ( position ) => {
+			// Something was pressed while the browser was looking: that stands.
+			if ( turn !== asked ) {
+				return;
+			}
+			turn++;
+			const first = nearest.byDistance( scenes, {
+				lat: position.coords.latitude, lon: position.coords.longitude
+			} )[ 0 ];
+			keep( { by: 'place', name: first.name } );
+			show( first.name );
+			say( mw.msg( 'pickipediacontent-scenes-miles', Math.round( first.miles ).toLocaleString() ) );
+		}, ( why ) => {
+			if ( quietly || turn !== asked ) {
+				return;
+			}
+			// Refused (1), or no way to know (2, 3: a desktop browser with no location service of its own).
+			const no = why.code === 1 ? mw.msg( 'pickipediacontent-scenes-refused' ) :
+				mw.msg( 'pickipediacontent-scenes-no-place' );
+			say( no );
+			byConnection( no + ' · ' );
+		}, { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 } );
+	};
+
 	const guess = nearest.byDistance( scenes, clock );
 	row( guess );
 	if ( navigator.geolocation && window.isSecureContext ) {
@@ -123,7 +165,7 @@ function start( box ) {
 			.title = mw.msg( 'pickipediacontent-scenes-near-title' );
 		if ( !( known && choice.by === 'name' ) && navigator.permissions && navigator.permissions.query ) {
 			navigator.permissions.query( { name: 'geolocation' } ).then( ( permission ) => {
-				if ( permission.state === 'granted' ) {
+				if ( permission.state === 'granted' && turn === 0 ) {
 					locate( true );
 				}
 			}, () => {} );
@@ -133,26 +175,7 @@ function start( box ) {
 	show( known ? choice.name : guess[ 0 ].name );
 	if ( !known ) {
 		say( mw.msg( 'pickipediacontent-scenes-clock' ), mw.msg( 'pickipediacontent-scenes-clock-title' ) );
-		fetch( '/where', { credentials: 'omit' } )
-			.then( ( answer ) => answer.ok ? answer.json() : {} )
-			.then( ( said ) => {
-				const place = nearest.placeOfConnection( said, clock );
-				if ( !place || settled ) {
-					return;
-				}
-				const near = nearest.byDistance( scenes, place );
-				row( near );
-				show( near[ 0 ].name );
-				say( mw.msg( 'pickipediacontent-scenes-connection', place.place ) + ' · ',
-					mw.msg( 'pickipediacontent-scenes-connection-title' ) );
-				// Their license asks for the link wherever what they say is shown.
-				const credit = document.createElement( 'a' );
-				credit.href = 'https://db-ip.com';
-				credit.textContent = 'DB-IP';
-				credit.title = 'IP Geolocation by DB-IP';
-				how.appendChild( credit );
-			} )
-			.catch( () => {} ); // no answer: the clock's guess stands
+		byConnection( '' );
 	}
 	box.classList.add( 'pp-scene-near--set' );
 }
