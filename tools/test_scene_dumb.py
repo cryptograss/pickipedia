@@ -793,6 +793,59 @@ def test_a_rooms_feed_goes_from_its_page_to_the_scene():
     assert (source["url"], source["feed"], source["kept"]) == (INN, PUB_FEED, 1)
 
 
+def pictured_wiki(picture="https://inn.example/up/dec-2026.webp", calendar=True):
+    """The Station Inn, whose month is a picture: Ruby's Elixir's case, 29 Dec 2026."""
+    wiki = inn_wiki()
+    if not calendar:
+        wiki["venues"]["The Station Inn"]["params"].pop("calendar")
+    source = """<proposed by="Magent">
+{{Calendar picture|venue=The Station Inn|image=Inn.webp|picture=%s|nights=
+{{Calendar night|date=2026-12-18|start=18:30|end=21:30|act=Sierra Hull|night=Blues Open Mic}}
+{{Calendar night|date=2026-12-18|start=22:00|end=02:00|act=Magic the Band}}
+{{Calendar night|date=2026-12-19|night=Closed}}
+{{Calendar night|date=the 20th|act=Nobody}}
+}}
+</proposed>""" % picture
+    wiki["pictures"] = {"Inn calendar, December 2026": {
+        "params": sd.template_calls(source, ["Calendar picture"])[0][1], "proposed": True,
+        "nights": [call[1] for call in sd.template_calls(source, ["Calendar night"])]}}
+    return wiki
+
+
+def test_a_room_whose_calendar_is_a_picture_is_read_from_the_page_that_wrote_it_out():
+    page = '<img src="http://inn.example/up/dec-2026.webp">'
+    empty = "https://inn.example/events"
+    data, log = sd.build_scene("Nashville", pictured_wiki(), FakeNet({empty: page}), D(2026, 12, 18), 14)
+    got = [(row["date"], row["start"], row["end"], row["title"], row["kind"], row["url"], row["known"]) for row in rows(data)]
+    link = "/wiki/Inn_calendar,_December_2026"
+    assert got == [("2026-12-18", "18:30", "21:30", "Sierra Hull (Blues Open Mic)", "open mic", link, ["Sierra Hull"]),
+                   ("2026-12-18", "22:00", "02:00", "Magic the Band", "show", link, []),
+                   ("2026-12-19", "", "", "Closed", "show", link, [])]
+    assert "Inn calendar, December 2026: 1 lines give no day or no act" in log
+    source = data["sources"][0]
+    assert (source["page"], source["reader"], source["found"], source["kept"], source["base"]) == \
+        ("The Station Inn", "picture", 3, 3, "https://pickipedia.xyz")
+    assert next(v for v in data["venues"] if v["page"] == "The Station Inn")["reader"] == "picture"
+    # A room with no calendar= of its own, one that lives on Instagram, is laid the same way.
+    bare, _ = sd.build_scene("Nashville", pictured_wiki(calendar=False), FakeNet({}), D(2026, 12, 18), 14)
+    assert nights(bare) == nights(data)
+
+
+def test_a_picture_gone_from_its_page_or_run_out_asks_for_the_next():
+    def said(page, today=D(2026, 12, 18), **more):
+        data, _ = sd.build_scene("Nashville", pictured_wiki(**more), FakeNet({INN: page}), today, 14)
+        return next(s["notes"] for s in data["sources"] if s["url"] == INN), len(data["events"])
+    there, gone = '<img src="/up/dec-2026.webp">', '<img src="/up/jan-2027.webp">'
+    asks = "the picture read on Inn calendar, December 2026 "
+    plain = said(there)[0]
+    assert asks not in plain                                         # nothing new to read, so no new words to wake anyone
+    assert said('{"src":"https:\\/\\/inn.example\\/up\\/dec-2026.webp"}')[0].count(asks) == 0
+    notes, count = said(gone)
+    assert notes.endswith(asks + "is gone from its page: read the new one") and count == 3      # its nights stay
+    assert said(there, D(2026, 12, 21))[0].endswith(asks + "has run out: read the next one")
+    assert asks not in said(gone, picture="")[0]                     # no address to look for
+
+
 def test_the_same_pages_and_calendars_give_the_same_bytes():
     one = sd.dump(sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0])
     two = sd.dump(sd.build_scene("Nashville", a_wiki(), a_net(), D(2026, 12, 18), 14)[0])

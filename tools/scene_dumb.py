@@ -23,6 +23,9 @@ What it reads, all of it on the wiki, so adding a room needs no pull request (as
                              the page's own script gets its nights from, where the page's words hold none:
                              the pattern is laid over what that address gives (read_fed).
   Category:Recurring events  {{Jam}} and {{Recurring event}}: a weekday and a time, laid on the days ahead.
+  Category:Calendar pictures {{Calendar picture}}: a schedule a room posts as a picture, with the picture on
+                             the page and a {{Calendar night}} for each act it names, written by an emergent
+                             or a person who read it. This tool reads the page, never the picture.
   Category:Festival editions and Category:Shows: what people wrote down themselves.
 
 What it does with a calendar address, in this order and no other (read_calendar):
@@ -634,6 +637,11 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
                 params.setdefault("type", "Jam")
             wiki["recurring"][title] = {"params": params, "proposed": page["proposed"]}
 
+    wiki["pictures"] = {title: {"params": page["params"], "proposed": page["proposed"],
+                                "nights": [call[1] for call in template_calls(page["source"], ["Calendar night"])]}
+                        for title, page in calls_of("Calendar pictures", ["Calendar picture"]).items()
+                        if page["template"]}
+
     wiki["festivals"] = {title: {"params": page["params"], "proposed": page["proposed"]}
                          for title, page in calls_of("Festivals", ["Festival"]).items() if page["template"]}
     wiki["editions"] = {title: {"params": page["params"]}
@@ -666,7 +674,7 @@ def survey(api_url=WIKI_API, rpc=ETH_RPC, now=None):
 
     # Which page a written name leads to: scenes as they are spelled on other pages, and rooms by name.
     spellings = set(wiki["scenes"]) | set(wiki["venues"])
-    for group in ("venues", "recurring", "festivals", "leads"):
+    for group in ("venues", "recurring", "festivals", "leads", "pictures"):
         for page in wiki[group].values():
             for key in ("scene", "venue"):
                 if page["params"].get(key):
@@ -2377,6 +2385,49 @@ def standing_days(weekday, recurrence, first, last):
     return sorted(set(days))
 
 
+def wiki_page(title):
+    """The address of a page of the wiki."""
+    return "https://pickipedia.xyz/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe="/:,'()!")
+
+
+def picture_nights(title, picture):
+    """
+    The nights of a {{Calendar picture}} page, as a calendar's entries, and how many of its lines say no day.
+
+    Some rooms post a month as one picture and nothing else (Ruby's Elixir, Dec 2026). An emergent or a person
+    reads it onto a page of the wiki, with the picture beside the words so anyone can check them (Justin,
+    #jams-and-events, 29 Dec 2026: "an emergent reads the picture and turns it into metadata, on a pickipedia
+    page, with the picture embedded, that a human or dumb can then read and/or verify"). Each {{Calendar night}}
+    is a date, the act, its hours, and what the room calls the night, if anything. Each entry links that page.
+    """
+    out, unread = [], 0
+    for night in picture["nights"]:
+        act, called = unlink(night.get("act", "")), unlink(night.get("night", ""))
+        try:
+            day = dt.date.fromisoformat(night.get("date", "").strip())
+        except ValueError:
+            unread += 1
+            continue
+        if not act and not called:
+            unread += 1
+            continue
+        begin, finish = [dt.time(*(int(part) for part in clock.split(":"))) if clock else None
+                         for clock in (parse_clock(night.get("start", "")), parse_clock(night.get("end", "")))]
+        start = dt.datetime.combine(day, begin or dt.time(0))
+        end = dt.datetime.combine(day, finish) if begin and finish else None
+        if end and end <= start:
+            end += dt.timedelta(days=1)
+        out.append(entry("%s (%s)" % (act, called) if act and called else act or called, start, begin is not None,
+                         end, url=wiki_page(title), artists=[act]))
+    return out, unread
+
+
+def picture_gone(address, page):
+    """Whether a picture's address is nowhere in a page's source. A site may write it whole, by its path, or in JSON."""
+    path = urllib.parse.urlparse(address).path
+    return len(path) > 1 and path not in html.unescape(page.text).replace("\\/", "/")
+
+
 def displaced(name, start, day, lines, room=""):
     """
     Whether a room's own calendar has something else on in a standing night's place. @return: (what it has on
@@ -2790,6 +2841,30 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
         log.append(no_clock)
 
     readers = {}
+    pictured = {}      # room: (title, the picture's address, its last night) of each picture of its calendar
+    for title in sorted(wiki.get("pictures") or {}) if zone else ():
+        picture = wiki["pictures"][title]
+        written = unlink(picture["params"].get("venue", ""))
+        room = leads_to.get(written, written)
+        room = room if room in venues else by_name.get(fold(room), "")
+        if not room:
+            continue
+        # The room's own words, read off a picture: they count as its own calendar's do.
+        entries, unread = picture_nights(title, picture)
+        if unread:
+            log.append("%s: %d lines give no day or no act" % (title, unread))
+        index = len(sources)
+        kept = take(entries, index, room, [])
+        sources.append({"page": room, "url": wiki_page(title), "feed": wiki_page(title), "reader": "picture", "read": "",
+                        "found": len(entries), "kept": kept, "notes": ""})
+        if entries:
+            readers[room] = "picture"
+            own_read.add(room)
+            own_lines.setdefault(room, []).extend(
+                (item["start"].date(), item["start"].strftime("%H:%M") if item["timed"] else "", item["title"])
+                for item in entries)
+            pictured.setdefault(room, []).append((title, picture["params"].get("picture", "").strip(),
+                                                  max(item["start"].date() for item in entries)))
     if zone:
         for name, address, own, rules, known_only in wanted_of(scene, wiki, venues, log):
             if not re.match(r"^https?://", address):
@@ -2802,15 +2877,26 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
                         known_only=known_only) if got["reader"] else 0
             if got["reader"] and not got["entries"] and not got["notes"]:
                 got["notes"].append("it was read, and lists nothing")
+            if own in pictured and got["read"] and not venues[own].get("feed"):
+                # A picture that has left the room's page, or run out, wants the next one read. Its nights stay:
+                # a room swaps December's for January's with December not over. These words are what wakes a
+                # reader (magenta's services/scene_calendars.py), where the calendar itself gives nothing.
+                title, picture_at, until = max(pictured[own], key=lambda one: (one[2], one[0]))
+                page = net.get(address)
+                if picture_at and page is not None and picture_gone(picture_at, page):
+                    got["notes"].append("the picture read on %s is gone from its page: read the new one" % title)
+                elif until < first:
+                    got["notes"].append("the picture read on %s has run out: read the next one" % title)
             sources.append({"page": name, "url": address, "feed": got["feed"], "reader": got["reader"],
                             "read": got["read"], "found": len(got["entries"]), "kept": kept,
                             "notes": "; ".join(got["notes"])})
             if own:
-                readers[own] = got["reader"]
+                readers[own] = got["reader"] if got["entries"] else readers.get(own) or got["reader"]
                 if got["reader"] and got["entries"]:
                     own_read.add(own)
-                    own_lines[own] = [(item["start"].date(), item["start"].strftime("%H:%M") if item["timed"] else "",
-                                       item["title"]) for item in got["entries"]]
+                    own_lines.setdefault(own, []).extend(
+                        (item["start"].date(), item["start"].strftime("%H:%M") if item["timed"] else "", item["title"])
+                        for item in got["entries"])
             for strange in venues.get(own, {}).get("strange_rules", []) if own else []:
                 log.append("%s: a calendar rule not understood: %s" % (own, strange))
         for strange in wiki["scenes"][scene].get("strange_rules", []):

@@ -691,7 +691,7 @@ end
 local READERS = { dostuff = 'a listing\'s feed', tribe = 'its own events feed', ical = 'its calendar file',
 	squarespace = 'its own site\'s feed', jsonld = 'its page\'s markup', rhp = 'its own show list',
 	carbonhouse = 'its site\'s event list', tunehatch = 'its TuneHatch calendar', shotgun = 'its Shotgun listing',
-	pattern = 'its page, by the pattern its wiki page carries' }
+	pattern = 'its page, by the pattern its wiki page carries', picture = 'a picture of it, written out on a page here' }
 
 local function rooms( file )
 	if #file.venues == 0 then return '' end
