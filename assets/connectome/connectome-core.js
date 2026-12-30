@@ -3615,10 +3615,71 @@ export function orbitAt( p, rx, ry ) {
 }
 
 /** What a walk comes to: how many songs, how many of them reached by following someone, and since when. A warp is
- *  the rabbit sent where nothing connects (walkScene): nobody on the song before led there. */
+ *  the rabbit sent where nothing connects (walkScene): nobody on the song before led there. Nor did somebody who is not
+ *  on it (stepJoins), where the steps say how they join. */
 export function walkSum( steps ) {
 	const at = steps.map( ( s ) => s.at ).filter( ( t ) => t !== null );
-	return { songs: steps.length, followed: steps.filter( ( s ) => s.viaName && s.why !== 'warp' ).length, since: at.length ? Math.min( ...at ) : null };
+	return { songs: steps.length, followed: steps.filter( ( s ) => s.why !== 'warp' && ( s.join ? s.join.by !== undefined && s.join.to === undefined : !!s.viaName ) ).length,
+		since: at.length ? Math.min( ...at ) : null };
+}
+
+/**
+ * How each step of a walk joins the one before it, as `join` on the step (Justin, #connectome, 30 Dec 2026, 05:12Z, of a
+ * song asked for next: "based on this graph, you'd think I'm on the song "Roll Another Fatty", but I'm not. I expected the
+ * graph to show the shortest/highest-priority path from there to August (which I imagine is Sierra Hull to one of the
+ * people on August with whom she has played?)"). The walk says whom a listener followed, or that they asked for the song
+ * next; whoever's graph they pressed play on was written down as followed, on the song before or not.
+ *
+ * - { by }: somebody on both songs: the one followed, where they are; else, of those on both, the one on the least music
+ *   here, who says the most about the two.
+ * - { by, to, tie }: nobody is on both. `by`, on the song before, has played with `to`, on this one: the one followed
+ *   where they are either, else the pair whose best music together comes first (loudness).
+ * - {}: nobody on both, and no two of them have played together that the sources here know.
+ * - null: nothing to hold the walk's word against, or nothing to hold it to: nobody is known on one of the two; the one
+ *   followed isn't known here; or it is said to be a warp, or the next of a record or a night, which need nobody.
+ *
+ * A quest's and a trail's picker were found on both songs as they were played, by what the player knows of who is on
+ * them, and are taken at their word.
+ *
+ * pieceOf( step ): the piece of music a step is in, for who is on it, where the walk has no cut of it (a tape's night).
+ */
+export function stepJoins( G, steps, pieceOf = ( st ) => st.piece ) {
+	const on = ( st ) => {
+		if ( st.cut ) {
+			return castOf( G, st );
+		}
+		const pc = pieceOf( st );
+		return pc !== undefined && G.pieces[ pc ] ? G.pieces[ pc ].cast : [];
+	};
+	return steps.map( ( st, i ) => Object.assign( {}, st, { join: i ? joinOf( G, on( steps[ i - 1 ] ), on( st ), st ) : null } ) );
+}
+
+const JOINED_OTHERWISE = [ 'warp', 'record', 'show' ], TAKEN_AT_WORD = [ 'quest', 'trail' ];
+function joinOf( G, A, B, st ) {
+	const said = st.via !== null && st.via !== undefined ? st.via : null;
+	if ( JOINED_OTHERWISE.includes( st.why ) || ( st.viaName && said === null ) || !A.length || !B.length ) {
+		return null;
+	}
+	if ( said !== null && ( TAKEN_AT_WORD.includes( st.why ) || ( A.includes( said ) && B.includes( said ) ) ) ) {
+		return { by: said };
+	}
+	const both = A.filter( ( p ) => B.includes( p ) );
+	if ( both.length ) {
+		return { by: both.sort( ( x, y ) => ( G.on[ x ].length - G.on[ y ].length ) || ( x - y ) )[ 0 ] };
+	}
+	let best = null;
+	for ( const by of A ) {
+		for ( const to of B ) {
+			const tie = G.adj[ by ].get( to );
+			if ( tie && tie.played ) {
+				const loud = loudness( tie ) + ( by === said || to === said ? 1e10 : 0 );
+				if ( !best || loud > best.loud ) {
+					best = { by, to, tie, loud };
+				}
+			}
+		}
+	}
+	return best ? { by: best.by, to: best.to, tie: best.tie } : {};
 }
 
 /**

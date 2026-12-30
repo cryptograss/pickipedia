@@ -3701,3 +3701,44 @@ test( 'what goes round goes in front over the top, unhurried, and behind along t
 	const front = Array.from( { length: 1000 }, ( x, i ) => at( i / 1000 ) ).filter( ( q ) => q.front > 0.5 ).length;
 	assert.ok( front > 600, 'in front for ' + front / 10 + '% of the way round' );
 } );
+
+test( 'how each song of a walk joins the one before it: by somebody on both, by two who have played together, or by nobody (Justin, 30 Dec 2026)', () => {
+	// "you'd think I'm on the song "Roll Another Fatty", but I'm not. I expected the graph to show the shortest/highest-priority path from there to August"
+	const JMH = 0, KT = 1, BUSY = 2, HC = 3, MC = 4, LONE = 5, SH = 6;
+	const cut = ( song, ...ids ) => ( { song, on: [], artist: ids[ 0 ], pickers: ids.map( ( i ) => [ i, 'x', 'x' ] ) } );
+	const g = K.build( { people: [ 'Justin Myles Holmes', 'Kyle Tuttle', 'Busy', 'Harry Clark', 'Michael Cleveland', 'Alone', 'Sierra Hull' ].map( ( n ) => [ n, 1, '' ] ),
+		music: [ [ 'lma:a', 'show', 'A', '2025-01-01', 'A', 2, 'x' ], [ 'lma:b', 'show', 'B', '2025-01-02', 'B', 2, 'x' ], [ 'discogs:9', 'record', 'C', '2024', 'C', 0, 'x' ], [ 'lma:d', 'show', 'D', '2025-01-03', 'D', 2, 'x' ] ],
+		cast: [ [], [], [], [] ],
+		ties: [ [ KT, SH, [ [ 0, 2, 1, [] ], [ 1, 2, 1, [] ] ] ], [ SH, HC, [ [ 2, 3, 1, [ 'S' ] ] ] ], [ KT, MC, [ [ 1, 2, 1, [] ] ] ],
+			[ SH, BUSY, [ [ 0, 2, 1, [] ], [ 1, 2, 1, [] ], [ 2, 1, 0.1, [] ] ] ], [ JMH, LONE, [ [ 2, 1, 0.1, [] ] ] ], [ BUSY, LONE, [ [ 3, 2, 1, [] ] ] ] ],
+		songcast: { august: cut( 'August', JMH, KT, HC ), fatty: cut( 'Roll Another Fatty', SH, BUSY ), regret: cut( 'Love and Regret', SH, BUSY ),
+			grapes: cut( '16 Grapes on the Vine', MC ), lone: cut( 'Lone', LONE ), empty: cut( 'Empty' ) } } );
+	const join = ( from, to, via, why ) => K.stepJoins( g, K.walkSteps( g, [ { cid: from }, { cid: to, via: via && { name: via }, why } ] ) )[ 1 ].join;
+	const plain = ( j ) => j && ( j.tie ? [ j.by, j.to ] : j.by === undefined ? 'nobody' : j.by );
+	assert.equal( K.stepJoins( g, K.walkSteps( g, [ { cid: 'fatty' } ] ) )[ 0 ].join, null );                  // the first song joins nothing
+	// his own walk: written down as followed, and he is on August alone. Sierra Hull has played with Kyle Tuttle the most
+	assert.deepEqual( plain( join( 'fatty', 'august', 'Justin Myles Holmes' ) ), [ SH, KT ] );
+	assert.deepEqual( plain( join( 'fatty', 'august', '', 'next' ) ), [ SH, KT ] );
+	assert.equal( join( 'fatty', 'august', '', 'next' ).tie, g.adj[ SH ].get( KT ) );
+	assert.deepEqual( plain( join( 'fatty', 'august', 'Harry Clark' ) ), [ SH, HC ] );                          // whom the listener followed, where they join
+	assert.deepEqual( plain( join( 'august', 'grapes', 'Michael Cleveland', 'chase' ) ), [ KT, MC ] );
+	// somebody on both: the one followed; else the one who has the least music here
+	assert.equal( plain( join( 'fatty', 'regret', 'Busy' ) ), BUSY );
+	assert.equal( plain( join( 'fatty', 'regret', '', 'next' ) ), SH );
+	// a record shared and never a track is not playing together: nobody joins them
+	assert.equal( plain( join( 'august', 'lone', 'Alone', 'chase' ) ), 'nobody' );
+	// nothing to hold the walk's word to, or against
+	for ( const why of [ 'warp', 'record', 'show' ] ) {
+		assert.equal( join( 'fatty', 'august', 'Kyle Tuttle', why ), null );
+	}
+	assert.equal( join( 'fatty', 'august', 'Not Known Here' ), null );
+	assert.equal( join( 'fatty', 'empty', 'Sierra Hull' ), null );
+	assert.equal( join( 'nowhere', 'august', 'Sierra Hull' ), null );
+	assert.equal( plain( join( 'fatty', 'august', 'Sierra Hull', 'quest' ) ), SH );                            // found as it was played, by what the player knows
+	// a tape's night says who is on it, where there is no cut
+	const tape = K.stepJoins( g, K.walkSteps( g, [ { cid: 'fatty' }, { cid: 'archive.org/z/1' } ] ), ( st ) => ( st.cid === 'archive.org/z/1' ? g.whole[ 0 ] : undefined ) )[ 1 ].join;
+	assert.deepEqual( tape, { by: SH } );
+	// and the walk's count: followed is somebody on both songs, not a pair who join them, nor nobody
+	const all = K.stepJoins( g, K.walkSteps( g, [ { cid: 'regret', at: 5 }, { cid: 'fatty', via: { name: 'Sierra Hull' }, at: 6 }, { cid: 'august', via: { name: 'Justin Myles Holmes' }, at: 7 }, { cid: 'lone', via: { name: 'Alone' }, at: 8 } ] ) );
+	assert.deepEqual( K.walkSum( all ), { songs: 4, followed: 1, since: 5 } );
+} );
