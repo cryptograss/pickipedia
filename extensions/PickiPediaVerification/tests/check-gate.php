@@ -311,6 +311,9 @@ namespace {
 			&& gate( null, "Deep search reads the wiki, the graphs and the record at once." ) !== null );
 	check( 'and marked, accepted',
 		gate( null, "{{Bot_proposes|Deep search reads the wiki, the graphs and the record at once.|by=Re}}" ) === null );
+	check( 'Calendar is a namespace, and not a gated one: the picture is there to check its lines against',
+		strpos( $settings, '$wgExtraNamespaces[NS_CALENDAR] = "Calendar";' ) !== false
+			&& isset( $gated[1] ) && strpos( $gated[1], 'NS_CALENDAR' ) === false, $gated[0] ?? 'no line' );
 	check( 'a pattern that is not a pattern matches nothing, and says nothing',
 		!\MediaWiki\Extension\PickiPediaVerification\Hooks::isExemptTitle( 'VersionControl:PRs/x/1', [ 'not a regex' ] ) );
 

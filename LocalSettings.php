@@ -151,6 +151,24 @@ $wgExtraNamespaces[NS_BACON] = "Bacon";
 $wgExtraNamespaces[NS_BACON_TALK] = "Bacon_talk";
 $wgNamespaceRobotPolicies[NS_BACON] = 'noindex,follow';
 
+# The Calendar namespace: a room's schedule written out from a picture of it,
+# one page a picture (Justin, #jams-and-events, 29 Dec 2026). Named for the
+# room and what the picture covers, the year first, so a room's months sort:
+# Calendar:Ruby's Elixir/2026-12. Each page is {{Calendar picture}}, the
+# picture beside a line an act, and the Scene Dumb (tools/scene_dumb.py) reads
+# it as the room's own calendar.
+#
+# Not in $wgPickiPediaVerificationNamespaces below, on purpose: the picture is
+# on the page to check the lines against, and a page a room a month would
+# otherwise fill the verify queue. pickipedia-mcp exempts it too
+# (verification.ts). Out of the wiki's own search unless asked for; an act's
+# "What links here" and the scene's page lead to it.
+define( "NS_CALENDAR", 3020 );
+define( "NS_CALENDAR_TALK", 3021 );
+$wgExtraNamespaces[NS_CALENDAR] = "Calendar";
+$wgExtraNamespaces[NS_CALENDAR_TALK] = "Calendar_talk";
+$wgNamespacesWithSubpages[NS_CALENDAR] = true;
+
 # Make Cryptograss namespace searchable by default
 $wgNamespacesToBeSearchedDefault[NS_CRYPTOGRASS] = true;
 $wgNamespacesToBeSearchedDefault[NS_BLUERAILROAD] = true;
