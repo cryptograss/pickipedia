@@ -2379,12 +2379,28 @@ test( 'the bands among those tied to both ends of a hop: by a fork\'s rule, the 
 	const none = FORKBAND( [] );
 	assert.deepEqual( K.hopBands( none, 0, 1, K.mutuals( none, 0, 1 ) ), [] );
 	assert.deepEqual( K.hopBands( all, 0, 1, [] ), [] );
-	// two bands on one hop, and nobody in both: Bass is on both pages, and stands with the band more of whom are here
+	// two bands on one hop, and nobody in two: P3 is on both pages, and is lent by the band more of whom are here to the
+	// one that is no band of three without them
 	const night = [ 0, 1, 2, 3, 4, 5, 6, 7 ], ties = night.flatMap( ( i ) => night.filter( ( j ) => j > i ).map( ( j ) => [ i, j, [ [ 0, 2, 1, [] ], [ 1, 2, 1, [] ] ] ] ) );
 	const two = K.build( { v: 1, built: '', month: '', featured: [], people: night.map( ( i ) => [ 'P' + i, 0, '' ] ), ties, songs: {}, plays: {}, cast: [ night.map( ( p ) => [ p, '' ] ), night.map( ( p ) => [ p, '' ] ) ],
 		music: [ [ 'lma:a', 'show', 'Band A', '2025-01-01', 'A', 2, '', '' ], [ 'lma:b', 'show', 'Band B', '2025-02-01', 'B', 2, '', '' ] ],
 		bands: [ [ 'Band A', '', -1, '', [], [ 2, 3, 4 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ], [ 'Band B', '', -1, '', [], [ 3, 5, 6, 7 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ] ] } );
-	assert.deepEqual( K.hopBands( two, 0, 1, K.mutuals( two, 0, 1 ) ).map( ( x ) => [ x.band.name, x.members.map( ( m ) => m.id ).sort() ] ), [ [ 'Band B', [ 3, 5, 6, 7 ] ] ] );      // A's other two are no band of three
+	assert.deepEqual( K.hopBands( two, 0, 1, K.mutuals( two, 0, 1 ), { lend: true } ).map( ( x ) => [ x.band.name, x.members.map( ( m ) => m.id ).sort() ] ), [ [ 'Band B', [ 5, 6, 7 ] ], [ 'Band A', [ 2, 3, 4 ] ] ] );
+	assert.deepEqual( K.hopBands( two, 0, 1, K.mutuals( two, 0, 1 ) ).map( ( x ) => [ x.band.name, x.members.length ] ), [ [ 'Band B', 4 ] ] );      // and not unless it is asked
+	// (Justin, #connectome, 29 Dec 2026, 20:53Z, of Jason Carter to Ronnie McCoury: the Del McCoury Band and the Travelin'
+	// McCourys.) Not lent where the first is no band without them, nor to a band with nobody of its own here
+	const lend = ( A, B ) => { const g = K.build( { v: 1, built: '', month: '', featured: [], people: night.map( ( i ) => [ 'P' + i, 0, '' ] ), ties, songs: {}, plays: {}, cast: [ night.map( ( p ) => [ p, '' ] ), night.map( ( p ) => [ p, '' ] ) ],
+		music: [ [ 'lma:a', 'show', 'Band A', '2025-01-01', 'A', 2, '', '' ], [ 'lma:b', 'show', 'Band B', '2025-02-01', 'B', 2, '', '' ] ],
+		bands: [ [ 'Band A', '', -1, '', [], A.map( ( p ) => [ p, '', '', '' ] ), [], [] ], [ 'Band B', '', -1, '', [], B.map( ( p ) => [ p, '', '', '' ] ), [], [] ] ] } );
+		return [ K.hopBands( g, 0, 1, K.mutuals( g, 0, 1 ), { lend: true } ).map( ( x ) => [ x.band.name, x.members.map( ( m ) => m.id ).sort() ] ), g ]; };
+	assert.deepEqual( lend( [ 2, 3, 4 ], [ 3, 5, 6 ] )[ 0 ].length, 1 );
+	assert.deepEqual( lend( [ 3, 5, 6 ], [ 3, 5, 6, 7 ] )[ 0 ], [ [ 'Band B', [ 3, 5, 6, 7 ] ] ] );
+	const [ shared, g ] = lend( [ 0, 1, 2, 3, 4 ], [ 0, 1, 2, 3, 5 ] );      // both ends in both, two of three shared: each band has its own and one of them
+	assert.deepEqual( shared.map( ( [ , ids ] ) => ids.length ), [ 2, 2 ] );
+	// and a pair's forks are those bands, before the biggest group takes some of each and is neither
+	const near = K.mutuals( g, 0, 1 ), forks = ( more ) => K.trunks( g, near, more ).groups.map( ( x ) => ( K.forkBand( g, x, x.members.map( ( m ) => m.id ), [ 0, 1 ] ) || { band: { name: '' } } ).band.name );
+	assert.deepEqual( forks( {} ).filter( Boolean ), [] );
+	assert.deepEqual( forks( { crews: K.hopBands( g, 0, 1, near, { lend: true } ), ends: [ 0, 1 ] } ).slice( 0, 2 ).sort(), [ 'Band A', 'Band B' ] );
 	const three = K.build( Object.assign( {}, { v: 1, built: '', month: '', featured: [], people: night.map( ( i ) => [ 'P' + i, 0, '' ] ), ties, songs: {}, plays: {}, cast: [ night.map( ( p ) => [ p, '' ] ), night.map( ( p ) => [ p, '' ] ) ],
 		music: [ [ 'lma:a', 'show', 'Band A', '2025-01-01', 'A', 2, '', '' ], [ 'lma:b', 'show', 'Band B', '2025-02-01', 'B', 2, '', '' ] ],
 		bands: [ [ 'Band A', '', -1, '', [], [ 0, 2, 4 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ], [ 'Band B', '', -1, '', [], [ 3, 5, 6, 7 ].map( ( p ) => [ p, '', '', '' ] ), [], [] ] ] } ) );
