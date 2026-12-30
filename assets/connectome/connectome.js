@@ -4223,6 +4223,18 @@ function nightByKey( key ) {
 	return nightPieces.by.get( key );
 }
 
+/** The walk's steps, each with how it joins the one before it (K.stepJoins): who is on both, or which two of theirs have
+ *  played together. A tape's song goes by its night, whichever tape of it is on. */
+const joined = ( hops ) => K.stepJoins( G, K.walkSteps( G, hops ), ( st ) => {
+	const at = st.cid === walkNow.cid && walkNow.night ? nightByKey( walkNow.night ) : undefined;
+	return at === undefined ? pathPiece( st ) : at;
+} );
+/** Two who have played together, between a song and the next: who is on which, and where they did, in a sentence each. */
+function joinSays( join, before, after ) {
+	return [ first( join.by ) + ' is on ' + before + ', ' + first( join.to ) + ' on ' + after,
+		'together: ' + leads( join.tie ).long + ( join.tie.ev.length > 1 ? ' · ' + K.together( join.tie ) : '' ) ];
+}
+
 /** What the walk is and what is ahead of it, as a path is drawn from: while a song changes, as it was, with the song
  *  gone to coming up; once it has, with that song as the stand before the walk has written it. */
 function pathWalk() {
@@ -4281,7 +4293,7 @@ function pathOver( sc, v ) {
 	const is = ( st ) => ( cidMid !== undefined ? st.cid === cidMid :
 		pathId( st.cid ) === nightKey || ( st.cid === walkNow.cid && walkNow.night === nightKey ) || st.piece === v.m );
 	const w = pathWalk();
-	const steps = K.walkSteps( G, w.hops.concat( w.ahead ) );
+	const steps = joined( w.hops.concat( w.ahead ) );
 	const p = K.pathThrough( steps, w.hops.length, w.at, is );
 	// The song that was ahead comes into the middle from where it stood, and the one left goes out from the middle.
 	const mid = live.node.get( anchor );
@@ -4374,7 +4386,17 @@ function pathOver( sc, v ) {
 		return best;
 	};
 	// One end of the path: the song `st`, on the side `how` (behind, ahead), reached by `via` (an id, or null) for `why`.
-	const end = ( st, how, via, why, sub, lean ) => {
+	// `join`: how the two songs join (K.stepJoins). By two who have played together, the band goes by the one of them on the
+	// song in the middle, and the other, who is on the song at the end of it, is said there: it had gone by whoever was
+	// followed, on that song or not (Justin, #connectome, 30 Dec 2026, 05:12Z).
+	const end = ( st, how, via, why, sub, lean, join, says ) => {
+		if ( join ) {
+			const two = join.to !== undefined, here = how === 'behind' && !( p.walked && st === p.ahead ) ? join.to : join.by;
+			via = two ? here : ( join.by !== undefined ? join.by : null );
+			if ( two ) {
+				sub = cut( sub + ' · ' + first( here === join.to ? join.by : join.to ), FONT.sub, W < 560 ? 130 : 200 );
+			}
+		}
 		const V = via !== null && via !== undefined ? sc.nodes.get( 'p' + via ) : null;
 		const viaAt = V && V !== A && V.kind !== 'dot' ? V : null;
 		const label = cut( K.tapeTitle( st.song ) || st.song, FONT.piece, W < 560 ? 104 : 150 );   // a phone has less room for a name
@@ -4388,7 +4410,7 @@ function pathOver( sc, v ) {
 		boxes.push( { x: at.x, y: at.y, hw: 22, hh: 22 }, { x: at.x, y: at.y + 41, hw: lw / 2 + 4, hh: 20 } );
 		const key = 'path~' + pathId( st.cid ), piece = pathPiece( st );
 		const up = how === 'ahead' && st.own && w.rise;              // a quest's or a chase's: coming up as the song ends
-		const common = { x: at.x, y: at.y, kind: 'named', label, path: how, o: 1, delay: 0, cid: st.cid, is: 'path:' + pathId( st.cid ),
+		const common = { x: at.x, y: at.y, kind: 'named', label, path: how, o: 1, delay: 0, cid: st.cid, is: 'path:' + pathId( st.cid ), says,
 			...( up ? { rise: { from: 0.74, len: 0.26 } } : {} ) };
 		sc.nodes.set( key, piece !== undefined && M( piece ) ? Object.assign( { piece, stands: 'piece', below: true, sub, gemsOff: true }, common ) :
 			Object.assign( { stands: 'loose', anchor: 'middle', sub: '', note: sub }, common ) );
@@ -4408,11 +4430,18 @@ function pathOver( sc, v ) {
 		}
 	};
 	sc.pathHits = 0;
+	// what the join of a step says, where it is by two and not one: who is on which song, and where they played together
+	const saysOf = ( st ) => {
+		const before = st.join && st.join.to !== undefined ? steps[ st.i - 1 ] : null;
+		return before ? joinSays( st.join, K.tapeTitle( before.song ) || before.song, K.tapeTitle( st.song ) || st.song ) : null;
+	};
+	// followed there, the walk says, by somebody who is not on the song before: nothing joins the two (K.stepJoins)
+	const whyOf = ( st ) => ( st.viaName && st.join && st.join.by === undefined ? 'warp' : st.why );
 	if ( p.behind && !is( p.behind ) ) {
-		end( p.behind, 'behind', p.into.via, p.into.why, 'before this', Math.PI * 0.82 );
+		end( p.behind, 'behind', p.into.via, whyOf( p.into ), 'before this', Math.PI * 0.82, p.into.join, saysOf( p.into ) );
 	}
 	if ( p.ahead ) {
-		end( p.ahead, p.walked ? 'behind' : 'ahead', p.ahead.via, p.ahead.why, p.walked ? 'after this' : 'up next', Math.PI * 0.18 );
+		end( p.ahead, p.walked ? 'behind' : 'ahead', p.ahead.via, whyOf( p.ahead ), p.walked ? 'after this' : 'up next', Math.PI * 0.18, p.ahead.join, saysOf( p.ahead ) );
 	}
 	if ( p.behind && !is( p.behind ) ) {
 		trailBack( sc, { steps, p, is, boxes, settle, W, H, A } );
@@ -4523,7 +4552,18 @@ const WALK = { R: 15, side: 78, bend: 58, top: 92, pitch: 186, reach: 54 };
 // show: the next song of a night played whole, whoever is on it (Justin, #connectome, 15 Dec 2026, 23:12Z: a show's graph
 // needs a play button)
 const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', show: 'next that night',
-	road: 'down the road', warp: 'warped to' };
+	road: 'down the road', warp: 'warped to', after: 'lined up' };
+// The next of a night or a record, after something else came between (Justin, #connectome, 30 Dec 2026, 05:03Z: a song
+// asked for next plays before the rest of the show): it goes back to it.
+const BACK = { record: 'back to the record', show: 'back to the show' };
+/** Whether two steps are of one night, or of one record: true where nothing here says. */
+function oneWhole( why, a, b ) {
+	if ( why === 'show' ) {
+		const x = pathPiece( a ), y = pathPiece( b );
+		return pathId( a.cid ) === pathId( b.cid ) || ( x !== undefined && x === y );
+	}
+	return !a.cut || !b.cut || ( a.cut.on || [] ).some( ( m ) => ( b.cut.on || [] ).includes( m ) );
+}
 function whyWord( why ) {
 	return ( !MINI && why && WORDS[ why ] ) || '';
 }
@@ -4590,6 +4630,11 @@ function ensembleOf( st, W ) {
 	return { band, labels, ws, rows };
 }
 
+/** A name's last word, for a tight spot: "Hull"; past a "Jr." or a "III". */
+function surname( name ) {
+	return name.trim().replace( /,?\s+(jr|sr|ii|iii|iv)\.?$/i, '' ).split( /\s+/ ).pop();
+}
+
 function walkScene() {
 	const sc = newScene();
 	const hops = ( walkHops || storedWalk() ).filter( ( hp ) => hp && hp.cid );
@@ -4600,7 +4645,7 @@ function walkScene() {
 	const rise = going ? riseNow() : ( walkGoing ? null : riseNow() );
 	const aheadNow = ( going ? [ going.to ] : walkAhead ).filter( ( a ) => !a.own || rise );
 	// The walk and what is queued after it, as one line of songs, so a song queued that the walk has heard is "again"
-	const all = K.walkSteps( G, hops.concat( aheadNow ) );
+	const all = joined( hops.concat( aheadNow ) );
 	const steps = all.slice( 0, hops.length );
 	const sum = K.walkSum( steps );
 	// Where the walk stands (magent, 16 Nov: `at` rides the walk word beside `night`): the step you are on, not
@@ -4624,9 +4669,11 @@ function walkScene() {
 		// in a narrow one too while the next song is coming up: where you are, and where you are going
 		const on = nextUp && ( few > 2 || ( nextUp.own && rise ) ) ? 1 : 0;
 		const shown = MINI ? line.slice( Math.max( 0, standing + 1 + on - few ), standing + 1 + on ) : line;
+		// two names between songs (K.stepJoins) want more of the row than one does
+		const pairs = !MINI && shown.some( ( st ) => st.join && st.join.to !== undefined ), roomy = W >= 700 ? ( pairs ? 300 : 200 ) : ( pairs ? 240 : 150 );
 		let lay = MINI ? K.snake( { W, n: shown.length, room: 70, side: R + 4, top: shown.length > 2 ? 64 : Math.max( 34, Math.round( ( H - 80 ) / 2 ) + R ),
 			pitch: 0, most: Math.max( 1, shown.length ) } ) :
-			K.snake( { W, n: shown.length, room: W >= 700 ? 200 : 150, side: WALK.side, top: WALK.top, pitch: WALK.pitch } );
+			K.snake( { W, n: shown.length, room: roomy, side: WALK.side, top: WALK.top, pitch: WALK.pitch } );
 		if ( lay.cols < 2 && !MINI ) {                               // no room for two to a row: one column, names beside
 			lay = K.snake( { W, n: shown.length, room: W, side: Math.min( 120, Math.max( 86, W * 0.16 ) ), top: 30, pitch: 76 } );
 		}
@@ -4700,31 +4747,70 @@ function walkScene() {
 			// A warp is no connection: nothing playable joins the two, the reader sent the rabbit across (Justin, #connectome,
 			// 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole"). Its line is dashed and faint, and
 			// says so first: "warped to Sharon Gilchrist" (15 Dec 2026, 23:12Z: "Can I see what it looks like?").
-			const warp = st.why === 'warp';
+			// So does one the walk says followed somebody who is not on the song before, and nobody there has played with
+			// anybody here (K.stepJoins).
+			const j = st.join, two = !!j && j.to !== undefined, none = !!j && j.by === undefined;
+			const warp = st.why === 'warp' || ( none && !!st.viaName );
+			const via = j && !none ? j.by : ( none && !warp ? null : st.via );
+			const name = via !== null ? first( via ) : st.viaName;
 			// ahead of you, the way is dashed: where you're going, not where you've been; a warp to come, dotted, as one gone
-			sc.lines.set( 'wl' + st.i, { a: 'w' + prev.i, b: 'w' + st.i, stands: 'thread', who: st.via !== null ? [ st.via ] : [],
-				w: st.viaName && !warp ? ( fore ? 2 : 2.6 ) : 1.4, o: st.viaName && !warp ? ( fore ? 0.8 : 0.95 ) : 0.5, quiet: !st.viaName || warp, warp,
-				ahead: fore, behind: !fore, emph: now, delay: 60 + i * 20, step: st.i, id: st.via,
+			sc.lines.set( 'wl' + st.i, { a: 'w' + prev.i, b: 'w' + st.i, stands: 'thread', who: two ? [ j.by, j.to ] : ( via !== null ? [ via ] : [] ),
+				w: name && !warp ? ( fore ? 2 : 2.6 ) : 1.4, o: name && !warp ? ( fore ? 0.8 : 0.95 ) : 0.5, quiet: !name || warp, warp,
+				ahead: fore, behind: !fore, emph: now, delay: 60 + i * 20, step: st.i, id: via, ...( two ? { join: j } : {} ), followed: st.via !== null && st.via === via,
 				...( fore && st.own && rise ? { rise: { from: 0, len: 0.72 } } : {} ),
-				label: st.via !== null ? first( st.via ) : st.viaName, bend: turn ? { x: a.dir * WALK.bend, y: 0 } : null } );
-			const word = whyWord( st.why );
-			const name = st.via !== null ? first( st.via ) : st.viaName;
-			if ( name || word ) {
-				const said = name ? ( warp && word ? word + ' ' + name : name + ( word ? ' · ' + word : '' ) ) : word;
-				const label = cut( said, FONT.tag, ( turn ? 170 : ( snaking ? lay.S - 2 * R + 6 : Math.max( 60, W - p.x - 60 ) ) ) - 28 );
+				label: name, bend: turn ? { x: a.dir * WALK.bend, y: 0 } : null } );
+			const word = warp ? whyWord( 'warp' ) : ( BACK[ st.why ] && whyWord( st.why ) && !oneWhole( st.why, prev, st ) ? BACK[ st.why ] : whyWord( st.why ) );
+			// what every tag on the way there has in common
+			const tag = { tag: true, y: Math.round( p.y ), extra: '', ahead: fore, o: fore ? 0.9 : 1, delay: 80 + i * 20,
+				...( fore && st.own && rise ? { rise: { from: 0.3, len: 0.3 } } : {} ) };
+			const person = ( id, more ) => Object.assign( { id, who: [ id ], stands: 'picker', step: st.i, is: 'p' + id, lit: first( id ) === walkChasing,
+				followed: st.via === id }, tag, more );
+			// By two who have played together: one on the song before, one on this, and where they did between them (Justin,
+			// #connectome, 30 Dec 2026, 05:12Z: "I expected the graph to show the shortest/highest-priority path"). Where a
+			// row has the room; else the two on one tag.
+			const between = lay.S - 2 * R - 16;
+			if ( two && snaking && !turn && !MINI && between >= 190 ) {
+				const gap = 24, most = between - gap;
+				const natural = [ j.by, j.to ].map( ( id ) => 28 + wide( first( id ), FONT.tag ) );
+				const [ wa, wb ] = natural[ 0 ] + natural[ 1 ] <= most ? natural :
+					( natural[ 0 ] <= most / 2 ? [ natural[ 0 ], most - natural[ 0 ] ] : ( natural[ 1 ] <= most / 2 ? [ most - natural[ 1 ], natural[ 1 ] ] : [ most / 2, most / 2 ] ) );
+				const x0 = ( a.x + p.x ) / 2 - p.dir * ( wa + gap + wb ) / 2, bead = x0 + p.dir * ( wa + gap / 2 );
+				[ [ j.by, wa, x0 + p.dir * wa / 2 ], [ j.to, wb, x0 + p.dir * ( wa + gap + wb / 2 ) ] ].forEach( ( [ id, w, x ], k ) => {
+					sc.pills.set( 'wv' + st.i + ( k ? 'b' : '' ), person( id, { x: Math.round( x ), w, label: cut( first( id ), FONT.tag, w - 28 ), join: j } ) );
+				} );
+				const e = K.asRecord( G, j.tie.ev[ 0 ] ), shown2 = [ word, K.naming( G, e ).short ].filter( Boolean ).join( ' · ' );
+				sc.nodes.set( 'wj' + st.i, { piece: K.pieceFor( G, e ), e, u: j.by, v: j.to, stands: 'piece', is: 'wj' + st.i, kind: 'dot', who: [ j.by, j.to ], r: 5, x: bead, y: p.y,
+					o: tag.o, delay: tag.delay, ...( tag.rise ? { rise: tag.rise } : {} ) } );
+				// the row's own width is its limit, not a name's (cut), less the roads by the songs at its ends;
+				// and as near over the bead as that leaves it
+				const taken = ( stp ) => {
+					const rs = roads[ stp.i ] || [];                          // their beads by any song; their names by the one you're on
+					return !rs.length ? R + 8 : WALK.reach + ( stp.i !== standing ? 8 : 17 + Math.max( ...rs.map( ( r ) => wide( cut( first( r.by ), FONT.road, 110 ), FONT.road ) ) ) );
+				};
+				const [ west, east ] = p.dir > 0 ? [ prev, st ] : [ st, prev ], lo = Math.min( a.x, p.x ) + taken( west ), hi = Math.max( a.x, p.x ) - taken( east );
+				let said = shown2;
+				for ( let n = said.length - 1; wide( said, FONT.road ) > hi - lo && n > 4; n-- ) {
+					said = K.clip( shown2, n );
+				}
+				const w = wide( said, FONT.road );
+				sc.pills.set( 'wj' + st.i + 'n', Object.assign( {}, tag, { tag: undefined, stands: 'roadname', label: said, anchor: 'middle', w,
+					x: Math.round( Math.max( lo + w / 2, Math.min( hi - w / 2, bead ) ) ), y: Math.round( p.y - pillHalf( {} ) - 8 ) } ) );
+			} else if ( name || word ) {
+				const roomy = ( turn ? ( two || word === WORDS.after ? 230 : 170 ) : ( snaking ? lay.S - 2 * R + ( two ? -22 : 6 ) : Math.max( 60, W - p.x - 60 ) ) ) - 28;
+				const both = two ? name + ' → ' + first( j.to ) : '';      // and where the two won't go whole, by their surnames
+				const said = two ? ( wide( both, FONT.tag ) <= roomy ? both : surname( name ) + ' → ' + surname( first( j.to ) ) ) : ( name ? ( warp && word ? word + ' ' + name : name + ( word ? ' · ' + word : '' ) ) : word );
+				const label = two && wide( said, FONT.tag ) <= roomy ? said : cut( said, FONT.tag, roomy );
 				const w = 28 + wide( label, FONT.tag );
 				// on a turn, where it bows out furthest, kept in the frame; in a row, halfway; in a column, between the two
 				const at = turn ? { x: Math.min( Math.max( a.x + a.dir * 0.75 * WALK.bend, w / 2 + 4 ), W - w / 2 - 4 ), y: ( a.y + p.y ) / 2 } :
-					( snaking ? { x: ( a.x + p.x ) / 2, y: p.y } : { x: p.x, y: ( a.y + p.y ) / 2 } );
+					( snaking ? { x: ( a.x + p.x ) / 2, y: p.y } : { x: Math.max( p.x, w / 2 + 4 ), y: ( a.y + p.y ) / 2 } );
 				if ( bandRows && a.row === lay.at[ standing ].row && ( turn || !snaking ) ) {   // down from where you are's row: under its ensemble
 					at.y = Math.max( at.y, a.y + R + 73 + 28 * ( bandRows - 1 ) + 30 );
 				}
+				const seat = { x: Math.round( at.x ), y: Math.round( at.y ), w, label };
 				// a word with no one behind it (queued next, next on the record): the word alone, on the line
-				sc.pills.set( 'wv' + st.i, { id: st.via, who: st.via !== null ? [ st.via ] : [],
-					stands: st.viaName ? 'picker' : 'roadname', tag: true, step: st.viaName ? st.i : undefined,
-					is: st.via !== null ? 'p' + st.via : undefined,
-					x: Math.round( at.x ), y: Math.round( at.y ), w, label, extra: '', lit: !!name && name === walkChasing, ahead: fore,
-					o: fore ? 0.9 : 1, delay: 80 + i * 20, ...( fore && st.own && rise ? { rise: { from: 0.3, len: 0.3 } } : {} ) } );
+				sc.pills.set( 'wv' + st.i, via !== null ? person( via, Object.assign( seat, two ? { join: j, who: [ j.by, j.to ], both: true, lit: tag.lit || [ j.by, j.to ].some( ( id ) => first( id ) === walkChasing ) } : {} ) ) :
+					Object.assign( { id: null, who: [], stands: name ? 'picker' : 'roadname', step: name ? st.i : undefined, is: undefined, lit: !!name && name === walkChasing }, tag, seat ) );
 			}
 		}
 		// The roads it didn't take, fanned over it. The song on now's are a little plainer and named, being the ones
@@ -4848,7 +4934,8 @@ function dayOf( t ) {
  */
 function aPathSong( d ) {
 	const song = G.songcast && G.songcast[ d.cid ], pc = d.piece !== undefined ? M( d.piece ) : null, m = pc ? G.music[ pc.m ] : null;
-	const w = { kind: d.sub || d.note || 'a song of your rabbithole', title: d.label, lines: [ pc ? K.called( G, pc ).long : '' ].filter( ( l ) => l && l !== d.label ), acts: [] };
+	const w = { kind: ( d.sub || d.note || 'a song of your rabbithole' ).split( ' · ' )[ 0 ], title: d.label,
+		lines: [ pc ? K.called( G, pc ).long : '' ].filter( ( l ) => l && l !== d.label ).concat( d.says || [] ), acts: [] };
 	if ( song || pc ) {
 		w.hint = 'click: go to it';
 		w.acts.push( goAct( 'Go to ' + d.label, song ? { s: song.song, cut: d.cid } : { m: d.piece } ) );
@@ -4926,6 +5013,17 @@ function aVia( d ) {
 	}
 	if ( d.id === null || d.id < 0 ) {
 		return { kind: 'a picker', title: d.label, lines: [ 'followed to the next song', 'not in the connectome yet' ], hint: '', acts: [] };
+	}
+	if ( d.join ) {                                                  // nobody is on both songs: two who have played together
+		const steps = K.walkSteps( G, ( walkHops || storedWalk() ).concat( walkAhead ) ), song = ( i ) => ( steps[ i ] ? K.tapeTitle( steps[ i ].song ) || steps[ i ].song : 'the next song' );
+		const { by, to } = d.join, both = goAct( first( by ) + ' and ' + first( to ), { a: by, b: to } ), acts = [ by, to ].map( ( id ) => goAct( 'Go to ' + first( id ), { a: id } ) );
+		const one = d.stands === 'picker' && !d.both;
+		return { kind: 'how the two songs join', title: one ? first( d.id ) : first( by ) + ' and ' + first( to ), lines: joinSays( d.join, song( d.step - 1 ), song( d.step ) ),
+			hint: one ? 'click: who they played with' : 'click: the two of them', acts: one ? [ acts[ d.id === by ? 0 : 1 ], both, pageAct( d.id ) ] : [ both, ...acts ] };
+	}
+	if ( d.followed === false ) {                                    // asked for next, or lined up: nobody was followed, and here is who is on both
+		return { kind: 'on both songs', title: first( d.id ), lines: [ 'on this song and the one before it' + instOf( d.id ) ], hint: 'click: who they played with',
+			acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
 	}
 	return { kind: walkWhose ? 'a picker they followed' : 'a picker you followed', title: first( d.id ), lines: [ 'followed to the next song' + instOf( d.id ) ], hint: 'click: who they played with',
 		acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
