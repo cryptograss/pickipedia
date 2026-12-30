@@ -831,6 +831,14 @@ def test_a_room_whose_calendar_is_a_picture_is_read_from_the_page_that_wrote_it_
     assert nights(bare) == nights(data)
 
 
+def test_a_rooms_rules_hold_for_the_lines_of_its_picture_too():
+    wiki = pictured_wiki()
+    wiki["venues"]["The Station Inn"]["rules"] = [("skip", "title", "blues open mic")]
+    data, _ = sd.build_scene("Nashville", wiki, FakeNet({}), D(2026, 12, 18), 14)
+    assert [row["title"] for row in rows(data)] == ["Magic the Band", "Closed"]
+    assert (data["sources"][0]["found"], data["sources"][0]["kept"]) == (3, 2)
+
+
 def test_a_picture_gone_from_its_page_or_run_out_asks_for_the_next():
     def said(page, today=D(2026, 12, 18), **more):
         data, _ = sd.build_scene("Nashville", pictured_wiki(**more), FakeNet({INN: page}), today, 14)
