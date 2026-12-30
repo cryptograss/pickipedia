@@ -2664,57 +2664,80 @@ export function challengeStart( G, to, rand = Math.random, band = [ 3, 4 ] ) {
 	return { from, par: d[ from ] };
 }
 
+/** The kinds of place the Oracle offers to start from, in the order it offers them: one of each (oraclePick). */
+export const ORACLE_KINDS = [ 'track', 'picker', 'show', 'band' ];
+/** The fewest pickers a show or a band has on it to be offered: fewer is a line, not a constellation. */
+const ORACLE_CAST = 3;
+
+/**
+ * Who is on one of the Oracle's places: a track's pickers or a show's; a band's newest lineup, the one its graph opens
+ * on (bandScene), or everyone its page names where the page has no lineup; a picker, themselves.
+ */
+export function oracleCast( G, it ) {
+	if ( it.kind === 'picker' ) {
+		return [ it.id ];
+	}
+	if ( it.kind !== 'band' ) {
+		return G.pieces[ it.piece ].cast;
+	}
+	const band = bandPage( G, it.name );
+	const all = bandMembers( G, band ), eras = ( band.eras || [] ).filter( ( e ) => !!G.music[ e ] );
+	return ( eras.length ? all.filter( ( mb ) => mb.eras.includes( eras[ eras.length - 1 ] ) ) : all ).map( ( mb ) => mb.id );
+}
+
 /**
  * Where the Oracle offers to start (Justin, #connectome, 19 Nov 2026, 07:10Z: "four mini constellations ... randomly
- * chosen, but each either itself a permanent-release studio track or a picker with a 1-degree connection to one"):
- * every track of a Permanent Release that isn't a show, then every picker on one of them.
- * Returns [{ kind: 'track', piece } | { kind: 'picker', id }].
+ * chosen, but each either itself a permanent-release studio track or a picker with a 1-degree connection to one"; and
+ * 30 Dec 2026, 03:24Z: "one track * one picker * one show * one band"):
+ * every track of a Permanent Release that isn't a show; every picker on one of them; every Permanent show with a tape
+ * to play; every band with a verified page. A show or a band has three pickers or more.
+ * Returns [{ kind: 'track' | 'show', piece } | { kind: 'picker', id } | { kind: 'band', name }].
  */
 export function oracleItems( G ) {
 	const tracks = G.pieces.filter( ( p ) => p.kind === 'track' && G.music[ p.m ].kind !== 'show' && G.music[ p.m ].tier === PERMANENT );
 	const pickers = [ ...new Set( tracks.flatMap( ( t ) => t.cast ) ) ].sort( ( x, y ) => x - y );
-	return tracks.map( ( t ) => ( { kind: 'track', piece: t.id } ) ).concat( pickers.map( ( id ) => ( { kind: 'picker', id } ) ) );
+	const shows = G.pieces.filter( ( p ) => p.kind === 'show' && p.cast.length >= ORACLE_CAST && G.music[ p.m ].tier === PERMANENT && !!tapeOf( G.music[ p.m ] ) );
+	const bands = ( G.bands || [] ).map( ( b ) => ( { kind: 'band', name: b.name } ) ).filter( ( it ) => oracleCast( G, it ).length >= ORACLE_CAST );
+	return tracks.map( ( t ) => ( { kind: 'track', piece: t.id } ) ).concat( pickers.map( ( id ) => ( { kind: 'picker', id } ) ),
+		shows.map( ( p ) => ( { kind: 'show', piece: p.id } ) ), bands );
 }
 
 /**
- * n of oracleItems() at random (rand: Math.random's shape), tracks and pickers both where both are to be had. With a
- * goal (a challenge), none that is the goal or has them on it, nor any the goal can't be reached from; of the rest,
- * those three to six jumps from the goal first (a track: from the nearest picker on it), then the nearer and the
- * farther. So it can come back with fewer than n.
+ * n of oracleItems() at random (rand: Math.random's shape): one of each kind, in ORACLE_KINDS' order, and where a kind
+ * has none, others in its place at the end. Of the shows, one night of each act stands for it, so an act nobody has
+ * taped but once is offered as often as one with ninety tapes. With a goal (a challenge), none that is the goal or has
+ * them on it, nor any the goal can't be reached from; of the rest, those three to six jumps from the goal first (a
+ * track, a show or a band: from the nearest picker on it), then the nearer and the farther, and last any with somebody
+ * on it who leads nowhere (a band's member no source has played with anyone), since the reader may pick them to start
+ * from. So it can come back with fewer than n.
  */
 export function oraclePick( G, goal, rand = Math.random, n = 4 ) {
 	const d = goal === undefined || goal === null ? null : playedDistances( G, goal );
-	const far = ( it ) => itemJumps( G, d, it );
-	const shuffled = ( list ) => shuffle( list, rand );
+	const nights = ( list ) => {                                     // of each act, whichever of its nights comes first
+		const seen = new Set();
+		return list.filter( ( it ) => {
+			const act = it.kind === 'show' ? folded( G.music[ G.pieces[ it.piece ].m ].artist ) : '';
+			return !act || ( !seen.has( act ) && !!seen.add( act ) );
+		} );
+	};
+	// shuffled, a night kept of each act, and shuffled again: an act with many nights is early in the first
+	const shuffled = ( list ) => shuffle( nights( shuffle( list, rand ) ), rand );
 	const items = oracleItems( G );
+	const stuck = ( it ) => oracleCast( G, it ).some( ( id ) => d[ id ] < 0 );
 	const order = d ? [ ( x ) => x >= 3 && x <= 6, ( x ) => x >= 1 && x < 3, ( x ) => x > 6 && x < Infinity ]
-		.flatMap( ( fits ) => shuffled( items.filter( ( it ) => fits( far( it ) ) ) ) ) : shuffled( items );
-	// One of each kind first, where there is one, as early in the order as it comes; then the order.
-	const out = [];
-	for ( const kind of [ 'track', 'picker' ] ) {
-		const it = order.find( ( x ) => x.kind === kind );
-		if ( it && out.length < n ) {
-			out.push( it );
-		}
-	}
-	for ( const it of order ) {
-		if ( out.length >= n ) {
-			break;
-		}
-		if ( !out.includes( it ) ) {
-			out.push( it );
-		}
-	}
-	return order.filter( ( it ) => out.includes( it ) );           // in the order's own order: the best first
+		.flatMap( ( fits ) => shuffled( items.filter( ( it ) => fits( itemJumps( G, d, it ) ) && !stuck( it ) ) ) )
+		.concat( shuffled( items.filter( ( it ) => stuck( it ) && itemJumps( G, d, it ) > 0 && itemJumps( G, d, it ) < Infinity ) ) ) : shuffled( items );
+	const each = ORACLE_KINDS.map( ( kind ) => order.find( ( it ) => it.kind === kind ) ).filter( Boolean );
+	return each.concat( order.filter( ( it ) => !each.includes( it ) ) ).slice( 0, n );
 }
 
-/** How many jumps an Oracle item is from the goal, given playedDistances from it (d): a track, by its nearest picker;
+/** How many jumps an Oracle item is from the goal, given playedDistances from it (d): by the nearest picker on it;
  *  0 where it is the goal or has them on it; -1 or Infinity where nothing leads there. */
 function itemJumps( G, d, it ) {
 	if ( it.kind === 'picker' ) {
 		return d[ it.id ];
 	}
-	const ds = G.pieces[ it.piece ].cast.map( ( id ) => d[ id ] );
+	const ds = oracleCast( G, it ).map( ( id ) => d[ id ] );
 	return ds.some( ( x ) => x === 0 ) ? 0 : Math.min( ...ds.filter( ( x ) => x > 0 ).concat( [ Infinity ] ) );
 }
 
@@ -2728,22 +2751,24 @@ function shuffle( list, rand ) {
 }
 
 /**
- * Whom the Oracle sets to find when nobody is named: someone four of its starting places are three to six jumps
- * from, so the game from any of them is worth playing (its places are all near one another, and challengeGoal's
- * pick is often a jump or two from them). Of landable()'s at random, then anyone with a page; `tries` of each at
- * most; failing four, whoever had the most; failing all, challengeGoal's.
+ * Whom the Oracle sets to find when nobody is named: someone four of its tracks and their pickers are three to six
+ * jumps from, and a show, and a band, so the game from any of the four it offers is worth playing (its tracks and
+ * pickers are all near one another, and challengeGoal's pick is often a jump or two from them). Of landable()'s at
+ * random, then anyone with a page; `tries` of each at most; failing that, whoever had the most; failing all,
+ * challengeGoal's.
  */
 export function oracleGoal( G, rand = Math.random, tries = 80 ) {
-	const items = oracleItems( G );
+	const items = oracleItems( G ), wide = [ 'show', 'band' ].filter( ( kind ) => items.some( ( it ) => it.kind === kind ) );
 	let best = null, most = 0;
 	for ( const pool of [ landable( G ), G.people.filter( ( p ) => p.page ).map( ( p ) => p.id ) ] ) {
 		for ( const to of shuffle( pool, rand ).slice( 0, tries ) ) {
 			const d = playedDistances( G, to );
-			const n = items.filter( ( it ) => {
+			const far = items.filter( ( it ) => {
 				const x = itemJumps( G, d, it );
 				return x >= 3 && x <= 6;
-			} ).length;
-			if ( n >= 4 ) {
+			} );
+			const n = Math.min( 4, far.filter( ( it ) => !wide.includes( it.kind ) ).length ) + wide.filter( ( kind ) => far.some( ( it ) => it.kind === kind ) ).length;
+			if ( n === 4 + wide.length ) {
 				return to;
 			}
 			if ( n > most ) {

@@ -8520,21 +8520,21 @@ function challenge( to, from ) {
 	gameSay();
 }
 
-/** A challenge to find `to` from a track (the Oracle's): through it, whoever on it the reader picks is where they start.
- *  The track opens as its song's view where there is one, the pickers round it (K.trackView). */
-function challengeDoor( to, piece ) {
+/** A challenge to find `to` from a track, a show or a band (the Oracle's: K.oracleItems): through it, whoever on it the
+ *  reader picks is where they start. It opens as its own view, its pickers round it (oracleView). */
+function challengeDoor( to, it ) {
 	document.body.classList.add( 'challenge' );
-	GAME = { to, door: { piece, view: K.trackView( G, piece ), name: K.called( G, M( piece ) ).name }, from: undefined, par: undefined,
+	GAME = { to, door: { piece: it.piece, band: it.kind === 'band', view: oracleView( it ), name: oracleSays( it ).name }, from: undefined, par: undefined,
 		jumps: 0, path: [], done: false, won: false };
 	trail.length = 0;
 	go( GAME.door.view );
 	gameSay();
 }
 
-/** Whether a view is the track a challenge came in by. */
+/** Whether a view is the track, the show or the band a challenge came in by. */
 function atDoor( v ) {
 	const d = GAME && GAME.door;
-	return !!d && v.a === undefined && ( d.view.cut !== undefined ? v.cut === d.view.cut : v.m === d.piece );
+	return !!d && v.a === undefined && ( d.band ? !!v.band && v.pg === d.view.pg : d.view.cut !== undefined ? v.cut === d.view.cut : v.m === d.piece );
 }
 
 /**
@@ -8611,7 +8611,7 @@ function gameSay() {
 		return;
 	}
 	const par = GAME.par !== undefined ? ` It can be done in ${ GAME.par }.` : '';
-	$( 'jumps' ).replaceChildren( ...( !GAME.path.length ? [ h( 'b', null, `Pick anyone on ${ GAME.door.name } to start` ), ', then six jumps or less' ] :
+	$( 'jumps' ).replaceChildren( ...( !GAME.path.length ? [ h( 'b', null, `Pick anyone ${ GAME.door.band ? 'in' : 'on' } ${ GAME.door.name } to start` ), ', then six jumps or less' ] :
 		GAME.done ? ( GAME.won ?
 		[ h( 'b', null, `Found in ${ K.plural( GAME.jumps, 'jump' ) }: you win!` ), GAME.par !== undefined && GAME.jumps <= GAME.par ? ' The fewest there are! 🎯' : par ] :
 		[ h( 'b', null, `Found, in ${ GAME.jumps } jumps: more than six.` ), ' Grab a banjo. 🪕' ] ) :
@@ -9178,8 +9178,8 @@ function back() {
  * The Oracle of Bluegrass Bacon: what /bacon opens on (Justin, #connectome, 19 Nov 2026, 07:10Z). A rocker of two,
  * challenge (the six degrees of bluegrass bacon) and explore (find music and connections and pickers). In a
  * challenge, whom to find, filled in from the address when it names someone, and "random" for someone else. Under
- * it, four mini constellations at random, each a track of a Permanent studio release or a picker on one
- * (K.oraclePick); a click on one begins there.
+ * it, four mini constellations at random, one track, one picker, one show and one band (K.oraclePick; Justin, 30 Dec
+ * 2026, 03:24Z: "on the front page of bacon: one track, one picker, one show, one band"); a click on one begins there.
  * --------------------------------------------------------------------------------------------------------- */
 
 const ORACLE = { mode: 'explore', goal: null };
@@ -9291,19 +9291,55 @@ function oracleMinis( again ) {
 	box.querySelector( '.minis' ).replaceChildren( ...picked.map( miniEl ) );
 }
 
-/** One mini constellation: a track and who's on it, or a picker and who they've played with most, as the graph draws them. */
+/** The view one of the Oracle's places opens (K.oracleItems): a picker's, a track's (its song's own, where it has one),
+ *  a show's, a band's. */
+function oracleView( it ) {
+	return it.kind === 'picker' ? { a: it.id } : it.kind === 'band' ? { pg: it.name, band: true } :
+		it.kind === 'track' ? K.trackView( G, it.piece ) : { m: it.piece };
+}
+
+/** What one of the Oracle's places is called, and the line under that: { name, sub }. */
+function oracleSays( it ) {
+	if ( it.kind === 'picker' ) {
+		const n = K.company( G, it.id ).length;
+		return { name: first( it.id ), sub: ( P( it.id ).inst || 'a picker' ) + ( n ? ', with ' + K.plural( n, 'picker' ) : '' ) };
+	}
+	if ( it.kind === 'band' ) {
+		return { name: it.name, sub: 'a band, with ' + K.plural( K.oracleCast( G, it ).length, 'member' ) };
+	}
+	const c = K.called( G, M( it.piece ) ), m = G.music[ M( it.piece ).m ];
+	return it.kind === 'track' ? { name: c.name, sub: 'a track on ' + c.on } :
+		{ name: c.name, sub: 'a show' + ( m.artist && m.artist !== c.name ? ' by ' + m.artist : '' ) + ( m.date ? ', ' + K.night( m.date ).replace( / /g, '\u00a0' ) : '' ) };
+}
+
+/** One mini constellation, as the graph draws it: a track or a show and who's on it, a band and who's in it, or a
+ *  picker and who they've played with most. */
 function miniEl( it ) {
 	const W = 200, H = 150, C = { x: 100, y: 70 };
 	const svg = s( 'svg', { class: 'mini-g', viewBox: `0 0 ${ W } ${ H }`, 'aria-hidden': 'true' } );
-	const around = ( it.kind === 'track' ? M( it.piece ).cast.slice() : K.company( G, it.id ).map( ( c ) => c.id ) ).slice( 0, 6 );
+	const m = it.piece !== undefined ? G.music[ M( it.piece ).m ] : null, big = it.kind === 'picker' ? K.company( G, it.id ) : null;
+	const around = ( big ? big.map( ( c ) => c.id ) : K.oracleCast( G, it ) ).slice( 0, 6 );
 	const pts = around.map( ( id, i ) => {
 		const a = -Math.PI / 2 + ( i + 0.5 ) * 2 * Math.PI / around.length;
 		return { id, x: C.x + 62 * Math.cos( a ), y: C.y + 46 * Math.sin( a ), up: Math.sin( a ) < -0.3 };
 	} );
-	for ( const p of pts ) {
-		svg.appendChild( s( 'line', { class: 'glow', x1: C.x, y1: C.y, x2: p.x, y2: p.y, 'stroke-width': 5 } ) );
-		svg.appendChild( s( 'line', { class: 'core t2', x1: C.x, y1: C.y, x2: p.x, y2: p.y, 'stroke-width': 1.4 } ) );
-	}
+	pts.forEach( ( p, i ) => {
+		if ( !big ) {                                                // on it, or in it: the braid (ON_IT), with a hint of what it is
+			const kin = m ? K.shade( m, it.kind === 'show' ? K.STAGE : K.TRACK ) : '';
+			for ( const side of [ 1, -1 ] ) {
+				svg.appendChild( s( 'path', { class: 'core t1 mb tw' + ( kin && kin !== 't0' ? ' k-' + kin : '' ), style: '--w:0.9', fill: 'none', d: plait( C, p, STRAIGHT, side ) } ) );
+			}
+			return;
+		}
+		// what two pickers share, in its own colour: gold is a Permanent track and nothing else
+		const hue = K.tieShade( big[ i ].tie, G.music ), at = { x1: C.x, y1: C.y, x2: p.x, y2: p.y };
+		if ( hue === 'pt' || hue === 'ps' ) {
+			svg.appendChild( s( 'line', Object.assign( { class: 'glow ' + hue, 'stroke-width': 5 }, at ) ) );
+			svg.appendChild( s( 'line', Object.assign( { class: 'core t2', 'stroke-width': 1.4 }, at ) ) );
+		} else {
+			svg.appendChild( s( 'line', Object.assign( { class: 'core ' + ( hue === 't0' ? 't0' : 't1 ' + hue + ' tw' ), style: '--w:1.6' }, at ) ) );
+		}
+	} );
 	const face = ( g, file, r ) => {
 		if ( !file ) {
 			return false;
@@ -9323,21 +9359,25 @@ function miniEl( it ) {
 		g.appendChild( s( 'text', { class: 'mini-name', x: 0, y: p.up ? -12.5 : 19.5, 'text-anchor': 'middle' }, K.clip( first( p.id ), 13 ) ) );
 		svg.appendChild( g );
 	}
-	const mid = s( 'g', { class: it.kind === 'track' ? 'pk mu subject t2' : 'pk subject', transform: `translate(${ C.x },${ C.y })` } );
+	const mid = s( 'g', { class: m ? 'pk mu subject t' + m.tier + ( it.kind === 'show' ? ' sh' : '' ) + ( it.kind === 'show' && K.boardNight( G, M( it.piece ) ) ? ' sb' : '' ) :
+		it.kind === 'band' ? 'pk page band' : 'pk subject', transform: `translate(${ C.x },${ C.y })` } );
 	mid.appendChild( s( 'circle', { class: 'ring', r: 20 } ) );
-	if ( it.kind === 'track' ) {
-		if ( !cover( mid, G.music[ M( it.piece ).m ].art, 20, () => {} ) ) {
-			const gl = glyph( 'track' );
-			gl.setAttribute( 'transform', 'scale(1.5)' );
-			mid.appendChild( gl );
+	const mark = ( kind, scale ) => {
+		const gl = glyph( kind );
+		gl.setAttribute( 'transform', `scale(${ scale })` );
+		mid.appendChild( gl );
+	};
+	if ( it.kind === 'band' ) {
+		mark( 'era', 1.8 );
+	} else if ( m ) {
+		if ( !cover( mid, m.art, 20, () => {} ) ) {
+			mark( it.kind, 1.5 );
 		}
 	} else if ( !face( mid, P( it.id ).img, 20 ) ) {
 		mid.appendChild( rabbit( 0.8 ) );
 	}
 	svg.appendChild( mid );
-	const c = it.kind === 'track' ? K.called( G, M( it.piece ) ) : null;
-	const name = c ? c.name : first( it.id );
-	const sub = c ? 'a track on ' + c.on : ( P( it.id ).inst || 'a picker' ) + ( around.length ? ', with ' + K.plural( K.company( G, it.id ).length, 'picker' ) : '' );
+	const { name, sub } = oracleSays( it );
 	return h( 'button', { type: 'button', class: 'mini ' + it.kind, title: ( ORACLE.mode === 'challenge' ? 'Start the challenge from ' : 'Start at ' ) + name,
 		onclick: () => oracleBegin( it ) }, svg, h( 'b', null, name ), h( 'span', null, sub ) );
 }
@@ -9350,13 +9390,13 @@ function oracleBegin( it ) {
 		if ( it.kind === 'picker' ) {
 			challenge( goal, it.id );
 		} else {
-			challengeDoor( goal, it.piece );
+			challengeDoor( goal, it );
 		}
 		return;
 	}
 	document.body.classList.remove( 'challenge' );
 	trail.length = 0;
-	go( it.kind === 'picker' ? { a: it.id } : K.trackView( G, it.piece ) );
+	go( oracleView( it ) );
 }
 
 $( 'oracle' ).querySelectorAll( 'input[name="oracle-mode"]' ).forEach( ( r ) => r.addEventListener( 'change', () => {
@@ -9423,7 +9463,7 @@ function stepOf( v ) {
 /** The steps to draw: the challenge's chain, or the places the reader has been, each with where it is in the trail. */
 function pathSteps() {
 	if ( GAME ) {
-		const door = GAME.door ? [ { key: 'door' + GAME.door.piece, kind: 'music', label: GAME.door.name, to: GAME.door.view, door: true } ] : [];
+		const door = GAME.door ? [ { key: 'door' + ( GAME.door.band ? GAME.door.name : GAME.door.piece ), kind: 'music', label: GAME.door.name, to: GAME.door.view, door: true } ] : [];
 		return door.concat( GAME.path.map( ( id, j ) => ( { key: 'j' + j + '.' + id, kind: 'picker', id, label: first( id ), to: { a: id }, jump: j } ) ) );
 	}
 	const out = [];
