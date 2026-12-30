@@ -449,7 +449,7 @@ function rawAddress0( v ) {
 		return '?' + new URLSearchParams( { p: first( GAME.to ) } );           // the way found ends where it ended
 	}
 	if ( v.walk ) {
-		return '?' + new URLSearchParams( Object.assign( { walk: MINI ? 'mini' : '' }, HOST ? { host: HOST } : null ) );
+		return '?' + new URLSearchParams( Object.assign( { walk: MINI ? 'mini' : '' }, HOST ? { host: HOST } : null, WHOSE ? { whose: '1' } : null ) );
 	}
 	if ( v.pg !== undefined ) {
 		if ( v.band ) {                                              // a band in the middle (bandScene), by its name as an address says it, and which lineup
@@ -4142,6 +4142,14 @@ let walkNow = { cid: null, playing: false, song: null, night: null };   // the s
 let walkAt = null;                      // where the walk stands, the player's `at` (magent, 16 Nov): null when it doesn't say
 let walkChasing = null;                 // who is chased, by name (Justin, 15 Nov 2026: "very super bigly highlighted")
 let walkChaseMode = null;               // and how: 'chase', the rabbit where the reader put it; 'quest', where the music led it
+/*
+ * Somebody else's rabbithole, looked at in Rabbithole (Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to
+ * share the rabbithole, including the experience of digging it?"): the walk word says whose ({ title, here }), and the page
+ * is opened saying so (whose=1), so it never shows the reader's own walk while it waits for theirs. The same drawing, in
+ * words that say it is theirs; a song pressed plays here, on the reader's own, and there is nothing of it to forget.
+ */
+const WHOSE = !!HOST && new URLSearchParams( location.search ).get( 'whose' ) === '1';
+let walkWhose = WHOSE ? { title: 'Somebody’s rabbithole', here: 'they are here' } : null;
 let walkFoot = true;                    // the reader is at the foot of the walk: a new song keeps them there
 let road = null;                        // a road from the song on now, gone to: { cid, via }; played from there, it's that picker followed
 let walkGlint = null;                   // the walk moved on its own, once: { from, to, back, t }, shown as it moves, then gone
@@ -4525,6 +4533,9 @@ function whyWord( why ) {
  *  cold closed the one before); an older page kept a bare array. Either way, the songs of the rabbithole you
  *  are on. */
 function storedWalk() {
+	if ( WHOSE ) {
+		return [];
+	}
 	try {
 		const v = JSON.parse( window.localStorage.getItem( 'rabbithole-walk' ) || '[]' );
 		const hops = Array.isArray( v ) ? v : ( v && typeof v === 'object' ? v.current : null );
@@ -4668,7 +4679,8 @@ function walkScene() {
 		const q = st.i >= steps.length;                            // queued, not yet heard in this walk
 		const whose = st.piece !== undefined ? K.called( G, M( st.piece ) ).sub : '';
 		const fresh = !MINI && st.at !== null && ( !i || dayOf( st.at ) !== dayOf( shown[ i - 1 ].at ) );   // each day says itself once
-		const note = [ now ? ( walkNow.playing ? '▶ you are here' : 'you are here, paused' ) :
+		const here = walkWhose ? walkWhose.here : 'you are here';
+		const note = [ now ? ( walkNow.playing ? '▶ ' + here : here + ', paused' ) :
 			( st.i === standing + 1 ? 'up next' : '' ), !now && st.again ? 'again' : '',    // and no "then" on each after it
 		                                                                // (Justin, #connectome, 17 Dec 2026, 04:09Z: "unnecessary")
 		fresh ? dayOf( st.at ) : '' ].filter( Boolean ).join( ' · ' );
@@ -4803,7 +4815,7 @@ function walkScene() {
 			}
 		} );
 	}
-	sc.head = [ 'Your rabbithole', steps.length ? h( 'button', { type: 'button', class: 'turn',
+	sc.head = [ walkWhose ? walkWhose.title : 'Your rabbithole', steps.length && !walkWhose ? h( 'button', { type: 'button', class: 'turn',
 		title: 'Forget this walk and start a new one from the song on now', onclick: () => {
 			if ( HOST ) {
 				tell( { clear: true } );
@@ -4816,11 +4828,11 @@ function walkScene() {
 	sc.sub = steps.length ?
 		[ h( 'b', null, K.plural( sum.songs, 'song' ) ), sum.since ? ' since ' + dayOf( sum.since ) : '',
 			sum.followed ? [ '; to ', h( 'b', null, String( sum.followed ) ), ' of them by way of someone on the one before' ] : '',
-			queued.length ? [ '; ', h( 'b', null, String( queued.length ) ), ' queued ahead of you',
+			queued.length ? [ '; ', h( 'b', null, String( queued.length ) ), ' queued ahead' + ( walkWhose ? '' : ' of you' ),
 				queued.some( ( st ) => st.why === 'warp' ) ? ' (' + K.plural( queued.filter( ( st ) => st.why === 'warp' ).length, 'warp' ) + ')' : '' ] : '',
-			'. A click on a song plays it again; on a name, goes to who they played with; on a faint bead, down a road not taken.',
+			( walkWhose ? '. A click on a song plays it here' : '. A click on a song plays it again' ) + '; on a name, goes to who they played with; on a faint bead, down a road not taken.',
 			MINI ? '' : ' Under the song on now: who is on it, each to their constellation.' ].flat() :
-		[ 'Nothing yet. Play a song in Rabbithole, then follow someone on it to the next.' ];
+		[ walkWhose ? 'Reading the way they came…' : 'Nothing yet. Play a song in Rabbithole, then follow someone on it to the next.' ];
 	return sc;
 }
 
@@ -4881,9 +4893,10 @@ function aStep( d ) {
 		}
 		return q;
 	}
-	const w = { kind: 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ),
-		hint: ( HOST ? 'click: play it again' : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its link and its pages' ), acts: [] };
-	w.acts.push( HOST ? act( 'Play it again', () => tell( { play: d.cid, step: d.step } ) )
+	const again = walkWhose ? 'Play it here' : 'Play it again';
+	const w = { kind: walkWhose ? 'a song they heard' : 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ),
+		hint: ( HOST ? 'click: ' + again.toLowerCase() : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its link and its pages' ), acts: [] };
+	w.acts.push( HOST ? act( again, () => tell( walkWhose ? { play: d.cid } : { play: d.cid, step: d.step } ) )
 		             : link( 'Play it in Rabbithole', HOME + to, 'play' ) );
 	if ( d.piece !== undefined ) {
 		w.acts.push( goAct( "Who's on it, and where they lead", { m: d.piece } ) );
@@ -4914,7 +4927,7 @@ function aVia( d ) {
 	if ( d.id === null || d.id < 0 ) {
 		return { kind: 'a picker', title: d.label, lines: [ 'followed to the next song', 'not in the connectome yet' ], hint: '', acts: [] };
 	}
-	return { kind: 'a picker you followed', title: first( d.id ), lines: [ 'followed to the next song' + instOf( d.id ) ], hint: 'click: who they played with',
+	return { kind: walkWhose ? 'a picker they followed' : 'a picker you followed', title: first( d.id ), lines: [ 'followed to the next song' + instOf( d.id ) ], hint: 'click: who they played with',
 		acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
 }
 
@@ -4934,7 +4947,7 @@ function aRoad( d ) {
 	const w = { kind: 'a road not taken · ' + ( pc.kind === 'show' ? 'a show' : ( pc.kind === 'track' ? 'a track' : 'a record' ) ),
 		title: c.name + ( pc.kind === 'show' && c.sub ? ' · ' + c.sub : '' ),
 		lines: [ pc.kind === 'track' ? 'on ' + c.long : ( pc.kind === 'show' ? c.long : c.sub ),
-			'from ' + ( from ? K.clip( from.song, 30 ) : 'a song you heard' ) + ', by way of ' + listNames( d.who ) ],
+			'from ' + ( from ? K.clip( from.song, 30 ) : 'a song heard' ) + ', by way of ' + listNames( d.who ) ],
 		hint: 'click: go to it', acts: [ Object.assign( act( 'Go to ' + K.clip( c.name, 30 ), () => {
 			road = take;
 			go( { m: d.piece, hand: d.who } );
@@ -5224,6 +5237,9 @@ window.addEventListener( 'message', ( ev ) => {
 	const d = ev.data;
 	if ( road && Array.isArray( d.hops ) && ( !walkHops || d.hops.length !== walkHops.length ) ) {
 		road = null;
+	}
+	if ( WHOSE && d.whose && typeof d.whose.title === 'string' && typeof d.whose.here === 'string' ) {
+		walkWhose = { title: d.whose.title, here: d.whose.here };
 	}
 	const wasPath = G && view && !view.walk ? pathSig() : '', wasAhead = walkAhead;
 	walkHops = Array.isArray( d.hops ) ? d.hops : walkHops;
@@ -8785,7 +8801,7 @@ function label( v ) {
 		return 'Your way to ' + first( GAME.to );
 	}
 	if ( v.walk ) {
-		return 'Your rabbithole';
+		return walkWhose ? walkWhose.title : 'Your rabbithole';
 	}
 	if ( v.x ) {
 		return v.x.map( xName ).join( ' + ' );
