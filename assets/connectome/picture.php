@@ -4,7 +4,8 @@
  *
  * Drawn when a link is first shared, and kept a day (Justin, #connectome, 24 Dec 2026, 19:14Z: "Wait wait wait - we're
  * _pre-drawing_ every possible picture?"). Rabbithole's public/bacon.html names this address in a link's head, with what
- * the link is of: p:<a picker>, s:<a song>, page:<a page>, or a show's or a record's key in graph.json. The drawing is
+ * the link is of: p:<a picker>, s:<a song>, page:<a page>, or a show's or a record's key in graph.json; and its
+ * rabbithole.html dig:<a room>, a rabbithole people are in together, which is kept no longer than SOON. The drawing is
  * tools/card_picture.py's, a program of its own; this decides whether to run it, and keeps what it made.
  *
  * It stands by itself, outside MediaWiki, which has nothing to say about it, and here rather than under /rest.php, which
@@ -16,6 +17,7 @@
  */
 
 const ORACLE = '/rabbithole/cards/oracle.png';
+const DIG = '/rabbithole/cards/dig.png';         // a dig nobody is in any more, or that can't be drawn
 const DAY = 86400;
 const SOON = 600;            // a picture short of a photo is drawn again after this
 const DRAWING = 2;
@@ -24,9 +26,14 @@ const PATIENCE = 5;
 const MOST = 2000;           // pictures, some 100 KB each
 const MOST_PHOTOS = 1000;
 
+/** Whether what is asked for is a dig, which moves on: its picture is good for SOON, not for a day. */
+function aDig(): bool {
+	return is_string( $_GET['of'] ?? null ) && str_starts_with( $_GET['of'], 'dig:' );
+}
+
 function oracle( int $for ): never {
 	header( "Cache-Control: public, max-age=$for" );
-	header( 'Location: ' . ORACLE, true, 302 );
+	header( 'Location: ' . ( aDig() ? DIG : ORACLE ), true, 302 );
 	exit;
 }
 
@@ -41,7 +48,7 @@ function send( string $file ): never {
 /** The kept picture, if it is not due to be drawn again: a whole one after a day, one short of a photo after ten minutes. */
 function fresh( string $whole, string $short ): ?string {
 	clearstatcache();
-	foreach ( [ [ $whole, DAY ], [ $short, SOON ] ] as [ $file, $for ] ) {
+	foreach ( [ [ $whole, aDig() ? SOON : DAY ], [ $short, SOON ] ] as [ $file, $for ] ) {
 		if ( is_file( $file ) && time() - filemtime( $file ) < $for ) {
 			return $file;
 		}

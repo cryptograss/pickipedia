@@ -10,6 +10,8 @@ and not one for every link there could be. assets/connectome/picture.php runs th
 what it draws. KEY is what the link names: p:<a picker>, s:<a song>, page:<a page>, or a show's or a record's key in
 graph.json. DIR is assets/connectome as deployed: cards.sqlite, from which a picker's, a show's and a record's card is
 drawn here (card_store.py), and cards/<md5>.html, where a song's and a page's were drawn by the build for their pages.
+Or it is dig:<a shared rabbithole's room>, with whatever tells one state of it from the next after another colon: drawn as
+that rabbithole stands, which Rabbithole's relay says (dig_picture.py; Justin, #connectome, 31 Dec 2026, 20:53Z).
 
 Exit: 0, drawn; 4, drawn without a photo that didn't come in time (worth asking for again soon); 3, no card of that
 name; anything else, it failed. The picture is 1200 by 630, the size Telegram, Signal, Mastodon and X want.
@@ -29,6 +31,7 @@ rsvg-convert draws it (librsvg2-bin and fonts-liberation, in the wiki's image: m
 import argparse
 import base64
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -207,10 +210,29 @@ def card_of(assets, key):
     return card_store.Cards(os.path.join(assets, 'cards.sqlite')).html(key)
 
 
+DIG = re.compile(r'^dig:([a-z0-9]{6,40})(?::[a-z0-9]{1,40})?$')
+
+
+def dig_svg(assets, key, wiki, opener=urllib.request.urlopen):
+    """A dig's drawing, or None where the relay knows no such room, or nothing is on in it."""
+    import dig_picture
+    room = DIG.match(key)
+    if not room:
+        return None
+    asked = urllib.request.Request(urllib.parse.urljoin(wiki, f'/together/{room.group(1)}/card'), headers={'User-Agent': 'pickipedia-card-picture'})
+    with opener(asked, timeout=PATIENCE) as r:
+        dig = json.loads(r.read(200_000))
+    if not dig.get('songs'):
+        return None
+    with open(os.path.join(assets, 'graph.json')) as f:
+        return dig_picture.svg(json.load(f), dig)
+
+
 def imports():
     """This file and every one beside it that drawing imports: what has to be copied for it to run elsewhere."""
     import card_store  # noqa: F401
     import connectome_card  # noqa: F401
+    import dig_picture  # noqa: F401
     here = os.path.dirname(os.path.abspath(__file__))
     files = {os.path.abspath(m.__file__) for m in list(sys.modules.values()) if getattr(m, '__file__', None)}
     return sorted(os.path.basename(f) for f in files if os.path.dirname(f) == here)
@@ -222,13 +244,16 @@ def main(argv):
         return 0
     ap = argparse.ArgumentParser(description="The picture of one card, for a shared link.")
     ap.add_argument('--assets', required=True, help='assets/connectome, as deployed')
-    ap.add_argument('--key', required=True, help='p:<picker>, s:<song>, page:<page>, or a key in graph.json')
+    ap.add_argument('--key', required=True, help='p:<picker>, s:<song>, page:<page>, dig:<room>, or a key in graph.json')
     ap.add_argument('--out', required=True, help='the .png to write')
     ap.add_argument('--photos', required=True, help='where fetched photos are kept')
     ap.add_argument('--wiki', default='https://pickipedia.xyz/')
     args = ap.parse_args(argv)
-    html = card_of(args.assets, args.key)
-    svg = svg_of(html) if html else None
+    if args.key.startswith('dig:'):
+        svg = dig_svg(args.assets, args.key, args.wiki)
+    else:
+        html = card_of(args.assets, args.key)
+        svg = svg_of(html) if html else None
     if not svg:
         return 3
     got, late = photos(svg, fetcher(args.wiki, args.photos))
