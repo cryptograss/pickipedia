@@ -1,6 +1,8 @@
 """Tests for card_picture.py: a card as the picture a shared link carries."""
 import hashlib
 import http.client
+import io
+import json
 import os
 import shutil
 import signal
@@ -205,7 +207,35 @@ def test_a_picture_a_day_old_is_drawn_again_and_stands_where_that_fails(site):
     assert ask('s:Victory')[0] == 200 and runs(tmp) == 3
 
 
+# Justin, #connectome, 31 Dec 2026, 20:53Z: "the social card for a Dig Together link needs to be much better"
+def test_a_dig_is_drawn_as_the_relay_has_it_and_one_nobody_is_in_is_not(tmp_path):
+    song = lambda cid, name, via=None: {'cid': cid, 'song': name, 'via': via}
+    graph = {'people': [], 'songcast': {}}
+    (tmp_path / 'graph.json').write_text(json.dumps(graph))
+    asked, said = [], {'songs': [song('a', 'August'), song('b', '27 Lazy <River> Road *', 'Nobody & Co'), song('c', 'Next')], 'at': 1, 'in': 9, 'playing': True, 'by': 'JMyles'}
+
+    def relay(request, timeout):
+        asked.append(request.full_url)
+        return io.BytesIO(json.dumps(said).encode())
+    svg = cp.dig_svg(str(tmp_path), 'dig:abcdef0123:9f', 'https://pickipedia.xyz/', relay)
+    assert asked == ['https://pickipedia.xyz/together/abcdef0123/card']
+    words = ' '.join(''.join(t.itertext()) for t in ET.fromstring(svg).iter() if t.tag.endswith('text'))
+    for w in ('Dig with JMyles', '9 songs into the rabbithole', 'Lazy <River> Road', 'on now', 'Next', 'up next'):
+        assert w in words, (w, words)
+    said['songs'] = []
+    assert cp.dig_svg(str(tmp_path), 'dig:abcdef0123', 'https://pickipedia.xyz/', relay) is None
+    asked.clear()
+    for key in ('dig:../here', 'dig:NOWAY1', 'dig:abc', 'dig:abcdef0123/x', 'dig:abcdef0123:9f:x'):
+        assert cp.dig_svg(str(tmp_path), key, 'https://pickipedia.xyz/', relay) is None, key
+    assert asked == []
+
+
+def test_a_dig_nobody_is_in_has_a_picture_of_its_own(site):
+    ask, tmp = site
+    assert ask('dig:nobodyhere')[:2] == (302, '/rabbithole/cards/dig.png')
+
+
 def test_what_it_copies_to_run_elsewhere_is_all_it_needs():
     names = subprocess.run([sys.executable, '-I', '-B', cp.__file__, '--imports'], capture_output=True, text=True, check=True).stdout.split()
-    assert {'card_picture.py', 'card_store.py', 'connectome_card.py', 'connectome_graph.py'} <= set(names)
+    assert {'card_picture.py', 'card_store.py', 'dig_picture.py', 'connectome_card.py', 'connectome_graph.py'} <= set(names)
     assert not [n for n in names if n.startswith('test_')]
