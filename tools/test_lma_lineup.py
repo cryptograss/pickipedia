@@ -390,6 +390,40 @@ def test_a_lineup_on_its_headers_own_line_is_read_and_a_nickname_in_a_name_is_dr
         {"Tim O'Brien": [("description", 0)]}
 
 
+def test_one_word_nobody_knows_does_not_lose_the_player():
+    # Winter Wondergrass, 1 Mar 2024 (Justin, #connectome, 31 Dec 2026: "I'm certain I hear Ric Robinson, but he's
+    # not listed. Parser bug?"): "Vov" for Vox, on 39 of the band's tapes
+    def who(*lines):
+        return sorted(L.lineup_names({"metadata": {"creator": "Sam Grisman Project", "description": "\n".join(lines)}}))
+    sgp = ["Sam Grisman Project:", "Sam Grisman - Bass / Vox", "Ric Robinson - Keys /Guitar / Vov",
+           "Aaron Lipp - Guitar / Organ / Keys / Vox", "Chris J. English - Drums / Vox"]
+    assert who(*sgp) == ["Aaron Lipp", "Chris J. English", "Ric Robinson", "Sam Grisman"]
+    got = L.read_lineup({"metadata": {"creator": "Sam Grisman Project", "description": "\n".join(sgp)}})
+    assert got["Ric Robinson"] == [("description", "name-instrument", "show", sgp[2])]
+    # each of these lost its player, as the live tapes write them
+    for line in ("Drew Emmitt - Mandolin, Electric Guitar, And Vocals", "Marcus King - Guitar, Pedal Steel Guitar & Vocals",
+                 "Alan Bartram - Double Bass", "Max Flansburg - guitar  vocals", "Jason Carter - Fidle, Vocals",
+                 "Chris English- percusssion", "Chris Elliott - Bajo, Vocals", "Mark Vann - Electric and Acoustic Banjos, Vocals",
+                 "Kevin B. Selby - Keyboards, Bass, Arrangements, Vocals", "Sharde Thomas - Cane Fife, Keyboards, Drums, And Vocals",
+                 "Bill Payne - keys, vocals entire set", "Victor Furtado - Banjo (His First Gig With The SGP)",
+                 "Special Guest - Alex Hargreaves - Fiddle - Entire Show", "# w Pappy Biondo - Banjo",
+                 "Fred Tackett (Fredrick O.Tackett) - guitar, mandolin, trumpet, vox", "Jamal Risbrook (of BT Express) - bass",
+                 'Amy Helm (Amy Louise Helm;  aka "You\'re Not My Jackie") - mandolin, vox, b.vox',
+                 "Mikaela Davis (Mikaela Conan Davis;  Mikaela Conan-Davis) - harp, vox, b.vox",
+                 "Jesse Dunn (acoustic and electric guitars, vocals)", "JOE KYLE, JR: standup bass, vocals"):
+        assert len(who(line)) == 1, line
+    # two players on one line
+    assert who("$ Bonnie Paine - washboard, Bridget Law - fiddle") == ["Bonnie Paine", "Bridget Law"]
+    assert who("w/ the Gotham Horns (Matt Wayne - tenor sax;  Greg Sanderson - tenor sax;  Gershon Rosen - trumpet)")[:2] == \
+        ["Gershon Rosen", "Greg Sanderson"]
+    # and these name nobody who played: a place, a crew, a costume and who is in it, a song, a list of names
+    for line in ("Oak Hill, NY", "Union Block Italian Bistro - Hammondsport, NY", "FOH Sound Engineer - Ed Griffin",
+                 "Kenny Rogers (Travis Book) - Bass", "Bob Smith - Mastering, Edits", "Total Time - Bass, Unknown, Unsure",
+                 "Sam Bush, Jerry Douglas, Bass", "Amy Ray - opening act and guest vocals", "Photo Credit - Dick Goldsmith",
+                 "Ed Reed - Hub City Vinyl Drum Shop", "The Fool (RR)", "Wagon Wheel (Bars)"):
+        assert who(line) == [], line
+
+
 def test_lineup_lines_with_short_parts_typos_and_a_footnotes_with():
     # Water Tower at Redwood Ramble, 16 Jul 2026: the band named, and nobody read (Justin, #connectome, 17 Dec 2026,
     # 08:03Z: "still nothing for Water Tower")
