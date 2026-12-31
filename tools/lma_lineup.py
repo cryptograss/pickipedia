@@ -339,6 +339,12 @@ _NAME = rf"{_WORD}(?:\s+(?:{_PARTICLE}\s+)?{_WORD}){{1,3}}"
 _LINE_NAME_PLAYS = re.compile(rf"(?i)^\W{{0,4}}{_WITH}({_NAME})(?:,\s*[JS]r\.?)?(?:\s*\(([^()]*)\))?\s*([-–—:=]+|,)\s*(\S.*)$")
 _LINE_INST_NAME = re.compile(rf"(?i)^\W{{0,4}}({_INSTS})\s*[-–—:=]+\s*({_NAME})\s*\.?$")
 _NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*([^()]+?)\s*\)")
+# "(3) w/ Anders Beck on dobro and Jason Carter on fiddle", "[1] Eli Frieders on upright bass": a guest, as a footnote
+# or a setlist tells of one. The names list's pickers were read out of these; nobody else was.
+_NAME_ON = re.compile(rf"(?i)(?<![\w'’])({_NAME})(?:\s*\([^()]*\)|\s+of\s+[^,;()]{{2,40}}?)?\s+on\s+(.+?)"
+                      r"(?=$|[,;.()\[\]*:>]|\s+(?:and|or|&|with|w/|around|for|from|during|in|at|to|throughout)\s)")
+_BEFORE_NAME = re.compile(r"(?i)^(?:w/?|with|and|&|plus|also|featur(?:ing|ed)|feat\.?|special|guests?|guest:|enter|welcome|"
+                          r"introducing|then|by|our|friend)\s+(?=\S)")
 # Two players on one line: "Vince Herman - guitar; Drew Emmitt - mandolin", "$ Bonnie Paine - washboard, Bridget Law -
 # fiddle"; not the stop between two of one player's names, "Amy Helm (Amy Louise Helm;  aka ...)"
 _PLAYERS_APART = re.compile(rf"(?i)\s*;\s*(?![^()]*\))|\s+\|\s+|"
@@ -450,11 +456,14 @@ _NOT_A_NAME = set("set sets disc cd source lineage encore band notes mics mic re
                   # an act, not a person: "+ Shook Twins - vocals"
                   "twins brothers sisters family quartet trio quintet orchestra ensemble project company collective "
                   "revival choir".split())
+# Two acts a tape says are "on" something as a person is: "@ Raining Jane on vocals" (Bushwalla, 1 Jun 2007), and a line
+# broken after "Rayna Gellert of", "Uncle Earl on fiddle" (moe., 2 Sep 2007)
+_ACTS = {"raining jane", "uncle earl"}
 
 
 def _a_name(name):
     words = name.split()
-    if len(words) < 2:
+    if len(words) < 2 or name.casefold() in _ACTS:
         return False
     if not all(w[0].isupper() or re.fullmatch(_PARTICLE, w) for w in words):
         return False
@@ -522,6 +531,12 @@ def lineup_names(j, acts=()):
                 if hit:
                     found(hit.group(2), where, i)
                     continue
+                for hit in _NAME_ON.finditer(part):
+                    if instruments(hit.group(2), sure=False) and " of " not in hit.group(1).lower():
+                        name = hit.group(1)
+                        while _BEFORE_NAME.match(name):
+                            name = _BEFORE_NAME.sub("", name, count=1)
+                        found(name, where, i)
                 if SETLIST_LINE.match(part) and not footnote_mark(part):
                     continue
                 for hit in _NAME_PAREN.finditer(part):

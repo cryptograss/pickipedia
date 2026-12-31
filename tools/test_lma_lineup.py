@@ -375,7 +375,7 @@ def test_a_lineup_on_its_headers_own_line_is_read_and_a_nickname_in_a_name_is_dr
     assert got["Chris English"][0][1:3] == ("name-instrument", "show")
     # every item a person's name, and two of them at the least: else the line is not a lineup, and nobody is read from it
     for line in ["Featuring: the music of Jerry Garcia and David Grisman", "Featuring: Sam Bush", "Special Guests: (Young Guns)",
-                 "Guests: *with Chris Thile on mandolin, Noam Pikelny on banjo", "Source: Schoeps MK4, Sound Devices",
+                 "Source: Schoeps MK4, Sound Devices",
                  "Band: Yonder Mountain, String Band", "feat. David Grisman & Friends"]:
         assert L.lineup_names({"metadata": {"description": line}}) == {}, line
     assert sorted(L.lineup_names({"metadata": {"description": "guests:Vince Herman,Darol Anger,Robert Bowlin"}})) == \
@@ -421,6 +421,27 @@ def test_one_word_nobody_knows_does_not_lose_the_player():
                  "Kenny Rogers (Travis Book) - Bass", "Bob Smith - Mastering, Edits", "Total Time - Bass, Unknown, Unsure",
                  "Sam Bush, Jerry Douglas, Bass", "Amy Ray - opening act and guest vocals", "Photo Credit - Dick Goldsmith",
                  "Ed Reed - Hub City Vinyl Drum Shop", "The Fool (RR)", "Wagon Wheel (Bars)"):
+        assert who(line) == [], line
+
+
+def test_a_guest_told_of_by_a_name_and_on():
+    # the names list's pickers were read from these lines, and nobody else: 225 guests on 145 tapes (31 Dec 2026)
+    def who(line):
+        return sorted(L.lineup_names({"metadata": {"description": line}}))
+    for line, want in [
+            ("[1] Eli Frieders on upright bass", ["Eli Frieders"]),
+            ("(3) w/ Anders Beck on dobro and Jason Carter on fiddle around single mic front of stage", ["Anders Beck", "Jason Carter"]),
+            ("Guests: *with Chris Thile on mandolin, Noam Pikelny on banjo", ["Chris Thile", "Noam Pikelny"]),
+            ("x = w/Hans Broeking (Electric Hill) on drums or percussion, Olivia Cornell on vocals", ["Hans Broeking", "Olivia Cornell"]),
+            ("* With Megan Lovell Of Larkin Poe On Slide Steel", ["Megan Lovell"]),
+            ("Featured Adam Becker on keys and Matt Todd on drums for the entire set.", ["Adam Becker", "Matt Todd"]),
+            ("* only w/Del McCoury on guitar and vocals only/no band", ["Del McCoury"])]:
+        assert who(line) == want, line
+    # a guest a footnote ties to a song is on that song
+    j = {"metadata": {"creator": "Arkansauce", "description": "07 Rain [1]\n08 Hobo Song\n[1] Eli Frieders on upright bass"}}
+    assert L.read_lineup(j) == {"Eli Frieders": [("description", "footnote", "song", ["07 Rain"])]}
+    for line in ("Sam Bush on Telluride", "Doc Watson on Banjo Signal", "Live on Mountain Stage", "Walk Out Music on organ music",
+                 "Jeff on Dobro, w Harry"):
         assert who(line) == [], line
 
 
