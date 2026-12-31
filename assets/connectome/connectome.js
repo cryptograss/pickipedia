@@ -9563,8 +9563,10 @@ function oracleSays( it ) {
 		return { name: it.name, sub: 'a band, with ' + K.plural( K.oracleCast( G, it ).length, 'member' ) };
 	}
 	const c = K.called( G, M( it.piece ) ), m = G.music[ M( it.piece ).m ];
+	// A show leads with who played it, as its own graph does (Justin, #connectome, 31 Dec 2026, 17:38Z: "display the band /
+	// picker name more prominently, like we do for the node name (ie, "{band/picker} live at {whatever}")")
 	return it.kind === 'track' ? { name: c.name, sub: 'a track on ' + c.on } :
-		{ name: c.name, sub: 'a show' + ( m.artist && m.artist !== c.name ? ' by ' + m.artist : '' ) + ( m.date ? ', ' + K.night( m.date ).replace( / /g, '\u00a0' ) : '' ) };
+		{ name: K.liveAt( G, m, ( place ) => K.clip( place, 44 ) ), whole: K.liveAt( G, m ), sub: 'a show' + ( m.date ? ', ' + K.night( m.date ).replace( / /g, '\u00a0' ) : '' ) };
 }
 
 /** One mini constellation, as the graph draws it: a track or a show and who's on it, a band and who's in it, or a
@@ -9632,8 +9634,8 @@ function miniEl( it ) {
 		mid.appendChild( rabbit( 0.8 ) );
 	}
 	svg.appendChild( mid );
-	const { name, sub } = oracleSays( it );
-	return h( 'button', { type: 'button', class: 'mini ' + it.kind, title: ( ORACLE.mode === 'challenge' ? 'Start the challenge from ' : 'Start at ' ) + name,
+	const { name, whole, sub } = oracleSays( it );
+	return h( 'button', { type: 'button', class: 'mini ' + it.kind, title: ( ORACLE.mode === 'challenge' ? 'Start the challenge from ' : 'Start at ' ) + ( whole || name ),
 		onclick: () => oracleBegin( it ) }, svg, h( 'b', null, name ), h( 'span', null, sub ) );
 }
 
@@ -14025,9 +14027,10 @@ if ( new URLSearchParams( location.search ).has( 'walk' ) ) {
  * picker's name the graph knows, each band's, each act a show is billed to, each record's artist. Whatever writes words
  * into the page, they are kept so as they land: a watcher on the page's text, so no place that writes a name is missed.
  * Not in the drawing (it cuts its own names to fit, and never wraps them), not in a box being typed in, and not in a
- * heading that is a name alone (a card's, the closer look's), which breaks where it must, at a space, not mid-word.
+ * heading that is a name alone (a card's, the closer look's, the front page's four), which breaks where it must, at a
+ * space, not mid-word.
  */
-const NAMELESS = 'svg, textarea, input, select, script, style, .card-name, .zoom-name';
+const NAMELESS = 'svg, textarea, input, select, script, style, .card-name, .zoom-name, .mini b';
 let namesOf = null, namesBy = null;
 function namesNow() {
 	if ( namesOf !== G ) {

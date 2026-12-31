@@ -113,7 +113,17 @@ test( 'someone at random to find: one a start three or four jumps out leads to, 
 	assert.equal( K.challengeGoal( K.build( Object.assign( {}, GRAPH, { ties: [] } ) ), () => 0 ), null );
 } );
 
+/** The graph `raw` with n more pickers in it, who have each played with everyone of `whom`, at a show with no tape, and
+ *  with nobody else: company enough for the Oracle to offer them (K.ORACLE_LEAST), and no way to anywhere new. */
+function crowd( raw, whom, n ) {
+	const p0 = raw.people.length, m = raw.music.length, more = Array.from( { length: n }, ( _, i ) => p0 + i );
+	return Object.assign( {}, raw, { people: raw.people.concat( more.map( ( id ) => [ 'Extra ' + id, 0, '' ] ) ),
+		music: raw.music.concat( [ [ 'wiki:Show:Crowd' + m, 'show', 'Crowd ' + m, '2020-01-01', 'Crowd', 2, '', '' ] ] ), cast: raw.cast.concat( [ [] ] ),
+		ties: raw.ties.concat( whom.flatMap( ( a ) => more.map( ( b ) => [ a, b, [ [ m, 2, 0.5, [] ] ] ] ) ) ) } );
+}
+
 test( 'the Oracle starts from a Permanent studio track, or a picker on one (Justin, 19 Nov 2026)', () => {
+	const G = K.build( crowd( GRAPH, [ KYLE, JUSTIN ], 9 ) );
 	const items = K.oracleItems( G );
 	const tracks = items.filter( ( it ) => it.kind === 'track' ).map( ( it ) => G.pieces[ it.piece ] );
 	// 4masks is Permanent: its two tracks, Silver 44 and Victory, both Kyle and Justin's. A Duet is on a Full Release.
@@ -133,18 +143,20 @@ test( 'the Oracle starts from a Permanent studio track, or a picker on one (Just
 
 // Eight pickers in three camps; two acts, one with three nights, and a band of three. Two nights that join the camps
 // have two pickers each, and the last has three and no tape.
-const FOUR = ( () => {
+const FOUR_RAW = ( () => {
 	const on = ( ...ids ) => ids.map( ( id ) => [ id, '' ] );
 	const pairs = ( m, how, w, songs, ids ) => ids.flatMap( ( a, i ) => ids.slice( i + 1 ).map( ( b ) => [ a, b, [ [ m, how, w, songs ] ] ] ) );
 	const ties = [ ...pairs( 0, 3, 1, [ 'A Tune' ], [ 0, 1 ] ), ...pairs( 1, 2, 0.5, [], [ 2, 3, 4 ] ), ...pairs( 4, 2, 0.5, [], [ 5, 6, 7 ] ),
 		[ 1, 2, [ [ 5, 2, 0.5, [] ] ] ], [ 4, 5, [ [ 6, 2, 0.5, [] ] ] ] ];
 	const show = ( key, act, m ) => [ key, 'show', act, '2025-0' + m + '-01', act + ' Live', 2, 'https://archive.org/details/x', '' ];
-	return K.build( { people: 'ABCDEFGH'.split( '' ).map( ( n ) => [ n, 1, '' ] ),
+	const raw = { people: 'ABCDEFGH'.split( '' ).map( ( n ) => [ n, 1, '' ] ),
 		music: [ [ 'arthel:r', 'record', 'A', '', 'R', 2, 'gh/r.yaml', '' ], show( 'lma:x1', 'Xs', 1 ), show( 'lma:x2', 'Xs', 2 ), show( 'lma:x3', 'Xs', 3 ), show( 'lma:y1', 'Ys', 4 ),
 			show( 'lma:z1', 'Zs', 5 ), show( 'lma:z2', 'Zs', 6 ), show( 'wiki:Show:W', 'Ws', 7 ) ],
 		cast: [ on( 0, 1 ), on( 2, 3, 4 ), on( 2, 3, 4 ), on( 2, 3, 4 ), on( 5, 6, 7 ), on( 1, 2 ), on( 4, 5 ), on( 0, 1, 2 ) ], ties,
-		bands: [ [ 'The Ys', '', -1, '', [ 'Ys' ], [ 5, 6, 7 ].map( ( id ) => [ id, '', '', '' ] ), [ 4 ], [] ], [ 'Two of Them', '', -1, '', [], [ 0, 1 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] } );
+		bands: [ [ 'The Ys', '', -1, '', [ 'Ys' ], [ 5, 6, 7 ].map( ( id ) => [ id, '', '', '' ] ), [ 4 ], [] ], [ 'Two of Them', '', -1, '', [], [ 0, 1 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] };
+	return crowd( crowd( raw, [ 0, 1 ], 10 ), [ 5 ], 7 );
 } )();
+const FOUR = K.build( FOUR_RAW );
 
 test( 'the Oracle offers one track, one picker, one show and one band, in that order (Justin, 30 Dec 2026)', () => {
 	const items = K.oracleItems( FOUR ), of = ( kind ) => items.filter( ( it ) => it.kind === kind );
@@ -170,13 +182,39 @@ test( 'in a challenge none of the Oracle\'s four has the goal on it, and another
 		assert.ok( four.every( ( it ) => !K.oracleCast( FOUR, it ).includes( 7 ) ) );
 	}
 	// a band with a member nobody has a way from comes after one without, and stands where it is the only one
-	const lost = K.build( { people: 'ABCDEFG'.split( '' ).map( ( n ) => [ n, 1, '' ] ), music: [ [ 'lma:x', 'show', 'Xs', '2025-01-01', 'X', 2, '', '' ] ], cast: [ [ 0, 1, 2, 3, 4 ].map( ( id ) => [ id, '' ] ) ],
+	const lost = K.build( crowd( { people: 'ABCDEFG'.split( '' ).map( ( n ) => [ n, 1, '' ] ), music: [ [ 'lma:x', 'show', 'Xs', '2025-01-01', 'X', 2, '', '' ] ], cast: [ [ 0, 1, 2, 3, 4 ].map( ( id ) => [ id, '' ] ) ],
 		ties: [ 0, 1, 2, 3, 4 ].flatMap( ( a ) => [ 0, 1, 2, 3, 4 ].filter( ( b ) => b > a ).map( ( b ) => [ a, b, [ [ 0, 2, 0.5, [] ] ] ] ) ),
-		bands: [ [ 'Stuck', '', -1, '', [], [ 1, 2, 5 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ], [ 'Whole', '', -1, '', [], [ 1, 2, 3 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] } );
+		bands: [ [ 'Stuck', '', -1, '', [], [ 1, 2, 5 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ], [ 'Whole', '', -1, '', [], [ 1, 2, 3 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] }, [ 1 ], 7 ) );
 	for ( let i = 0; i < 20; i++ ) {
 		assert.equal( K.oraclePick( lost, 0 )[ 0 ].name, 'Whole' );
 		assert.equal( K.oraclePick( lost, 3 )[ 0 ].name, 'Stuck' );
 	}
+} );
+
+test( 'the Oracle offers a picker with ten others to go on to, and a band whose members have seven outside it (Justin, 31 Dec 2026)', () => {
+	const offered = ( raw, kind ) => K.oracleItems( K.build( raw ) ).filter( ( it ) => it.kind === kind ).map( ( it ) => it.name || it.id );
+	// Kyle has played with Justin, Molly and Sam, and shares a record with the Choir, which is no connection; Justin the same but for Kyle
+	assert.deepEqual( offered( crowd( GRAPH, [ KYLE, JUSTIN ], 6 ), 'picker' ), [], 'nine is too few' );
+	assert.deepEqual( offered( crowd( GRAPH, [ JUSTIN ], 7 ), 'picker' ), [ JUSTIN ], 'ten is enough' );
+	// two of a band with the same six others have six, not twelve; and the band's own members are none of them
+	const band = ( n ) => crowd( { people: 'ABC'.split( '' ).map( ( x ) => [ x, 1, '' ] ), music: [], cast: [], ties: [], bands: [ [ 'Us', '', -1, '', [], [ 0, 1, 2 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] }, [ 0, 1 ], n );
+	assert.deepEqual( offered( band( 6 ), 'band' ), [] );
+	assert.deepEqual( offered( band( 7 ), 'band' ), [ 'Us' ] );
+	assert.equal( K.oracleBeyond( K.build( band( 6 ) ), { kind: 'band', name: 'Us' } ).length, 6 );
+} );
+
+test( 'a show is said as a sentence, whoever played it first (Justin, 31 Dec 2026)', () => {
+	const show = ( artist, title, name, venue, acts ) => {
+		const g = K.build( { people: [ [ 'A', 1, '' ] ], music: [ [ 'lma:x', 'show', artist, '2025-01-01', title, 2, '', '' ] ], cast: [ [] ], ties: [], ...( acts ? { acts: { 0: acts } } : {} ) } );
+		Object.assign( g.music[ 0 ], { name, venue } );
+		return ( cut ) => K.liveAt( g, g.music[ 0 ], cut );
+	};
+	assert.equal( show( 'The Ys', 'x', '', 'Station Inn' )(), 'The Ys live at Station Inn' );
+	assert.equal( show( 'The Ys', 'x', 'Grassfire', 'A Quarry' )(), 'The Ys live at Grassfire' );
+	assert.equal( show( 'The Ys', 'x', '', '' )(), 'The Ys live' );
+	assert.equal( show( '', 'Hello Decentralization', '', '' )(), 'Live at Hello Decentralization' );
+	assert.equal( show( 'The Ys', 'x', '', 'Station Inn', [ [ 'Main Act', [ 0 ], 0 ], [ 'The Ys', [], -1 ] ] )(), 'Main Act live at Station Inn' );
+	assert.equal( show( 'The Ys', 'x', '', 'Station Inn' )( ( place ) => K.clip( place, 8 ) ), 'The Ys live at Station…' );
 } );
 
 test( 'the Oracle sets someone to find four of its places are three to six jumps from; failing that, challengeGoal\'s', () => {
