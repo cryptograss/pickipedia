@@ -3804,3 +3804,16 @@ test( 'how each song of a walk joins the one before it: by somebody on both, by 
 	const all = K.stepJoins( g, K.walkSteps( g, [ { cid: 'regret', at: 5 }, { cid: 'fatty', via: { name: 'Sierra Hull' }, at: 6 }, { cid: 'august', via: { name: 'Justin Myles Holmes' }, at: 7 }, { cid: 'lone', via: { name: 'Alone' }, at: 8 } ] ) );
 	assert.deepEqual( K.walkSum( all ), { songs: 4, followed: 1, since: 5 } );
 } );
+
+test( 'everyone on a song of a walk who is on the one before it: whoever is on the most of the walk first (Justin, 31 Dec 2026)', () => {
+	// "I think that it needs to feel more 'baconey' and work more like a bacon graph": a strand for each of them
+	const cut = ( song, ...ids ) => ( { song, on: [], artist: ids[ 0 ], pickers: ids.map( ( i ) => [ i, 'x', 'x' ] ) } );
+	const g = K.build( { people: [ 'Zed', 'Amy', 'Bea', 'Cal' ].map( ( n ) => [ n, 1, '' ] ), music: [ [ 'lma:a', 'show', 'A', '2025-01-01', 'A', 2, 'x' ] ], cast: [ [] ], ties: [ [ 1, 3, [ [ 0, 2, 1, [] ] ] ] ],
+		songcast: { one: cut( 'One', 0, 1, 2 ), two: cut( 'Two', 2, 1, 0 ), three: cut( 'Three', 0, 2 ) } } );
+	const steps = ( ...cids ) => K.walkSteps( g, cids.map( ( cid ) => ( { cid } ) ) );
+	// Bea and Zed are on all three, Amy on two; of the two, who is first by name
+	assert.deepEqual( K.stepShared( g, steps( 'one', 'two', 'three' ) ), [ [], [ 2, 0, 1 ], [ 2, 0 ] ] );
+	// a tape's song, by its night; and a song nobody is known on
+	assert.deepEqual( K.stepShared( g, steps( 'one', 'tape', 'nobody' ), ( st ) => ( st.cid === 'tape' ? g.whole[ 0 ] : undefined ) ), [ [], [ 1 ], [] ] );
+	assert.deepEqual( K.stepShared( g, [] ), [] );
+} );

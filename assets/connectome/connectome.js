@@ -4161,12 +4161,15 @@ let walkAhead = [];                     // what is queued after the song on now,
  * of the song (or rapidly if I click 'next')").
  *
  * A playlist's next song is ahead all along. A quest's or a chase's (`own`: Rabbithole lined it up itself) is not drawn
- * until the song on now has leadMs left: then the way to it draws itself over those seconds, out of the song, through
- * whoever is followed, to the next one (walkLead; Rabbithole says how many seconds are left). A song that changes before
+ * until the song on now has leadMs left: then the way to it draws itself in RISE_MS, out of the song, through whoever is
+ * followed, to the next one, and stands there whole until the song ends (walkLead; Rabbithole says how many seconds are
+ * left). It took all thirty, so on a graph the next song was in sight for the last eight (Justin, #connectome, 31 Dec
+ * 2026, 20:51Z: "I think it's better for it to start at -30 (on the graph) and be finished by -20, to give the user a
+ * chance to decide if they want to go elsewhere"). A song that changes before
  * its way ahead was up -- next pressed, or a song whose length nobody knew -- gets the same in QUICK_MS, and the graph
  * goes to the new song when that is done (walkGoing; goFromHost holds the move).
  */
-const QUICK_MS = 560;
+const QUICK_MS = 560, RISE_MS = 10000;
 let leadMs = 30000;                     // how long before a song ends the way ahead starts to come up, as the player says it (walk.js LEAD_S)
 let walkLead = null;                    // the last seconds of the song on now: { t0, total, held }; held: how far in it stopped, paused
 let walkGoing = null;                   // the song changed with its way ahead not up: { from, to, t0, total }
@@ -4175,14 +4178,19 @@ let aheadGone = 0;                      // the queue came empty with the song st
 let goingTimer = 0, heldGo = null;      // the move the shell asked for while the way ahead was drawing: { to, fresh }
 let pathMid = null;                     // what the path last ran through, by pathId: the next middle slides in from where it stood ahead
 
-/** The clock a way ahead rises by, or null: the quick one while a song changes, else the song's last seconds. */
+/** The clock a way ahead rises by, or null: the quick one while a song changes, else RISE_MS of the song's last seconds.
+ *  `done`: all of it is up, and it is drawn as any way is, rabbits and all (rabbitsOut). */
 function riseNow() {
 	const t = performance.now();
 	if ( walkGoing ) {                                               // drawn, it stands until the graph moves on (goFromHost, goingOver)
 		return { t0: walkGoing.t0, total: walkGoing.total, held: null, key: 'q' + Math.round( walkGoing.t0 ) };
 	}
-	return walkLead ? { t0: walkLead.t0, total: walkLead.total, held: walkLead.held,
-		key: 'l' + Math.round( walkLead.t0 / 100 ) + ( walkLead.held === null ? '' : 'h' + Math.round( walkLead.held / 100 ) ) } : null;
+	if ( !walkLead ) {
+		return null;
+	}
+	const done = ( walkLead.held !== null ? walkLead.held : t - walkLead.t0 ) >= walkLead.total;
+	return { t0: walkLead.t0, total: walkLead.total, held: walkLead.held, done,
+		key: done ? 'up' : 'l' + Math.round( walkLead.t0 / 100 ) + ( walkLead.held === null ? '' : 'h' + Math.round( walkLead.held / 100 ) ) };
 }
 const riseSig = ( d ) => ( d.rise ? ( ( riseNow() || { key: '' } ).key + '@' + d.rise.from ) : '' );
 
@@ -4225,10 +4233,11 @@ function nightByKey( key ) {
 
 /** The walk's steps, each with how it joins the one before it (K.stepJoins): who is on both, or which two of theirs have
  *  played together. A tape's song goes by its night, whichever tape of it is on. */
-const joined = ( hops ) => K.stepJoins( G, K.walkSteps( G, hops ), ( st ) => {
+const joined = ( hops ) => K.stepJoins( G, K.walkSteps( G, hops ), stepPiece );
+function stepPiece( st ) {
 	const at = st.cid === walkNow.cid && walkNow.night ? nightByKey( walkNow.night ) : undefined;
 	return at === undefined ? pathPiece( st ) : at;
-} );
+}
 /** Two who have played together, between a song and the next: who is on which, and where they did, in a sentence each. */
 function joinSays( join, before, after ) {
 	return [ first( join.by ) + ' is on ' + before + ', ' + first( join.to ) + ' on ' + after,
@@ -4277,6 +4286,9 @@ function pathOver( sc, v ) {
 				part.delete( k );
 			}
 		}
+	}
+	for ( const l of sc.lines.values() ) {
+		delete l.onPath;
 	}
 	sc.pathed = false;
 	if ( !HOST || MINI || PIC || !G || !v || v.walk || v.way || v.x || v.b !== undefined || v.mb !== undefined || !walkHops ) {
@@ -4409,7 +4421,7 @@ function pathOver( sc, v ) {
 		settle( 'path:' + pathId( st.cid ), at );
 		boxes.push( { x: at.x, y: at.y, hw: 22, hh: 22 }, { x: at.x, y: at.y + 41, hw: lw / 2 + 4, hh: 20 } );
 		const key = 'path~' + pathId( st.cid ), piece = pathPiece( st );
-		const up = how === 'ahead' && st.own && w.rise;              // a quest's or a chase's: coming up as the song ends
+		const up = how === 'ahead' && st.own && w.rise && !w.rise.done;              // a quest's or a chase's: coming up as the song ends
 		const common = { x: at.x, y: at.y, kind: 'named', label, path: how, o: 1, delay: 0, cid: st.cid, is: 'path:' + pathId( st.cid ), says,
 			...( up ? { rise: { from: 0.74, len: 0.26 } } : {} ) };
 		sc.nodes.set( key, piece !== undefined && M( piece ) ? Object.assign( { piece, stands: 'piece', below: true, sub, gemsOff: true }, common ) :
@@ -4421,6 +4433,11 @@ function pathOver( sc, v ) {
 		if ( viaAt ) {
 			line( 1, a, 'p' + via, { from: 0, len: 0.4 } );
 			line( 2, 'p' + via, b, { from: 0.4, len: 0.36 } );
+			for ( const l of sc.lines.values() ) {                   // their spoke to the middle lies along the band: a press on it is on the path (whatOf)
+				if ( l.role !== 'path' && ( ( l.a === anchor && l.b === 'p' + via ) || ( l.b === anchor && l.a === 'p' + via ) ) ) {
+					l.onPath = how;
+				}
+			}
 		} else {
 			line( 1, a, b, { from: 0, len: 0.76 } );
 		}
@@ -4603,29 +4620,35 @@ function stepLabel( g, d, R, name ) {
 	const out = d.here ? R + 9 : R;                              // where you are has a ring round it (hereRing): names clear it
 	const x = d.anchor === 'start' ? -R : ( d.anchor === 'end' ? R : ( d.anchor ? 0 : out + 10 ) );
 	const y0 = !d.anchor ? ( lines.length > 1 ? -3 : 5 ) : ( d.up ? -out - 8 - 14 * ( lines.length - 1 ) : out + 15 );
+	if ( d.lit && !MINI && d.anchor ) {                          // the song on now: its ensemble's lines go down behind its name
+		const w = Math.max( wide( d.label, FONT.piece ), d.sub ? wide( d.sub, FONT.sub ) : 0, 96 ) + 10;
+		g.appendChild( s( 'rect', { class: 'ground', x: d.anchor === 'start' ? -R - 5 : ( d.anchor === 'end' ? R + 5 - w : -w / 2 ), y: y0 - 13, width: w, height: 14 * lines.length + 5, rx: 6 } ) );
+	}
 	lines.forEach( ( [ cls, text ], k ) => {
 		a.appendChild( s( 'text', { class: cls || null, x, y: y0 + k * 14 + ( !d.anchor && k ? 1 : 0 ), 'text-anchor': d.anchor || 'start' }, text ) );
 	} );
 	g.appendChild( a );
 }
 
-const ENSEMBLE_GAP = 8;
-
-/** The ensemble of a step of the walk, as its pills: who (the cut's pickers the graph knows), each one's words and
- *  width, and in rows that fit a frame W wide, each row a list of their indexes. */
-function ensembleOf( st, W ) {
-	const band = st && st.cut && st.cut.pickers ? st.cut.pickers.filter( ( b ) => b[ 0 ] >= 0 && b[ 0 ] < G.people.length ) : [];
-	const labels = band.map( ( b ) => cut( first( b[ 0 ] ) + ( b[ 2 ] ? ' · ' + b[ 2 ] : '' ), FONT.tag, 110 ) );
-	const ws = labels.map( ( l ) => 28 + wide( l, FONT.tag ) );
+/** The ensemble of a step of the walk, round under it: who (the cut's pickers the graph knows, or the night's), each one's name and the
+ *  room they take, and in rows that fit a frame W wide, each row a list of their indexes. `left`: how much of the frame's
+ *  left the path itself has (a single column's). FACES: how far under the song their circles are, and from row to row. */
+const ON_IT_TIE = { played: false, tier: 0, w: 0.5, eras: [] };
+const FACES = { at: 124, row: 76, foot: 70 };
+function ensembleOf( st, W, left = 0 ) {
+	const pc = st && !st.cut ? M( stepPiece( st ) ) : null;
+	const band = ( st && st.cut && st.cut.pickers ? st.cut.pickers : pc ? pc.cast.map( ( id ) => [ id, '', '' ] ) : [] ).filter( ( b ) => b[ 0 ] >= 0 && b[ 0 ] < G.people.length );
+	const labels = band.map( ( b ) => cut( first( b[ 0 ] ), FONT.named, left ? 76 : 140 ) );
+	const ws = labels.map( ( l ) => Math.max( left ? 72 : 84, wide( l, FONT.named ) + ( left ? 12 : 16 ) ) );
 	const rows = [];
-	let left = 0;
+	let has = 0;
 	ws.forEach( ( w, k ) => {
-		if ( !rows.length || left < w ) {
+		if ( !rows.length || has < w ) {
 			rows.push( [] );
-			left = W - 8;
+			has = W - 8 - left;
 		}
 		rows[ rows.length - 1 ].push( k );
-		left -= w + ENSEMBLE_GAP;
+		has -= w;
 	} );
 	return { band, labels, ws, rows };
 }
@@ -4633,6 +4656,75 @@ function ensembleOf( st, W ) {
 /** A name's last word, for a tight spot: "Hull"; past a "Jr." or a "III". */
 function surname( name ) {
 	return name.trim().replace( /,?\s+(jr|sr|ii|iii|iv)\.?$/i, '' ).split( /\s+/ ).pop();
+}
+
+// The strands between two songs of the walk, one for each picker on both besides whoever was followed: how high the first
+// goes, each past it, and how many there is room for: with more rows under this one, with none, and beside a single
+// column, whose songs are `pitch` apart.
+const STRANDS = { first: 84, step: 68, most: 3, alone: 5, beside: 2, pitch: 116 };
+
+/**
+ * What joins a song of the walk to the one before it, as a bacon graph has it (Justin, #connectome, 31 Dec 2026, 20:57Z:
+ * "I think that it needs to feel more 'baconey' and work more like a bacon graph"): whoever was followed, their own
+ * circle on the path; where nobody is on both, the two who have played together, and what they played on between them,
+ * its line their tie; and everyone else on both songs, each their own circle on a strand from the one song to the other.
+ * They were tags with a name on them.
+ */
+function walkBetween( sc, { st, a, p, W, j, via, word, turn, snaking, S, under, others, n, lifted, fore, tag, now } ) {
+	const k = 'wv' + st.i, base = { step: st.i, ahead: fore, o: tag.o, delay: tag.delay, ...( tag.rise ? { rise: tag.rise } : {} ) };
+	const picker = ( key, id, at, more ) => sc.nodes.set( key, Object.assign( { id, stands: 'picker', is: 'p' + id, kind: 'named', x: Math.round( at.x ), y: Math.round( at.y ),
+		lit: first( id ) === walkChasing, followed: st.via === id, past: !now }, base, more ) );
+	// where the path is, so far from the one song to the other: straight along a row or down the column, or out round a turn
+	const on = ( t ) => ( turn ? { x: a.x + ( p.x - a.x ) * t + 3 * t * ( 1 - t ) * a.dir * WALK.bend, y: a.y + ( p.y - a.y ) * t * t * ( 3 - 2 * t ) } :
+		{ x: a.x + ( p.x - a.x ) * t, y: a.y + ( p.y - a.y ) * t } );
+	const side = turn ? ( a.dir > 0 ? 'left' : 'right' ) : ( snaking ? null : 'right' );   // beside their circle where the path goes down, over it along a row
+	// Going down, clear of what hangs under the song before (its name, or the ensemble of where you are), and on a turn
+	// over the strands of the row it comes to: at a height, and wherever the path is at that height.
+	const top = a.y + ( under ? under + 16 : ( turn ? 78 : 54 ) );
+	const down = ( t ) => {
+		const at = on( t ), y = !side ? at.y : ( turn && lifted ? top : Math.max( at.y, top ) );
+		let lo = 0, hi = 1;
+		for ( let k = 0; side && k < 14; k++ ) {
+			const m = ( lo + hi ) / 2;
+			if ( on( m ).y < y ) {
+				lo = m;
+			} else {
+				hi = m;
+			}
+		}
+		return side ? on( lo ) : at;
+	};
+	const room = side ? ( turn ? Math.min( 190, W * 0.42 ) : W - p.x - 40 ) : Math.max( 60, S * ( j ? 0.36 : 0.62 ) );
+	const named = ( id ) => Object.assign( { label: cut( first( id ), FONT.named, room ) }, side ? { side } : { below: false } );
+	if ( j ) {
+		const from = down( side ? 0.3 : 0.28 ), to = down( side ? 0.7 : 0.72 );
+		to.y = side ? Math.max( to.y, from.y + 44 ) : to.y;
+		picker( k, j.by, from, Object.assign( named( j.by ), { join: j } ) );
+		picker( k + 'b', j.to, to, Object.assign( named( j.to ), { join: j } ) );
+		sc.lines.set( 'wt' + st.i, { a: k, b: k + 'b', u: j.by, v: j.to, tie: j.tie, stands: 'tie', w: lineWidth( j.tie ) + 1.5, o: tag.o, delay: tag.delay, ...( tag.rise ? { rise: tag.rise } : {} ) } );
+		const e = K.asRecord( G, j.tie.ev[ 0 ] ), bead = { x: Math.round( ( from.x + to.x ) / 2 ), y: Math.round( ( from.y + to.y ) / 2 ) };
+		sc.nodes.set( 'wj' + st.i, Object.assign( { piece: K.pieceFor( G, e ), e, u: j.by, v: j.to, stands: 'piece', is: 'wj' + st.i, kind: 'dot', who: [ j.by, j.to ], r: 5 }, bead, base, { step: undefined } ) );
+		const label = cut( [ word, K.naming( G, e ).short ].filter( Boolean ).join( ' · ' ), FONT.road, side ? room : S - 2 * WALK.R - 24 ), w = wide( label, FONT.road );
+		sc.pills.set( 'wj' + st.i + 'n', Object.assign( {}, tag, { tag: undefined, stands: 'roadname', label, w, anchor: side === 'left' ? 'end' : ( side ? 'start' : 'middle' ),
+			x: side ? bead.x + ( side === 'left' ? -14 : 14 ) : bead.x, y: side ? bead.y + 4 : bead.y - 52 } ) );
+	} else {
+		const more = others.length - n;                              // (said here where they have no strands of their own to be said over)
+		picker( k, via, down( 0.5 ), Object.assign( named( via ), { inst: word || '', both: more > 0 && ( turn || !snaking ) ? others.slice( n ) : null } ) );
+	}
+	const mid = on( 0.5 );
+	others.slice( 0, n ).forEach( ( id, q ) => {
+		const far = snaking ? STRANDS.first + STRANDS.step * q + ( j ? 26 : 0 ) : 40 + 36 * q, bow = snaking ? { x: 0, y: -2 * far } : { x: -2 * far, y: 0 };
+		const key = 'wp' + st.i + '.' + id;
+		picker( key, id, { x: mid.x + bow.x / 2, y: mid.y + bow.y / 2 }, Object.assign( snaking ? named( id ) : { bare: true }, { followed: false, delay: base.delay + 40 + q * 30 } ) );
+		// on the one and on the other: the braid any song has to whoever is on it (ON_IT), out to them and on
+		[ [ 'w' + ( st.i - 1 ), key ], [ key, 'w' + st.i ] ].forEach( ( [ from, to ], half ) => sc.lines.set( key + '~' + half, { a: from, b: to, u: -1, v: id, tie: ON_IT_TIE, stands: 'tie',
+			hue: ON_IT, role: 'spoke', c: id, id, step: st.i, followed: false, w: lineWidth( ON_IT_TIE ), o: 0.9 * tag.o, bow: { x: bow.x / 4, y: bow.y / 4 }, delay: base.delay + 30 + q * 30,
+			...( tag.rise ? { rise: tag.rise } : {} ) } ) );
+	} );
+	if ( snaking && !turn && others.length > n ) {
+		sc.pills.set( k + 'n', Object.assign( {}, tag, { tag: undefined, stands: 'roadname', label: '+' + ( others.length - n ) + ' more on both', anchor: 'middle', w: 80,
+			x: Math.round( mid.x ), y: Math.round( mid.y - STRANDS.first - STRANDS.step * ( n - 1 ) - 44 ) } ) );
+	}
 }
 
 function walkScene() {
@@ -4643,9 +4735,9 @@ function walkScene() {
 	// (a song gone to stands ahead until the walk has written it; then it is where you are, and its own next song waits)
 	const going = walkGoing && !( hops.length && hops[ hops.length - 1 ].cid === walkGoing.to.cid ) ? walkGoing : null;
 	const rise = going ? riseNow() : ( walkGoing ? null : riseNow() );
-	const aheadNow = ( going ? [ going.to ] : walkAhead ).filter( ( a ) => !a.own || rise );
+	const aheadAll = going ? [ going.to ] : walkAhead, aheadNow = aheadAll.filter( ( a ) => !a.own || rise );
 	// The walk and what is queued after it, as one line of songs, so a song queued that the walk has heard is "again"
-	const all = joined( hops.concat( aheadNow ) );
+	const all = joined( hops.concat( aheadNow ) ), rising = !!rise && !rise.done;
 	const steps = all.slice( 0, hops.length );
 	const sum = K.walkSum( steps );
 	// Where the walk stands (magent, 16 Nov: `at` rides the walk word beside `night`): the step you are on, not
@@ -4660,6 +4752,12 @@ function walkScene() {
 	const queued = standing === steps.length - 1 ? all.slice( hops.length ) : [];
 	const line = steps.concat( queued );
 	const nextUp = line[ standing + 1 ];
+	// Laid out with room for a next song not up yet, so that nothing on the graph moves when it comes; and between two
+	// songs, everyone on both (K.stepShared): the picker followed on the path itself, the others each on a strand of
+	// their own over it, as a bacon graph has the ways between any two (STRANDS).
+	const laid = MINI ? line : steps.concat( standing === steps.length - 1 ? joined( hops.concat( aheadAll ) ).slice( hops.length ) : [] );
+	const viaOf = ( st ) => ( st.join && st.join.by !== undefined ? st.join.by : st.via );
+	const shared = MINI ? [] : K.stepShared( G, laid, stepPiece ).map( ( ids, i ) => ids.filter( ( id ) => id !== viaOf( laid[ i ] ) ) );
 	const R = WALK.R;
 	// Where every song goes, in a frame W wide (H tall, for the dock).
 	const place = ( W, H ) => {
@@ -4670,19 +4768,41 @@ function walkScene() {
 		const on = nextUp && ( few > 2 || ( nextUp.own && rise ) ) ? 1 : 0;
 		const shown = MINI ? line.slice( Math.max( 0, standing + 1 + on - few ), standing + 1 + on ) : line;
 		// two names between songs (K.stepJoins) want more of the row than one does
-		const pairs = !MINI && shown.some( ( st ) => st.join && st.join.to !== undefined ), roomy = W >= 700 ? ( pairs ? 300 : 200 ) : ( pairs ? 240 : 150 );
+		const pairs = !MINI && laid.some( ( st ) => st.join && st.join.to !== undefined ), roomy = W >= 700 ? ( pairs ? 300 : 230 ) : ( pairs ? 200 : 180 );
 		let lay = MINI ? K.snake( { W, n: shown.length, room: 70, side: R + 4, top: shown.length > 2 ? 64 : Math.max( 34, Math.round( ( H - 80 ) / 2 ) + R ),
 			pitch: 0, most: Math.max( 1, shown.length ) } ) :
-			K.snake( { W, n: shown.length, room: roomy, side: WALK.side, top: WALK.top, pitch: WALK.pitch } );
+			K.snake( { W, n: laid.length, room: roomy, side: WALK.side, top: WALK.top, pitch: WALK.pitch, most: Math.max( 2, laid.length ) } );
 		if ( lay.cols < 2 && !MINI ) {                               // no room for two to a row: one column, names beside
-			lay = K.snake( { W, n: shown.length, room: W, side: Math.min( 120, Math.max( 86, W * 0.16 ) ), top: 30, pitch: 76 } );
+			lay = K.snake( { W, n: laid.length, room: W, side: Math.min( 120, Math.max( 96, W * 0.16 ) ), top: 34, pitch: STRANDS.pitch } );
+			let more = 0;                                                // two who join a pair of songs stand one over the other
+			lay.at.forEach( ( q, i ) => {
+				more += laid[ i ].join && laid[ i ].join.to !== undefined ? 62 : 0;
+				q.y += more;
+			} );
+		} else if ( !MINI && laid.length === 1 ) {                   // one song: in the middle
+			Object.assign( lay.at[ 0 ], { x: W / 2, anchor: 'middle' } );
+		}
+		// how many strands each pair of songs has over it, and how much higher that makes its row
+		const strands = laid.map( ( st, i ) => ( !i || MINI || lay.at[ i ].row !== lay.at[ i - 1 ].row && lay.cols > 1 ? 0 :
+			Math.min( shared[ i ].length, lay.cols < 2 ? STRANDS.beside : ( lay.rows > 1 ? STRANDS.most : STRANDS.alone ) ) ) );
+		if ( !MINI && lay.cols > 1 ) {
+			let more = 0;
+			for ( let r = 0; r < lay.rows; r++ ) {
+				const k = Math.max( 0, ...strands.filter( ( n, i ) => lay.at[ i ].row === r ) );
+				more += k ? Math.max( 0, STRANDS.first + STRANDS.step * ( k - 1 ) + 56 - WALK.top ) : 0;
+				lay.at.forEach( ( q ) => {
+					q.y += q.row === r ? more : 0;
+				} );
+			}
 		}
 		// a long walk scrolls: the frame is as tall as the walk, and the stage scrolls it; the ensemble of the
 		// song on now hangs under the last circle, and wants its room
 		// The ensemble hangs under where you are, a row of pills or more; what comes after it in the walk, ahead of you
 		// now, moves down to make it room (17 Dec 2026: the way down to the queue's next row ran through it).
-		const bandRows = MINI ? 0 : ensembleOf( steps[ standing ], W ).rows.length;
-		const drop = bandRows && lay.at[ standing ] ? 28 * bandRows + ( lay.cols > 1 ? 8 : 52 ) : 0;
+		const pathX = MINI || lay.cols > 1 || !lay.at.length ? 0 : lay.at[ 0 ].x + 30;   // the column's path goes on down past them
+		const bandRows = MINI ? 0 : ensembleOf( steps[ standing ], W, pathX ).rows.length;
+		const under = bandRows ? FACES.at + FACES.row * ( bandRows - 1 ) + FACES.foot : 0;
+		const drop = bandRows && lay.at[ standing ] ? under - ( lay.cols > 1 ? 58 : 40 ) : 0;
 		if ( drop ) {
 			lay.at.forEach( ( q ) => {
 				if ( q.row > lay.at[ standing ].row ) {
@@ -4690,12 +4810,15 @@ function walkScene() {
 				}
 			} );
 		}
-		const need = !lay.rows ? 60 : lay.at[ lay.at.length - 1 ].y + ( lay.cols > 1 ? R + 15 + 28 + 26 + 9 + 28 * Math.max( 0, bandRows - 1 ) : 50 + 28 * bandRows ) +
-			( !MINI && steps.length ? 48 : 0 );
-		svg.style.height = MINI ? '' : Math.max( need, stage.clientHeight - ( $( 'say' ).offsetHeight || 0 ) -
-			( parseFloat( getComputedStyle( svg ).marginBottom ) || 0 ) ) + 'px';    // the foot kept clear of the key
-		                                                                                // (#stage.walking #g)
-		return { shown, lay, W, bandRows };
+		const need = !lay.rows ? 60 : Math.max( lay.at[ lay.at.length - 1 ].y + 72, bandRows && lay.at[ standing ] ? lay.at[ standing ].y + under : 0 ) + ( !MINI && steps.length ? 48 : 0 );
+		const has = stage.clientHeight - ( $( 'say' ).offsetHeight || 0 ) - ( parseFloat( getComputedStyle( svg ).marginBottom ) || 0 );
+		svg.style.height = MINI ? '' : Math.max( need, has ) + 'px'; // the foot kept clear of the key (#stage.walking #g)
+		if ( !MINI && lay.cols > 1 && has > need ) {                 // a walk shorter than the frame stands in the middle of it
+			lay.at.forEach( ( q ) => {
+				q.y += Math.round( ( has - need ) * 0.42 );
+			} );
+		}
+		return { shown, lay, W, pathX, under, strands };
 	};
 	if ( MINI ) {
 		// The dock's few steps fill the dock's frame, and are measured so (#stage.walking #g in body.mini): the height the
@@ -4710,10 +4833,11 @@ function walkScene() {
 		fit = place( W, H );
 		( { W, H } = frame( true ) );
 	}
-	const { shown, lay, bandRows } = fit, snaking = lay.cols > 1;
-	const want = MINI || !snaking ? 0 : ( W >= 700 ? 3 : 2 );       // the roads not taken, round each song
-	// at a row's end, two at most, all turned in, clear of the turn that comes by outside
-	const roads = want ? K.walkRoads( G, steps, ( i ) => ( lay.at[ i ].anchor !== 'middle' ? Math.min( 2, want ) : want ) ) : [];
+	const { shown, lay, pathX, under, strands } = fit, snaking = lay.cols > 1;
+	// The roads not taken, over the song you are on: the ones still there to take. Over every song they stood in the way
+	// of who is on two of them (31 Dec 2026).
+	const want = MINI || !snaking ? 0 : ( W >= 700 ? 3 : 2 );
+	const roads = want ? K.walkRoads( G, steps, ( i ) => ( i === standing ? want : 0 ) ) : [];
 	// How wide a step's name may run: in the snake, to just short of halfway to the next song; in the dock's middle,
 	// over its circle, nearly to the songs either side; in a single column, to the frame's edge.
 	const room = ( p, up ) => !snaking ? Math.max( 60, W - p.x - R - 22 ) :
@@ -4724,7 +4848,8 @@ function walkScene() {
 		const now = st.i === standing;                             // the stand: where you are, not the newest step
 		const fore = st.i > standing;                              // ahead of you: up next, and after it
 		const q = st.i >= steps.length;                            // queued, not yet heard in this walk
-		const whose = st.piece !== undefined ? K.called( G, M( st.piece ) ).sub : '';
+		const piece = MINI ? st.piece : stepPiece( st );           // a tape's song is its night's, where the graph has it
+		const whose = piece !== undefined ? ( piece === st.piece ? K.called( G, M( piece ) ).sub : K.called( G, M( piece ) ).long ) : '';
 		const fresh = !MINI && st.at !== null && ( !i || dayOf( st.at ) !== dayOf( shown[ i - 1 ].at ) );   // each day says itself once
 		const here = walkWhose ? walkWhose.here : 'you are here';
 		const note = [ now ? ( walkNow.playing ? '▶ ' + here : here + ', paused' ) :
@@ -4733,11 +4858,11 @@ function walkScene() {
 		fresh ? dayOf( st.at ) : '' ].filter( Boolean ).join( ' · ' );
 		const most = room( p, up );
 		const common = { step: st.i, cid: st.cid, side: snaking ? null : 'right', anchor: snaking ? ( up ? 'middle' : p.anchor ) : null, up,
-			label: cut( st.song, FONT.piece, most ), sub: whose ? cut( whose, FONT.sub, most ) : '', note, now, ahead: fore, queued: q,
+			label: cut( K.tapeTitle( st.song ) || st.song, FONT.piece, most ), sub: whose ? cut( whose, FONT.sub, most ) : '', note, now, ahead: fore, queued: q,
 			here: now ? ( walkNow.playing ? 2 : 1 ) : 0, lit: now, x: p.x, y: p.y, kind: 'named', o: fore ? 0.78 : 1, delay: 40 + i * 20,
-			...( fore && st.own && rise ? { rise: { from: 0.72, len: 0.28 } } : {} ) };
-		if ( st.piece !== undefined ) {
-			sc.nodes.set( 'w' + st.i, Object.assign( { piece: st.piece, stands: 'piece', is: 'w' + st.i }, common ) );
+			...( fore && st.own && rising ? { rise: { from: 0.72, len: 0.28 } } : {} ) };
+		if ( piece !== undefined && M( piece ) ) {
+			sc.nodes.set( 'w' + st.i, Object.assign( { piece, stands: 'piece', is: 'w' + st.i }, common ) );
 		} else {
 			sc.nodes.set( 'w' + st.i, Object.assign( { stands: 'loose', is: 'w' + st.i }, common ) );
 		}
@@ -4757,19 +4882,22 @@ function walkScene() {
 			sc.lines.set( 'wl' + st.i, { a: 'w' + prev.i, b: 'w' + st.i, stands: 'thread', who: two ? [ j.by, j.to ] : ( via !== null ? [ via ] : [] ),
 				w: name && !warp ? ( fore ? 2 : 2.6 ) : 1.4, o: name && !warp ? ( fore ? 0.8 : 0.95 ) : 0.5, quiet: !name || warp, warp,
 				ahead: fore, behind: !fore, emph: now, delay: 60 + i * 20, step: st.i, id: via, ...( two ? { join: j } : {} ), followed: st.via !== null && st.via === via,
-				...( fore && st.own && rise ? { rise: { from: 0, len: 0.72 } } : {} ),
+				...( fore && st.own && rising ? { rise: { from: 0, len: 0.72 } } : {} ),
 				label: name, bend: turn ? { x: a.dir * WALK.bend, y: 0 } : null } );
 			const word = warp ? whyWord( 'warp' ) : ( BACK[ st.why ] && whyWord( st.why ) && !oneWhole( st.why, prev, st ) ? BACK[ st.why ] : whyWord( st.why ) );
 			// what every tag on the way there has in common
 			const tag = { tag: true, y: Math.round( p.y ), extra: '', ahead: fore, o: fore ? 0.9 : 1, delay: 80 + i * 20,
-				...( fore && st.own && rise ? { rise: { from: 0.3, len: 0.3 } } : {} ) };
+				...( fore && st.own && rising ? { rise: { from: 0.3, len: 0.3 } } : {} ) };
 			const person = ( id, more ) => Object.assign( { id, who: [ id ], stands: 'picker', step: st.i, is: 'p' + id, lit: first( id ) === walkChasing,
 				followed: st.via === id }, tag, more );
 			// By two who have played together: one on the song before, one on this, and where they did between them (Justin,
 			// #connectome, 30 Dec 2026, 05:12Z: "I expected the graph to show the shortest/highest-priority path"). Where a
 			// row has the room; else the two on one tag.
 			const between = lay.S - 2 * R - 16;
-			if ( two && snaking && !turn && !MINI && between >= 190 ) {
+			if ( !MINI && via !== null && !warp ) {
+				walkBetween( sc, { st, a, p, W, j: two ? j : null, via, word, turn, snaking, S: lay.S, under: a.row === lay.at[ standing ].row ? under : 0,
+					others: shared[ i ], n: strands[ i ], lifted: !!strands[ i + 1 ], fore, tag, now } );
+			} else if ( two && snaking && !turn && !MINI && between >= 190 ) {
 				const gap = 24, most = between - gap;
 				const natural = [ j.by, j.to ].map( ( id ) => 28 + wide( first( id ), FONT.tag ) );
 				const [ wa, wb ] = natural[ 0 ] + natural[ 1 ] <= most ? natural :
@@ -4804,8 +4932,8 @@ function walkScene() {
 				// on a turn, where it bows out furthest, kept in the frame; in a row, halfway; in a column, between the two
 				const at = turn ? { x: Math.min( Math.max( a.x + a.dir * 0.75 * WALK.bend, w / 2 + 4 ), W - w / 2 - 4 ), y: ( a.y + p.y ) / 2 } :
 					( snaking ? { x: ( a.x + p.x ) / 2, y: p.y } : { x: Math.max( p.x, w / 2 + 4 ), y: ( a.y + p.y ) / 2 } );
-				if ( bandRows && a.row === lay.at[ standing ].row && ( turn || !snaking ) ) {   // down from where you are's row: under its ensemble
-					at.y = Math.max( at.y, a.y + R + 73 + 28 * ( bandRows - 1 ) + 30 );
+				if ( under && a.row === lay.at[ standing ].row && ( turn || !snaking ) ) {   // down from where you are's row: under its ensemble
+					at.y = Math.max( at.y, a.y + under + 14 );
 				}
 				const seat = { x: Math.round( at.x ), y: Math.round( at.y ), w, label };
 				// a word with no one behind it (queued next, next on the record): the word alone, on the line
@@ -4815,12 +4943,10 @@ function walkScene() {
 		}
 		// The roads it didn't take, fanned over it. The song on now's are a little plainer and named, being the ones
 		// still there to take.
-		const end = p.anchor !== 'middle';
 		const rs = want && !q ? roads[ st.i ] || [] : [];
-		const fan = end ? [ -150, -110 ].slice( 0, rs.length ) : ( rs.length === 3 ? [ -134, -90, -46 ] : ( rs.length === 2 ? [ -114, -66 ] : [ -90 ] ) );
+		const fan = rs.length === 3 ? [ -120, -90, -60 ] : ( rs.length === 2 ? [ -108, -72 ] : [ -90 ] );   // straight up, between the strands
 		rs.forEach( ( r, k ) => {
-			const deg = p.anchor === 'start' ? -180 - fan[ k ] : fan[ k ];   // the left end's are the right end's, mirrored
-			const ang = deg * Math.PI / 180, key = 'r' + st.i + '.' + r.id;
+			const ang = fan[ k ] * Math.PI / 180, key = 'r' + st.i + '.' + r.id;
 			sc.nodes.set( key, { piece: r.id, stands: 'piece', is: 'm' + r.id, kind: 'dot', road: st.i, by: r.by, who: r.via, now,
 				r: Math.max( coarse ? 4.6 : 3.6, Math.min( 6.5, 2.8 + 1.1 * r.via.length ) ),
 				x: p.x + WALK.reach * Math.cos( ang ), y: p.y + WALK.reach * Math.sin( ang ), o: now ? 1 : 0.8, delay: 300 + i * 12 } );
@@ -4829,30 +4955,30 @@ function walkScene() {
 			const bx = p.x + WALK.reach * Math.cos( ang ), by = p.y + WALK.reach * Math.sin( ang ), c = Math.cos( ang );
 			const side = c < -0.3 ? 'end' : ( c > 0.3 ? 'start' : 'middle' ), gap2 = 11;
 			const label = cut( first( r.by ), FONT.road, 110 );
-			sc.pills.set( key + 'n', { stands: 'roadname', label, anchor: side, shy: !now, owners: [ 'w' + st.i, key ], w: wide( label, FONT.road ),
+			sc.pills.set( key + 'n', { stands: 'roadname', label, anchor: side, shy: true, owners: [ 'w' + st.i, key ], w: wide( label, FONT.road ),
 				x: Math.round( side === 'middle' ? bx : bx + ( side === 'end' ? -gap2 : gap2 ) ), y: Math.round( side === 'middle' ? by - 11 : by + 4 ),
-				o: now ? 1 : 0, delay: 320 + i * 12 } );
+				o: 0, delay: 320 + i * 12 } );
 		} );
 		// The ensemble of the song on now, under it (Justin, #rabbithole, 15 Nov 2026, item 5): who is on it, each
 		// with what they played, and the way on — to their constellation, and, where a road not taken runs by them,
-		// the play they lead to. The chased picker, if they are here, glows with them.
-		if ( now && !MINI && st.cut && st.cut.pickers ) {
-			const { band, labels, ws, rows } = ensembleOf( st, W );
+		// the play they lead to. Their own circles, braided to the song, as round any song in the middle (31 Dec 2026). The chased picker, if they are here, glows with them.
+		if ( now && !MINI ) {
+			const { band, labels, ws, rows } = ensembleOf( st, W, pathX );
 			const rs = roads[ st.i ] || [];
 			// row by row, each under the song as near as the frame lets it, none over another (a song at a row's end
 			// pushed its first pills onto the next: Justin Holmes and Kyle Tuttle under Harry Clark, 17 Dec 2026)
 			const xs = [], ys = [];
 			rows.forEach( ( row, rk ) => {
-				const total = row.reduce( ( a, k ) => a + ws[ k ], 0 ) + ENSEMBLE_GAP * ( row.length - 1 );
-				let bx0 = Math.max( 4, Math.min( p.x - total / 2, W - 4 - total ) );
+				const total = row.reduce( ( a, k ) => a + ws[ k ], 0 );
+				let bx0 = Math.max( 4 + pathX, Math.min( p.x - total / 2, W - 4 - total ) );
 				row.forEach( ( k ) => {
 					xs[ k ] = bx0 + ws[ k ] / 2;
-					ys[ k ] = p.y + R + 73 + 28 * rk;                // under its name, its line, and "you are here", clear of the ring
-					bx0 += ws[ k ] + ENSEMBLE_GAP;
+					ys[ k ] = p.y + FACES.at + FACES.row * rk;       // under its name, its line, and "you are here", clear of the ring
+					bx0 += ws[ k ];
 				} );
 			} );
 			band.forEach( ( b, k ) => {
-				const id = b[ 0 ], w = ws[ k ], x = xs[ k ];
+				const id = b[ 0 ], key = 'wb' + st.i + '.' + id;
 				const r = rs.find( ( q ) => q.by === id );
 				let next = null;
 				if ( r && HOST ) {                                   // a road the walk can still take: it plays, by this picker
@@ -4863,9 +4989,12 @@ function walkScene() {
 						next = { cid, song: pc.song, via: { name: first( id ), instrument: b[ 2 ] || b[ 1 ] || null } };
 					}
 				}
-				sc.pills.set( 'wb' + st.i + '.' + id, { id, who: [ id ], song: st.song, cutOf: { role: b[ 1 ] || '', icon: b[ 2 ] || '' },
-					stands: 'picker', is: 'p' + id, tag: true, x: Math.round( x ), y: ys[ k ], w, label: labels[ k ], extra: '',
-					lit: first( id ) === walkChasing, o: 1, delay: 140 + k * 24, next } );
+				sc.nodes.set( key, { id, who: [ id ], song: st.song, cutOf: { role: b[ 1 ] || '', icon: b[ 2 ] || '' }, stands: 'picker', is: 'p' + id, kind: 'named', below: true,
+					x: Math.round( xs[ k ] ), y: ys[ k ], label: labels[ k ], inst: cut( b[ 2 ] || b[ 1 ] || '', FONT.inst, ws[ k ] - 6 ), lit: first( id ) === walkChasing, o: 1, delay: 140 + k * 24, next } );
+				if ( pathX && !rows[ 0 ].includes( k ) ) {                // in a column they would all run down one another: the first row's
+					return;
+				}
+				sc.lines.set( key + '~', { a: 'w' + st.i, b: key, u: -1, v: id, tie: ON_IT_TIE, stands: 'tie', hue: ON_IT, role: 'spoke', c: id, w: lineWidth( ON_IT_TIE ), o: 0.9, delay: 130 + k * 24 } );
 			} );
 		}
 	} );
@@ -4890,14 +5019,10 @@ function walkScene() {
 			// the headline stays over the walk as it scrolls (#stage.walking #say): a step brought into sight comes
 			// to stand under it, not behind it
 			stage.style.scrollPaddingTop = getComputedStyle( $( 'say' ) ).position === 'sticky' ? $( 'say' ).offsetHeight + 'px' : '';
-			if ( standing >= steps.length - 1 && !queued.length ) {
-				stage.scrollTop = stage.scrollHeight;                // the song on now is at the foot: in sight
-			} else {
-				const el = svg.querySelector( '[data-k="w' + standing + '"]' );
-				if ( el ) {
-					el.scrollIntoView( { block: queued.length ? 'center' : 'nearest' } );   // the stand, wherever it is: in sight,
-					                                                 // and with a queue, what is ahead under it
-				}
+			// where you are, two fifths of the way down the frame: how you came to it over it, who is on it and what is ahead under
+			const here = sc.nodes.get( 'w' + standing );
+			if ( here ) {
+				stage.scrollTop = Math.max( 0, here.y + svg.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop - stage.clientHeight * 0.4 );
 			}
 		} );
 	}
@@ -4916,8 +5041,7 @@ function walkScene() {
 			sum.followed ? [ '; to ', h( 'b', null, String( sum.followed ) ), ' of them by way of someone on the one before' ] : '',
 			queued.length ? [ '; ', h( 'b', null, String( queued.length ) ), ' queued ahead' + ( walkWhose ? '' : ' of you' ),
 				queued.some( ( st ) => st.why === 'warp' ) ? ' (' + K.plural( queued.filter( ( st ) => st.why === 'warp' ).length, 'warp' ) + ')' : '' ] : '',
-			( walkWhose ? '. A click on a song plays it here' : '. A click on a song plays it again' ) + '; on a name, goes to who they played with; on a faint bead, down a road not taken.',
-			MINI ? '' : ' Under the song on now: who is on it, each to their constellation.' ].flat() :
+			'. ' + ( fingers ? 'Tap' : 'Click' ) + ' a song or a picker to go to it: the music plays on. ' + ( fingers ? 'Hold' : 'Right click' ) + ' a song to play it.' ].flat() :
 		[ walkWhose ? 'Reading the way they came…' : 'Nothing yet. Play a song in Rabbithole, then follow someone on it to the next.' ];
 	return sc;
 }
@@ -4951,6 +5075,17 @@ function aPathSong( d ) {
 	return w;
 }
 
+/**
+ * The rabbithole's path, between two of its songs: pressed, the whole of it, as a graph (Justin, #connectome, 31 Dec 2026,
+ * 20:57Z: "if I click the red path behind me... it feels like it's supposed to do... something. Show the path of the
+ * rabbithole as a bacon graph?").
+ */
+function aPath( how ) {
+	const { hops, ahead } = pathWalk();
+	return { kind: 'your rabbithole', title: how === 'ahead' ? 'Where it goes next' : 'The way you came', hint: 'click: the whole of your rabbithole',
+		lines: [ K.plural( hops.length, 'song' ) + ( ahead.length ? ', ' + ahead.length + ' ahead' : '' ) ], acts: [ goAct( 'Your rabbithole', { walk: true } ) ] };
+}
+
 /** A step of the walk: play it again; turn it inside out; its page. Every step is a song already in the walk,
  *  so the play says where it sits (the contract of 15 Nov 2026: the graph sends { play, step }; the player
  *  marks that hop back and keeps its mode and picker — going back in the rabbithole, not starting a new one,
@@ -4980,17 +5115,24 @@ function aStep( d ) {
 		}
 		return q;
 	}
-	const again = walkWhose ? 'Play it here' : 'Play it again';
-	const w = { kind: walkWhose ? 'a song they heard' : 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ),
-		hint: ( HOST ? 'click: ' + again.toLowerCase() : 'click: play it in Rabbithole' ) + ( fingers ? '' : ' · right click: its link and its pages' ), acts: [] };
-	w.acts.push( HOST ? act( again, () => tell( walkWhose ? { play: d.cid } : { play: d.cid, step: d.step } ) )
-		             : link( 'Play it in Rabbithole', HOME + to, 'play' ) );
-	if ( d.piece !== undefined ) {
-		w.acts.push( goAct( "Who's on it, and where they lead", { m: d.piece } ) );
+	// It goes to the song, as any song of any graph does, and the music plays on. A press played it again, over the song
+	// that was on (Justin, #connectome, 31 Dec 2026, 20:57Z: "I feel a UI nervousness about clicking a song - I don't
+	// want it to stop the song I'm hearing, but I think that's what it does, right?"). Playing it is asked for by name:
+	// now, next or a chase, where a song is on; or back to that place in the rabbithole, to go on from there.
+	const w = { kind: walkWhose ? 'a song they heard' : 'a song you heard', title: d.label, lines: [ d.sub, d.note ].filter( Boolean ), acts: [] };
+	const song = G.songcast && G.songcast[ d.cid ];
+	if ( song || d.piece !== undefined ) {
+		w.acts.push( goAct( 'Go to ' + d.label, song ? { s: song.song, cut: d.cid } : { m: d.piece } ) );
 	}
-	if ( d.now && G.songcast && G.songcast[ d.cid ] ) {          // the song on now: its card (Justin, item 5)
-		w.acts.push( goAct( "The song's card: its ensemble, and where they lead", { cut: d.cid } ) );
+	if ( !HOST ) {
+		w.acts.push( link( 'Play it in Rabbithole', HOME + to, 'play' ) );
+	} else if ( !d.now ) {
+		w.acts.push( act( walkWhose ? 'Play it here' : 'Play it again', () => tell( { play: d.cid } ) ) );
+		if ( !walkWhose ) {
+			w.acts.push( act( 'Back to it now, and on from there', () => tell( { play: d.cid, step: d.step } ) ) );
+		}
 	}
+	w.hint = !w.acts.length ? '' : w.acts[ 0 ].to ? 'click: go to it' + ( fingers ? '' : ' · right click: play it, its link and its pages' ) : 'click: ' + w.acts[ 0 ].label.toLowerCase();
 	if ( G.songs[ d.label ] || G.songs[ walkSong( d ) ] ) {
 		w.acts.push( link( "The song's page", pageUrl( 'Song:' + walkSong( d ) ), 'page' ) );
 	}
@@ -5025,7 +5167,8 @@ function aVia( d ) {
 		return { kind: 'on both songs', title: first( d.id ), lines: [ 'on this song and the one before it' + instOf( d.id ) ], hint: 'click: who they played with',
 			acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
 	}
-	return { kind: walkWhose ? 'a picker they followed' : 'a picker you followed', title: first( d.id ), lines: [ 'followed to the next song' + instOf( d.id ) ], hint: 'click: who they played with',
+	return { kind: walkWhose ? 'a picker they followed' : 'a picker you followed', title: first( d.id ),
+		lines: [ 'followed to the next song' + instOf( d.id ), d.both ? 'on both too: ' + listNames( d.both ) : '' ].filter( Boolean ), hint: 'click: who they played with',
 		acts: [ goAct( 'Go to ' + first( d.id ), { a: d.id } ), pageAct( d.id ) ] };
 }
 
@@ -5212,7 +5355,7 @@ function fxApply() {
 	const now = performance.now();
 	for ( const [ , it ] of live.node ) {
 		const d = it.d, el = it.el;
-		const b = !it.dead && d.stands === 'picker' ? band.get( d.id ) : null;
+		const b = !it.dead && d.stands === 'picker' && !d.past ? band.get( d.id ) : null;   // (past: between two songs of the walk that are both behind)
 		const light = b && b.light ? b.light : null;
 		if ( !it.dead && d.stands === 'picker' && d.kind !== 'dot' ) {
 			// in brackets, what they have in hand on the song on now, as the list has it (Justin, 23 Nov 2026: "A song
@@ -5427,7 +5570,7 @@ window.addEventListener( 'message', ( ev ) => {
 		} else {
 			const t0 = t - ( leadMs - left );
 			if ( !walkLead || Math.abs( t0 - walkLead.t0 ) > 900 ) {
-				walkLead = { t0, total: leadMs, held: null };
+				walkLead = { t0, total: Math.min( leadMs, RISE_MS ), held: null };
 			}
 			walkLead.held = d.playing ? null : leadMs - left;
 		}
@@ -7724,6 +7867,7 @@ const draw = {
 			g.setAttribute( 'class', 'ln path ' + d.path + ( d.warp ? ' warp' : '' ) + ' quiet' );
 			layers.faint.insertBefore( g, layers.faint.firstChild );
 			g.appendChild( s( 'path', { class: 'band' } ) );         // (rabbits run along it, the way the music goes: rabbitsOut)
+			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
 		}
 		if ( d.role === 'ground' ) {                                 // the ground of a fork that is a band: under every line (K.forkGround)
@@ -12043,6 +12187,9 @@ function whatOf( d ) {
 	if ( d.path && d.cid ) {                                         // a song of the rabbithole's path, whatever is in the middle
 		return aPathSong( d );
 	}
+	if ( d.role === 'path' || d.onPath ) {                           // the path itself, between two of them, or along the spoke of whoever it goes by
+		return aPath( d.path || d.onPath );
+	}
 	if ( d.same !== undefined ) {
 		return aSame( d );
 	}
@@ -12088,7 +12235,7 @@ function whatOf( d ) {
 		case 'roadname':
 			return null;
 		default:
-			return aLine( d );
+			return d.step !== undefined && d.role === 'spoke' ? aVia( d ) : aLine( d );
 	}
 }
 
