@@ -2669,13 +2669,14 @@ export const ORACLE_KINDS = [ 'track', 'picker', 'show', 'band' ];
 /** The fewest pickers a show or a band has on it to be offered: fewer is a line, not a constellation. */
 const ORACLE_CAST = 3;
 /**
- * How many pickers a picker has played with, at least, to be offered, and how many the members of a band have who are
- * not in it (Justin, #connectome, 31 Dec 2026, 17:38Z: "it's a little bit disorienting to click on a picker with so few
- * connections that you can't see the obvious direction to a more dense part of the graph"; a band "can probably skate
- * by with a minimum of 7 connections"). A band's own members don't count: they are round it already, and a band whose
- * members have only played with one another leads nowhere.
+ * What a picker or a band leads on to, at least, to be offered: so many pickers (`least`), so many jumps out (`out`).
+ * A picker, ten they have played with (Justin, #connectome, 31 Dec 2026, 17:38Z: "it's a little bit disorienting to click
+ * on a picker with so few connections that you can't see the obvious direction to a more dense part of the graph"). A
+ * band, twelve two jumps from its members (18:11Z: "Maybe instead the rule needs to be 12 or more 2-hops?"; it had been
+ * seven outside it at one jump): a band whose members have played with few, but with somebody who has played with many,
+ * is on the way there, and one whose members have only played with one another leads nowhere.
  */
-export const ORACLE_LEAST = { picker: 10, band: 7 };
+export const ORACLE_LEAST = { picker: { out: 1, least: 10 }, band: { out: 2, least: 12 } };
 
 /**
  * Who is on one of the Oracle's places: a track's pickers or a show's; a band's newest lineup, the one its graph opens
@@ -2693,10 +2694,24 @@ export function oracleCast( G, it ) {
 	return ( eras.length ? all.filter( ( mb ) => mb.eras.includes( eras[ eras.length - 1 ] ) ) : all ).map( ( mb ) => mb.id );
 }
 
-/** Whom an Oracle place leads on to: the pickers those on it (oracleCast) have played with who are not on it. */
-export function oracleBeyond( G, it ) {
-	const cast = new Set( oracleCast( G, it ) );
-	return [ ...new Set( [ ...cast ].flatMap( ( id ) => company( G, id ).map( ( c ) => c.id ) ) ) ].filter( ( id ) => !cast.has( id ) );
+/** Whom an Oracle place leads on to: the pickers who are `out` jumps, and no fewer, from those on it (oracleCast), by who
+ *  has played with whom. */
+export function oracleBeyond( G, it, out = 1 ) {
+	let edge = oracleCast( G, it );
+	const seen = new Set( edge );
+	for ( let i = 0; i < out; i++ ) {
+		const next = [];
+		for ( const id of edge ) {
+			for ( const [ o, tie ] of G.adj[ id ] ) {
+				if ( tie.played && !seen.has( o ) ) {
+					seen.add( o );
+					next.push( o );
+				}
+			}
+		}
+		edge = next;
+	}
+	return edge;
 }
 
 /**
@@ -2705,15 +2720,15 @@ export function oracleBeyond( G, it ) {
  * 30 Dec 2026, 03:24Z: "one track * one picker * one show * one band"):
  * every track of a Permanent Release that isn't a show; every picker on one of them; every Permanent show with a tape
  * to play; every band with a verified page. A show or a band has three pickers or more, and a picker or a band leads on
- * to ORACLE_LEAST others or more (oracleBeyond).
+ * to as many others as ORACLE_LEAST asks (oracleBeyond).
  * Returns [{ kind: 'track' | 'show', piece } | { kind: 'picker', id } | { kind: 'band', name }].
  */
 export function oracleItems( G ) {
 	const tracks = G.pieces.filter( ( p ) => p.kind === 'track' && G.music[ p.m ].kind !== 'show' && G.music[ p.m ].tier === PERMANENT );
-	const leads = ( it ) => oracleBeyond( G, it ).length >= ORACLE_LEAST[ it.kind ];
-	const pickers = [ ...new Set( tracks.flatMap( ( t ) => t.cast ) ) ].sort( ( x, y ) => x - y ).map( ( id ) => ( { kind: 'picker', id } ) ).filter( leads );
+	const far = ( it ) => oracleBeyond( G, it, ORACLE_LEAST[ it.kind ].out ).length >= ORACLE_LEAST[ it.kind ].least;
+	const pickers = [ ...new Set( tracks.flatMap( ( t ) => t.cast ) ) ].sort( ( x, y ) => x - y ).map( ( id ) => ( { kind: 'picker', id } ) ).filter( far );
 	const shows = G.pieces.filter( ( p ) => p.kind === 'show' && p.cast.length >= ORACLE_CAST && G.music[ p.m ].tier === PERMANENT && !!tapeOf( G.music[ p.m ] ) );
-	const bands = ( G.bands || [] ).map( ( b ) => ( { kind: 'band', name: b.name } ) ).filter( ( it ) => oracleCast( G, it ).length >= ORACLE_CAST && leads( it ) );
+	const bands = ( G.bands || [] ).map( ( b ) => ( { kind: 'band', name: b.name } ) ).filter( ( it ) => oracleCast( G, it ).length >= ORACLE_CAST && far( it ) );
 	return tracks.map( ( t ) => ( { kind: 'track', piece: t.id } ) ).concat( pickers,
 		shows.map( ( p ) => ( { kind: 'show', piece: p.id } ) ), bands );
 }
