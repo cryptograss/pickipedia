@@ -1,0 +1,14 @@
+/* A post's preview, over its edit form (src/Posts/Preview.php): a window of its own, so a poster fills it as it
+   will fill the reader's. Its corner drags, to see it narrower or taller. */
+.pp-post-preview {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	height: 82vh;
+	min-height: 24rem;
+	margin: 0 0 1.5em;
+	border: 1px solid #a2a9b1;
+	resize: both;
+	overflow: auto;
+	max-width: 100%;
+}

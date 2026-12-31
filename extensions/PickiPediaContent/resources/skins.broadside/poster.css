@@ -4,7 +4,11 @@
  * Each paragraph is a band of colour across the window, and the shorter it is
  * the louder it is set: --bs-n is the square root of its characters, so type
  * sized by width over that fills about the same patch of wall whatever is said
- * in it. --bs-w is its longest word, which always fits on a line.
+ * in it. --bs-w is its longest word, which always fits on a line. On a wide
+ * screen the whole poster is sized to the window's height as well (--bs-b, the
+ * square root of how many bands share it), so it is seen at once: by width
+ * alone, a post of three paragraphs was two and a half screens tall (Justin,
+ * 31 Dec 2026: "huge on desktop, not sure if that's the intention?").
  *
  * Justin, #interfaces, 28 Dec 2026, picking this one of nine. magenta draws the
  * same bands on a post's tiding (its _bands.html); the colours are written in
@@ -44,18 +48,19 @@
 
 .bs-bands {
 	--bs-loud: 0.76;
+	--bs-tall: 1.18;
 	font-family: "Caprasimo", "Cooper Black", var( --bs-serif );
 }
 @media ( max-width: 44rem ) {
-	.bs-bands { --bs-loud: 1.08; }
+	.bs-bands { --bs-loud: 1.08; --bs-tall: 99; } /* a phone is scrolled */
 }
 .bs-bands p.bs-band {
 	margin: 0;
-	padding: clamp( 1.3rem, 3.6cqw, 3.2rem ) clamp( 1rem, 4cqw, 4rem );
+	padding: clamp( 1.1rem, min( 3.6cqw, 6.5svh / var( --bs-b, 1.7 ) ), 3.2rem ) clamp( 1rem, 4cqw, 4rem );
 }
 .bs-band > span {
 	display: block;
-	font-size: max( 1.2rem, min( 100cqw * var( --bs-loud ) / var( --bs-n ), 140cqw / var( --bs-w ) ) );
+	font-size: max( 1.2rem, min( 100cqw * var( --bs-loud ) / var( --bs-n ), 100svh * var( --bs-tall ) / ( var( --bs-b, 1.7 ) * var( --bs-n ) ), 140cqw / var( --bs-w ) ) );
 	line-height: 1.1;
 	letter-spacing: -0.012em;
 	overflow-wrap: anywhere;

@@ -66,6 +66,7 @@
 		var wanted = null;       // the link pointed at now
 		var showTimer = null;
 		var hideTimer = null;
+		var here = new URL( document.baseURI );  // not location: in a preview's frame (src/Posts/Preview.php) that is no address
 		var articlePath = ( mw.config.get( 'wgArticlePath' ) || '/wiki/$1' ).replace( '$1', '' );
 
 		var msg = function ( key ) {
@@ -76,17 +77,17 @@
 		var leadsTo = function ( a ) {
 			var url;
 			try {
-				url = new URL( a.getAttribute( 'href' ), location.href );
+				url = new URL( a.getAttribute( 'href' ), here );
 			} catch ( e ) {
 				return null;
 			}
 			if ( !/^https?:$/.test( url.protocol ) ) {
 				return null;
 			}
-			if ( url.origin !== location.origin ) {
+			if ( url.origin !== here.origin ) {
 				return { outside: url };
 			}
-			if ( url.pathname === location.pathname && url.hash ) {
+			if ( url.pathname === here.pathname && url.hash ) {
 				return null;  // a place on this page
 			}
 			var title = null;

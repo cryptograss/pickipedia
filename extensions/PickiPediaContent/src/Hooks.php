@@ -20,6 +20,8 @@ namespace MediaWiki\Extension\PickiPediaContent;
 
 use MediaWiki\Extension\PickiPediaContent\Posts\Post;
 use MediaWiki\Extension\PickiPediaContent\Posts\PostData;
+use MediaWiki\Extension\PickiPediaContent\Posts\Preview;
+use MediaWiki\Hook\AlternateEditPreviewHook;
 use MediaWiki\Hook\BeforePageDisplayHook;
 use MediaWiki\Hook\EditFilterMergedContentHook;
 use MediaWiki\Html\Html;
@@ -54,7 +56,7 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 	PageSaveCompleteHook, PageMoveCompleteHook, UploadCompleteHook, RequestContextCreateSkinHook,
 	GetDoubleUnderscoreIDsHook, LinksUpdateCompleteHook, PageDeleteCompleteHook, InternalParseBeforeLinksHook,
 	SkinTemplateNavigation__UniversalHook, LoginFormValidErrorMessagesHook, SidebarBeforeOutputHook,
-	EditFilterMergedContentHook, OutputPageParserOutputHook {
+	EditFilterMergedContentHook, OutputPageParserOutputHook, AlternateEditPreviewHook {
 
 	/**
 	 * A search for a picker the bacon graph knows shows that picker's graph above the results (Justin,
@@ -111,6 +113,17 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 		if ( PostData::enabled() && PostData::isPost( $title ) ) {
 			$skin = 'broadside';
 		}
+	}
+
+	/** "Show preview" of a post shows it as it will read, in Broadside (Posts/Preview.php). */
+	public function onAlternateEditPreview( $editPage, &$content, &$previewHTML, &$parserOutput ) {
+		$preview = Preview::of( $editPage, $content );
+		if ( $preview === null ) {
+			return true;
+		}
+		[ $previewHTML, $parserOutput ] = $preview;
+		$editPage->getContext()->getOutput()->addModuleStyles( 'ext.pickipediaContent.postPreview.styles' );
+		return false;
 	}
 
 	/** __NOTAPOST__: a user subpage that is read as an ordinary wiki page (PostData::isPost). __POSTER__: a
@@ -522,6 +535,11 @@ class Hooks implements BeforePageDisplayHook, ParserFirstCallInitHook, GetUserPe
 			}
 		}
 		self::addCard( $out );
+		// "Show preview" of a post is drawn by the server, whatever the writer's preference (Posts/Preview.php).
+		if ( $title && in_array( $out->getRequest()->getVal( 'action', 'view' ), [ 'edit', 'submit' ], true )
+			&& Preview::applies( $title ) ) {
+			$out->addModules( 'ext.pickipediaContent.postPreview' );
+		}
 		// A post's page carries its tiding itself, sent with the page (Posts/SkinBroadside.php).
 		if ( $skin->getSkinName() !== 'broadside' ) {
 			self::addTidingBanner( $out );

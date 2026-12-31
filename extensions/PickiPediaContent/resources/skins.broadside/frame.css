@@ -583,3 +583,9 @@ p.bs-shelf-note { margin: 0; }
 	.bs-top, .bs-rail, .bs-side, .bs-toc--fold, .bs-progress, .bs-foot, .bs-thread, .bs-after { display: none !important; }
 	.skin-broadside { background: #fff; color: #000; }
 }
+
+/* ---- A preview, over the edit form (src/Posts/Preview.php) ---- */
+
+/* The post alone: what stands round it is the page's, and isn't being written. */
+.bs-previewing { --bs-top: 0rem; }
+.bs-previewing :is( .bs-top, .bs-skip, .bs-notice, .bs-progress, .bs-rail, .bs-end, .bs-foot, .bs-tidingcard, .bs-page--poster ) { display: none; }

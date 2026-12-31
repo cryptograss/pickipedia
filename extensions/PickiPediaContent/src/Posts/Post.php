@@ -283,7 +283,8 @@ class Post {
 	/**
 	 * A short post's body as a poster: each of its paragraphs a band of colour (poster.css), set as loud as it
 	 * is short. The words stay as written; a band says how many there are (--bs-n, the square root of its
-	 * characters) and how long its longest is (--bs-w), and the stylesheet sizes the type from those.
+	 * characters), how long its longest is (--bs-w) and how many bands share the window (--bs-b, the square root
+	 * of them), and the stylesheet sizes the type from those.
 	 *
 	 * Null where the body is anything but a few plain paragraphs: a heading, a list, a picture, a footnote, or
 	 * something a bot proposed that nobody has verified. The post then reads as any other, so nothing in it is
@@ -352,8 +353,8 @@ class Post {
 			}
 			$p->appendChild( $band );
 			$p->setAttribute( 'class', 'bs-band' );
-			$p->setAttribute( 'style', sprintf( '--bs-n:%.2F;--bs-w:%d', sqrt( max( mb_strlen( $text ), 40 ) ),
-				min( max( $longest, 8 ), 24 ) ) );
+			$p->setAttribute( 'style', sprintf( '--bs-n:%.2F;--bs-w:%d;--bs-b:%.2F', sqrt( max( mb_strlen( $text ), 40 ) ),
+				min( max( $longest, 8 ), 24 ), sqrt( count( $bands ) ) ) );
 		}
 		$out = '';
 		foreach ( $doc->getElementsByTagName( 'body' )->item( 0 )->childNodes as $node ) {

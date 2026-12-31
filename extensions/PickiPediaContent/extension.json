@@ -21,6 +21,7 @@
 		}
 	},
 	"Hooks": {
+		"AlternateEditPreview": "main",
 		"BeforePageDisplay": "main",
 		"ChangesListSpecialPageStructuredFilters": "main",
 		"GetDoubleUnderscoreIDs": "main",
@@ -161,6 +162,21 @@
 			],
 			"dependencies": [
 				"mediawiki.util"
+			]
+		},
+		"skins.broadside.preview": {
+			"scripts": [
+				"skins.broadside/preview.js"
+			]
+		},
+		"ext.pickipediaContent.postPreview": {
+			"scripts": [
+				"postPreview/postPreview.js"
+			]
+		},
+		"ext.pickipediaContent.postPreview.styles": {
+			"styles": [
+				"postPreview/postPreview.css"
 			]
 		},
 		"skins.broadside.poster": {

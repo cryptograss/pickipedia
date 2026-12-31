@@ -57,6 +57,7 @@
 	// poster.css's bands, by day: a picture has no night.
 	var BANDS = [ [ '#9a3b1b', '#ffeccb' ], [ '#f1bf4b', '#2b1a10' ], [ '#1f4a3d', '#f6ead0' ] ];
 	var FACE = '"Caprasimo", "Cooper Black", Georgia, serif';
+	var SITE = new URL( document.baseURI ).hostname;  // not location's: a preview's frame has none
 	var SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 	/** What a line can be broken between: words, and the parts of one like "ideas/sounds"; `gap` before it or not. */
@@ -223,9 +224,9 @@
 		var wide = ctx.measureText( name ).width;
 		ctx.fillText( name, x, mid, room - x );
 		ctx.font = '400 34px ' + SANS;
-		if ( x + wide + 20 + ctx.measureText( location.hostname ).width <= room ) {
+		if ( x + wide + 20 + ctx.measureText( SITE ).width <= room ) {
 			ctx.fillStyle = '#cdbda2';
-			ctx.fillText( location.hostname, x + wide + 20, mid );
+			ctx.fillText( SITE, x + wide + 20, mid );
 		}
 		return new Promise( function ( done, failed ) {
 			canvas.toBlob( function ( blob ) {

@@ -45,7 +45,8 @@ class SkinBroadside extends \SkinMustache {
 	public function getHtmlElementAttributes() {
 		$attrs = parent::getHtmlElementAttributes();
 		$mode = $this->mode();
-		$attrs['class'] = trim( ( $attrs['class'] ?? '' ) . ' bs-root' . ( $mode !== '' ? ' bs-' . $mode : '' ) );
+		$attrs['class'] = trim( ( $attrs['class'] ?? '' ) . ' bs-root' . ( $mode !== '' ? ' bs-' . $mode : '' )
+			. ( $this->getOutput()->getProperty( Preview::PROP ) ? ' bs-previewing' : '' ) );
 		return $attrs;
 	}
 
