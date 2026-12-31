@@ -154,7 +154,7 @@ const FOUR_RAW = ( () => {
 			show( 'lma:z1', 'Zs', 5 ), show( 'lma:z2', 'Zs', 6 ), show( 'wiki:Show:W', 'Ws', 7 ) ],
 		cast: [ on( 0, 1 ), on( 2, 3, 4 ), on( 2, 3, 4 ), on( 2, 3, 4 ), on( 5, 6, 7 ), on( 1, 2 ), on( 4, 5 ), on( 0, 1, 2 ) ], ties,
 		bands: [ [ 'The Ys', '', -1, '', [ 'Ys' ], [ 5, 6, 7 ].map( ( id ) => [ id, '', '', '' ] ), [ 4 ], [] ], [ 'Two of Them', '', -1, '', [], [ 0, 1 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] };
-	return crowd( crowd( raw, [ 0, 1 ], 10 ), [ 5 ], 7 );
+	return crowd( crowd( raw, [ 0, 1 ], 10 ), [ 4 ], 12 );
 } )();
 const FOUR = K.build( FOUR_RAW );
 
@@ -184,23 +184,29 @@ test( 'in a challenge none of the Oracle\'s four has the goal on it, and another
 	// a band with a member nobody has a way from comes after one without, and stands where it is the only one
 	const lost = K.build( crowd( { people: 'ABCDEFG'.split( '' ).map( ( n ) => [ n, 1, '' ] ), music: [ [ 'lma:x', 'show', 'Xs', '2025-01-01', 'X', 2, '', '' ] ], cast: [ [ 0, 1, 2, 3, 4 ].map( ( id ) => [ id, '' ] ) ],
 		ties: [ 0, 1, 2, 3, 4 ].flatMap( ( a ) => [ 0, 1, 2, 3, 4 ].filter( ( b ) => b > a ).map( ( b ) => [ a, b, [ [ 0, 2, 0.5, [] ] ] ] ) ),
-		bands: [ [ 'Stuck', '', -1, '', [], [ 1, 2, 5 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ], [ 'Whole', '', -1, '', [], [ 1, 2, 3 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] }, [ 1 ], 7 ) );
+		bands: [ [ 'Stuck', '', -1, '', [], [ 1, 2, 5 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ], [ 'Whole', '', -1, '', [], [ 1, 2, 3 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] }, [ 4 ], 12 ) );
 	for ( let i = 0; i < 20; i++ ) {
 		assert.equal( K.oraclePick( lost, 0 )[ 0 ].name, 'Whole' );
 		assert.equal( K.oraclePick( lost, 3 )[ 0 ].name, 'Stuck' );
 	}
 } );
 
-test( 'the Oracle offers a picker with ten others to go on to, and a band whose members have seven outside it (Justin, 31 Dec 2026)', () => {
+test( 'the Oracle offers a picker with ten others to go on to, and a band with twelve pickers two jumps out (Justin, 31 Dec 2026)', () => {
 	const offered = ( raw, kind ) => K.oracleItems( K.build( raw ) ).filter( ( it ) => it.kind === kind ).map( ( it ) => it.name || it.id );
 	// Kyle has played with Justin, Molly and Sam, and shares a record with the Choir, which is no connection; Justin the same but for Kyle
 	assert.deepEqual( offered( crowd( GRAPH, [ KYLE, JUSTIN ], 6 ), 'picker' ), [], 'nine is too few' );
 	assert.deepEqual( offered( crowd( GRAPH, [ JUSTIN ], 7 ), 'picker' ), [ JUSTIN ], 'ten is enough' );
-	// two of a band with the same six others have six, not twelve; and the band's own members are none of them
-	const band = ( n ) => crowd( { people: 'ABC'.split( '' ).map( ( x ) => [ x, 1, '' ] ), music: [], cast: [], ties: [], bands: [ [ 'Us', '', -1, '', [], [ 0, 1, 2 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] }, [ 0, 1 ], n );
-	assert.deepEqual( offered( band( 6 ), 'band' ), [] );
-	assert.deepEqual( offered( band( 7 ), 'band' ), [ 'Us' ] );
-	assert.equal( K.oracleBeyond( K.build( band( 6 ) ), { kind: 'band', name: 'Us' } ).length, 6 );
+	// A, B and C are a band. A and B have both played with D, and D with n more: D is one jump out, and those n are two, each once
+	const all = 'ABCD'.split( '' ).map( ( x ) => [ x, 1, '' ] ), us = { kind: 'band', name: 'Us' };
+	const near = { people: all, music: [ [ 'wiki:Show:D', 'show', 'D', '2020-01-01', 'D', 2, '', '' ] ], cast: [ [] ], ties: [ 0, 1 ].map( ( a ) => [ a, 3, [ [ 0, 2, 0.5, [] ] ] ] ),
+		bands: [ [ 'Us', '', -1, '', [], [ 0, 1, 2 ].map( ( id ) => [ id, '', '', '' ] ), [], [] ] ] };
+	const band = ( n ) => crowd( near, [ 3 ], n );
+	assert.deepEqual( offered( band( 11 ), 'band' ), [], 'eleven is too few' );
+	assert.deepEqual( offered( band( 12 ), 'band' ), [ 'Us' ], 'twelve is enough' );
+	assert.deepEqual( K.oracleBeyond( K.build( band( 12 ) ), us ), [ 3 ] );
+	assert.equal( K.oracleBeyond( K.build( band( 12 ) ), us, 2 ).length, 12 );
+	// everyone the members have played with is one jump out, however many: they lead nowhere further
+	assert.deepEqual( offered( crowd( near, [ 0, 1 ], 20 ), 'band' ), [] );
 } );
 
 test( 'a show is said as a sentence, whoever played it first (Justin, 31 Dec 2026)', () => {
