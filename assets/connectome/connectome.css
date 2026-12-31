@@ -1159,7 +1159,8 @@ a.out:focus { text-decoration: underline; }
 @media ( min-height: 480px ) {               /* a phone's drawer is too short to give the headline that much for good */
 	#stage.walking #say { position: sticky; top: 0; z-index: 4; padding-bottom: 8px; background: var( --surface ); }
 }
-#stage.walking #key { position: fixed; bottom: 6px; }
+#stage.walking #key, #stage.walking #more { position: fixed; bottom: 6px; }
+.pk rect.ground { fill: var( --surface ); opacity: .82; }
 #stage.walking #legend { position: fixed; bottom: 34px; max-height: calc( 100% - 44px ); }
 body:not( .mini ) #stage.walking #g { margin-bottom: 40px; }
 /* The dock's few steps: the frame's own size, never a scroll (Justin, #connectome, 17 Dec 2026, 04:18Z: shut, "the small
@@ -1196,7 +1197,6 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 #stage:not( .walking ) #legend .wk { display: none; }
 /* The rabbithole's path (connectome.js pathOver, walkScene). On a graph: a band under the lines, the song before out past
    whoever was followed here, the song to come out past whoever is followed there. In "Your rabbithole": its own lines. */
-.ln.path { pointer-events: none; }
 .ln.path .band { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; opacity: .88; }
 .ln.path.behind .band { stroke: var( --behind ); }
 .ln.path.ahead .band { stroke: var( --ahead ); }
@@ -1219,6 +1219,9 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .pk.onpath.ahead text.sub, .pk.onpath.ahead text.note { fill: color-mix( in srgb, var( --ahead ) 58%, var( --ink ) ); }
 .ln.th.behind:not( .road ):not( .web ) .core.th { stroke: var( --behind ); stroke-width: 5; opacity: 1; }
 .ln.th.ahead:not( .road ):not( .web ) .core.th { stroke: var( --ahead ); stroke-width: 4.2; opacity: 1; }
+/* In the whole of it, as thick as on any graph, for its pickers' circles to stand on. */
+body:not( .mini ) .ln.th.behind:not( .road ):not( .warp ) .core.th { stroke-width: 9; opacity: .88; }
+body:not( .mini ) .ln.th.ahead:not( .road ):not( .warp ) .core.th { stroke-width: 9; opacity: .88; stroke-linecap: round; stroke-dasharray: none; }
 .pill.ahead > rect:not( .reach ), .pill.ahead > .way > rect:not( .reach ) { stroke: var( --ahead ); }
 .pk text.note.ahead { fill: color-mix( in srgb, var( --ahead ) 58%, var( --ink ) ); }
 /* The way ahead coming up, in the song's last seconds or as it changes (riseOn sets how long and from when): a line

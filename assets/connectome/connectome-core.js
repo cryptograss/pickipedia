@@ -3704,14 +3704,30 @@ export function walkSum( steps ) {
  * pieceOf( step ): the piece of music a step is in, for who is on it, where the walk has no cut of it (a tape's night).
  */
 export function stepJoins( G, steps, pieceOf = ( st ) => st.piece ) {
-	const on = ( st ) => {
-		if ( st.cut ) {
-			return castOf( G, st );
-		}
-		const pc = pieceOf( st );
-		return pc !== undefined && G.pieces[ pc ] ? G.pieces[ pc ].cast : [];
-	};
+	const on = ( st ) => onStep( G, st, pieceOf );
 	return steps.map( ( st, i ) => Object.assign( {}, st, { join: i ? joinOf( G, on( steps[ i - 1 ] ), on( st ), st ) : null } ) );
+}
+
+/** Who is on a step of a walk: its cut's own pickers, or everyone of the piece of music it is in. */
+function onStep( G, st, pieceOf ) {
+	if ( st.cut ) {
+		return castOf( G, st );
+	}
+	const pc = pieceOf( st );
+	return pc !== undefined && G.pieces[ pc ] ? G.pieces[ pc ].cast : [];
+}
+
+/**
+ * Everyone on a step's song who is on the one before it too, for each step of a walk (the first has none): ids, whoever
+ * is on the most of the walk first, then whoever is on the least music here. "Your rabbithole" draws a strand between
+ * the two songs for each (Justin, #connectome, 31 Dec 2026, 20:57Z: "it needs to feel more 'baconey' and work more like
+ * a bacon graph"). pieceOf: as stepJoins has it.
+ */
+export function stepShared( G, steps, pieceOf = ( st ) => st.piece ) {
+	const casts = steps.map( ( st ) => new Set( onStep( G, st, pieceOf ) ) ), carried = new Map();
+	casts.forEach( ( cast ) => cast.forEach( ( id ) => carried.set( id, ( carried.get( id ) || 0 ) + 1 ) ) );
+	return casts.map( ( cast, i ) => ( i ? [ ...cast ].filter( ( id ) => casts[ i - 1 ].has( id ) ).sort( ( a, b ) => ( carried.get( b ) - carried.get( a ) ) ||
+		( G.on[ a ].length - G.on[ b ].length ) || G.people[ a ].name.localeCompare( G.people[ b ].name ) ) : [] ) );
 }
 
 const JOINED_OTHERWISE = [ 'warp', 'record', 'show' ], TAKEN_AT_WORD = [ 'quest', 'trail' ];
