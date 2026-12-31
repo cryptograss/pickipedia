@@ -434,6 +434,9 @@ check( 'how loud is how short: the square root of its characters, and its longes
 	&& preg_match_all( '/--bs-n:([\d.]+);--bs-w:(\d+)/', $drawn, $m ) === 2 && (float)$m[1][0] > (float)$m[1][1] && $m[2] === [ '9', '9' ],
 	$drawn );
 same( 'and how many bands share the window', preg_match_all( '/--bs-b:1\.41/', $drawn ), 2 );
+check( 'the empty line __POSTER__ leaves is not a gap over the first words',
+	str_contains( (string)Post::poster( "<p><br />\nA line.<br>Another.</p>" ), '"><span>' . "\nA line.<br>Another.</span>" ),
+	(string)Post::poster( "<p><br />\nA line.<br>Another.</p>" ) );
 check( 'a long run of words may break after its strokes', str_contains( $drawn, 'ideas/<wbr>sounds/<wbr>energies' ), $drawn );
 same( 'and no word is changed', trim( preg_replace( '/[\s\x{A0}]+/u', ' ', html_entity_decode( strip_tags( $drawn ) ) ) ),
 	trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( $short ) ) ) ) );

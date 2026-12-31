@@ -335,6 +335,11 @@ class Post {
 			return null;
 		}
 		foreach ( $bands as [ $p, $text ] ) {
+			// __POSTER__ on a line of its own leaves an empty first line in the paragraph under it.
+			while ( $p->firstChild && ( $p->firstChild->nodeName === 'br'
+				|| ( $p->firstChild instanceof \DOMText && trim( $p->firstChild->data ) === '' ) ) ) {
+				$p->removeChild( $p->firstChild );
+			}
 			// "ideas/sounds/energies" may break after a stroke; a dash stays with the word before it.
 			foreach ( iterator_to_array( $xpath->query( './/text()', $p ) ) as $words ) {
 				$parts = preg_split( '#(?<=[^\s/]/)(?=[^\s/])#u', str_replace( ' - ', "\u{00A0}- ", $words->data ) );
