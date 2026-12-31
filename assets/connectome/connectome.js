@@ -4176,6 +4176,7 @@ let walkGoing = null;                   // the song changed with its way ahead n
 let walkCame = null;                    // the queued song that came on, until the walk has it as a hop (one is written at its first note)
 let aheadGone = 0;                      // the queue came empty with the song still on: a moment's grace before nothing is ahead
 let goingTimer = 0, heldGo = null;      // the move the shell asked for while the way ahead was drawing: { to, fresh }
+let pathDrawn = '';                     // the path as this view was last drawn with it (pathSig): a way ahead that has come all the way up since is drawn again, as any way is
 let pathMid = null;                     // what the path last ran through, by pathId: the next middle slides in from where it stood ahead
 
 /** The clock a way ahead rises by, or null: the quick one while a song changes, else RISE_MS of the song's last seconds.
@@ -5489,7 +5490,7 @@ window.addEventListener( 'message', ( ev ) => {
 	if ( WHOSE && d.whose && typeof d.whose.title === 'string' && typeof d.whose.here === 'string' ) {
 		walkWhose = { title: d.whose.title, here: d.whose.here };
 	}
-	const wasPath = G && view && !view.walk ? pathSig() : '', wasAhead = walkAhead;
+	const wasAhead = walkAhead;
 	walkHops = Array.isArray( d.hops ) ? d.hops : walkHops;
 	// what is queued after the song on now, in the order it plays (Rabbithole's aheadOf); a player that says nothing of
 	// it has nothing ahead
@@ -5615,7 +5616,7 @@ window.addEventListener( 'message', ( ev ) => {
 		show( true, true );                                          // the song over the show: another, or none, or paused
 	} else if ( G && view && !view.walk && ( hadDials !== !!dialsOf( view ) || ( hadDials && wasRate !== rateSig() ) ) ) {
 		show( true, true );                                          // the dials under the song: lit otherwise, or come, or gone
-	} else if ( G && view && !view.walk && wasPath !== pathSig() ) {
+	} else if ( G && view && !view.walk && pathDrawn !== pathSig() ) {
 		show( true, true );                                          // the rabbithole's path through this view: another step, or the way ahead coming up
 	}
 } );
@@ -7866,6 +7867,7 @@ const draw = {
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln path ' + d.path + ( d.warp ? ' warp' : '' ) + ' quiet' );
 			layers.faint.insertBefore( g, layers.faint.firstChild );
+			g.append( ...( d.path === 'behind' && !d.warp ? dug() : [] ) );
 			g.appendChild( s( 'path', { class: 'band' } ) );         // (rabbits run along it, the way the music goes: rabbitsOut)
 			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
@@ -7881,6 +7883,7 @@ const draw = {
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.warp ? 'warp ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
 			( d.quiet ? layers.faint : layers.lines ).appendChild( g );
+			g.append( ...( d.behind && !d.warp ? dug() : [] ) );
 			g.appendChild( s( 'path', { class: 'core th' + ( d.emph ? ' on' : '' ),
 				'stroke-width': ( d.role === 'web' ? Math.max( 1, d.w * 0.28 ) : d.w + ( d.emph ? 1 : 0 ) ).toFixed( 1 ) } ) );
 			g.appendChild( s( 'path', { class: 'hit' } ) );
@@ -8405,6 +8408,15 @@ function pathSides() {
 	} ).filter( ( s ) => s.run.length );
 }
 const pathKey = () => pathSides().map( ( s ) => s.side + s.run.map( ( l ) => l.key + ( l.it.d.rise ? '^' : '' ) ).join( ' ' ) ).join( '|' );
+
+/**
+ * The way behind is a tunnel dug through dirt (Justin, #connectome, 31 Dec 2026, 21:50Z: "is it possible, instead of red,
+ * for the path behind us to look like a tunnel of dirt? I don't want it to look too overdone, but it might be more fun
+ * than red, and also more intuitive vis a vis the name of the app?"). The dirt, the clods along its two edges, and the
+ * pebbles in it: strokes of the same line under the band, which is the hollow the rabbits run in. All dashes, so it goes
+ * where the line goes, and costs what a line does.
+ */
+const dug = () => [ 'dirt', 'clod a', 'clod b', 'grit a', 'grit b' ].map( ( c ) => s( 'path', { class: c } ) );
 
 /** A rabbit at a run, facing the way it goes, its feet at nought: stretched out over the ground, or its legs under it. */
 function runner( side ) {
@@ -9446,6 +9458,7 @@ function show( quick, again ) {
 	$( 'say' ).lastElementChild.replaceChildren( ...( lost && trail.length < 2 ? [ lost ] : scene.sub ) );
 	headButtons();
 	pathOver( scene, view );                                         // the rabbithole's path through it, where it is on it
+	pathDrawn = pathSig();
 	stage.classList.toggle( 'pathed', !!scene.pathed );
 	put( scene, quick );
 	hearSay();                                                       // whoever else is hearing what is drawn here
@@ -13151,6 +13164,9 @@ async function svgPicture( pic ) {
 	from.forEach( ( el, i ) => {
 		const cs = getComputedStyle( el );
 		to[ i ].setAttribute( 'style', PIC_STYLES.map( ( p ) => `${ p }:${ cs.getPropertyValue( p ) }` ).join( ';' ) );
+		if ( el.matches( '.clod, .grit' ) ) {                        // a little to one side of their line, by the stylesheet (dug)
+			to[ i ].style.transform = cs.transform;
+		}
 		to[ i ].removeAttribute( 'class' );
 	} );
 	await Promise.all( [ ...copy.querySelectorAll( 'image' ) ].map( async ( im ) => {
