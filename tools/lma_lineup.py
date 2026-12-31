@@ -233,7 +233,7 @@ def classify(lines, i, name="", creator=""):
     # A lineup line is one, though its instruments are put between slashes ("Aaron Lipp - Guitar / Organ / Keys /
     # Vox", "Vocals / Guitar / Keys: Stu Mackenzie"); so is a footnote's ("$ w/ Dave Johnston / Kyle Tuttle /
     # Torrin Daniels (banjers)"). Both were read as a bill (17 Dec 2026).
-    if not footnote_mark(l) and (_LINE_NAME_INST.match(l) or _LINE_INST_NAME.match(l)):
+    if not footnote_mark(l) and (name_plays(l) or _LINE_INST_NAME.match(l)):
         return ("name-instrument", "show", l)
     if re.search(r"\s[/|]\s.*\s[/|]\s", l) and not footnote_mark(l):
         return ("bill list", "bill", l)
@@ -330,17 +330,112 @@ _SHORT = r"(?:g|m|b|f|bj|v|bs|dob|mand|gtr|vcl|bv|bgv)"
 _JOIN = r"\s*(?:,|/|&|\+|\band\b|;)\s*"
 _INSTS = rf"(?:{_INST})(?:{_JOIN}(?:{_INST}))*"
 _INSTS_SHORT = rf"(?:{_INST}|{_SHORT})(?:{_JOIN}(?:{_INST}|{_SHORT}))*"
-# A lineup's list may hold a word nobody wrote down here, a typo or a part ("John Seltzer - voc, manolin", Water
-# Tower, Redwood Ramble 2026): a lowercase word is let in beside the instruments, so long as one of them is one.
-_INSTS_LOOSE = rf"(?=.*?\b(?:{_INST})\b)(?:{_INST}|(?-i:[a-z]{{3,12}}))(?:{_JOIN}(?:{_INST}|(?-i:[a-z]{{3,12}})))*"
 # "* w/ Joe Craven - Mandolin": a footnote's guest, written as a lineup's line
-_WITH = r"(?:(?:w/|with|feat\.?|featuring)\s*)?"
+_WITH = r"(?:(?:w/|w\s|with|feat\.?|featuring|special\s+guests?\s*[-–:])\s*)?"
 _PARTICLE = r"(?:de|del|della|da|van|von|der|la|le|du|dos|di|st\.?)"
 _WORD = rf"[^\W\d_][\w.'’]*(?:-(?!(?:{INSTR})\b)[^\W\d_][\w.'’]*)*"
 _NAME = rf"{_WORD}(?:\s+(?:{_PARTICLE}\s+)?{_WORD}){{1,3}}"
-_LINE_NAME_INST = re.compile(rf"(?i)^\W{{0,4}}{_WITH}({_NAME})\s*(?:[-–—:=]+|,)\s*\(?({_INSTS_LOOSE})\)?\s*\.?$")
+# What stands between the name and its instruments may say who that is: "Bill Payne (William H.Payne) - keys, vox"
+_LINE_NAME_PLAYS = re.compile(rf"(?i)^\W{{0,4}}{_WITH}({_NAME})(?:,\s*[JS]r\.?)?(?:\s*\(([^()]*)\))?\s*([-–—:=]+|,)\s*(\S.*)$")
 _LINE_INST_NAME = re.compile(rf"(?i)^\W{{0,4}}({_INSTS})\s*[-–—:=]+\s*({_NAME})\s*\.?$")
-_NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*({_INSTS_SHORT})\s*\)")
+_NAME_PAREN = re.compile(rf"(?i)({_NAME})\s*\(\s*([^()]+?)\s*\)")
+# "(3) w/ Anders Beck on dobro and Jason Carter on fiddle", "[1] Eli Frieders on upright bass": a guest, as a footnote
+# or a setlist tells of one. The names list's pickers were read out of these; nobody else was.
+_NAME_ON = re.compile(rf"(?i)(?<![\w'’])({_NAME})(?:\s*\([^()]*\)|\s+of\s+[^,;()]{{2,40}}?)?\s+on\s+(.+?)"
+                      r"(?=$|[,;.()\[\]*:>]|\s+(?:and|or|&|with|w/|around|for|from|during|in|at|to|throughout)\s)")
+_BEFORE_NAME = re.compile(r"(?i)^(?:w/?|with|and|&|plus|also|featur(?:ing|ed)|feat\.?|special|guests?|guest:|enter|welcome|"
+                          r"introducing|then|by|our|friend)\s+(?=\S)")
+# Two players on one line: "Vince Herman - guitar; Drew Emmitt - mandolin", "$ Bonnie Paine - washboard, Bridget Law -
+# fiddle"; not the stop between two of one player's names, "Amy Helm (Amy Louise Helm;  aka ...)"
+_PLAYERS_APART = re.compile(rf"(?i)\s*;\s*(?![^()]*\))|\s+\|\s+|"
+                            rf"\s*[,;]\s*(?=[^,;()]{{1,40}}?\s[-–—]\s|{_NAME}[-–—]\s*(?:{INSTR}))")
+_ALL_SHORT = re.compile(rf"(?i)^{_INSTS_SHORT}$")
+
+# What a player's list of instruments is made of. The list was one pattern that every word of it had to fit, so one
+# word nobody had written down here lost the player: "Ric Robinson - Keys /Guitar / Vov", a slip for Vox, pasted onto
+# 39 of Sam Grisman Project's tapes, is why he was on none of those (Justin, #connectome, 31 Dec 2026: "I'm certain I
+# hear Ric Robinson, but he's not listed. Parser bug?"). "Pedal Steel Guitar", "Double Bass" and "Fiddle, And Vocals"
+# lost theirs the same way. Now each part of the list is looked at alone (instruments).
+_PLAYED = set("""banjo banjer guitar mandolin mando fiddle violin viola cello bass dobro resonator steel vocal vox voc vcl
+    voice harmony harmonica keys key keyboard piano organ b3 b-3 drum percussion sax saxophone trumpet trombone horn flute
+    accordion washboard spoon bones ukulele uke clarinet whistle pipes harp melodica synth synthesizer synthesiser slide
+    gtr bjo fid perc kbd mand bv bgv cajon cajón conga bongo scrubboard rubboard tambourine shaker clavinet clav hammond
+    wurlitzer rhodes mandola bouzouki banjolele kazoo telecaster stratocaster stompboard triangle jug washtub autoharp
+    dulcimer tuba beatbox vibraphone marimba
+    banjoist guitarist mandolinist fiddler bassist drummer pianist vocalist keyboardist percussionist""".split())
+_KIND_OF = set("""lead harmony backing backup back background bg b el acoustic electric upright rhythm tenor baritone bari
+    alto soprano twin second 2nd first 1st occasional some auxiliary fretless octave double stand up standup stand-up lap pedal peddle
+    string 5-string five-string 5 five 6-string 12-string hand foot mouth penny irish grand toy flat top fingerstyle
+    hammond bender b-bender bass steel slide jaw musical saw box kit rub board set and""".split())
+# When they played, not what: "keys, vocals entire set", "Fiddle, Vocals (special guest - entire show)"
+_WHEN = re.compile(r"(?i)\s*[([][^()\[\]]*[)\]]?|[\s,–-]+(?:for\s+)?(?:the\s+)?(?:entire|whole|full|complete)\s+(?:second\s+|first\s+)?"
+                   r"(?:show|set)\b.*$")
+
+
+def _one_slip(a, b):
+    """Whether a is b but for one slip of the hand: a letter wrong, missing or over, or two swapped."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    k = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return a[k + 1:] == b[k + 1:] or a[k + 1:] == b[k:] or a[k:] == b[k + 1:] \
+        or (a[k:k + 2] == b[k:k + 2][::-1] and a[k + 2:] == b[k + 2:])
+
+
+def _part(text):
+    """One part of a list of instruments: "plays", an instrument or a voice; "kind", only a word that goes with one
+    ("Acoustic" of "Acoustic & Electric Guitar"); "slip", a short word one letter off one ("Vov"); "odd", a word or
+    two nobody knows ("Cane Fife"); or None, anything else."""
+    words = [re.sub(r"^\W+|\W+$", "", w) for w in re.sub(r"[™®]", "", text).replace(".", " ").lower().split()]
+    words = [w for w in words if w]
+    if not words:
+        return "kind"
+    plays = slip = False
+    for w in words:
+        one = w[:-1] if w.endswith("s") else w
+        if w in _PLAYED or one in _PLAYED:
+            plays = True
+        elif w in _KIND_OF or one in _KIND_OF:
+            continue
+        elif len(w) >= 5 and any(len(q) >= 5 and _one_slip(w, q) for p in _PLAYED for q in (p, p + "s")):
+            plays = True
+        elif len(w) >= 5 and any(len(p) >= 5 and _one_slip(w, p) for p in _KIND_OF):
+            continue
+        elif len(words) == 1 and len(w) >= 3 and any(w[0] == p[0] and _one_slip(w, p) for p in _PLAYED):
+            slip = True
+        else:
+            known_to_nobody = len(words) < 3 and all(re.fullmatch(r"[^\W\d_]{3,12}", x) for x in words)
+            return "odd" if known_to_nobody and not re.search(r"\s[-–—]\s", text) else None
+    return "plays" if plays else "slip" if slip else "kind"
+
+
+def instruments(text, sure=True):
+    """Whether text is what somebody plays: a list where one part at least is an instrument or a voice, and the rest
+    are too, or are words that go with one, or a slip for one. A word nobody knows is let by in lower case ("voc,
+    manolin"), as it has been, and with a capital where the instruments outnumber such words ("Keyboards, Bass,
+    Arrangements, Vocals"), but not after a comma (sure=False), where the next word with a capital may be the next
+    player: "Sam Bush, Mandolin, Fiddle, Jerry"."""
+    parts = [p.strip() for p in re.split(rf"(?:{_JOIN})+", _WHEN.sub("", text).strip(" .*^#$%@~†‡?"), flags=re.I) if p.strip()]
+    said = [_part(p) for p in parts]
+    plays = said.count("plays")
+    if not plays or None in said:
+        return False
+    odd = [p for p, s in zip(parts, said) if s == "odd" and not (p.islower() and " " not in p)]
+    return not odd or (sure and plays > len(odd))
+
+
+def name_plays(line):
+    """The name a line gives with what they play ("Jed Clark - bass", "Joe Craven, fiddle"), or None."""
+    hit = _LINE_NAME_PLAYS.match(line)
+    if not hit or not instruments(hit.group(4), sure=hit.group(3) != ","):
+        return None
+    # "Kenny Rogers (Travis Book) - Bass": a costume, and who is in it. Not Kenny Rogers; left for a person.
+    who = re.sub(r"[.]", " ", hit.group(2) or "").strip()
+    if re.match(rf"^{_NAME}$", who) and _a_name(who) and not re.match(r"(?i)the\s", who) \
+            and not set(who.lower().split()) & set(hit.group(1).lower().split()):
+        return None
+    return hit.group(1)
+
+
 _BARE = re.compile(rf"^\W{{0,4}}({_NAME})\s*$")
 # A lineup on its header's own line (Justin, #connectome, 18 Dec 2026, 23:31Z, of David Grisman's 80th birthday at
 # the Moore Theatre: "Why is The Dawg not on this graph?"). The tape says "Featuring: David “Dawg” Grisman, Samson
@@ -361,11 +456,14 @@ _NOT_A_NAME = set("set sets disc cd source lineage encore band notes mics mic re
                   # an act, not a person: "+ Shook Twins - vocals"
                   "twins brothers sisters family quartet trio quintet orchestra ensemble project company collective "
                   "revival choir".split())
+# Two acts a tape says are "on" something as a person is: "@ Raining Jane on vocals" (Bushwalla, 1 Jun 2007), and a line
+# broken after "Rayna Gellert of", "Uncle Earl on fiddle" (moe., 2 Sep 2007)
+_ACTS = {"raining jane", "uncle earl"}
 
 
 def _a_name(name):
     words = name.split()
-    if len(words) < 2:
+    if len(words) < 2 or name.casefold() in _ACTS:
         return False
     if not all(w[0].isupper() or re.fullmatch(_PARTICLE, w) for w in words):
         return False
@@ -424,18 +522,26 @@ def lineup_names(j, acts=()):
                 for name in names:
                     found(name, where, i, bare=True)
                 continue
-            for part in re.split(r"\s*;\s*|\s+\|\s+", l):
-                hit = _LINE_NAME_INST.match(part)
-                if hit:
-                    found(hit.group(1), where, i)
+            for part in _PLAYERS_APART.split(l):
+                name = name_plays(part)
+                if name:
+                    found(name, where, i)
                     continue
                 hit = _LINE_INST_NAME.match(part)
                 if hit:
                     found(hit.group(2), where, i)
                     continue
+                for hit in _NAME_ON.finditer(part):
+                    if instruments(hit.group(2), sure=False) and " of " not in hit.group(1).lower():
+                        name = hit.group(1)
+                        while _BEFORE_NAME.match(name):
+                            name = _BEFORE_NAME.sub("", name, count=1)
+                        found(name, where, i)
                 if SETLIST_LINE.match(part) and not footnote_mark(part):
                     continue
                 for hit in _NAME_PAREN.finditer(part):
+                    if not (_ALL_SHORT.match(hit.group(2)) or instruments(hit.group(2), sure=False)):
+                        continue
                     found(re.sub(r"(?i)^(?:w/\s*|with\s+|and\s+|&\s*|plus\s+|featuring\s+|feat\.?\s+)", "", hit.group(1)), where, i)
     return out
 
