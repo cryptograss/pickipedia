@@ -5318,6 +5318,13 @@ window.addEventListener( 'message', ( ev ) => {
 		HEARD = now;
 		if ( !same && G && view && scene ) {
 			hearSay();
+			if ( heldAs && heldAs.kind === 'mates' ) {               // somebody come or gone while the sheet says who
+				if ( sheetStays() ) {
+					sheetAgain();
+				} else {
+					closeSheet();
+				}
+			}
 		}
 		return;
 	}
@@ -8371,8 +8378,16 @@ function rabbitsRun( t, now ) {
  * and not a picker's, so it is written as no picker's is: on an ink tag, behind a pair of headphones, always moving,
  * never by a mark. Round a mark it goes on an orbit, in front over the top and behind along the bottom, where the
  * mark's own name is. Along a line it rides, under what the line says, and light runs up and down the line; a line
- * with no room to ride has its tag stand by its pill. On a record or a show a tag says the song too, and a press goes
- * down to it: to the song's own graph, or the track's.
+ * with no room to ride has its tag stand by its pill. On a record or a show a tag says the song too.
+ *
+ * A press on a tag shows the dig they are in: Rabbithole opens it, the way it came and where it is going, with a way to
+ * dig along (Justin, 31 Dec 2026, 20:11Z: "if I click on an orbiting name, it seems to start an entirely new rabbithole
+ * there, rather than showing me the rabbithole of the dig-in-progress"). The way down to the song is on the mark's note.
+ *
+ * Whoever the reader is digging with has no tag (the same: "the orbiting username for the Dig Together interface is too
+ * intense, especially on mobile - it distracts from everything else.  It needs to just be like a little orbiting
+ * particle, and you can click on it to see who's listening there"): one mote for all of them, close round the mark, or
+ * round what the line says, or along a line that says nothing, with no light on it; and a press says who they are.
  * --------------------------------------------------------------------------------------------------------- */
 let HEARD = [];                         // what the others are hearing, as the shell last said it
 const hearing = { marks: [], raf: 0, paused: null, held: 0, turn: 1 };
@@ -8407,14 +8422,23 @@ const heardFont = () => `600 ${ tx( 11.5 ).toFixed( 2 ) }px ${ HEAR.ui }`;
 /** A listener's tag, about its own middle: a way to the song they are on. */
 function heardTag( t ) {
 	const font = heardFont(), label = cut( t.say, font, tx( 190 ) ), w = wide( label, font ) + tx( 27 ), high = tx( 17 ), h = heardRow( t.cid );
-	const say = h ? K.heardSays( Object.assign( {}, h, { who: t.who, n: t.n } ) ) : t.say, mark = phones();
+	const say = ( h ? K.heardSays( Object.assign( {}, h, { who: t.who, n: t.n } ) ) : t.say ) + ( t.digs.length ? ': see their ' + ( t.digs.length > 1 ? 'digs' : 'rabbithole' ) : '' ), mark = phones();
 	mark.setAttribute( 'transform', `translate(${ ( -w / 2 + tx( 11 ) ).toFixed( 1 ) } -0.5) scale(${ ( tx( 1 ) * 0.95 ).toFixed( 3 ) })` );
-	const a = s( 'a', { class: 'hd-tag', href: h ? linkTo( heardTo( h ) ) : null, 'aria-label': say, 'data-cid': t.cid }, s( 'title', null, say ),
+	const a = s( 'a', { class: 'hd-tag', href: h ? linkTo( heardTo( h ) ) : null, 'aria-label': say, 'data-cid': t.cid, 'data-digs': t.digs.join( ' ' ) || null }, s( 'title', null, say ),
 		...( coarse ? [ s( 'rect', { class: 'reach', x: -w / 2 - 6, y: -20, width: w + 12, height: 40 } ) ] : [] ),
 		s( 'rect', { class: 'plate', x: ( -w / 2 ).toFixed( 1 ), y: ( -high / 2 ).toFixed( 1 ), width: w.toFixed( 1 ), height: high.toFixed( 1 ), rx: ( high / 2 ).toFixed( 1 ) } ),
 		mark, s( 'text', { x: ( -w / 2 + tx( 20 ) ).toFixed( 1 ), y: tx( 4 ).toFixed( 1 ) }, label ) );
 	return { el: a, w, h: high, t };
 }
+const MATES = { along: 'Digging along', together: 'Digging together' };
+/** Those the reader is digging with (K.heardMates), all of them one mote: a press says who (matesSheet). */
+function heardMote( t ) {
+	const say = MATES[ t.yours ] + ': ' + t.title + ', ' + t.line, r = tx( 4 );
+	return { el: s( 'a', { class: 'hd-tag mates', href: linkTo( heardTo( heardRow( t.cid ) ) ), 'aria-label': say, 'data-cid': t.cid }, s( 'title', null, say ),
+		s( 'circle', { class: 'reach', r: coarse ? 17 : 11 } ), s( 'circle', { class: 'mote', r: r.toFixed( 1 ) } ) ), w: 2 * r, h: 2 * r, t };
+}
+/** Them as they are now, whatever they are hearing that the graph has; null for nobody. */
+const matesNow = () => ( G ? K.heardMates( K.heardRows( G, HEARD, nightOfTape ).map( ( h ) => ( { h } ) ) ) : null );
 
 /** How far a circle of a scene reaches from its middle. */
 function reachOf( it ) {
@@ -8424,7 +8448,7 @@ function reachOf( it ) {
 
 /** Whose marks the others' songs are on now, drawn; called when a view is drawn and when the shell says who is hearing what. */
 function hearSay() {
-	const on = document.activeElement, held = on && on.matches( '.hd-tag:focus-visible' ) ? on.dataset.cid : null;
+	const on = document.activeElement, held = on && on.matches( '.hd-tag:focus-visible' ) ? on : null;
 	cancelAnimationFrame( hearing.raf );
 	hearing.marks = [];
 	hearing.paused = null;
@@ -8440,7 +8464,13 @@ function hearSay() {
 			const found = hearers( it.d, rows ).filter( ( x ) => !done.has( x.h.cid ) );
 			if ( found.length ) {
 				found.forEach( ( x ) => done.add( x.h.cid ) );
-				orbit( it, K.heardTags( found, coarse ? 3 : 4 ) );
+				const tags = K.heardTags( found, coarse ? 3 : 4 ), mates = K.heardMates( found );
+				if ( tags.length ) {
+					orbit( it, tags );
+				}
+				if ( mates ) {
+					orbit( it, [ mates ], true );
+				}
 			}
 		}
 		// The lines, where no circle here is it: those that say so, a strand by its own piece, any other by its pill.
@@ -8461,8 +8491,17 @@ function hearSay() {
 		}
 		// light on up to three lines of a song, its names on the first of them: between the two themselves before a fork's
 		const named = new Set(), lit = new Map();
-		for ( const x of lines.sort( ( p, q ) => p.first - q.first ) ) {
-			const at = x.found.filter( ( f ) => ( lit.get( f.h.cid ) || 0 ) < 3 );
+		lines.sort( ( p, q ) => p.first - q.first );
+		// the reader's own dig, once: round what a line says, the first that has it, or any pill; along a line, where none says it
+		const ours = lines.filter( ( x ) => K.heardMates( x.found ) ), fit = ours.find( ( x ) => x.pill ), has = ( p ) => K.heardMates( hearers( p.d, rows ).filter( ( x ) => !done.has( x.h.cid ) ) );
+		const round = fit ? fit.pill : said.map( ( [ , p ] ) => p ).find( has );
+		if ( round ) {
+			orbit( round, [ has( round ) ], true );
+		} else if ( ours.length ) {
+			surge( ours[ 0 ].it, null, [ K.heardMates( ours[ 0 ].found ) ], true );
+		}
+		for ( const x of lines ) {
+			const at = x.found.filter( ( f ) => f.h.digs.some( ( d ) => !d.yours ) && ( lit.get( f.h.cid ) || 0 ) < 3 );
 			if ( !at.length ) {
 				continue;
 			}
@@ -8472,21 +8511,28 @@ function hearSay() {
 			surge( x.it, x.pill, K.heardTags( fresh, 2 ) );
 		}
 	}
-	stage.classList.toggle( 'heard', hearing.marks.length > 0 );
+	stage.classList.toggle( 'heard', hearing.marks.some( ( m ) => !m.mates ) );
+	stage.classList.toggle( 'mates', hearing.marks.some( ( m ) => m.mates ) );
 	if ( hearing.marks.length ) {
 		hearTick( performance.now() );
 	}
-	const again = held && [ ...svg.querySelectorAll( '.hd-tag' ) ].find( ( t ) => t.dataset.cid === held );
+	const again = held && [ ...svg.querySelectorAll( '.hd-tag' ) ].find( ( t ) => t.dataset.cid === held.dataset.cid && t.matches( '.mates' ) === held.matches( '.mates' ) );
 	if ( again ) {                                                   // the one the keyboard was on, drawn anew
 		again.focus( { preventScroll: true } );
 	}
 }
 
-/** Tags going round a circle. */
-function orbit( it, tags ) {
-	const R = reachOf( it ), made = tags.map( heardTag ), widest = Math.max( ...made.map( ( t ) => t.w ) );
-	const m = { it, kind: 'orbit', tags: made, rx: R + 12 + widest / 2, ry: R + 21, trail: [], ring: [] };
-	for ( const [ where, half ] of [ [ 'under', 0 ], [ 'over', 1 ] ] ) {     // the way it goes, faint: behind the mark, and in front
+/** How far out a play chip beside a mark comes, 0 for none: a mote goes round it, since a press there is meant for the chip. */
+function chipBeside( it, R ) {
+	return Math.max( 0, ...[ ...it.el.querySelectorAll( 'a.play:not( .on-now ) rect, a.watch rect' ) ].filter( ( c ) => Math.abs( +c.getAttribute( 'y' ) + 9 ) < R ).map( ( c ) => +c.getAttribute( 'x' ) + 33 ) );
+}
+
+/** Tags going round a circle; mates: the one mote, close in, with no way drawn for it, round a circle or a line's pill. */
+function orbit( it, tags, mates = false ) {
+	const pill = live.pill.get( it.el.dataset.k ) === it, R = pill ? pillHalf( it.d ) : reachOf( it ), made = tags.map( mates ? heardMote : heardTag ), widest = Math.max( ...made.map( ( t ) => t.w ) );
+	const m = { it, kind: 'orbit', mates, flat: pill, tags: made, ring: [] }, chip = mates && !pill ? chipBeside( it, R ) : 0;
+	Object.assign( m, mates ? { rx: Math.max( ( pill ? it.d.w / 2 : R ) + tx( 13 ), chip && chip + tx( 20 ) ), ry: R + tx( chip ? 16 : 9 ) } : { rx: R + 12 + widest / 2, ry: R + 21 } );
+	for ( const [ where, half ] of mates ? [] : [ [ 'under', 0 ], [ 'over', 1 ] ] ) {     // the way it goes, faint: behind the mark, and in front
 		const pts = Array.from( { length: 33 }, ( x, i ) => orbitPlace( m, ( half ? -0.25 : 0.25 ) + 0.5 * i / 32, true ) );
 		const path = s( 'path', { class: 'hd-way', d: 'M' + pts.map( ( p ) => p.x.toFixed( 1 ) + ' ' + p.y.toFixed( 1 ) ).join( 'L' ) } );
 		layers[ where ].appendChild( path );
@@ -8494,7 +8540,7 @@ function orbit( it, tags ) {
 	}
 	made.forEach( ( t, i ) => {
 		t.at = i / made.length;
-		t.dots = [ 2.8, 2.1, 1.4 ].map( ( r ) => s( 'circle', { class: 'hd-dot', r } ) );
+		t.dots = ( mates ? [ 1.9, 1.2 ] : [ 2.8, 2.1, 1.4 ] ).map( ( r ) => s( 'circle', { class: 'hd-dot', r } ) );
 		layers.over.append( ...t.dots, t.el );
 	} );
 	hearing.marks.push( m );
@@ -8516,14 +8562,14 @@ function hearRide( m ) {
 	} );
 }
 
-/** Light up and down a line, and its tags riding it. */
-function surge( it, pill, tags ) {
+/** Light up and down a line, and its tags riding it; mates: only the one mote, and no light. */
+function surge( it, pill, tags, mates = false ) {
 	const main = it.el.querySelector( '.thread, .core' ), lit = it.el.querySelector( '.glow' ) || main;
 	if ( !main ) {
 		return;
 	}
-	const colour = getComputedStyle( lit ).stroke, m = { it, kind: 'surge', pill, main, said: tags, tags: tags.map( heardTag ), beams: [] };
-	for ( const k of [ 0, 1 ] ) {                                    // one going up as the other comes down
+	const colour = getComputedStyle( lit ).stroke, m = { it, kind: 'surge', mates, pill, main, said: tags, tags: tags.map( mates ? heardMote : heardTag ), beams: [] };
+	for ( const k of mates ? [] : [ 0, 1 ] ) {                                    // one going up as the other comes down
 		for ( const [ part, w ] of [ [ 1, 7 ], [ 0.66, 11 ], [ 0.34, 15 ], [ 0.5, 0 ] ] ) {      // a glow that thins to its ends, and the light in it
 			const beam = s( 'path', w ? { class: 'hd-glow', 'stroke-width': w, style: 'stroke:' + colour } : { class: 'hd-beam' } );
 			layers.under.appendChild( beam );
@@ -8566,15 +8612,15 @@ function hearTick( t ) {
 			m.ring.forEach( ( r ) => r.setAttribute( 'transform', `translate(${ m.it.x.toFixed( 1 ) } ${ m.it.y.toFixed( 1 ) })` ) );
 			m.tags.forEach( ( tag ) => {
 				const p = moving ? ( hearing.paused === tag ? hearing.held : t ) / TURN_MS + tag.at : tag.at, a = orbitPlace( m, p );
-				const near = 0.34 + 0.66 * Math.min( 1, a.front * 1.5 ), k = 0.84 + 0.16 * a.front, up = a.front > 0.42;
+				const near = 0.34 + 0.66 * Math.min( 1, a.front * 1.5 ), k = 0.84 + 0.16 * a.front, up = m.flat || a.front > 0.42;
 				tag.el.setAttribute( 'transform', `translate(${ ( m.it.x + a.x ).toFixed( 1 ) } ${ ( m.it.y + a.y ).toFixed( 1 ) }) scale(${ k.toFixed( 3 ) })` );
 				tag.el.setAttribute( 'opacity', near.toFixed( 2 ) );
-				if ( tag.up !== up ) {                               // in front over the top, behind along the bottom
+				if ( tag.up !== up ) {                               // in front over the top, behind along the bottom; clear of a pill all the way, and never under what it answers to
 					tag.up = up;
 					layers[ up ? 'over' : 'under' ].append( ...tag.dots, tag.el );
 				}
 				tag.dots.forEach( ( dot, i ) => {                         // what it leaves behind it
-					const b = orbitPlace( m, p - 0.055 - 0.022 * i - tag.w / 3400 );
+					const b = orbitPlace( m, p - ( m.mates ? 0.032 : 0.055 + tag.w / 3400 ) - 0.022 * i );
 					dot.setAttribute( 'cx', ( m.it.x + b.x ).toFixed( 1 ) );
 					dot.setAttribute( 'cy', ( m.it.y + b.y ).toFixed( 1 ) );
 					dot.setAttribute( 'opacity', moving ? ( near * ( 0.75 - 0.2 * i ) ).toFixed( 2 ) : 0 );
@@ -8596,7 +8642,7 @@ function hearTick( t ) {
 			m.ride = m.len - 2 * m.from > 0.9 * w + pw * 0.5;
 			if ( m.ride && m.stand ) {                                   // a line drawn out while the graph moves: room now for each to ride
 				m.tags.forEach( ( tag ) => tag.el.remove() );
-				m.tags = m.said.map( heardTag );
+				m.tags = m.said.map( m.mates ? heardMote : heardTag );
 				hearRide( m );
 			}
 			m.stand = null;
@@ -8614,12 +8660,16 @@ function hearTick( t ) {
 						return;
 					}
 					m.tags.forEach( ( tag ) => tag.el.remove() );
-					m.tags = [ Object.assign( heardTag( Object.assign( {}, first, { say, who, n: one ? all : first.n } ) ), { at: 0 } ) ];
+					m.tags = [ Object.assign( heardTag( Object.assign( {}, first, { say, who, n: one ? all : first.n, digs: [ ...new Set( tags.flatMap( ( x ) => x.digs ) ) ] } ) ), { at: 0 } ) ];
 				};
-				as( tags.length === 1 ? first.say : one && who.length ? who[ 0 ] + ' +' + ( all - 1 ) : String( all ) );
+				if ( !m.mates ) {
+					as( tags.length === 1 ? first.say : one && who.length ? who[ 0 ] + ' +' + ( all - 1 ) : String( all ) );
+				}
 				m.stand = place( m.tags[ 0 ] );
 				if ( !m.stand ) {                                         // nowhere for a name: the headphones and how many, their names in its note
-					as( String( all ) );
+					if ( !m.mates ) {
+						as( String( all ) );
+					}
 					m.stand = place( m.tags[ 0 ] ) || { x: c.x + pw / 2, y: c.y - ( m.pill ? pillHalf( m.pill.d ) : 0 ) };
 				}
 			}
@@ -12197,8 +12247,26 @@ function openSheet( g, tapped ) {
 			} }, a.label ) ) ) : null,
 		foot ? h( 'div', { class: 'again' }, foot ) : null,
 		more ? h( 'div', { class: 'again' }, more ) : null ].filter( Boolean ) );
+	sheetPlace( g );
+}
+
+/** Who the reader is digging with, on the sheet: their mote was pressed (heardMote). */
+function matesSheet( g ) {
+	const t = matesNow();
+	held = 'mates';
+	heldAs = { kind: 'mates' };
+	sheet.replaceChildren(
+		h( 'button', { type: 'button', class: 'x', 'aria-label': 'Back to the graph', onclick: closeSheet }, '×' ),
+		h( 'div', { class: 'k' }, MATES[ t.yours ] ), h( 'b', null, t.title ), h( 'div', { class: 'l' }, t.line ) );
+	if ( g ) {
+		sheetPlace( g );
+	}
+}
+
+/** The sheet, filled, brought up out of the way of what it is about. */
+function sheetPlace( g ) {
 	const at = g.getBoundingClientRect(), box = stage.getBoundingClientRect();
-	// Out of the way of what it's about: on the other half of the frame, and no taller than the room there, or
+	// On the other half of the frame, and no taller than the room there, or
 	// its mark would have nothing left to tap (seen at phone size, 15 Nov 2026: a tall sheet lay on its own mark).
 	const up = at.top + at.height / 2 > box.top + box.height / 2;
 	sheet.classList.toggle( 'up', up );
@@ -12234,6 +12302,9 @@ function sheetLight() {
  * reader went to themselves has none of the last one's.
  */
 function sheetStays() {
+	if ( heldAs && heldAs.kind === 'mates' ) {
+		return !!matesNow();
+	}
 	const it = held === null ? null : live[ heldAs.kind ].get( held );
 	return !!it && !it.dead && markIs( it.el ) === heldAs.is;
 }
@@ -12245,6 +12316,10 @@ function sheetSays( w ) {
 
 /** The graph drawn again under an open sheet: its mark lit again, and what it says put right where that has changed. */
 function sheetAgain() {
+	if ( heldAs.kind === 'mates' ) {                                 // it goes on under them: where the sheet is, it stays
+		matesSheet( null );
+		return;
+	}
 	const g = live[ heldAs.kind ].get( held ).el;
 	if ( sheetSays( what( g ) ) === heldAs.says ) {
 		sheetLight();
@@ -12435,10 +12510,19 @@ svg.addEventListener( 'click', ( e ) => {
 		return;
 	}
 	if ( a && a.classList.contains( 'hd-tag' ) && !( e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) ) {
-		e.preventDefault();                                          // somebody else's song: down to it
+		e.preventDefault();                                          // others listening: who they are, where the reader is with them; else their dig
 		closeSheet();
 		hush();
-		const h = heardRow( a.dataset.cid ), to = h && heardTo( h );
+		if ( a.classList.contains( 'mates' ) ) {
+			matesSheet( a );
+			return;
+		}
+		const digs = a.dataset.digs ? a.dataset.digs.split( ' ' ) : [];
+		if ( digs.length ) {
+			tell( digs.length === 1 ? { look: digs[ 0 ] } : { digs: true } );
+			return;
+		}
+		const h = heardRow( a.dataset.cid ), to = h && heardTo( h );      // a player that says nothing of digs: down to the song
 		if ( to && ( to.cut !== undefined ? view.cut === to.cut : view.m === to.m && view.mb === undefined ) ) {
 			if ( h.cid !== walkNow.cid ) {                               // as far down as the graph goes: hear it too, now, next or by a chase
 				tell( Object.assign( { play: h.cid }, h.named ? { song: h.song } : {} ) );

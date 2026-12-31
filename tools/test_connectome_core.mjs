@@ -3723,13 +3723,31 @@ test( 'a mark is the song they are on, or a record or a show that has it, or nei
 
 test( 'a tag is a name for the song itself, and a name and the song for a record or a show; the rest are counted', () => {
 	const [ h, night ] = heard( [ { cid: 'QmHell', n: 5, who: [ 'Skyler Golden', 'Fibonacci', 'Rowan', 'Jake' ] }, { cid: 'archive.org/s/t2', night: 'lma:s', n: 1 } ] );
-	const say = ( found, most ) => K.heardTags( found, most ).map( ( t ) => t.say );
+	const say = ( found, most ) => K.heardTags( found, most ).map( ( t ) => t.say ), unnamed = ( n ) => heard( [ { cid: 'QmHell', n } ] )[ 0 ];
 	assert.deepEqual( say( [ { h, on: 2 } ] ), [ 'Skyler Golden', 'Fibonacci', 'Rowan', '+2' ] );
-	assert.deepEqual( say( [ { h: Object.assign( {}, h, { n: 3, who: [] } ), on: 2 } ] ), [ '3 people' ] );
-	assert.deepEqual( say( [ { h, on: 1 }, { h: Object.assign( {}, h, { n: 1, who: [] } ), on: 1 }, { h: night, on: 1 } ] ), [ 'Skyler Golden +4 · Hell', 'somebody · Hell', 'somebody' ] );
+	assert.deepEqual( say( [ { h: unnamed( 3 ), on: 2 } ] ), [ '3 people' ] );
+	assert.deepEqual( say( [ { h, on: 1 }, { h: unnamed( 1 ), on: 1 }, { h: night, on: 1 } ] ), [ 'Skyler Golden +4 · Hell', 'somebody · Hell', 'somebody' ] );
 	assert.equal( say( Array( 9 ).fill( { h, on: 1 } ), 4 ).length, 4 );
 	assert.equal( K.heardSays( h ), 'Skyler Golden, Fibonacci, Rowan and 2 others are hearing Hell right now' );
 	assert.equal( K.heardSays( night ), 'Somebody is hearing a song of this right now' );
+} );
+
+// Justin, #connectome, 31 Dec 2026, 20:11Z: "It needs to just be like a little orbiting particle, and you can click on it to
+// see who's listening there. If you _aren't_ digging together ... I think it's great the way it is, so you know you can join."
+test( 'whoever the reader is digging with has no tag, and says who they are; a tag of anybody else says which dig a press shows', () => {
+	const dig = ( id, n, who = [], yours ) => ( { id, n, who, yours } ), row = ( digs ) => heard( [ { cid: 'QmHell', n: digs.reduce( ( n, d ) => n + d.n, 0 ), who: digs.flatMap( ( d ) => d.who ), digs } ] )[ 0 ];
+	const tags = ( digs, on = 2 ) => K.heardTags( [ { h: row( digs ), on } ] ).map( ( t ) => [ t.say, t.digs ] ), mates = ( digs ) => K.heardMates( [ { h: row( digs ), on: 2 } ] );
+	const mine = dig( 'dmine000', 3, [ 'Skyler Golden', 'Rowan' ], 'together' ), theirs = dig( 'aother00', 2, [ 'Fibonacci' ] );
+	assert.deepEqual( tags( [ mine ] ), [] );
+	assert.deepEqual( tags( [ mine, theirs ] ), [ [ 'Fibonacci', [ 'aother00' ] ], [ '+1', [ 'aother00' ] ] ] );
+	assert.deepEqual( tags( [ mine, theirs ], 1 ), [ [ 'Fibonacci +1 · Hell', [ 'aother00' ] ] ] );
+	assert.deepEqual( tags( [ theirs, dig( 'aalone00', 1 ), dig( 'anamed00', 1, [ 'Jake' ] ) ] ), [ [ 'Fibonacci', [ 'aother00' ] ], [ 'Jake', [ 'anamed00' ] ], [ '+2', [ 'aother00', 'aalone00' ] ] ] );
+	assert.deepEqual( [ mates( [ theirs, mine ] ).title, mates( [ mine ] ).yours, mates( [ mine ] ).line ], [ 'Skyler Golden, Rowan and 1 other', 'together', 'hearing Hell right now' ] );
+	assert.deepEqual( [ dig( 'd', 1, [ 'Sky' ], 'along' ), dig( 'd', 1, [], 'along' ), dig( 'd', 2, [], 'along' ) ].map( ( d ) => mates( [ d ] ).title ), [ 'Sky', '1 other listener', '2 other listeners' ] );
+	assert.equal( mates( [ theirs ] ), null );
+	// a player from before this says nothing of digs: everybody by a tag, as they were, and none to show
+	const [ old ] = heard( [ { cid: 'QmHell', n: 2, who: [ 'Fibonacci' ] } ] );
+	assert.deepEqual( [ K.heardTags( [ { h: old, on: 2 } ] ).map( ( t ) => [ t.say, t.digs ] ), K.heardMates( [ { h: old } ] ) ], [ [ [ 'Fibonacci', [] ], [ '+1', [] ] ], null ] );
 } );
 
 test( 'what goes round goes in front over the top, unhurried, and behind along the bottom, and comes back to where it was', () => {

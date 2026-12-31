@@ -3555,20 +3555,25 @@ function trackLike( G, m, song ) {
  * --------------------------------------------------------------------------------------------------------- */
 
 /**
- * The songs others are hearing, as Rabbithole says them ({ cid, song, n, who: [name] }), found in the graph: each with
+ * The songs others are hearing, as Rabbithole says them ({ cid, song, n, who: [name], digs }), found in the graph: each with
  * its song's name, `cut` (the graph has the cut itself), `piece` (the track or the night it is, where the graph holds
  * one) and `music` (the records and the shows it is on, in G.music). One the graph has nowhere is left out.
  * `nightOf( row )`: the night a song of a tape is of, as a piece.
+ * `digs`: who of them is in which dig, [{ id, n, who, yours }], `yours` ('along' or 'together') on the one the reader is
+ * in; a player from before 31 Dec 2026 doesn't say, and its are all in one with no id.
  */
 export function heardRows( G, rows, nightOf = () => undefined ) {
+	const names = ( who, n ) => ( Array.isArray( who ) ? who : [] ).filter( ( w ) => typeof w === 'string' && w.trim() ).map( ( w ) => w.trim() ).slice( 0, n );
 	return ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => r && typeof r.cid === 'string' && r.cid && r.n > 0 ).map( ( r ) => {
 		const step = walkSteps( G, [ { cid: r.cid, song: r.song } ] )[ 0 ], piece = step.piece !== undefined ? step.piece : nightOf( r );
-		const music = new Set( ( step.cut && step.cut.on ) || [] );
+		const music = new Set( ( step.cut && step.cut.on ) || [] ), n = Math.floor( r.n ), who = names( r.who, n );
 		if ( piece !== undefined ) {
 			music.add( G.pieces[ piece ].m );
 		}
-		return { cid: r.cid, song: tapeTitle( step.song ), named: !!( step.cut || r.song ), n: Math.floor( r.n ), cut: !!step.cut, piece, music: [ ...music ],
-			who: ( Array.isArray( r.who ) ? r.who : [] ).filter( ( w ) => typeof w === 'string' && w.trim() ).map( ( w ) => w.trim() ).slice( 0, Math.floor( r.n ) ) };
+		const digs = ( Array.isArray( r.digs ) ? r.digs : [] ).filter( ( d ) => d && typeof d.id === 'string' && d.id && d.n > 0 )
+			.map( ( d ) => ( { id: d.id, n: Math.floor( d.n ), who: names( d.who, Math.floor( d.n ) ), yours: d.yours === 'along' || d.yours === 'together' ? d.yours : null } ) );
+		return { cid: r.cid, song: tapeTitle( step.song ), named: !!( step.cut || r.song ), n, cut: !!step.cut, piece, music: [ ...music ], who,
+			digs: digs.length ? digs : [ { id: null, n, who, yours: null } ] };
 	} ).filter( ( r ) => r.cut || r.piece !== undefined );
 }
 
@@ -3590,27 +3595,51 @@ export function heardOn( G, h, d ) {
 }
 
 /**
- * What goes round a mark, or along it, for those hearing it: one tag for each of the first three named, and one for
- * the rest; round a record or a show, one for each song of it being heard, by the song. Each { cid, say, who, song },
- * `say` what it reads: a name is never alone where it is a song of the thing and not the thing itself, and never
- * without the headphones the graph draws before it, so nobody is taken for a picker on it. At most `most` of them.
+ * What goes round a mark, or along it, for those hearing it in digs the reader is not in: one tag for each of the first
+ * three named, and one for the rest; round a record or a show, one for each song of it being heard, by the song. Each
+ * { cid, say, who, n, song, digs }, `say` what it reads: a name is never alone where it is a song of the thing and not
+ * the thing itself, and never without the headphones the graph draws before it, so nobody is taken for a picker on it.
+ * `digs`: the ids of the digs they are in, one for a press to show; none from a player that doesn't say. At most `most`
+ * of them.
  */
 export function heardTags( found, most = 4 ) {
 	const people = ( n ) => ( n === 1 ? 'somebody' : n + ' people' ), out = [];
 	for ( const { h, on } of found ) {
-		const others = h.n - h.who.length;
-		if ( on === 1 ) {
-			const by = h.who.length ? h.who[ 0 ] + ( h.n > 1 ? ' +' + ( h.n - 1 ) : '' ) : people( h.n );
-			out.push( { cid: h.cid, say: by + ( h.named ? ' · ' + clip( h.song, 24 ) : '' ), who: h.who, n: h.n, song: h.song } );
+		const digs = h.digs.filter( ( d ) => !d.yours ), n = digs.reduce( ( sum, d ) => sum + d.n, 0 );
+		const who = digs.flatMap( ( d ) => d.who.map( ( name ) => ( { name, id: d.id } ) ) ), ids = ( list ) => [ ...new Set( list ) ].filter( Boolean );
+		if ( !n ) {
 			continue;
 		}
-		const named = h.who.slice( 0, 3 ), left = others + h.who.length - named.length;
-		named.forEach( ( w ) => out.push( { cid: h.cid, say: w, who: [ w ], n: 1, song: h.song } ) );
+		if ( on === 1 ) {
+			const by = who.length ? who[ 0 ].name + ( n > 1 ? ' +' + ( n - 1 ) : '' ) : people( n );
+			out.push( { cid: h.cid, say: by + ( h.named ? ' · ' + clip( h.song, 24 ) : '' ), who: who.map( ( w ) => w.name ), n, song: h.song, digs: ids( digs.map( ( d ) => d.id ) ) } );
+			continue;
+		}
+		const named = who.slice( 0, 3 ), left = n - named.length;
+		named.forEach( ( w ) => out.push( { cid: h.cid, say: w.name, who: [ w.name ], n: 1, song: h.song, digs: ids( [ w.id ] ) } ) );
 		if ( left ) {
-			out.push( { cid: h.cid, say: named.length ? '+' + left : people( left ), who: [], n: left, song: h.song } );
+			out.push( { cid: h.cid, say: named.length ? '+' + left : people( left ), who: [], n: left, song: h.song,
+				digs: ids( digs.filter( ( d ) => d.n > named.filter( ( w ) => w.id === d.id ).length ).map( ( d ) => d.id ) ) } );
 		}
 	}
 	return out.slice( 0, most );
+}
+
+/**
+ * Those the reader is digging with, where what they hear is one of these: { cid, yours, who, n, song, named, title, line },
+ * or null. No tag of theirs goes round (Justin, #connectome, 31 Dec 2026, 20:11Z: "It needs to just be like a little
+ * orbiting particle, and you can click on it to see who's listening there"): `title` is who, and `line` what of.
+ */
+export function heardMates( found ) {
+	for ( const { h } of found ) {
+		const d = h.digs.find( ( x ) => x.yours );
+		if ( d ) {
+			const left = d.n - d.who.length, others = left ? [ left + ( d.who.length ? ' other' : ' other listener' ) + ( left === 1 ? '' : 's' ) ] : [], all = d.who.concat( others );
+			return { cid: h.cid, yours: d.yours, who: d.who, n: d.n, song: h.song, named: h.named, title: all.length > 1 ? all.slice( 0, -1 ).join( ', ' ) + ' and ' + all[ all.length - 1 ] : all[ 0 ],
+				line: 'hearing ' + ( h.named ? h.song : 'a song of this' ) + ' right now' };
+		}
+	}
+	return null;
 }
 
 /** Who is hearing a song, in a sentence: "Skyler Golden and 2 others are hearing August". */
