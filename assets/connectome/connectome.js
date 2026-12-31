@@ -4532,7 +4532,7 @@ function trailBack( sc, { steps, p, is, boxes, settle, W, H, A } ) {
 	best.at.slice( 1 ).forEach( ( at, i ) => {
 		const { st, back, id, label, sub } = songs[ i ], key = 'path~' + id, prev = trail[ i ].step;
 		settle( 'path:' + id, at );
-		const piece = pathPiece( st ), o = Math.max( 0.55, 1 - 0.08 * ( back - 1 ) );
+		const piece = pathPiece( st ), o = Math.max( 0.8, 1 - 0.04 * ( back - 1 ) );
 		const common = { x: at.x, y: at.y, kind: 'named', label, path: 'behind', back, o, delay: 0, cid: st.cid, is: 'path:' + id };
 		sc.nodes.set( key, piece !== undefined && M( piece ) ? Object.assign( { piece, stands: 'piece', below: true, sub, gemsOff: true }, common ) :
 			Object.assign( { stands: 'loose', anchor: 'middle', sub: '', note: sub }, common ) );
@@ -4551,7 +4551,7 @@ const WALK = { R: 15, side: 78, bend: 58, top: 92, pitch: 186, reach: 54 };
 // 7 Dec 2026, 22:01Z: "just warp to them and note that on the rabbithole").
 // show: the next song of a night played whole, whoever is on it (Justin, #connectome, 15 Dec 2026, 23:12Z: a show's graph
 // needs a play button)
-const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', record: 'next on the record', show: 'next that night',
+const WORDS = { chase: 'chased', quest: 'quested', trail: 'on the trail', next: 'queued next', now: 'jumped to', record: 'next on the record', show: 'next that night',
 	road: 'down the road', warp: 'warped to', after: 'lined up' };
 // The next of a night or a record, after something else came between (Justin, #connectome, 30 Dec 2026, 05:03Z: a song
 // asked for next plays before the rest of the show): it goes back to it.
@@ -7006,8 +7006,9 @@ function songScene( v ) {
  * --------------------------------------------------------------------------------------------------------- */
 
 const layers = {};
-// 'under' and 'over': those hearing what a mark is, going round behind it and in front (hearing)
-[ 'faint', 'lines', 'dots', 'under', 'pills', 'nodes', 'over' ].forEach( ( n ) => {
+// 'under' and 'over': those hearing what a mark is, going round behind it and in front (hearing); 'run': the rabbits on
+// the rabbithole's path, over every line, and in behind every name and mark they come by (rabbitsOut)
+[ 'faint', 'lines', 'dots', 'under', 'run', 'pills', 'nodes', 'over' ].forEach( ( n ) => {
 	layers[ n ] = s( 'g', { class: 'L-' + n } );
 	svg.appendChild( layers[ n ] );
 } );
@@ -7715,10 +7716,7 @@ const draw = {
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln path ' + d.path + ( d.warp ? ' warp' : '' ) + ' quiet' );
 			layers.faint.insertBefore( g, layers.faint.firstChild );
-			g.appendChild( s( 'path', { class: 'band' } ) );
-			if ( d.path === 'ahead' && !d.rise ) {                   // ahead, and up: lights run along it, the way the music will go
-				g.appendChild( s( 'path', { class: 'march' } ) );
-			}
+			g.appendChild( s( 'path', { class: 'band' } ) );         // (rabbits run along it, the way the music goes: rabbitsOut)
 			return;
 		}
 		if ( d.role === 'ground' ) {                                 // the ground of a fork that is a band: under every line (K.forkGround)
@@ -8159,6 +8157,9 @@ function put( next, quick ) {
 	sync( 'node', next.nodes, now );
 	sync( 'pill', next.pills, now );
 	sync( 'line', next.lines, now );
+	if ( pathKey() !== running.key ) {                               // another path: its rabbits come out once it is in place
+		rabbitsIn();
+	}
 	cancelAnimationFrame( raf );
 	const tick = ( t ) => {
 		let busy = false;
@@ -8207,6 +8208,7 @@ function put( next, quick ) {
 			raf = requestAnimationFrame( tick );
 		} else {
 			svg.classList.remove( 'sliding' );
+			rabbitsOut();
 		}
 	};
 	svg.classList.toggle( 'sliding', !!D );                          // no easing of a line's shade by the stylesheet while this sets it frame by frame
@@ -8214,6 +8216,145 @@ function put( next, quick ) {
 		raf = requestAnimationFrame( tick );
 	} else {
 		tick( now + 1e6 );
+	}
+}
+
+/* ------------------------------------------------------------------------------------------------------------
+ * The rabbits on the path
+ *
+ * Justin, #connectome, 30 Dec 2026, 17:50Z: "the path of the rabbithole, especially the 'before' part but also the
+ * 'after', needs to be more distinct ... And let's show little rabbits running along the path. Not over-the-top though."
+ *
+ * They run the way the music goes: along what is behind, from song to song, into the song on now; and out of it along
+ * what is ahead. One to a stretch, a second or a third where the path is long, and none past the few songs nearest to
+ * where you are, so a long walk is no stampede. They go in behind every mark and name they come by. They run while the
+ * music does and stop where they are when it is paused. Where the way ahead is coming up (riseOn), the rabbit is at the
+ * end of the line, drawing it. Over a warp, which nothing joins, one fades out and comes in again on the other side.
+ * Whoever asked for no motion has one sit on each side.
+ * --------------------------------------------------------------------------------------------------------- */
+const RUN = { speed: 52, hop: 21, apart: 460, most: 3, long: 1400, rest: 110 };   // pixels a second; to a hop; from one rabbit to the next; the most on a side; how far from the middle; and between one gone in and the next one out
+const running = { key: '', sides: [], raf: 0, clock: 0, at: 0 };
+
+/** The lines of the path in sight, by side, each side in the order the music takes them. */
+function pathSides() {
+	const by = { behind: [], ahead: [] };
+	for ( const [ key, it ] of live.line ) {
+		if ( !it.dead && it.d.stands === 'thread' && ( it.d.role === 'path' || /^wl\d+$/.test( key ) ) ) {
+			by[ it.d.path || ( it.d.ahead ? 'ahead' : 'behind' ) ].push( { key, it, a: it.d.a, b: it.d.b } );
+		}
+	}
+	return Object.entries( by ).map( ( [ side, lines ] ) => {
+		const run = [];
+		let on = lines.find( ( l ) => !lines.some( ( m ) => m.b === l.a ) );
+		while ( on && !run.includes( on ) ) {
+			run.push( on );
+			on = lines.find( ( l ) => l.a === on.b );
+		}
+		return { side, run };
+	} ).filter( ( s ) => s.run.length );
+}
+const pathKey = () => pathSides().map( ( s ) => s.side + s.run.map( ( l ) => l.key + ( l.it.d.rise ? '^' : '' ) ).join( ' ' ) ).join( '|' );
+
+/** A rabbit at a run, facing the way it goes, its feet at nought: stretched out over the ground, or its legs under it. */
+function runner( side ) {
+	const oval = ( cx, cy, rx, ry, turn ) => ( { tag: 'ellipse', at: { cx, cy, rx, ry, ...( turn ? { transform: `rotate(${ turn } ${ cx } ${ cy })` } : {} ) } } );
+	const body = [ oval( 0.5, -6.2, 7, 3.4, -6 ), oval( -4, -5.8, 4, 3.5 ), oval( 7.8, -9, 3, 2.4, 12 ), oval( 3.4, -12.2, 4.3, 1.25, 24 ), oval( 4.8, -13.4, 4.3, 1.25, 42 ), oval( -8.2, -7.6, 1.7, 1.6 ) ];
+	const legs = { out: 'M4.6 -4.4L10.6 -1.6M3.4 -4L8.6 -0.4M-5 -4L-11.4 -1.2M-4 -3.4L-9.4 0', under: 'M4.4 -4.4L2.2 -0.2M3 -4L0 0M-5 -4L-1.4 -0.2M-5.6 -4L-3.6 0' };
+	const g = s( 'g', { class: 'runner ' + side, 'aria-hidden': 'true' } );
+	for ( const part of [ 'edge', 'fur' ] ) {                        // its outline, whole, and itself on that
+		g.appendChild( s( 'g', { class: part }, ...Object.entries( legs ).map( ( [ pose, d ] ) => s( 'path', { class: pose, d } ) ), ...body.map( ( o ) => s( o.tag, o.at ) ) ) );
+	}
+	g.appendChild( s( 'circle', { class: 'eye', cx: 8.8, cy: -9.4, r: 0.75 } ) );
+	return g;
+}
+
+function rabbitsIn() {
+	cancelAnimationFrame( running.raf );
+	layers.run.replaceChildren();
+	running.sides = [];
+	running.key = '';
+}
+
+/** The rabbits of the path as it stands now: called when a view has come to rest. The same path moved keeps its rabbits. */
+function rabbitsOut() {
+	const sides = PIC ? [] : pathSides(), key = pathKey();
+	if ( key !== running.key || !sides.length ) {
+		rabbitsIn();
+	}
+	const had = running.sides;
+	running.key = key;
+	running.sides = sides.map( ( { side, run } ) => {
+		// where the run goes, a point every few pixels: from the middle back, or out from it, as far as they run
+		const legs = [], rises = run.some( ( l ) => l.it.d.rise );
+		let left = RUN.long;
+		for ( const l of side === 'behind' ? run.slice().reverse() : run ) {
+			const path = l.it.el.querySelector( '.band, .core' ), long = path && path.getAttribute( 'd' ) ? path.getTotalLength() : 0;
+			if ( !long || left <= 0 ) {
+				break;
+			}
+			left -= long;
+			const n = Math.max( 1, Math.round( long / 7 ) );
+			legs[ side === 'behind' ? 'unshift' : 'push' ]( { long, pts: Array.from( { length: n + 1 }, ( x, i ) => path.getPointAtLength( long * i / n ) ), warp: !!l.it.d.warp, rise: l.it.d.rise || null } );
+		}
+		const long = legs.reduce( ( sum, l ) => sum + l.long, 0 ), was2 = had.find( ( h ) => h.side === side );
+		const n = rises || still || MINI ? 1 : Math.max( 1, Math.min( RUN.most, Math.round( long / RUN.apart ) ) );
+		const els = was2 ? was2.els : [];
+		while ( els.length > n ) {
+			els.pop().remove();
+		}
+		while ( els.length < n ) {
+			els.push( layers.run.appendChild( runner( side ) ) );
+		}
+		return { side, legs, long, els, rises };
+	} ).filter( ( s ) => s.long > 0 );
+	cancelAnimationFrame( running.raf );
+	if ( running.sides.length ) {
+		running.at = 0;
+		rabbitsRun( performance.now(), true );
+	}
+}
+
+/** Where a run is, so far along it: the point, which way it goes there, and how plain a rabbit is on it. */
+function runAt( side, along ) {
+	let left = along;
+	for ( const l of side.legs ) {
+		if ( left <= l.long || l === side.legs[ side.legs.length - 1 ] ) {
+			const u = Math.max( 0, Math.min( 1, left / l.long ) ), k = u * ( l.pts.length - 1 ), i = Math.min( l.pts.length - 2, Math.floor( k ) ), a = l.pts[ i ], b = l.pts[ i + 1 ];
+			return { x: a.x + ( b.x - a.x ) * ( k - i ), y: a.y + ( b.y - a.y ) * ( k - i ), turn: Math.atan2( b.y - a.y, b.x - a.x ) * 180 / Math.PI,
+				o: l.warp ? Math.abs( 2 * u - 1 ) ** 1.5 : 1 };
+		}
+		left -= l.long;
+	}
+	return null;
+}
+
+function rabbitsRun( t, now ) {
+	if ( !still ) {
+		running.raf = requestAnimationFrame( rabbitsRun );
+	}
+	if ( !now && t - running.at < 30 ) {                             // thirty frames a second is a run
+		return;
+	}
+	running.clock += running.at && walkNow.playing ? Math.min( 100, t - running.at ) : 0;
+	running.at = t;
+	const size = tx( 0.95 );
+	for ( const side of running.sides ) {
+		const c = side.rises ? riseNow() : null, e = c ? Math.min( 1, ( c.held !== null ? c.held : performance.now() - c.t0 ) / c.total ) : 1;
+		side.els.forEach( ( el, i ) => {
+			const round = side.long + RUN.rest;
+			// (a way ahead coming up: at the end of what is drawn of it, and gone in when it is all there)
+			const along = side.rises ? side.legs.reduce( ( sum, l ) => sum + l.long * ( l.rise ? Math.max( 0, Math.min( 1, ( e - l.rise.from ) / l.rise.len ) ) : 1 ), 0 ) :
+				still ? side.long / 2 : ( running.clock / 1000 * RUN.speed + ( i + 0.35 ) * round / side.els.length ) % round;
+			const p = along < side.long && !( side.rises && !c ) ? runAt( side, along ) : null;
+			if ( !p ) {
+				el.setAttribute( 'opacity', 0 );
+				return;
+			}
+			const back = Math.abs( p.turn ) > 90, step = ( along / RUN.hop ) % 1, up = still ? 0 : 3.6 * Math.sin( Math.PI * step );
+			el.setAttribute( 'opacity', p.o.toFixed( 2 ) );
+			el.classList.toggle( 'off', !still && step > 0.12 && step < 0.72 );
+			el.setAttribute( 'transform', `translate(${ p.x.toFixed( 1 ) } ${ p.y.toFixed( 1 ) }) rotate(${ ( back ? p.turn - 180 : p.turn ).toFixed( 1 ) }) scale(${ ( back ? -size : size ).toFixed( 2 ) } ${ size.toFixed( 2 ) }) translate(0 ${ ( 1.5 - up ).toFixed( 1 ) })` );
+		} );
 	}
 }
 
