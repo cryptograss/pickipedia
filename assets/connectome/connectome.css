@@ -29,8 +29,9 @@
 	   21:50Z ("instead of red, for the path behind us to look like a tunnel of dirt"): --dirt is what it is dug
 	   through, --hollow the way through it, --grit the pebbles, and --behind what its songs' words are tinted with.
 	   It is a grey earth, no orange in it (Justin, 1 Jan 2027, 17:12Z: "the dirt lines now look too similar to the dim
-	   orange lines"): a gold line stepped back is #735114 on the night's paper, and the first dirt was 6 from it there
-	   for everybody (OKLab, x100). This one is 15, 14 or more for each kind of colour blindness, and 43 by day. */
+	   orange lines"): a gold line stepped back was #735114 on the night's paper, and the first dirt was 6 from it there
+	   for everybody (OKLab, x100). This one is 13 from the gold stepped back there now (#755c14), 11 or more for each
+	   kind of colour blindness, and 43 by day. */
 	--behind: #5a4138;
 	--hollow: #33231c;
 	--dirt: #6e5348;
@@ -39,13 +40,16 @@
 	/* The kinds of connection, in the order they come first (connectome-core.js, shade): a Permanent track gold, a
 	   Permanent show green (Justin, #connectome, 28 Nov 2026, 00:52Z: "let's use green instead of ember"), a Full track
 	   blue, a Full show ink. Checked as a set against each paper for the three kinds of colour blindness: gold and
-	   green, the nearest two, are 11 apart for a protanope by day and 10 by night (8 is the floor; ember was 16). */
+	   green, the nearest two, are 11 apart for a protanope by day (8 is the floor; ember was 16). By night gold is
+	   yellower than by day (Justin, 1 Jan 2027, 17:54Z: "maybe it also makes sense to tweak the gold color a little?"),
+	   and they are 17. */
 	--green: #2a9441;
 	--green-wash: #dff2e2;
 	/* A show whose tape came off the soundboard: the same green, a little yellower (Justin, #connectome, 27 Dec 2026,
 	   19:37Z: "a subtly different color, maybe more yellowish green?"). It is 6.7 from the green by day and 6.6 by
-	   night, which is the subtle; and a yellower green nears the gold for a protanope: 7.6 here, under the floor of 8
-	   that two kinds are held to, so it is as yellow as it goes. Gold is a quarter heavier, which tells them apart. */
+	   night, which is the subtle; and a yellower green nears the gold for a protanope: 7.6 here by day, under the floor of
+	   8 that two kinds are held to, so it is as yellow as it goes. Gold is a quarter heavier, which tells them apart. By
+	   night they are 15 apart, since the night's gold is yellower. */
 	--board: #6f9a22;
 	--board-wash: #e9f2d3;
 	--blue: #2f6fb3;
@@ -68,9 +72,11 @@
  * By night: the reader's system, unless they chose on the wiki (the cookie "pickipedia-mode", which
  * index.html reads into pp-dark or pp-light on <html> before anything paints; the wiki's own pages read
  * the same one, and Rabbithole will). The night's paper and ink are the wiki's
- * (extensions/PickiPediaContent/resources/night/night.less). Gold stays gold: it is the one mark that
- * means something, and it is as bright on dark paper as on light. A browser without light-dark() gets
- * the day, written out above.
+ * (extensions/PickiPediaContent/resources/night/night.less). Gold is yellower by night: day's, stepped back
+ * on dark paper, is a dim orange (Justin's word for it, #connectome, 1 Jan 2027, 17:12Z). #f2bd00 is as yellow as it
+ * goes: 8 from the ink of a Full show for a tritanope, which is the floor. By day it keeps its orange, since a yellower
+ * one fades on white: day's is 2.1 to 1 there, and this is 1.7. A browser without light-dark() gets the day, written
+ * out above.
  */
 @supports ( color: light-dark( #000, #fff ) ) {
 	:root {
@@ -86,6 +92,7 @@
 		--muted: light-dark( #898781, #a2978c );
 		--hair: light-dark( #e1e0d9, #3a323b );
 		--axis: light-dark( #c3c2b7, #5a4f5c );
+		--gold: light-dark( #eda100, #f2bd00 );
 		--gold-wash: light-dark( #fdf1cf, #4a3a12 );
 		--green: light-dark( #2a9441, #259a52 );
 		--green-wash: light-dark( #dff2e2, #173622 );

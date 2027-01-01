@@ -1303,7 +1303,7 @@ def test_every_colour_a_card_is_drawn_in_has_its_night_colour():
     for name, html in cards.items():
         for paint, colour in sorted(paints_of(html)):
             seen.add(colour)
-            if colour in ('none', 'transparent', cc.GOLD):              # nothing to answer; and gold stays gold
+            if colour in ('none', 'transparent'):              # nothing to answer
                 continue
             if paint not in ('fill', 'stroke') or f'svg.cc [{paint}="{colour}"] {{ {paint}: ' not in night:
                 unanswered.append(f'{name}: {paint}="{colour}"')

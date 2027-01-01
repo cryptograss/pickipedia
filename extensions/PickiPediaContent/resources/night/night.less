@@ -491,7 +491,8 @@
 		--scene-green: var( --night-green );
 		--scene-line: var( --night-line );
 		--scene-tint: rgba( 224, 138, 91, .1 );
-		/* The graph key's, as its own sheet answers them by night: gold stays gold. */
+		/* The graph key's, as its own sheet answers them by night. */
+		--scene-key-gold: #f2bd00;
 		--scene-key-green: #259a52;
 		--scene-key-blue: #4f94d4;
 	}
@@ -558,7 +559,7 @@
 	   (Justin, #connectome, 6 Dec 2026, 05:21Z: "dark mode show pages are a nightmare"). So the card is
 	   night's now, everywhere it is drawn. tools/connectome_card.py writes each colour as an attribute, by
 	   its hex, and a rule here beats an attribute: each of the card's day colours has the night colour the
-	   big graph gives the same thing (assets/connectome/connectome.css, light-dark()). Gold stays gold. */
+	   big graph gives the same thing (assets/connectome/connectome.css, light-dark()). */
 	.connectome-card {
 		border-color: var( --night-line );
 		background: var( --night-wash );
@@ -569,11 +570,13 @@
 	.connectome-card a:not( .new ) { color: var( --night-link ); }
 	.connectome-card a:not( .new ):visited { color: var( --night-link-seen ); }
 	.connectome-card a.new { color: var( --night-link-new ); }
+	.connectome-card .cc-gold { border-top-color: #f2bd00; }
 	.connectome-card .cc-green { border-top-color: #259a52; }
 	.connectome-card .cc-blue { border-top-color: #4f94d4; }
 	.connectome-card .cc-ink { border-top-color: var( --night-soft ); }
 	.connectome-card .cc-rest { border-top-color: var( --night-muted ); }
 	/* and the same keys beside a picker's page in words ({{#connectome:|words}}) */
+	.connectome-words .cw-gold { border-top-color: #f2bd00; }
 	.connectome-words .cw-green { border-top-color: #259a52; }
 	.connectome-words .cw-blue { border-top-color: #4f94d4; }
 	.connectome-words .cw-ink { border-top-color: var( --night-soft ); }
@@ -594,6 +597,8 @@
 	svg.cc [stroke="#898781"] { stroke: var( --night-muted ); }
 	svg.cc [fill="#a2a9b1"] { fill: #5a4f5c; }
 	svg.cc [stroke="#a2a9b1"] { stroke: #5a4f5c; }
+	svg.cc [fill="#eda100"] { fill: #f2bd00; }
+	svg.cc [stroke="#eda100"] { stroke: #f2bd00; }
 	svg.cc [fill="#2a9441"] { fill: #259a52; }
 	svg.cc [stroke="#2a9441"] { stroke: #259a52; }
 	svg.cc [fill="#2f6fb3"] { fill: #4f94d4; }
