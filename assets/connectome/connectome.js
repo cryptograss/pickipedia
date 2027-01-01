@@ -8349,6 +8349,11 @@ function put( next, quick ) {
 						for ( const c of it.el.getElementsByTagName( 'path' ) ) {
 							c.setAttribute( 'd', c.plait && a && b ? plait( a, b, it.q, c.plait.side, c.plait.k ) : p );
 						}
+						if ( ( it.d.path || it.d.behind ) && a && b ) {          // which way is out of the tunnel, for its clods and pebbles (dug)
+							const long = Math.hypot( b.x - a.x, b.y - a.y ) || 1;
+							it.el.style.setProperty( '--nx', ( ( a.y - b.y ) / long ).toFixed( 3 ) );
+							it.el.style.setProperty( '--ny', ( ( b.x - a.x ) / long ).toFixed( 3 ) );
+						}
 					}
 				} else {
 					const at = `translate(${ it.x.toFixed( 1 ) } ${ it.y.toFixed( 1 ) })`;

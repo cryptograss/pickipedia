@@ -89,17 +89,18 @@ namespace {
 	}
 	$unanswered = [];
 	foreach ( $written as $hex ) {
-		if ( isset( $gold[1] ) && $hex === $gold[1] ) {
-			continue;                                   // gold stays gold by night
-		}
 		foreach ( [ 'fill', 'stroke' ] as $paint ) {
 			if ( !preg_match( '/svg\.cc \[' . $paint . '="' . preg_quote( $hex, '/' ) . '"\] \{ ' . $paint . ': [^;}]+; \}/', $inNight ) ) {
 				$unanswered[] = "$paint $hex";
 			}
 		}
 	}
-	check( 'each one but gold has a night colour, as a fill and as a stroke', !$unanswered,
+	check( 'each one has a night colour, as a fill and as a stroke', !$unanswered,
 		'no rule in night.less for: ' . implode( ', ', $unanswered ) );
+	check( "and gold by night is the big graph's", preg_match( '/--gold: light-dark\( (#\w{6}), (#\w{6}) \);/', $css, $two )
+		&& $two[1] === ( $gold[1] ?? '' ) && str_contains( $inNight, "svg.cc [stroke=\"$two[1]\"] { stroke: $two[2]; }" )
+		&& str_contains( $inNight, "svg.cc [fill=\"$two[1]\"] { fill: $two[2]; }" )
+		&& preg_match_all( '/(?:\.c[cw]-gold \{ border-top-color|--scene-key-gold): ' . $two[2] . ';/', $inNight ) === 3 );
 	// A colour written any other way (a name, rgb()) would slip past the list above.
 	preg_match_all( '/\b(?:fill|stroke|stop-color|color)=\\\\?["\']([^"\'{%]+)["\']/', $card, $literal );
 	$odd = array_values( array_diff( array_unique( $literal[1] ), [ 'none', 'transparent' ], $found[0] ) );

@@ -27,22 +27,29 @@
 	   the green, 5 for a deuteranope by night (8 is the floor). So none is told by colour alone: a path is a band, wider
 	   than any line, with rabbits on it, and its songs say "before this" and "up next". Behind is dirt since 31 Dec 2026,
 	   21:50Z ("instead of red, for the path behind us to look like a tunnel of dirt"): --dirt is what it is dug
-	   through, --hollow the way through it, --grit the pebbles, and --behind what its songs' words are tinted with. */
-	--behind: #6b4423;
-	--hollow: #4a2d18;
-	--dirt: #9a7048;
-	--grit: #e2cba6;
+	   through, --hollow the way through it, --grit the pebbles, and --behind what its songs' words are tinted with.
+	   It is a grey earth, no orange in it (Justin, 1 Jan 2027, 17:12Z: "the dirt lines now look too similar to the dim
+	   orange lines"): a gold line stepped back was #735114 on the night's paper, and the first dirt was 6 from it there
+	   for everybody (OKLab, x100). This one is 13 from the gold stepped back there now (#755c14), 11 or more for each
+	   kind of colour blindness, and 43 by day. */
+	--behind: #5a4138;
+	--hollow: #33231c;
+	--dirt: #6e5348;
+	--grit: #dcc9bd;
 	--ahead: #f25ca6;
 	/* The kinds of connection, in the order they come first (connectome-core.js, shade): a Permanent track gold, a
 	   Permanent show green (Justin, #connectome, 28 Nov 2026, 00:52Z: "let's use green instead of ember"), a Full track
 	   blue, a Full show ink. Checked as a set against each paper for the three kinds of colour blindness: gold and
-	   green, the nearest two, are 11 apart for a protanope by day and 10 by night (8 is the floor; ember was 16). */
+	   green, the nearest two, are 11 apart for a protanope by day (8 is the floor; ember was 16). By night gold is
+	   yellower than by day (Justin, 1 Jan 2027, 17:54Z: "maybe it also makes sense to tweak the gold color a little?"),
+	   and they are 17. */
 	--green: #2a9441;
 	--green-wash: #dff2e2;
 	/* A show whose tape came off the soundboard: the same green, a little yellower (Justin, #connectome, 27 Dec 2026,
 	   19:37Z: "a subtly different color, maybe more yellowish green?"). It is 6.7 from the green by day and 6.6 by
-	   night, which is the subtle; and a yellower green nears the gold for a protanope: 7.6 here, under the floor of 8
-	   that two kinds are held to, so it is as yellow as it goes. Gold is a quarter heavier, which tells them apart. */
+	   night, which is the subtle; and a yellower green nears the gold for a protanope: 7.6 here by day, under the floor of
+	   8 that two kinds are held to, so it is as yellow as it goes. Gold is a quarter heavier, which tells them apart. By
+	   night they are 15 apart, since the night's gold is yellower. */
 	--board: #6f9a22;
 	--board-wash: #e9f2d3;
 	--blue: #2f6fb3;
@@ -65,17 +72,19 @@
  * By night: the reader's system, unless they chose on the wiki (the cookie "pickipedia-mode", which
  * index.html reads into pp-dark or pp-light on <html> before anything paints; the wiki's own pages read
  * the same one, and Rabbithole will). The night's paper and ink are the wiki's
- * (extensions/PickiPediaContent/resources/night/night.less). Gold stays gold: it is the one mark that
- * means something, and it is as bright on dark paper as on light. A browser without light-dark() gets
- * the day, written out above.
+ * (extensions/PickiPediaContent/resources/night/night.less). Gold is yellower by night: day's, stepped back
+ * on dark paper, is a dim orange (Justin's word for it, #connectome, 1 Jan 2027, 17:12Z). #f2bd00 is as yellow as it
+ * goes: 8 from the ink of a Full show for a tritanope, which is the floor. By day it keeps its orange, since a yellower
+ * one fades on white: day's is 2.1 to 1 there, and this is 1.7. A browser without light-dark() gets the day, written
+ * out above.
  */
 @supports ( color: light-dark( #000, #fff ) ) {
 	:root {
 		--surface: light-dark( #fcfcfb, #211c22 );
-		--behind: light-dark( #6b4423, #c2936a );
-		--hollow: light-dark( #4a2d18, #0e0905 );
-		--dirt: light-dark( #9a7048, #86603c );
-		--grit: light-dark( #e2cba6, #cdb089 );
+		--behind: light-dark( #5a4138, #bda99e );
+		--hollow: light-dark( #33231c, #0c0807 );
+		--dirt: light-dark( #6e5348, #8f7a71 );
+		--grit: light-dark( #dcc9bd, #e6dad1 );
 		--ahead: light-dark( #f25ca6, #ff7ab8 );
 		--plane: light-dark( #f9f9f7, #18151a );
 		--ink: light-dark( #0b0b0b, #ece3d8 );
@@ -83,6 +92,7 @@
 		--muted: light-dark( #898781, #a2978c );
 		--hair: light-dark( #e1e0d9, #3a323b );
 		--axis: light-dark( #c3c2b7, #5a4f5c );
+		--gold: light-dark( #eda100, #f2bd00 );
 		--gold-wash: light-dark( #fdf1cf, #4a3a12 );
 		--green: light-dark( #2a9441, #259a52 );
 		--green-wash: light-dark( #dff2e2, #173622 );
@@ -1209,15 +1219,17 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .ln.path.behind .band { stroke: var( --behind ); }
 .ln.path.behind:not( .warp ) .band { stroke: var( --hollow ); stroke-width: 7; opacity: 1; }
 /* The tunnel (connectome.js dug): dirt, lumpy along its edges, a few pebbles in it. The clods are one row of dots a little
-   to one side and one a little to the other, so the two edges are not each other's mirror. */
+   to one side and one a little to the other, so the two edges are not each other's mirror. Which way is to the side is
+   the line's own (--nx, --ny: connectome.js put). It was the same for every line, so one running down to the right had
+   its clods moved along it and not out of it: no lumps, no pebbles, two smooth brown lines. */
 .ln .dirt, .ln .clod, .ln .grit { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .ln .dirt { stroke: var( --dirt ); stroke-width: 15; }
 .ln .clod { stroke: var( --dirt ); stroke-width: 14.5; stroke-dasharray: .1 15 .1 9 .1 21 .1 12; }
-.ln .clod.a { transform: translate( 1.6px, 2px ); }
-.ln .clod.b { transform: translate( -1.6px, -2px ); stroke-dasharray: .1 11 .1 19 .1 8 .1 24; }
+.ln .clod.a { transform: translate( calc( var( --nx, .6 ) * 2.6px ), calc( var( --ny, .8 ) * 2.6px ) ); }
+.ln .clod.b { transform: translate( calc( var( --nx, .6 ) * -2.6px ), calc( var( --ny, .8 ) * -2.6px ) ); stroke-dasharray: .1 11 .1 19 .1 8 .1 24; }
 .ln .grit { stroke: var( --grit ); stroke-width: 2.3; stroke-dasharray: .1 31 .1 17 .1 44; }
-.ln .grit.a { transform: translate( 3.6px, 4.7px ); }
-.ln .grit.b { transform: translate( -3.6px, -4.7px ); stroke-dasharray: .1 23 .1 52 .1 36; }
+.ln .grit.a { transform: translate( calc( var( --nx, .6 ) * 5.9px ), calc( var( --ny, .8 ) * 5.9px ) ); }
+.ln .grit.b { transform: translate( calc( var( --nx, .6 ) * -5.9px ), calc( var( --ny, .8 ) * -5.9px ) ); stroke-dasharray: .1 23 .1 52 .1 36; }
 .ln.path.ahead .band { stroke: var( --ahead ); }
 .ln.path.warp .band { stroke-dasharray: 1 13; }
 /* The rabbits on it (connectome.js rabbitsOut): white, edged in the path's own colour, so they stand off the band and off the paper. */
@@ -1241,8 +1253,8 @@ g.day text { font: 700 11px var( --ui ); fill: var( --muted ); letter-spacing: .
 .mini .ln .dirt { stroke-width: 8.5; }
 .mini .ln .clod { stroke-width: 8; }
 .mini .ln .grit { stroke-width: 1.3; }
-.mini .ln .grit.a { transform: translate( 2px, 2.8px ); }
-.mini .ln .grit.b { transform: translate( -2px, -2.8px ); }
+.mini .ln .grit.a { transform: translate( calc( var( --nx, .6 ) * 3.4px ), calc( var( --ny, .8 ) * 3.4px ) ); }
+.mini .ln .grit.b { transform: translate( calc( var( --nx, .6 ) * -3.4px ), calc( var( --ny, .8 ) * -3.4px ) ); }
 .ln.th.ahead:not( .road ):not( .web ) .core.th { stroke: var( --ahead ); stroke-width: 4.2; opacity: 1; }
 /* In the whole of it, as thick as on any graph, for its pickers' circles to stand on. */
 body:not( .mini ) .ln.th.behind:not( .road ):not( .warp ) .core.th { stroke-width: 7; opacity: 1; stroke-linecap: round; }
