@@ -456,3 +456,19 @@ def test_lineup_lines_with_short_parts_typos_and_a_footnotes_with():
     assert sorted(got) == ["Billy Payne", "Hattie Craven", "Joe Craven", "John Seltzer", "Kenny Feinstein", "Ralph Stanley"]
     assert got["Joe Craven"] == [("description", "footnote", "song", ["11- Seven Nation Army > Minnie The Moocher"])]
     assert got["John Seltzer"][0][1:3] == ("name-instrument", "show")
+
+
+def test_a_paragraph_the_markup_wraps_is_one_line_and_notes_typed_by_hand_keep_theirs():
+    """The Wandering Hours at The Ale and The Witch, 14 Nov 2025 (twh2025-11-14), as its taper's word processor wrote
+    it; and the Arabesque tapes' notes, one paragraph with the taper's own line ends."""
+    said = ["Patrick Doyle -\nBanjo", "Gabby Hoover -\nAcoustic Guitar \n", "John Hoover -\nMandolin",
+            "Savannah Lee -\nFiddle", "Nilu Ross - Upright\nBass"]
+    tape = {"metadata": {"creator": "The Wandering Hours", "description":
+            "".join('<p style="margin-bottom:0in;">%s</p>\n' % line for line in ["The Wandering Hours\nare:"] + said)}}
+    read = L.read_lineup(tape)
+    assert sorted(read) == ["Gabby Hoover", "John Hoover", "Nilu Ross", "Patrick Doyle", "Savannah Lee"]
+    assert all(r[2] in L.ON_STAGE for rs in read.values() for r in rs)
+    by_hand = "<p>These are now the 16-bit files.\n\nEric Levine - violin / fiddle\nFt. Collins, CO</p>"
+    assert "Eric Levine - violin / fiddle" in L.lines_of(by_hand)
+    assert L.lines_of("<p>Del - guitar<br />\nRonnie - mandolin</p>") == ["Del - guitar", "Ronnie - mandolin"]
+

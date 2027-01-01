@@ -109,8 +109,21 @@ def credited_as_source(name, text):
     return None
 
 
+# A taper's word processor writes each line of its notes as a paragraph and wraps the long ones in the markup, where a
+# page shows a space: "<p>Patrick Doyle -\nBanjo</p>" is one line (twh2025-11-14, found 1 Jan 2027: its five pickers
+# went unread). A paragraph with a <br> or a blank line in it is notes typed by hand, its line ends the taper's own.
+_PARAGRAPH = re.compile(r"(?is)<p\b[^>]*>.*?</p>")
+_BY_HAND = re.compile(r"(?i)<br|\S[^\S\n]*\n[^\S\n]*\n\s*\S")
+
+
+def _unwrapped(paragraph):
+    text = paragraph.group(0).replace("\r\n", "\n").replace("\r", "\n")
+    return text if _BY_HAND.search(text) else re.sub(r"\s*\n\s*", " ", text)
+
+
 def lines_of(value):
     s = value if isinstance(value, str) else "\n".join(value or [])
+    s = _PARAGRAPH.sub(_unwrapped, s)
     s = re.sub(r"(?i)<br\s*/?>|</p>|</div>|<p[^>]*>|<div[^>]*>|</li>|<li[^>]*>|</tr>", "\n", s)
     s = html.unescape(re.sub(r"<[^>]+>", "", s))
     return [l.strip() for l in s.replace("\r", "\n").split("\n") if l.strip()]
