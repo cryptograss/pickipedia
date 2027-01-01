@@ -2470,3 +2470,76 @@ def test_a_shotgun_listing_is_read_from_the_organizer_its_page_names():
     assert got["reader"] == "shotgun" and got["feed"] == feed and len(got["entries"]) == 2 and got["notes"] == []
     bad = sd.read_shotgun({"events": [{"name": "No time", "startTime": "soon"}, "not an event"]}, "America/Chicago")
     assert bad == []
+
+
+# -- Grass's directory of bluegrass jams --------------------------------------------------------------------
+
+GRASS_NEAR = "https://www.startjamming.com/api/jams/near?for=agent&lat=36.1718&lng=-86.785002&within=30&limit=50"
+
+
+def a_jam(name, where, dates, **more):
+    return dict({"name": name, "where": where, "private_home": False, "url": "https://www.startjamming.com/jams/" + sd.fold(name).replace(" ", "-"),
+                 "schedule": {"has_time": True, "week_uncertain": False, "dates": dates, "zone": "America/Chicago"}}, **more)
+
+
+GRASS = {"within_miles": 30, "farther": [], "jams": [
+    a_jam("Legion Jam", "American Legion Post 82, 3204 Gallatin Pike, Nashville, TN 37216", ["2026-12-23T19:00-06:00"]),
+    a_jam("Inn", "301 12th Ave S, Nashville, TN", ["2026-12-20T20:00-06:00"]),
+    a_jam("Coffee Jam", "Authentic Coffee Co, 1650 US-31W, Goodlettsville, TN 37072", ["2026-12-25T17:00-06:00"]),
+    a_jam("coffee jam again", "Authentic, 1650 US-31W, Goodlettsville, TN 37072", ["2026-12-25T17:00-06:00"]),
+    a_jam("Dave's house jam", "Lawrenceville area", ["2026-12-22T19:00-06:00"], private_home=True),
+    a_jam("Every other week", "Hall, 1 Main St, Nashville, TN", ["2026-12-22T19:00-06:00"],
+          schedule={"has_time": True, "week_uncertain": True, "dates": ["2026-12-22T19:00-06:00"]}),
+    a_jam("No hour", "Hall, 1 Main St, Nashville, TN", [], schedule={"has_time": False, "dates": ["2026-12-22"]}),
+    None]}
+
+
+def test_a_street_address_is_one_however_it_is_written():
+    assert sd.street_of("829 Riverside Dr #100") == sd.street_of("829 Riverside Drive, Suite 100") == "829 riverside"
+    assert sd.street_of("304B E Davis Blvd Suite 4") == "304b davis"
+    assert sd.street_of("The Ale and the Witch") == sd.street_of("") == ""
+
+
+def test_grass_jams_are_read_at_their_hours_and_homes_and_unsure_weeks_are_left_out():
+    found = sd.read_grass(GRASS, "America/Chicago")
+    assert [(e["title"], e["start"], e["venue"], e["town"], e["kind"]) for e in found] == [
+        ("Legion Jam", T(2026, 12, 23, 19, 0), "American Legion Post 82", "Nashville", "jam"),
+        ("Inn", T(2026, 12, 20, 20, 0), "301 12th Ave S", "Nashville", "jam"),
+        ("Coffee Jam", T(2026, 12, 25, 17, 0), "Authentic Coffee Co", "Goodlettsville", "jam")]
+    assert sd.read_grass({"jams": [a_jam("Nowhere said", None, ["2026-12-20T19:00-06:00"])]}, "America/Chicago")[0]["venue"] \
+        == "Nowhere said"
+
+
+def test_a_grass_jam_goes_to_the_room_at_its_address_and_is_its_standing_nights_own():
+    wiki = a_wiki()
+    wiki["scenes"]["Nashville"]["sources"] = [GRASS_NEAR]
+    wiki["venues"]["The Station Inn"]["params"].update(address="301 12th Avenue South", city="Nashville")
+    wiki["venues"]["Legion Hall"] = {"params": {"scene": "Nashville", "address": "3204 Gallatin Pike", "city": "Nashville"},
+                                     "rules": [], "strange_rules": []}
+    net = a_net()
+    net.pages[GRASS_NEAR] = (GRASS, "application/json")
+    data, log = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    source = next(s for s in data["sources"] if s["reader"] == "grass")
+    assert (source["found"], source["kept"]) == (3, 3)
+    by_title = {row["title"]: row for row in rows(data) if row["venue_page"] or row["venue"]}
+    assert by_title["Legion Jam"]["venue_page"] == "Legion Hall"                       # by its address, not its name
+    assert by_title["Coffee Jam"]["venue"] == "Authentic Coffee Co, Goodlettsville"    # no page: the town is said
+    assert "Inn" not in by_title                                                       # the standing jam's page has it
+    sunday = [row for row in rows(data) if row["date"] == "2026-12-20" and row["page"] == "Sunday jam at The Station Inn"]
+    assert [row["url"] for row in sunday] == ["https://www.startjamming.com/jams/inn"]
+
+
+def test_a_rooms_own_page_says_which_week_its_jam_is_over_the_directory():
+    wiki = a_wiki()
+    wiki["scenes"]["Nashville"]["sources"] = [GRASS_NEAR]
+    wiki["venues"]["Coffee"] = {"params": {"scene": "Nashville", "address": "1650 US-31W", "city": "Goodlettsville"},
+                                "rules": [], "strange_rules": []}
+    wiki["recurring"]["Friday jam at Coffee"] = {"params": {
+        "type": "Jam", "venue": "Coffee", "scene": "Nashville", "weekday": "Friday", "start": "17:00",
+        "recurrence": "Third Friday of the month", "name": "Third Friday jam"}}
+    net = a_net()
+    net.pages[GRASS_NEAR] = (GRASS, "application/json")
+    data, log = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    assert [row["title"] for row in rows(data) if row["venue_page"] == "Coffee"] == ["Third Friday jam"]
+    assert "Coffee Jam is left off 2026-12-25: Friday jam at Coffee says Third Friday of the month" in log
+

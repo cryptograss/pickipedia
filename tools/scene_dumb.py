@@ -13,6 +13,7 @@ What it reads, all of it on the wiki, so adding a room needs no pull request (as
                              pages (an association's calendar), one address a line. "rooms with pages
                              only" after an address is for a listing of a wider country than the scene:
                              only its nights at rooms the scene has pages for are kept.
+                             An address at Grass's public directory of bluegrass jams (read_grass) is one too.
   Category:Venues            {{Venue|scene=...|calendar=...}}: calendar= is "the link an import bot
                              re-reads". That is the only place a room's schedule is looked for.
                              A <pre class="calendar-rules"> block on the page narrows what is kept.
@@ -1734,6 +1735,53 @@ def read_tunehatch(data, zone):
     return out
 
 
+# Grass (startjamming.com) keeps a directory of bluegrass jams that anyone can add to, and gives it to machines: its
+# /llms-full.txt documents /api/jams/near, needs no key, and asks only that a reader say for=agent. Justin, who has
+# talked with its author, asked for it (#jams-and-events, 1 Jan 2027). A scene's page names the address, with the
+# scene's own point in it, in its scene-sources block.
+STREET = re.compile(r"^(\d+[a-z]?)\s+(?:(?:n|s|e|w|ne|nw|se|sw|north|south|east|west)\s+)?(\w+)")
+
+
+def street_of(address):
+    """A street address as its number and the street's first word ("829 Riverside Dr #100": "829 riverside"), so two
+    ways of writing one are one; "" where it does not begin with a number."""
+    found = STREET.match(fold(address))
+    return "%s %s" % found.groups() if found else ""
+
+
+def read_grass(data, zone):
+    """
+    Grass's jams around a point: each date its server works out, at the hour the jam keeps. Left out: a jam at
+    somebody's home, one whose weeks Grass does not know (week_uncertain), one with no hour, and a second listing
+    of one jam (the same street address at the same time).
+    """
+    out, had = [], set()
+    for jam in data.get("jams") or []:
+        if not isinstance(jam, dict) or jam.get("private_home"):
+            continue
+        schedule = jam.get("schedule") or {}
+        if schedule.get("week_uncertain") or not schedule.get("has_time"):
+            continue
+        # "Krazy Kup, 101 E J Arden Mays Blvd, Plant City, FL", or the address alone ("304B E Davis Blvd Suite 4, ...")
+        parts = [part.strip() for part in (jam.get("where") or "").split(",") if part.strip()]
+        named = bool(parts) and not parts[0][0].isdigit()
+        street = next((part for part in parts if street_of(part)), "")
+        room = parts[0] if named else street or jam.get("name") or ""
+        state = next((i for i, part in enumerate(parts) if re.match(r"^[A-Z]{2}(?: \d{5}(?:-\d{4})?)?$", part)), 0)
+        town = parts[state - 1] if state > 1 and parts[state - 1] != street else ""
+        for date in schedule.get("dates") or []:
+            start, timed = parse_iso(date, zone)
+            if start is None or not timed:
+                continue
+            key = (street_of(street) or fold(room), fold(town), start)
+            if key in had:
+                continue
+            had.add(key)
+            out.append(dict(entry(jam.get("name"), start, venue=room, url=jam.get("url")),
+                            kind="jam", street=street_of(street), town=clean(town, 40)))
+    return out
+
+
 # Shotgun, a ticket seller, draws a room's listing in its page from a script the page configures with the
 # room's organizer number (window.__shotgun = {"events-listing": {organizerId: ...}}), and the script asks
 # Shotgun for that listing's JSON. That one address is asked here, and no other of Shotgun's. shotgun.live's
@@ -2146,6 +2194,9 @@ def read_calendar(net, url, zone, first, last, pattern="", feed=""):
             return _dostuff(net, url, data, zone, last, result)
         if isinstance(data.get("events"), list) and ("rest_url" in data or "total_pages" in data):
             return _tribe(net, url, data, zone, last, result)
+        if isinstance(data.get("jams"), list) and "within_miles" in data:
+            result.update(reader="grass", entries=read_grass(data, zone))
+            return result
         if "upcoming" in data or "items" in data:
             result.update(reader="squarespace", entries=read_squarespace(data, zone, url))
             return result
@@ -2792,6 +2843,11 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
     for title in sorted(venues):
         for other in venues[title].get("also") or []:
             by_name.setdefault(fold(other), title)
+    by_street = {}     # (a street address, its town): the one room that has it, or "" where two do
+    for title in sorted(venues):
+        at = (street_of(venues[title]["params"].get("address", "")), fold(venues[title]["params"].get("city", "")))
+        if all(at):
+            by_street[at] = "" if at in by_street else title
 
     sources, rows, unplaced = [], [], {}
     listed = {}        # a calendar's place in sources: every line it lists in these days, kept or not (stays)
@@ -2813,7 +2869,7 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
             day = item["start"].date()
             if not first <= day <= last:
                 continue
-            page = place(item["venue"], own)
+            page = place(item["venue"], own) or by_street.get((item.get("street"), fold(item.get("town") or "")), "")
             listed.setdefault(index, []).append((day.isoformat(),
                                                  item["start"].strftime("%H:%M") if item["timed"] else "",
                                                  item["title"], page or fold(item["venue"])))
@@ -2826,13 +2882,15 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
             if not keeps(rules + rules_of(page), item["title"], item["categories"]):
                 continue
             written = (venues[own]["params"].get("name") or own) if own else item["venue"]
+            if not page and item.get("town"):
+                written = "%s, %s" % (written, item["town"])   # a room with no page here may be a town or two away
             if not page and written:
                 unplaced[written] = unplaced.get(written, 0) + 1
             rows.append({"date": day.isoformat(), "start": item["start"].strftime("%H:%M") if item["timed"] else "",
                          "end": item["end"].strftime("%H:%M")
                          if item["end"] and item["timed"] and item["end"] != item["start"] else "",
                          "title": item["title"], "venue": written, "venue_page": page, "url": item["url"],
-                         "price": item["price"], "kind": kind_of(item["title"]) if kind == "show" else kind,
+                         "price": item["price"], "kind": item.get("kind") or (kind_of(item["title"]) if kind == "show" else kind),
                          "status": item["status"], "src": index,
                          "known": known_in(item["title"], item["artists"], wiki.get("names", {})), "page": ""})
             kept += 1
@@ -2984,11 +3042,28 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
             return 0
         return 1 if row["src"] >= 0 and sources[row["src"]]["page"] != scene else 2
 
+    def same_jam(row):
+        """The standing night a jam of Grass's directory is: a page's own, on that day at that hour, in that room.
+        Its name says little ("Oskar Blues"), so it is not asked. A standing night may be written at a room with no
+        page here ("Trailside Brewery (Lennox Station)"); then the room's name must begin with the
+        same word as the directory's name for the room or the jam."""
+        if row["src"] < 0 or sources[row["src"]]["reader"] != "grass":
+            return None
+        for written in kept:
+            if not written["page"] or (written["date"], written["start"]) != (row["date"], row["start"]):
+                continue
+            if row["venue_page"] or written["venue_page"]:
+                if row["venue_page"] == written["venue_page"]:
+                    return written
+            elif fold(written["venue"]).split()[:1] in (fold(row["venue"]).split()[:1], fold(row["title"]).split()[:1]):
+                return written
+        return None
+
     by_title, by_day, kept = {}, {}, []
     for row in sorted(rows, key=lambda r: (rank(r), r["date"], r["start"], fold(r["title"]), fold(r["venue"]), r["src"])):
         room = row["venue_page"] or fold(row["venue"])
         title_key = (row["date"], room, row["start"], fold(row["title"]))
-        same = by_title.get(title_key) if room else None
+        same = (by_title.get(title_key) if room else None) or same_jam(row)
         if same is None and row["venue_page"] and not row["page"]:
             for written in by_day.get((row["date"], room), []):
                 if not written.get("took") and (not row["start"] or not written["start"] or row["start"] == written["start"]) \
@@ -3023,6 +3098,22 @@ def build_scene(scene, wiki, net, today, days, before=None, graph=None):
 
     def order(row):
         return (row["date"], row["start"] or "99:99", fold(row["title"]), fold(row["venue"]), row["src"])
+
+    # A jam of the directory's at a room whose own page here has a jam that weekday, in other weeks or at another hour
+    # ("Third Thursday", read off the room's own site, where the directory says every Thursday): the page is believed.
+    def page_says_otherwise(row):
+        if row["src"] < 0 or sources[row["src"]]["reader"] != "grass" or not row["venue_page"] or row["page"]:
+            return None
+        weekday = dt.date.fromisoformat(row["date"]).weekday()
+        return next((night for night in standing if night["placed"] and fold(night["type"]) == "jam"
+                     and night["venue_page"] == row["venue_page"] and night["wd"] == weekday), None)
+
+    for row in list(kept):
+        night = page_says_otherwise(row)
+        if night:
+            kept.remove(row)
+            log.append("%s is left off %s: %s says %s" % (clean(row["title"], 60), row["date"], night["page"],
+                                                         clean(night["recurrence"], 60)))
 
     rows = sorted(kept, key=order)
 
