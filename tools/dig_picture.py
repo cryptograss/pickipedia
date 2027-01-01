@@ -26,7 +26,7 @@ W, H = 1152, 582                                         # card_picture.py's fra
 Y = 372                                                  # the path
 INK, SOFT, LINK, GOLD, GREEN, HERE = '#0b0b0b', '#52514e', '#0645ad', '#eda100', '#2a9441', '#4a7c59'
 AHEAD, PAPER = '#f25ca6', '#fcfcfb'
-DIRT, HOLLOW, GRIT = '#9a7048', '#4a2d18', '#e2cba6'                # the way behind, a tunnel (connectome.css, .ln .dirt)
+DIRT, HOLLOW, GRIT = '#6e5348', '#33231c', '#dcc9bd'                # the way behind, a tunnel (connectome.css, .ln .dirt)
 FACE = '/index.php?title=Special:Redirect/file/'
 WIDE = {**dict.fromkeys("iljtfrI.,'!|:;()[]- ", 0.33), **dict.fromkeys('mwMW@%', 0.92)}   # of a bold sans, near enough
 NOTE = 'M-3 9a5 4 0 1 1 -1.6-3.2V-12l13-3v18a5 4 0 1 1-1.8-3.1v-10.6l-9.6 2.2z'
