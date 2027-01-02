@@ -12,6 +12,10 @@ trigger Artificial Dumb only." So a walk is plain lookups, the same for whoever 
                is walked when it was put there after its last walk. The category is a queue: when a page's walk is
                done the walk takes it out of Walk Requested and puts it in Category:Walked, and putting Walk
                Requested back on the page walks it again (see "The queue" below).
+  a person     A page waits while anything on it is still proposed, or while nobody but emergents and bots has saved
+               it since the request went on (Justin, #jams-and-events, 2 Jan 2027, 01:56Z: "I think we want human
+               verification in the loop before Walk Requested is honored"; otherwise "an emergent gets into a weird
+               loop and ends up walking infinitely"). See "Waiting for a person" below.
   names        the page's title, its {{MusicianInfo}} name=, and the titles of the redirects to it; only names of two
                words or more, since one word ("Bronwyn") is too loose to look anybody up by.
   a band       a band's page ({{BandInfo}} or a {{Band member}} line on it) is walked as any other, by the band's
@@ -74,6 +78,19 @@ is, and so is one whose request shares its line with other words (the wiki's gat
 line); walked.json says which. With no login nothing moves, and a page is still walked once for each time it was put
 in the category, as before.
 
+Waiting for a person (Justin, as above). Two things are asked of a page before it is walked, and it waits in the
+category until both are so; then it is walked for the request it already has, with nothing to put back:
+  - nothing on it is still proposed: no <proposed>, no {{Bot_proposes}}. A walk takes a page's links as they are, so
+    a link nobody has checked would choose whose records come in. A template's status=proposed is not counted: the
+    wiki's Verify leaves that line where it is, so a page verified by the button would wait for ever. (The walk's own
+    {{Which picker}} box is marked that way, and is this tool's question, not a claim.)
+  - a person has saved the page with the request on it. The first rule can't see this: the wiki lets a bot add a line
+    that is only a category with no marker, so an emergent could ask again and again on a page verified long ago.
+    Verifying a page is a person's save, and so is putting the category on by hand.
+A person is anyone registered and in neither the bot nor the emergent group, the wiki's own two whose edits need
+verifying ($wgPickiPediaVerificationBotGroups). If the wiki can't say, the page waits. What is waiting, and why, is in
+walk_waiting.json and at the top of the log. A walk by hand (--request) asks neither: somebody typed it.
+
 The note on the talk page (Justin, #connectome.walk, 29 Nov 2026, 20:02Z: "Its talk page is edited to include notes
 of the walk (and in fact, let's start putting _all_ walk logs on the wiki?)"). With the login, each walk writes its log
 as a new section of the page's talk page: when it was asked for and walked, what each site answered, the question it
@@ -128,6 +145,7 @@ ABOUT_BUDGET = 25                 # seconds a walk spends asking the sites about
 TITLES_SHOWN = 3
 SITES = {"Discogs": ("discogs", "https://www.discogs.com/artist/", re.compile(r"\d+$")),
          "MusicBrainz": ("mb", "https://musicbrainz.org/artist/", re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))}
+WAITING_FILE = "walk_waiting.json"   # in the cache: [{"page", "requested", "why"}], the requests waiting for a person
 WHICH_BOX = re.compile(r"\{\{\s*Which[ _]picker\b", re.I)
 BOT_USER, BOT_PASSWORD = "CONNECTOME_WALK_BOT_USER", "CONNECTOME_WALK_BOT_PASSWORD"
 RETRY_AFTER = 3600                # seconds before a save the wiki refused is tried again: the build runs every five minutes
@@ -353,6 +371,69 @@ def requests(wiki_get):
         if "continue" not in data:
             return out
         cont = data["continue"]
+
+
+BOT_GROUPS = {"bot", "emergent"}   # LocalSettings' $wgPickiPediaVerificationBotGroups: whose edits wait for a person
+OPEN_CLAIM = re.compile(r"<proposed\b|\{\{\s*Bot[ _]+proposes\s*\|", re.I)   # what Verify takes off
+UNVERIFIED = "something on the page is still proposed; it is walked once a person verifies it"
+NOBODY_ASKED = "only an emergent or a bot has asked; it is walked once a person saves the page with the request on it"
+
+
+def unverified(text):
+    """Whether a page's wikitext has a claim still waiting for a person to press Verify."""
+    return bool(OPEN_CLAIM.search(NOT_WIKITEXT.sub("", text)))
+
+
+def asks_for_a_walk(text):
+    """Whether a page's own wikitext holds the request: not in a comment, <nowiki> or <pre>."""
+    return bool(REQUESTED_LINK.search(NOT_WIKITEXT.sub("", text)))
+
+
+def waiting_for_a_person(wiki_get, titles):
+    """{title: why} for the pages among titles that wait for a person ("Waiting for a person", at the top). A page the
+    wiki doesn't answer for waits too, and says so."""
+    titles, why, savers = list(titles), {}, {}
+    text_of = lambda rev: rev.get("slots", {}).get("main", {}).get("content", "")
+    for i in range(0, len(titles), 50):
+        some = titles[i:i + 50]
+        try:
+            pages = wiki_get({"action": "query", "titles": "|".join(some), "prop": "revisions", "rvprop": "content",
+                              "rvslots": "main"}, post=True)["query"]["pages"]
+            now = {p["title"]: text_of(p["revisions"][0]) for p in pages if p.get("revisions")}
+        except Exception as e:
+            why.update((t, f"the wiki didn't answer ({e})") for t in some)
+            continue
+        for t in some:
+            if t not in now:
+                why[t] = "the wiki didn't give the page's text"
+            elif unverified(now[t]):
+                why[t] = UNVERIFIED
+    # Who has saved each of the rest since its request went on: back from the newest revision for as long as the text
+    # holds it. In the category by a template, not its own text: whoever saved it last.
+    for t in [t for t in titles if t not in why]:
+        try:
+            revs = wiki_get({"action": "query", "titles": t, "prop": "revisions", "rvprop": "user|content",
+                             "rvslots": "main", "rvlimit": "50"})["query"]["pages"][0]["revisions"]
+        except Exception as e:
+            why[t] = f"the wiki didn't answer ({e})"
+            continue
+        savers[t] = {revs[0].get("user", "")}
+        for rev in revs:
+            if not asks_for_a_walk(text_of(rev)):
+                break
+            savers[t].add(rev.get("user", ""))
+    users, people = sorted(set().union(*savers.values()) - {""}) if savers else [], set()
+    try:
+        for i in range(0, len(users), 50):
+            for u in wiki_get({"action": "query", "list": "users", "ususers": "|".join(users[i:i + 50]),
+                               "usprop": "groups"})["query"]["users"]:
+                if "groups" in u and not BOT_GROUPS & set(u["groups"]):   # one not registered has no groups given
+                    people.add(u["name"])
+    except Exception as e:
+        why.update((t, f"the wiki didn't answer ({e})") for t in savers)
+        return why
+    why.update((t, NOBODY_ASKED) for t, who in savers.items() if not who & people)
+    return why
 
 
 def due(asked, walked):
@@ -905,7 +986,7 @@ def write_files(cache, walked):
 
 
 def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.monotonic, stamp=now_iso, by="category",
-        prepend=None, swap=None, talk=None):
+        prepend=None, swap=None, talk=None, waiting=None):
     """Walk the requests due, the oldest first, starting no new walk once budget seconds have gone; a walk started
     is finished. asked: [(page, when it was asked for)], from the category (by="category") or by hand ("hand", asked
     now). A page the wiki doesn't answer for waits for the next run. Writes the cache's files. Returns (walks,
@@ -916,13 +997,22 @@ def run(cache, asked, facts, known_paths, budget=None, look=LOOKUPS, clock=time.
     a walk's question waits in walked.json, and a later run that has a login writes it, while there is budget
     left. swap: the editor's .swap, moving a walked page from Walk Requested to Walked; None, and nothing moves.
     talk: the editor's .talk, writing each walk's note on its page's talk page; None, and nothing is written, and the
-    walks wait for a run that has it."""
+    walks wait for a run that has it.
+    waiting(titles) -> {title: why} for the pages a person has yet to stand behind (waiting_for_a_person): those are
+    not walked, nor counted as waiting for the next run, and walk_waiting.json says why. None, or a walk by hand, and
+    nobody is asked."""
     full = {"now": False}
     prepend, swap, talk = (the_wiki_is_full(write, full) for write in (prepend, swap, talk))
     path = os.path.join(cache, "walked.json")
     walked = json.load(open(path)) if os.path.exists(path) else {}
     todo = due(asked, walked)
     start, done, report = clock(), 0, []
+    if by == "category" and waiting is not None:
+        held = waiting([t for t, _ in todo]) if todo else {}
+        _write(os.path.join(cache, WAITING_FILE), json.dumps([{"page": t, "requested": ts, "why": held[t]} for t, ts in todo if t in held],
+                                                             indent=1, ensure_ascii=False) + "\n")
+        report += [f"{t}: not walked: {held[t]}" for t, _ in todo if t in held]
+        todo = [(t, ts) for t, ts in todo if t not in held]
     for title, requested in todo:
         if budget is not None and clock() - start >= budget:
             break
@@ -1120,8 +1210,9 @@ def source_states(sources, raw, db):
     return out
 
 
-def log_page(walked, raw=None, db=None, wiki="https://pickipedia.xyz/", written=None):
-    """Every walk in walked.json as one HTML page, the newest first. Everything a site or a page said is escaped."""
+def log_page(walked, raw=None, db=None, wiki="https://pickipedia.xyz/", written=None, waiting=()):
+    """Every walk in walked.json as one HTML page, the newest first, under the requests waiting for a person.
+    Everything a site or a page said is escaped."""
     e = html.escape
     page_url = lambda t: wiki.rstrip("/") + "/wiki/" + quote(t.replace(" ", "_"), safe=":/()',")
     link = lambda url, text: f'<a href="{e(url, quote=True)}">{e(text)}</a>'
@@ -1131,8 +1222,12 @@ def log_page(walked, raw=None, db=None, wiki="https://pickipedia.xyz/", written=
            "<title>The walk's log</title>", f"<style>{LOG_STYLE}</style></head><body>",
            "<h1>The walk's log</h1>",
            f'<p class="when">{some(len(walked), "walk")}, the newest first; written {e(written or now_iso())} by the wiki\'s build '
-           f'(every five minutes). A page is walked when it is put in {link(page_url("Category:Walk Requested"), "Category:Walk Requested")}. '
+           f'(every five minutes). A page is walked when it is put in {link(page_url("Category:Walk Requested"), "Category:Walk Requested")} '
+           f'and a person has verified it. '
            f'The same, for a machine: {link("walked.json", "walked.json")}.</p>']
+    if waiting:
+        out.append('<div class="waits"><p><b>Waiting for a person</b></p><ul>' + "".join(
+            f'<li>{link(page_url(w["page"]), w["page"])}, asked for {e(w["requested"])}: {e(w["why"])}.</li>' for w in waiting) + "</ul></div>")
     for title in sorted(walked, key=lambda t: (walked[t].get("walked", ""), t), reverse=True):
         w = walked[title]
         out.append(f'<h2>{link(page_url(title), title)}' + (' <span class="tag">band</span>' if w.get("band") else "") + "</h2>")
@@ -1213,7 +1308,9 @@ def main(argv):
     if args.log:
         path = os.path.join(args.cache, "walked.json")
         walked = json.load(open(path)) if os.path.exists(path) else {}
-        _write(args.log, log_page(walked, args.raw, args.db, args.wiki))
+        path = os.path.join(args.cache, WAITING_FILE)
+        waiting = json.load(open(path)) if os.path.exists(path) else []
+        _write(args.log, log_page(walked, args.raw, args.db, args.wiki, waiting=waiting))
         print(f"Connectome walk: the log of {len(walked)} walks is written")
         return 0
     wiki_get = wiki_getter(args.wiki)
@@ -1222,7 +1319,8 @@ def main(argv):
     asked = [(t, now_iso()) for t in args.request] if args.request else requests(wiki_get)
     done, waiting, report = run(args.cache, asked, lambda t: page_facts(wiki_get, t), args.sources, args.budget,
                                 by="hand" if args.request else "category", prepend=prepend,
-                                swap=prepend.swap if prepend else None, talk=prepend.talk if prepend else None)
+                                swap=prepend.swap if prepend else None, talk=prepend.talk if prepend else None,
+                                waiting=lambda titles: waiting_for_a_person(wiki_get, titles))
     print(f"Connectome walk: {done} walked" + (f"; {waiting} waiting for the next run" if waiting else "")
           + "".join("\n  " + r for r in report))
     return 0

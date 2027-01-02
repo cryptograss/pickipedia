@@ -418,6 +418,8 @@ REQS
                         # Category:Walked, so the first is a queue and putting it back on a page walks it again
                         # (Justin, magent and blu, #connectome, 20 Nov 2026). Without the login nothing moves, and a
                         # page is walked once for each time it was put in the category, as before.
+                        # A page waits in the queue until a person has verified it, or has put the request on
+                        # themselves (Justin, #jams-and-events, 2 Jan 2027); walked.html lists those waiting.
                         WALKED=0
                         timeout 90 "${PY}" connectome_walk.py --cache "${CACHE}" --budget 30 || WALKED=$?
                         if [ "${WALKED}" -eq 124 ]; then

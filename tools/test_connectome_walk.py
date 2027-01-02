@@ -1142,3 +1142,104 @@ def test_a_side_is_read_as_the_search_hands_it_back_with_its_markup_gone():
     theirs = {"identifier": "earls-breakdown", "creator": ["Lester Flatt", "Earl Scruggs"],
               "description": '"Earl\'s Breakdown", by Earl Scruggs Lester Flatt, Earl Scruggs & the Foggy Mountain Boys Columbia 20886'}
     assert walk.performs("Lester Flatt", theirs) and not walk.performs("Earl Scruggs", theirs)
+
+
+# ---------------------------------------------------------------------------
+# Waiting for a person (Justin, #jams-and-events, 2 Jan 2027, 01:56Z)
+# ---------------------------------------------------------------------------
+
+ASK = "[[Category:Walk Requested]]"
+GROUPS = {"JMyles": ["sysop", "user"], "Blu": ["bot", "emergent", "user"], "Hydro": ["emergent", "user"],
+          "ConnectomeWalk-bot": ["bot", "user"]}
+
+
+def histories(pages, groups=GROUPS, fail=()):
+    """A wiki of {title: [(who, text), ...]}, the newest first. fail: what it won't answer, "text", "history" or "users"."""
+    def rev(who, text):
+        return {"user": who, "slots": {"main": {"content": text}}}
+
+    def wiki_get(q, post=False):
+        kind = "users" if q.get("list") == "users" else "history" if "rvlimit" in q else "text"
+        if kind in fail:
+            raise OSError("502")
+        if kind == "users":
+            return {"query": {"users": [{"name": u, "groups": groups[u]} if u in groups else {"name": u, "missing": True}
+                                        for u in q["ususers"].split("|")]}}
+        titles = q["titles"].split("|")
+        assert kind == "text" or len(titles) == 1
+        return {"query": {"pages": [{"title": t, "revisions": [rev(*r) for r in (pages[t] if kind == "history" else pages[t][:1])]}
+                                    if t in pages else {"title": t, "missing": True} for t in titles]}}
+    return wiki_get
+
+
+def why(pages, **more):
+    return walk.waiting_for_a_person(histories(pages, **more), list(pages))
+
+
+def test_a_page_with_anything_still_proposed_waits_until_it_is_verified():
+    page = '<proposed by="Blu">{{BandInfo|name=The Wandering Hours}}</proposed>\n' + ASK
+    assert why({"W H": [("Blu", page)]}) == {"W H": walk.UNVERIFIED}
+    assert why({"W H": [("Blu", "{{Bot_proposes|A band.|by=Blu}}\n" + ASK)]}) == {"W H": walk.UNVERIFIED}
+    # a person putting the request on does not verify what is there
+    assert why({"W H": [("JMyles", page), ("Blu", page.replace(ASK, ""))]}) == {"W H": walk.UNVERIFIED}
+    # Verify takes the wrapper off, saved as the person: walked for the request it had
+    assert why({"W H": [("JMyles", "{{BandInfo|name=The Wandering Hours}}\n" + ASK), ("Blu", page)]}) == {}
+
+
+def test_an_emergents_request_on_a_page_verified_long_ago_waits_for_a_person():
+    # the wiki takes a category from a bot with no marker, so nothing on the page says it is proposed
+    asked = [("Blu", "A picker.\n" + ASK), ("ConnectomeWalk-bot", "A picker.\n[[Category:Walked]]"), ("JMyles", "A picker.\n" + ASK)]
+    assert why({"A B": asked}) == {"A B": walk.NOBODY_ASKED}           # the person's save was of the last request, not this one
+    assert why({"A B": [("Hydro", "A picker.\n" + ASK)]}) == {"A B": walk.NOBODY_ASKED}   # an emergent with no bot group
+    assert why({"A B": [("JMyles", "A good picker.\n" + ASK)] + asked}) == {}              # a person saves it: walked
+    assert why({"A B": [("Blu", "A picker, and more.\n" + ASK), ("JMyles", "A picker.\n" + ASK)]}) == {}   # a person asked
+    assert why({"A B": [("203.0.113.9", "A picker.\n" + ASK)]}) == {"A B": walk.NOBODY_ASKED}                # not registered
+
+
+def test_what_does_not_make_a_page_unverified():
+    for text in ("{{Which picker\n|status=proposed\n|site=Discogs\n|1=\n* x\n}}\n", "{{Show\n|status=proposed\n}}\n",
+                 "<!-- <proposed> -->", "<nowiki>{{Bot_proposes|x}}</nowiki>"):
+        assert why({"A B": [("JMyles", text + ASK)]}) == {}, text
+
+
+def test_a_page_in_the_category_by_a_template_goes_by_who_saved_it_last():
+    assert why({"A B": [("JMyles", "{{Asks}}"), ("Blu", "{{Asks}}")]}) == {}
+    assert why({"A B": [("Blu", "{{Asks}}"), ("JMyles", "{{Asks}}")]}) == {"A B": walk.NOBODY_ASKED}
+
+
+def test_when_the_wiki_cannot_say_the_page_waits():
+    page = {"A B": [("JMyles", ASK)]}
+    for part in ("text", "history", "users"):
+        assert "didn't answer" in why(page, fail=(part,))["A B"], part
+    assert walk.waiting_for_a_person(histories({}), ["Gone Page"]) == {"Gone Page": "the wiki didn't give the page's text"}
+
+
+def test_a_run_leaves_a_waiting_page_in_the_queue_says_why_and_walks_it_once_it_is_cleared(tmp_path):
+    cache, moves = str(tmp_path), []
+    asked = [("A B", "2027-01-01T06:00:00Z"), ("C D", "2027-01-01T07:00:00Z")]
+    go = lambda waiting: walk.run(cache, asked, lambda t: ([t], {}), [], look=fake_look(1, 0, 0), stamp=lambda: "2027-01-02T09:00:00Z",
+                                  swap=lambda title, summary: moves.append(title) or 5, waiting=waiting)
+    done, left, report = go(lambda titles: {"A B": walk.NOBODY_ASKED})
+    assert (done, left) == (1, 0) and moves == ["C D"] and report[0] == "A B: not walked: " + walk.NOBODY_ASKED
+    assert sorted(json.load(open(tmp_path / "walked.json"))) == ["C D"]
+    assert json.load(open(tmp_path / walk.WAITING_FILE)) == [{"page": "A B", "requested": "2027-01-01T06:00:00Z", "why": walk.NOBODY_ASKED}]
+    asked.pop()                                                        # C D is out of the queue
+    done, left, _ = go(lambda titles: {})
+    assert done == 1 and moves == ["C D", "A B"] and json.load(open(tmp_path / walk.WAITING_FILE)) == []
+
+
+def test_a_walk_by_hand_asks_nobody(tmp_path):
+    def never(titles):
+        raise AssertionError("asked")
+    done, _, _ = walk.run(str(tmp_path), [("A B", "2027-01-01T06:00:00Z")], lambda t: ([t], {}), [], look=fake_look(0, 0, 0),
+                          by="hand", waiting=never)
+    assert done == 1
+
+
+def test_the_log_lists_what_waits_for_a_person(tmp_path, capsys):
+    (tmp_path / walk.WAITING_FILE).write_text(json.dumps([{"page": "A <B>", "requested": "2027-01-01T06:00:00Z", "why": walk.UNVERIFIED}]))
+    out = tmp_path / "walked.html"
+    assert walk.main(["x", "--cache", str(tmp_path), "--log", str(out)]) == 0
+    assert "Waiting for a person" in out.read_text() and "A &lt;B&gt;</a>, asked for 2027-01-01T06:00:00Z: something on the page" in out.read_text()
+    (tmp_path / walk.WAITING_FILE).write_text("[]")
+    assert walk.main(["x", "--cache", str(tmp_path), "--log", str(out)]) == 0 and "Waiting for a person" not in out.read_text()
