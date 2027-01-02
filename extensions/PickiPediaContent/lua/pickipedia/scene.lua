@@ -641,13 +641,15 @@ local WEEK = { 1, 2, 3, 4, 5, 6, 0 } -- Monday first, as weekday()
 
 local function standing( file, now )
 	if #file.standing == 0 then return '' end
-	local byDay, loose = {}, {}
+	local byDay, byDate, loose = {}, {}, {} -- by the date: "1st and 7th of every month", whatever weekday that is
 	for _, night in ipairs( file.standing ) do
 		local wd = tonumber( night.wd ) or -1
 		if wd >= 0 then
 			local key = ( wd + 1 ) % 7 -- the file counts Monday 0; weekday() counts Sunday 0
 			byDay[key] = byDay[key] or {}
 			table.insert( byDay[key], night )
+		elseif night.placed then
+			byDate[#byDate + 1] = night
 		else
 			loose[#loose + 1] = night
 		end
@@ -680,10 +682,12 @@ local function standing( file, now )
 			.. ( #lines > 0 and table.concat( lines ) or div( "pp-scene-none", '·' ) ) )
 	end
 	local out = '\n== Every week ==\n' .. div( "pp-scene-week", table.concat( cols ) )
-	if #loose > 0 then
-		local lines = {}
-		for _, night in ipairs( loose ) do lines[#lines + 1] = line( night ) end
-		out = out .. div( "pp-scene-loose", kicker( 'no weekday on its page yet' ) .. table.concat( lines ) )
+	for _, group in ipairs( { { byDate, 'by the date, whatever the weekday' }, { loose, 'no weekday on its page yet' } } ) do
+		if #group[1] > 0 then
+			local lines = {}
+			for _, night in ipairs( group[1] ) do lines[#lines + 1] = line( night ) end
+			out = out .. div( "pp-scene-loose", kicker( group[2] ) .. table.concat( lines ) )
+		end
 	end
 	return out
 end

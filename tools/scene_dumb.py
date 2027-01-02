@@ -2406,10 +2406,14 @@ def standing_days(weekday, recurrence, first, last):
     The days a standing night falls on, or None where its recurrence says no day.
 
     'Weekly' (or nothing) is every week. 'First Saturday of the month', '1st and 3rd Tuesdays', 'Last
-    Friday' are those weekdays. Anything else ('Every other week': from which week?) is not laid on the
+    Friday' are those weekdays. With no weekday, '1st and 7th of every month' is those dates, whatever day
+    they fall on (The Blueberry Patch, asked after by Justin on 1 Jan 2027); a month without a 31st has no
+    night for it. Anything else ('Every other week': from which week?) is not laid on the
     calendar; the night still stands in the scene's week.
     """
     words = fold(weekday).rstrip("s")
+    if not words:
+        return dates_of_the_month(recurrence, first, last)
     if words not in WEEKDAYS:
         return None
     number = WEEKDAYS.index(words)
@@ -2435,6 +2439,19 @@ def standing_days(weekday, recurrence, first, last):
                 days.append(day)
         month = dt.date(month.year + (month.month == 12), month.month % 12 + 1, 1)
     return sorted(set(days))
+
+
+def dates_of_the_month(recurrence, first, last):
+    """The days from first to last that '1st and 7th of every month' names; None where it names none, or says more."""
+    numbers = []
+    for token in fold(recurrence).split():
+        if re.fullmatch(r"\d{1,2}(?:st|nd|rd|th)", token) and 1 <= int(token[:-2]) <= 31:
+            numbers.append(int(token[:-2]))
+        elif token not in ("on", "the", "and", "of", "each", "every", "month", "monthly"):
+            return None
+    if not numbers:
+        return None
+    return [day for day in (first + dt.timedelta(days=n) for n in range((last - first).days + 1)) if day.day in numbers]
 
 
 def wiki_page(title):

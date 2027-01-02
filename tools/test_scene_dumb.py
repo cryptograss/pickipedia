@@ -1296,6 +1296,31 @@ def test_standing_nights():
     assert sd.standing_days("Someday", "Weekly", first, last) is None
 
 
+def test_standing_nights_by_the_date():
+    """The Blueberry Patch: "The Patch has celebrations on the 1st, 7th, 11th, and 22nd of every month"."""
+    first, last = D(2027, 1, 1), D(2027, 2, 7)
+    assert sd.standing_days("", "1st and 7th of every month", first, last) == [D(2027, 1, 1), D(2027, 1, 7), D(2027, 2, 1), D(2027, 2, 7)]
+    assert sd.standing_days("", "On the 1st, 7th, 11th, and 22nd of every month", first, D(2027, 1, 14)) == [
+        D(2027, 1, 1), D(2027, 1, 7), D(2027, 1, 11)]
+    assert sd.standing_days("", "31st of the month", D(2027, 1, 30), D(2027, 3, 2)) == [D(2027, 1, 31)]   # February has none
+    for no_date in ("", "Weekly", "First Saturday of the month", "Every 7 days", "45th of the month", "1st and 7th, from March"):
+        assert sd.standing_days("", no_date, first, last) is None, no_date
+    # with a weekday the same words are that weekday's, as ever
+    assert sd.standing_days("Friday", "1st of the month", first, D(2027, 1, 14)) == [D(2027, 1, 1)]
+
+
+def test_a_night_by_the_date_is_on_its_date_and_takes_its_rooms_own_line_for_it():
+    wiki, net = residency_wiki([{"title": "Open Mic featuring Ethan Smith", "begin_time": "2026-12-22", "permalink": "/event/mic/"}])
+    wiki["recurring"] = {"Open mic at The Station Inn": {"proposed": False, "params": {
+        "type": "Open mic", "name": "Open mic", "venue": "The Station Inn", "scene": "Nashville", "start": "19:00",
+        "recurrence": "19th and 22nd of every month"}}}
+    data, _ = sd.build_scene("Nashville", wiki, net, D(2026, 12, 18), 14)
+    got = [(row["date"], row["start"], row["page"], row["kind"], row["url"]) for row in rows(data)]
+    assert got == [("2026-12-19", "19:00", "Open mic at The Station Inn", "open mic", ""),
+                   ("2026-12-22", "19:00", "Open mic at The Station Inn", "open mic", "https://inn.example/event/mic/")]
+    assert [(night["wd"], night["placed"]) for night in data["standing"]] == [(-1, True)]
+
+
 # -- a room's own word for itself ---------------------------------------------------------------------------
 
 def test_an_address_is_matched_by_its_letters_whatever_the_abbreviations():
