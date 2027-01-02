@@ -115,6 +115,16 @@ def test_a_walk_adds_at_most_cap_of_each_kind_past_what_the_store_has_links_firs
     assert not any(n.startswith("archive.org 78s") for n in notes)          # none found, nothing said of them
 
 
+def test_a_tape_the_page_links_is_counted_beside_what_the_search_added():
+    # The Wandering Hours, 1 Jan 2027: two tapes, one linked from the page. Both went in; the note said "1 added of 2 found".
+    look = dict(fake_look(0, 0, 0), ia_search=lambda query, rows: ["twh2025-11-14", "2022-03-24-the-wandering-hours"])
+    sources, notes = walk.walk_one("A B", ["A B"], {"lma": ["twh2025-11-14"]}, set(), look)
+    assert len(sources) == 2 and notes == ["archive.org: 1 added of 2 found, and 1 more from the page's own links"]
+    # one the store has already was added by nobody today, linked or not
+    sources, notes = walk.walk_one("A B", ["A B"], {"lma": ["twh2025-11-14"]}, {"lma twh2025-11-14"}, look)
+    assert len(sources) == 1 and notes == ["archive.org: 1 added of 2 found"]
+
+
 def test_links_on_a_page_are_capped_too():
     links = {"lma": [f"t{i}" for i in range(80)]}
     sources, _ = walk.walk_one("A B", [], links, set(), fake_look(0, 0, 0))

@@ -647,6 +647,13 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
             return dict(told[(key, artist_id)])
         return ask
 
+    def found(lines, n):
+        """What a search found and what it came to, the rest accounted for: a tape the page links is added before
+        anything is searched, so "1 added of 2 found" left Justin looking for the other one on the graph when both
+        were in (#jams-and-events, 2 Jan 2027, 01:36Z, of The Wandering Hours)."""
+        linked = len(set(lines) & set(by_link) & set(adding))
+        return f"{n} added of {len(lines)} found" + (f", and {linked} more from the page's own links" if linked else "")
+
     def add(lines, cap=None):
         n = 0
         for line in lines:
@@ -705,7 +712,7 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
                 notes.append(f"{site}: artist {artist}: {e}")
         n = add(lines, CAP[key])
         if lines:
-            notes.append(f"{site}: {n} added of {len(lines)} found")
+            notes.append(f"{site}: {found(lines, n)}")
     lines, sides = [], []
     for name in names:
         bare = name.replace('"', "")
@@ -716,10 +723,10 @@ def walk_one(title, names, links, known, look, asks=None, clock=time.monotonic, 
             notes.append(f"archive.org: {name}: {e}")
     n = add(lines, CAP["lma"])
     if names:
-        notes.append(f"archive.org: {n} added of {len(lines)} found")
+        notes.append(f"archive.org: {found(lines, n)}")
     if sides:
         n = add(sides, CAP["78"])
-        notes.append(f"archive.org 78s: {n} added of {len(sides)} found")
+        notes.append(f"archive.org 78s: {found(sides, n)}")
     return adding, notes
 
 
