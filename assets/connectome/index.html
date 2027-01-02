@@ -22,8 +22,8 @@
   hover: its tap goes further in, as a click does, and holding it still on a mark opens a sheet saying what
   it's on, with the other ways on, the page, and the way back to the graph as buttons.
 
-  connectome-core.js decides what a view holds and where it sits; connectome.js draws it; graph.json, built
-  at deploy by tools/connectome_card.py, is everything it knows. No library, and nothing fetched from
+  connectome-core.js decides what a view holds and where it sits; connectome.js draws it; graph-packed.json, built
+  at deploy by tools/connectome_card.py, is everything it knows (graph.json in fewer words: tools/connectome_pack.py). No library, and nothing fetched from
   another site.
 -->
 <html lang="en">
@@ -43,6 +43,10 @@
 }() );
 </script>
 <link rel="stylesheet" href="/assets/connectome/connectome.css">
+<!-- All of it asked for at once: the script's own import, and the graph it fetches, each waited for the one before. -->
+<link rel="modulepreload" href="/assets/connectome/connectome.js">
+<link rel="modulepreload" href="/assets/connectome/connectome-core.js">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="/assets/connectome/graph-packed.json">
 </head>
 <body>
 <header class="bar">

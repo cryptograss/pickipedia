@@ -73,6 +73,7 @@ const svg = $( 'g' ), stage = $( 'stage' ), tip = $( 'tip' ), sheet = $( 'sheet'
 let G = null;
 let RAW = null;                   // graph.json as shown: what a kept graph is cut from
 let WHOLE = null;                 // graph.json as read, all of it (showAll)
+let PART = null;                  // and the part of it shown first (K.shownPart)
 let ALL = false;                  // is all of it shown, or only what is shown first (K.shownPart)?
 let ASKED = false;                // has the reader asked for all of it: the box, an address, what the browser remembers
 let RESORT = null;                // what the part shown first can't show (K.resortInfo): when a view is a last resort
@@ -12971,7 +12972,7 @@ function allAsked( q ) {
 }
 function raise( all ) {
 	ALL = !!all;
-	RAW = ALL ? WHOLE : K.shownPart( WHOLE );
+	RAW = ALL ? WHOLE : PART;
 	G = K.build( RAW );
 	SHORT = new Map( G.people.filter( ( p ) => p.short.length ).map( ( p ) => [ p.name, p.short.slice().sort( ( x, y ) => wide( y, FONT.named ) - wide( x, FONT.named ) ) ] ) );
 	offered = K.catalogue( G );
@@ -12979,7 +12980,16 @@ function raise( all ) {
 	plainly = K.foldedNames( offered.map( ( x ) => [ x.label, x ] ) );
 	// A name with accents is offered under its plain spelling too, as the option's label: Chromium and Firefox both
 	// offer it for "bela", and fill in its own spelling (Firefox shows the plain one in the list; Chromium both).
-	$( 'names' ).replaceChildren( ...offered.filter( ( x ) => !x.quiet ).map( ( x ) => h( 'option', { value: x.label, label: K.plain( x.label ) !== x.label ? K.plain( x.label ) : null } ) ) );
+	// Thousands of them, and nobody is typing yet: they go in once the graph is drawn.
+	const mine = offered;
+	setTimeout( () => mine === offered && $( 'names' ).replaceChildren( ...mine.filter( ( x ) => !x.quiet ).map( ( x ) => {
+		const o = document.createElement( 'option' ), plain = K.plain( x.label );
+		o.value = x.label;
+		if ( plain !== x.label ) {
+			o.label = plain;
+		}
+		return o;
+	} ) ), 400 );
 	modeSay();
 	lensBox();
 }
@@ -14324,21 +14334,30 @@ new MutationObserver( ( records ) => {
 	}
 } ).observe( document.body, { childList: true, characterData: true, subtree: true } );
 
-// graph.json is beside this script, wherever the page is: /bacon, or the old address.
+// graph-packed.json is beside this script, wherever the page is: /bacon, or the old address. It is graph.json in fewer words
+// (K.unpack); a build that couldn't write it leaves graph.json alone there. index.html asks for it before this script has come.
 // How it is coming is said once it has taken over a second, and index.html's own word on the script stands down.
 document.documentElement.dataset.script = 'here';
 const askedAt = Date.now();
-K.patientJson( new URL( 'graph.json', import.meta.url ), { say: ( { bytes, again } ) => {
+const sayIn = ( { bytes, again } ) => {
 	const wait = $( 'wait' );
 	if ( wait && again ) {
 		wait.textContent = 'Loading the connectome… nothing has come for a while, so it is being asked for again.';
 	} else if ( wait && Date.now() - askedAt > 1200 ) {
 		wait.textContent = `Loading the connectome… ${ ( bytes / 1e6 ).toFixed( 1 ) } MB in`;
 	}
-} } ).then( async ( g ) => {
+};
+K.patientJson( new URL( 'graph-packed.json', import.meta.url ), { say: sayIn } ).catch( ( err ) => {
+	if ( err.message !== '404' ) {
+		throw err;
+	}
+	return K.patientJson( new URL( 'graph.json', import.meta.url ), { say: sayIn } );
+} ).then( async ( read ) => {
+	const g = K.unpack( read );
 	WHOLE = g;
 	const q0 = new URLSearchParams( location.search );
-	RESORT = K.resortInfo( g );
+	PART = K.shownPart( g );
+	RESORT = K.resortInfo( g, PART );
 	epochSay( g.epoch );
 	// The address's own word on it first (&defective=0, &defective=1), then what the browser remembers. All of it too
 	// for a kept graph, and for a view that is a last resort (K.lastResort), whatever was asked.

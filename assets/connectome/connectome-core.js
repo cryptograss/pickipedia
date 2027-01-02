@@ -504,11 +504,13 @@ function bandTurns( G, x, y, most ) {
  */
 export function shownPart( g ) {
 	const stays = g.music.map( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ], videos: videosFrom( g, id ) } ) );
-	const ties = g.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.filter( ( e ) => stays[ e[ 0 ] ] ) ] ).filter( ( t ) => t[ 2 ].length );
+	const ties = g[ PACKED ] ? tiesOf( g, { stays } ) :
+		g.ties.map( ( [ a, b, evs ] ) => [ a, b, evs.filter( ( e ) => stays[ e[ 0 ] ] ) ] ).filter( ( t ) => t[ 2 ].length );
 	const tied = new Set(), was = new Set();
 	ties.forEach( ( [ a, b ] ) => tied.add( a ).add( b ) );
-	g.ties.forEach( ( [ a, b ] ) => was.add( a ).add( b ) );
-	return Object.assign( {}, g, { ties, cast: ( g.cast || [] ).map( ( c, id ) => ( stays[ id ] ? c : [] ) ),
+	eachEntry( g, ( a, b ) => was.add( a ).add( b ) );
+	// all but g's own ties, which are not to be asked for here (unpack)
+	return Object.assign( Object.fromEntries( Object.keys( g ).filter( ( k ) => k !== 'ties' ).map( ( k ) => [ k, g[ k ] ] ) ), { ties, cast: ( g.cast || [] ).map( ( c, id ) => ( stays[ id ] ? c : [] ) ),
 		away: [ ...was ].filter( ( id ) => !tied.has( id ) ).sort( ( x, y ) => x - y ) } );
 }
 
@@ -517,10 +519,11 @@ export function shownPart( g ) {
  * read, { away, part, whole, gone }. away: the pickers with nothing but Defective Releases to their name
  * (shownPart's). part and whole: beside each picker, a number shared by everyone a way of lines joins them to, in
  * the part shown first and in all of it; -1 for a picker with no line there. gone: the records and shows left out.
+ * part0: shownPart( g ), where the caller has it already.
  */
-export function resortInfo( g ) {
-	const part = shownPart( g ), n = ( g.people || [] ).length;
-	const joined = ( ties ) => {
+export function resortInfo( g, part0 = null ) {
+	const part = part0 || shownPart( g ), n = ( g.people || [] ).length;
+	const joined = ( of ) => {
 		const up = Array.from( { length: n }, ( _, i ) => i ), tied = new Array( n ).fill( false );
 		const top = ( i ) => {
 			while ( up[ i ] !== i ) {
@@ -529,15 +532,15 @@ export function resortInfo( g ) {
 			}
 			return i;
 		};
-		for ( const [ a, b ] of ties ) {
+		eachEntry( of, ( a, b ) => {
 			tied[ a ] = tied[ b ] = true;
 			up[ top( a ) ] = top( b );
-		}
+		} );
 		return up.map( ( _, i ) => ( tied[ i ] ? top( i ) : -1 ) );
 	};
 	const gone = new Set();
 	( g.music || [] ).forEach( ( row, id ) => shownFirst( { key: row[ 0 ], kind: row[ 1 ], tier: row[ 5 ], videos: videosFrom( g, id ) } ) || gone.add( id ) );
-	return { away: new Set( part.away ), part: joined( part.ties ), whole: joined( g.ties || [] ), gone };
+	return { away: new Set( part.away ), part: joined( part ), whole: joined( g ), gone };
 }
 
 /**
@@ -560,6 +563,94 @@ export function lastResort( info, pickers, m ) {
 		return true;
 	}
 	return Number.isInteger( m ) && info.gone.has( m );
+}
+
+/** Where a graph read from graph-packed.json keeps its ties until they are asked for (unpack). */
+const PACKED = Symbol( 'packed' );
+
+/**
+ * Every entry of every tie, told to say( a, b, entry ), whichever file the graph was read from: from graph.json tie by
+ * tie, from graph-packed.json piece by piece. With `stays`, only what is on a piece it has true for; with `of`, a
+ * picker's number, only pieces that picker is on (so more than their own ties).
+ */
+function eachEntry( g, say, { stays = null, of = -1 } = {} ) {
+	const packed = g[ PACKED ];
+	if ( !packed ) {
+		( g.ties || [] ).forEach( ( [ a, b, evs ] ) => evs.forEach( ( e ) => ( !stays || stays[ e[ 0 ] ] ) && say( a, b, e ) ) );
+		return;
+	}
+	packed.on.forEach( ( said, m ) => {
+		const cast = g.cast[ m ];
+		if ( !said || ( stays && !stays[ m ] ) || ( of >= 0 && !cast.some( ( c ) => c[ 0 ] === of ) ) ) {
+			return;
+		}
+		const { entries, runs } = said;
+		let k = 0, left = runs[ 1 ], e = entries[ runs[ 0 ] - 1 ];
+		for ( let i = 0; i < cast.length; i++ ) {
+			for ( let j = i + 1; j < cast.length; j++ ) {
+				if ( !left ) {
+					k += 2;
+					left = runs[ k + 1 ];
+					e = entries[ runs[ k ] - 1 ];                    // 0, a pair it doesn't tie, is no entry
+				}
+				left--;
+				if ( e ) {
+					say( cast[ i ][ 0 ], cast[ j ][ 0 ], e );
+				}
+			}
+		}
+	} );
+	packed.rest.forEach( ( [ a, b, evs ] ) => evs.forEach( ( e ) => ( !stays || stays[ e[ 0 ] ] ) && say( a, b, e ) ) );
+}
+
+/** The ties, as graph.json has them: in its order, and each one's entries in theirs. `which`: eachEntry's. */
+function tiesOf( g, which ) {
+	const many = g.people.length, ties = new Map();
+	eachEntry( g, ( a, b, e ) => {
+		const key = a * many + b, tie = ties.get( key );
+		if ( tie ) {
+			tie[ 2 ].push( e );
+		} else {
+			ties.set( key, [ a, b, [ e ] ] );
+		}
+	}, which );
+	const out = Array.from( Float64Array.from( ties.keys() ).sort(), ( key ) => ties.get( key ) );
+	for ( const tie of out ) {
+		if ( tie[ 2 ].length > 1 ) {
+			tie[ 2 ].sort( ( x, y ) => ( y[ 1 ] - x[ 1 ] ) || ( y[ 2 ] - x[ 2 ] ) || ( x[ 0 ] - y[ 0 ] ) );
+		}
+	}
+	return out;
+}
+
+/**
+ * graph.json out of graph-packed.json, a third of its size on the wire (tools/connectome_pack.py says how it is written,
+ * and why). A graph.json comes back as it is. Its `ties` are put together when first asked for, all of them, and most
+ * readers never ask: a page opens on the part shown first (shownPart), which is a third of them, and only the box that
+ * shows Defective Releases, or a view that is a last resort, wants the rest. What the pairs of one record share word
+ * for word is one array here, so nobody is to write in a tie's entry.
+ *
+ * @param {Object} g Either file, as read.
+ * @return {Object} A graph.json.
+ */
+export function unpack( g ) {
+	if ( !g || !g.on ) {
+		return g;
+	}
+	const { on, titles, rest = [], packed, ...out } = g;
+	Object.defineProperty( out, PACKED, { value: { rest, on: on.map( ( said, m ) => {
+		if ( !said ) {
+			return null;
+		}
+		const [ values, runs ] = said.length === 2 ? said : [ said, [ 1, Infinity ] ];
+		return { runs, entries: values.map( ( [ how, w, ...songs ] ) => [ m, how, w, songs.map( ( s ) => titles[ s ] ) ] ) };
+	} ) } } );
+	const is = { enumerable: true, configurable: true };
+	return Object.defineProperty( out, 'ties', { ...is, get() {
+		const ties = tiesOf( out );
+		Object.defineProperty( out, 'ties', { ...is, writable: true, value: ties } );
+		return ties;
+	} } );
 }
 
 export function build( g ) {
@@ -1425,7 +1516,7 @@ export function playedWeight( G, tie ) {
  */
 export function playedMost( G, id, raw = null ) {
 	const all = new Map();
-	for ( const [ a, b, evs ] of raw ? raw.ties : [] ) {
+	for ( const [ a, b, evs ] of !raw ? [] : raw[ PACKED ] ? tiesOf( raw, { of: id } ) : raw.ties ) {
 		if ( a === id || b === id ) {
 			all.set( a === id ? b : a, { ev: evs.map( ( [ m, how, , songs ] ) => ( { m, how, songs: songs || [] } ) ) } );
 		}

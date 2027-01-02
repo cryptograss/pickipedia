@@ -331,7 +331,15 @@ pipeline {
                     # Copy logo and other assets
                     if [ -d "${WORKSPACE}/assets" ]; then
                         mkdir -p "${MW_DIR}/assets"
-                        cp -r "${WORKSPACE}/assets/"* "${MW_DIR}/assets/"
+                        # Each file with its own date, so one that hasn't changed is the same file to a browser that
+                        # has it: cp gave every file a new date at every build, and every reader fetched them all again
+                        # (Justin, #connectome, 2 Jan 2027: "load times are getting long").
+                        rsync -a --checksum "${WORKSPACE}/assets/" "${MW_DIR}/assets/"
+                        # The bacon graphs' two scripts go out without the notes in them (connectome_lean.mjs); where
+                        # that can't be done they go out as they are written.
+                        if command -v node >/dev/null 2>&1; then
+                            node "${WORKSPACE}/tools/connectome_lean.mjs" "${MW_DIR}/assets/connectome" connectome.js connectome-core.js || echo "The bacon graphs' scripts go out with their notes in"
+                        fi
                     fi
 
                     # diag.php is gone from the repository (it printed $_SERVER unescaped, to anyone). The build
@@ -517,7 +525,12 @@ REQS
                         # The walk's log as a page a person can read (Justin, #connectome.walk, 28 Nov 2026): every
                         # walk, what each site answered, and what the store read off each source. No network.
                         "${PY}" connectome_walk.py --cache "${CACHE}" --log "${OUT}/walked.html" --raw "${CACHE}/raw" --db "${STORE}/connectome.sqlite" || echo "Connectome: the walk's log wasn't written; the build goes on"
-                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/tapes.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/cards.sqlite" "${OUT}/"
+                        cp "${CACHE}/cards.part/graph.json" "${CACHE}/cards.part/pairs.json" "${CACHE}/cards.part/names.json" "${CACHE}/cards.part/cards.json" "${CACHE}/cards.part/cards.sqlite" "${OUT}/"
+                        # The two the graph's page reads keep their date while they say the same, so a browser that has
+                        # them fetches nothing (Justin, #connectome, 2 Jan 2027).
+                        for f in graph-packed.json tapes.json; do
+                            cmp -s "${CACHE}/cards.part/${f}" "${OUT}/${f}" || cp "${CACHE}/cards.part/${f}" "${OUT}/${f}"
+                        done
                         rm -f "${OUT}/pictures.json"
                         # How the sources spell each picker, on the picker's talk page (connectome_spellings.py; Justin,
                         # #connectome, 20 Dec 2026, 12:03Z: "Yeah, go"): the spellings already drawn as them and whether

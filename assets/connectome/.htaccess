@@ -1,0 +1,8 @@
+# What the bacon graphs' page is made of, kept by a browser for a minute and then asked after: a file that hasn't changed
+# is answered 304, with nothing sent (Justin, #connectome, 2 Jan 2027: "load times are getting long"). Said, because a
+# browser told nothing keeps a file for a tenth of its age: a day, for a script ten days old, past any deploy.
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|js|css|json)$">
+Header set Cache-Control "max-age=60"
+</FilesMatch>
+</IfModule>

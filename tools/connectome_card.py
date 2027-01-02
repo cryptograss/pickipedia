@@ -8,6 +8,7 @@ Connectome card: the small graph on a musician's page, drawn from the connectome
 Writes, into DIR:
   cards/<md5 of the page title>.html   one card per musician page the store knows
   graph.json                           the big graph's one file (connectome_graph.py)
+  graph-packed.json                    the same in a third of the bytes, for the page that draws it (connectome_pack.py)
   pairs.json                           the store's pairs, each name as the wiki knows it
   names.json                           each of those names -> the spellings the sources used
   cards.json                           what was built, and from what
@@ -59,6 +60,7 @@ from html import escape
 
 import card_store
 import connectome_graph
+import connectome_pack
 import connectome_store
 import connectome_words
 import set_stones
@@ -2229,6 +2231,7 @@ def write(result, out_dir, built_from):
             json.dump(result['graph'].pop('tapes', {}), f, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
         with open(os.path.join(out_dir, 'graph.json'), 'w') as f:
             json.dump(result['graph'], f, ensure_ascii=False, separators=(',', ':'))
+        connectome_pack.write(result['graph'], os.path.join(out_dir, 'graph-packed.json'))       # what the page itself reads
         card_store.save(os.path.join(out_dir, 'cards.sqlite'), result, ARTHEL_TITLES)   # a shared link's picture is drawn from it
     with open(os.path.join(out_dir, 'cards.json'), 'w') as f:
         json.dump({'month': result['month'], 'featured': result['featured'],
