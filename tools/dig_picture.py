@@ -26,7 +26,7 @@ W, H = 1152, 582                                         # card_picture.py's fra
 Y = 372                                                  # the path
 INK, SOFT, LINK, GOLD, GREEN, HERE = '#0b0b0b', '#52514e', '#0645ad', '#eda100', '#2a9441', '#4a7c59'
 AHEAD, PAPER = '#f25ca6', '#fcfcfb'
-DIRT, HOLLOW, GRIT = '#6e5348', '#33231c', '#dcc9bd'                # the way behind, a tunnel (connectome.css, .ln .dirt)
+BEHIND, TRACK = '#9c3178', '#ffe6f4'                     # the way behind, and a rabbit's tracks along it (connectome.css, .ln .hind)
 FACE = '/index.php?title=Special:Redirect/file/'
 WIDE = {**dict.fromkeys("iljtfrI.,'!|:;()[]- ", 0.33), **dict.fromkeys('mwMW@%', 0.92)}   # of a bold sans, near enough
 NOTE = 'M-3 9a5 4 0 1 1 -1.6-3.2V-12l13-3v18a5 4 0 1 1-1.8-3.1v-10.6l-9.6 2.2z'
@@ -119,11 +119,11 @@ def rabbit(x, y, size, edge):
             f'<g fill="#fff"><path d="{legs}" fill="none" stroke="#fff" stroke-width="1.7"/>{body}</g><circle cx="8.8" cy="-9.4" r="0.75" fill="{edge}"/></g>')
 
 
-def tunnel(way):
-    """The way behind, dug through dirt (connectome.js, dug): its clods and pebbles are dashes of the same line, a little to each side of it."""
-    row = lambda colour, wide, dash, dx, dy: f'<path {way} stroke="{colour}" stroke-width="{wide}" stroke-dasharray="{dash}" transform="translate({dx} {dy})"/>'
-    return (f'<path {way} stroke="{DIRT}" stroke-width="34"/>' + row(DIRT, 33, '.1 37 .1 22 .1 52 .1 30', 4, 5) + row(DIRT, 33, '.1 27 .1 47 .1 20 .1 59', -4, -5)
-            + row(GRIT, 4.6, '.1 76 .1 42 .1 108', 8, 11) + row(GRIT, 4.6, '.1 56 .1 128 .1 88', -8, -11) + f'<path {way} stroke="{HOLLOW}" stroke-width="17"/>')
+def tracks(way):
+    """The way behind with a rabbit's tracks along it (connectome.js, tracked): each foot a row of dashes of the same line, a little to its own side."""
+    foot = lambda wide, dash, off, dy: f'<path {way} stroke="{TRACK}" stroke-width="{wide}" stroke-dasharray="{dash}" stroke-dashoffset="{off}" transform="translate(0 {dy})"/>'
+    return (f'<path {way} stroke="{BEHIND}" stroke-width="30"/>' + foot(7, '10 56', -44, 7) + foot(7, '10 56', -40.5, -7)
+            + foot(6.4, '.1 65.9', -27, 2.4) + foot(6.4, '.1 65.9', -15, -2.4))
 
 
 def svg(graph, dig, say=None, under=None):
@@ -140,7 +140,7 @@ def svg(graph, dig, say=None, under=None):
             out.append(f'<path d="M{x[i - 1]:.0f} {Y}Q{mid:.0f} {Y - 2 * up} {x[i]:.0f} {Y}" fill="none" stroke="{SOFT}" stroke-width="5" stroke-dasharray="9 5"/>')
             over.append(face(graph, p, mid, Y - up, 32))
         way = f'd="M{x[i - 1]:.0f} {Y}H{x[i]:.0f}" stroke-linecap="round"'
-        out.append(f'<path {way} stroke="{AHEAD}" stroke-width="24" opacity=".88"/>' if ahead else tunnel(way))
+        out.append(f'<path {way} stroke="{AHEAD}" stroke-width="24" opacity=".88"/>' if ahead else tracks(way))
         if st[i]['via'] is not None:
             over.append(face(graph, st[i]['via'], mid, Y, 44))
     if n == 1:                                                                     # nothing behind it yet: whoever is on it, round it
@@ -152,7 +152,7 @@ def svg(graph, dig, say=None, under=None):
             over.append(face(graph, p, fx, fy, 44))
     else:                                                                          # the rabbit, on the last of the path, past whoever is followed
         ahead, r = st[-1]['when'] == 'next', 38 if st[-1]['when'] == 'next' else 66
-        over.append(rabbit((x[-2] + x[-1]) / 2 + (44 + gap / 2 - r) / 2, Y - 8, 2.8 if gap < 420 else 3.6, '#8f2f5f' if ahead else '#3a2212'))
+        over.append(rabbit((x[-2] + x[-1]) / 2 + (44 + gap / 2 - r) / 2, Y - 8, 2.8 if gap < 420 else 3.6, '#8f2f5f' if ahead else '#802862'))
     for i, s in enumerate(st):
         now, colour = s['when'] == 'now', GREEN if s['tape'] else GOLD
         r = 50 if now else 38

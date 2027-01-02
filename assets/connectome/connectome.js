@@ -4290,6 +4290,7 @@ function pathOver( sc, v ) {
 	}
 	for ( const l of sc.lines.values() ) {
 		delete l.onPath;
+		delete l.rising;
 	}
 	sc.pathed = false;
 	if ( !HOST || MINI || PIC || !G || !v || v.walk || v.way || v.x || v.b !== undefined || v.mb !== undefined || !walkHops ) {
@@ -4437,6 +4438,7 @@ function pathOver( sc, v ) {
 			for ( const l of sc.lines.values() ) {                   // their spoke to the middle lies along the band: a press on it is on the path (whatOf)
 				if ( l.role !== 'path' && ( ( l.a === anchor && l.b === 'p' + via ) || ( l.b === anchor && l.a === 'p' + via ) ) ) {
 					l.onPath = how;
+					l.rising = up;                            // (its braid stays in sight till the path is drawn over it)
 				}
 			}
 		} else {
@@ -7867,8 +7869,7 @@ const draw = {
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln path ' + d.path + ( d.warp ? ' warp' : '' ) + ' quiet' );
 			layers.faint.insertBefore( g, layers.faint.firstChild );
-			g.append( ...( d.path === 'behind' && !d.warp ? dug() : [] ) );
-			g.appendChild( s( 'path', { class: 'band' } ) );         // (rabbits run along it, the way the music goes: rabbitsOut)
+			g.append( s( 'path', { class: 'band' } ), ...( d.path === 'behind' && !d.warp ? tracked() : [] ) );   // (rabbits run along it, the way the music goes: rabbitsOut)
 			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
 		}
@@ -7883,9 +7884,9 @@ const draw = {
 			g.textContent = '';
 			g.setAttribute( 'class', 'ln th ' + ( d.role === 'web' || d.role === 'road' ? d.role + ' ' : '' ) + ( d.warp ? 'warp ' : '' ) + ( d.quiet ? 'quiet' : '' ) + ( d.o ? '' : ' unseen' ) );
 			( d.quiet ? layers.faint : layers.lines ).appendChild( g );
-			g.append( ...( d.behind && !d.warp ? dug() : [] ) );
 			g.appendChild( s( 'path', { class: 'core th' + ( d.emph ? ' on' : '' ),
 				'stroke-width': ( d.role === 'web' ? Math.max( 1, d.w * 0.28 ) : d.w + ( d.emph ? 1 : 0 ) ).toFixed( 1 ) } ) );
+			g.append( ...( d.behind && !d.warp ? tracked() : [] ) );
 			g.appendChild( s( 'path', { class: 'hit' } ) );
 			return;
 		}
@@ -8246,6 +8247,9 @@ function sync( kind, next, now ) {
 			it.sig = sg;
 			it.wd = null;                                                // drawn afresh: its paths have no shape yet (put's tick)
 		}
+		if ( kind === 'line' ) {                                     // a spoke the path runs along: the path is drawn there, and the braid not (pathOver)
+			it.el.classList.toggle( 'under', !!d.onPath && !d.rising );
+		}
 		Object.assign( it, { d, fx: it.x, fy: it.y, fo: it.o, fq: it.q || null, tx: d.x, ty: d.y, to: d.o === undefined ? 1 : d.o, t0: now,
 			delay: fresh && !it.born ? ( d.delay || 0 ) * WAIT : 0, dead: false } );
 		if ( kind === 'line' && d.glint ) {
@@ -8349,7 +8353,7 @@ function put( next, quick ) {
 						for ( const c of it.el.getElementsByTagName( 'path' ) ) {
 							c.setAttribute( 'd', c.plait && a && b ? plait( a, b, it.q, c.plait.side, c.plait.k ) : p );
 						}
-						if ( ( it.d.path || it.d.behind ) && a && b ) {          // which way is out of the tunnel, for its clods and pebbles (dug)
+						if ( ( it.d.path || it.d.behind ) && a && b ) {          // which way is to its side, for the feet of its tracks (tracked)
 							const long = Math.hypot( b.x - a.x, b.y - a.y ) || 1;
 							it.el.style.setProperty( '--nx', ( ( a.y - b.y ) / long ).toFixed( 3 ) );
 							it.el.style.setProperty( '--ny', ( ( b.x - a.x ) / long ).toFixed( 3 ) );
@@ -8415,13 +8419,13 @@ function pathSides() {
 const pathKey = () => pathSides().map( ( s ) => s.side + s.run.map( ( l ) => l.key + ( l.it.d.rise ? '^' : '' ) ).join( ' ' ) ).join( '|' );
 
 /**
- * The way behind is a tunnel dug through dirt (Justin, #connectome, 31 Dec 2026, 21:50Z: "is it possible, instead of red,
- * for the path behind us to look like a tunnel of dirt? I don't want it to look too overdone, but it might be more fun
- * than red, and also more intuitive vis a vis the name of the app?"). The dirt, the clods along its two edges, and the
- * pebbles in it: strokes of the same line under the band, which is the hollow the rabbits run in. All dashes, so it goes
- * where the line goes, and costs what a line does.
+ * The way behind has a rabbit's tracks along it, and the way ahead none yet. It was a tunnel dug through dirt for a day
+ * (Justin, #connectome, 31 Dec 2026, 21:50Z), and a brown line with lumps along it is too near a gold line, and a gold
+ * braid: "The rabbit tracks are still much, much too similar to the lines for records - the links, the braids" (1 Jan
+ * 2027, 18:21Z). The two hind feet and the two fore feet, a row each: dashes of the same line, over the band, each a
+ * little to its own side (connectome.css), so they go where the line goes, and cost what a line does.
  */
-const dug = () => [ 'dirt', 'clod a', 'clod b', 'grit a', 'grit b' ].map( ( c ) => s( 'path', { class: c } ) );
+const tracked = () => [ 'hind a', 'hind b', 'fore a', 'fore b' ].map( ( c ) => s( 'path', { class: c } ) );
 
 /** A rabbit at a run, facing the way it goes, its feet at nought: stretched out over the ground, or its legs under it. */
 function runner( side ) {
@@ -13162,14 +13166,14 @@ function pictureFrame( size, detail, has ) {
 	return { W, H: Math.round( W * ( high - foot - head - kb ) / wide ), T: PIC_WORDS, wide, high, foot, head, kb, show: z.w,
 		title: !!( has && has.title ), qr: !!( has && has.qr ), key: !!( has && has.key ), up: z.up };
 }
-const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
+const PIC_STYLES = [ 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'opacity',
 	'display', 'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'paint-order' ];
 async function svgPicture( pic ) {
 	const copy = svg.cloneNode( true ), from = svg.querySelectorAll( '*' ), to = copy.querySelectorAll( '*' );
 	from.forEach( ( el, i ) => {
 		const cs = getComputedStyle( el );
 		to[ i ].setAttribute( 'style', PIC_STYLES.map( ( p ) => `${ p }:${ cs.getPropertyValue( p ) }` ).join( ';' ) );
-		if ( el.matches( '.clod, .grit' ) ) {                        // a little to one side of their line, by the stylesheet (dug)
+		if ( el.matches( '.hind, .fore' ) ) {                        // a little to one side of their line, by the stylesheet (tracked)
 			to[ i ].style.transform = cs.transform;
 		}
 		to[ i ].removeAttribute( 'class' );
